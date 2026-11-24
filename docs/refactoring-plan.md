@@ -6,10 +6,101 @@ fhir-client の非効率なコードを洗い出し、リファクタリング�
 1. クライアントが手元でしている絞り込み・並べ替え・結合のうち、FHIR サーバーに任せた方がよいもの
 2. コメントに残った修正経緯と、過剰な説明
 
-- 調査日: 2026-09-15（第 1 回）、2026-09-27（第 2 回）、2026-10-04（第 3 回）、2026-10-20（第 4 回）、2026-10-24（第 5 回）、2026-11-01（第 6 回）、2026-11-08（第 7 回。下の節）
+- 調査日: 2026-09-15（第 1 回）、2026-09-27（第 2 回）、2026-10-04（第 3 回）、2026-10-20（第 4 回）、2026-10-24（第 5 回）、2026-11-01（第 6 回）、2026-11-08（第 7 回）、2026-11-24（第 8 回。下の節）
 - 調査範囲: `frontend/src`、`backend/app`、上流 fhir-server の
   `app/lib/fhir/search_definitions/*.rb` と `app/lib/fhir/search_references.rb`
 - 行番号は調査時点のもの。着手時は関数名で探し直すこと。
+
+## 第 8 回（2026-11-24）
+
+第 7 回以降の約 45k 行(81 コミット。透析・外注検査・約束処方・医療関連感染サーベイランス・紹介台帳・成分マスタ・
+テンプレートの下書きほか)を含めて全体を洗い、第 5〜7 回で見送ってきた「次の候補 1」(生理・内視鏡・処置の FHIR に
+触れる層)のうち、実施記録・実施入力・オーダーの組み立てを同日実施した。差し引き約 2,460 行減。FHIR に書く
+リソースは変えていない(下の突き合わせ)。backend と上流 fhir-server は触っていない。
+
+### 正しさ
+
+なし。ただし次の 2 件を見つけた(未修正。直すかはユーザーの判断):
+
+- **生理検査の実施入力だけロット番号の欄が無い。** 内視鏡・処置は薬剤付加情報でロット管理の薬にロットの列を出して
+  `medication-lot-number` を書くが、生理検査は出さず書かない(`recordsLotNumber: false` で今の動きを保った)。
+  超音波造影剤などで要るなら `physioResultHelpers.ts` と `PhysioPerformModal.tsx` の設定を true にするだけで揃う
+  (FHIR 出力が変わるので機能変更)。
+- **生理検査と内視鏡のオーダーフォームの食い違い**(`compare-departments.py` の差 112 行のうちコードの差)。
+  内視鏡だけ `<form noValidate={hideSubmit}>`、依頼病名の欄の `<label>` の入れ子、テンプレートのボタンを包む
+  `*-gp__template-actions` を `onOpenTemplate` が無いときも出すか、が違う。片方に入れた修正がもう片方に
+  入っていない形に見える。フォームを寄せるときはどちらが正かを先に決める。
+
+### 上流に寄せた
+
+なし。
+
+### コメント整理
+
+スキャンの当たり(「以前はどう書いてあったか」「修正した本人」「要確認」= 投与量換算の導出根拠、「中止した処方」など)は
+前回と同じく業務の意味で使う語だったので、書き換えは無し。共通化で部門ごとのファイルに残したコメントは、
+その部門に固有の理由(投与経路の選び方、器材マスタを挟まない理由、JED 用語の入れ方)だけにした。
+
+### 未使用の削除
+
+- 参照ゼロの export 3 件: 透析の `isUpcomingDialysisAppointment` と `dialysisShiftStart`、紹介台帳の `isReferralServiceRequest`。
+- backend・上流は 0 件(`dead-ruby-methods.py`)。
+
+### 機械的な重複統合
+
+**生理検査・内視鏡・処置の実施記録(`fhir/*ResultHelpers.ts`、各約 525 行、正規化後の差 29〜38 行)**
+
+- ハブの Procedure・2 件目以降の手技・薬剤の MedicationAdministration・Task の完了・即実施・取消の DELETE・
+  表示用の読み解きは 3 部門で同じで、違いはオーダー種別・`*-procedure-code`・`*-material-quantity` の URL、
+  投与経路の選択肢、ロット番号を書くかだけ。`fhir/examResultHelpers.ts` の `createExamResultHelpers(config)` に寄せ、
+  部門のファイルは投与経路の選択肢と設定を持って同じ名前で export し直すだけ(約 75 行)。`examTaskHelpers.ts` の
+  `createExamTaskHelpers` と同じ形。入力値・表示の型は `Exam*` を正とし、部門の型は別名。
+- 放射線(`radResultHelpers.ts`)は被曝線量と器材マスタを持つので乗せていない。
+
+**生理検査・内視鏡のオーダー(`fhir/*OrderHelpers.ts`、各約 850 行、正規化後の差はコメントの 41 行だけ)**
+
+- `fhir/examOrderHelpers.ts` に寄せた。部門の定数に依らないもの(型・GP・分割・DO・削除・要約・時刻)は
+  モジュールの関数、オーダー種別と 6 つの URL に依るもの(明細とヘッダの組み立て・読み戻し・新規／更新の Bundle)は
+  `createExamOrderHelpers(config)`。URL は部門のファイルに文字列のまま書いてある(`grep` で引けるように。
+  部門名から組み立てない)。
+- 処置(`treatmentOrderHelpers.ts`)は検査種別・依頼病名・検査目的・至急区分を持たないので乗せていない。
+
+**実施入力モーダル(`components/*PerformModal.tsx`、各約 570 行、正規化後の差 19〜46 行)**
+
+- 入力欄を `components/ExamPerformInputModal.tsx` に寄せ、部門のファイルは設定(見出しの文言・データセットの hook・
+  投与経路・ロットの欄を出すか・診療行為検索の最初の章)と、一覧の「実施」の包みだけ(約 60 行)。
+  `PhysioPerformInputModal` などの名前と props は変えていないので、オーダーフォーム側は無変更。
+
+- 検証(FHIR 出力): 一時のスクリプトを `vite build`(`ssr`)で束ねて Node で実行し、UUID と時刻を固定した入力で
+  変更前後の出力を突き合わせた。実施記録は 3 部門 × (実施登録・Task の有無・ロットの有無・即実施・取消・読み解き・
+  他部門の Procedure の混入)で 22 万字、オーダーは 2 部門 × 5 通りのフォーム(セット・単独・日付未定・予約・
+  テンプレート 3 態)で新規・分割・予約つき・読み戻し・更新・中止中の更新・削除・DO の 55 万字が**完全一致**。
+- 検証(画面): 内視鏡一覧の実施入力(データセットの初期行、ロット管理の薬を足すとロットの列が出る)、生理検査一覧で
+  実施登録 → Procedure と MedicationAdministration を上流で確認 → 取消で 0 件・受付済に戻る、処置一覧で
+  「処置内容」の見出しと診療行為検索が J から開くこと、カルテの内視鏡オーダー画面とカードの表示。コンソールのエラー無し。
+- 検証(全体): `tsc -b`・lint(エラー 0、警告 197 件で着手前と同数)・import 循環 0・`dead-exports.cjs` の参照ゼロは
+  `demo-seed` の `preflight` だけ。backend は触っていないので rspec は回していない。
+
+### 次の候補(今回やらない)
+
+1. **生理検査・内視鏡のオーダーフォーム**(`PhysioOrderForm.tsx` / `EndoscopyOrderForm.tsx`、各約 1,640 行、差 112 行)。
+   上の「正しさ」の食い違いをどちらに揃えるか決めてから。放射線(差 950 行前後が同形)と処置(520 行)は
+   その次。あわせて `hooks/use*OrderInitialValues.ts` と `*OrderPanels.tsx`。
+2. **処置のオーダー登録・編集パネルと初期値 hook**(第 6 回の候補 2。機能の判断待ち)。
+3. **ワークリスト 12 画面の共通部品**(第 7 回の候補 3 のまま)。
+4. **JANIS コード表の取込 3 本**(第 7 回の候補 4 のまま)。
+5. `masterClient` の `if (!res.ok) throw await buildError(res);`。
+6. `dead-exports.cjs` の「export だけ不要」約 1,430 件。
+7. backend の `set_search_columns`。
+8. `Integrations::Ssmix2::MessagesController#purge` の日付の覚え方(第 7 回の「正しさ」。未修正のまま)。
+
+### 残すと判断したもの
+
+- `BloodPurifierPage` / `RadMaterialPage`(重複ブロックは 51 行 + 35 行だが、正規化後の差は 365 行で別物)。
+- `KarteTimeline.tsx` と `RxOrderViewModal.tsx` の RP の表示 62 行。カードは行ごとの操作を持ち、モーダルは読むだけ。
+- `src/fhir` の import 循環 3 件(`adverseEventHelpers` ↔ `extractRecordQuery` 経由、`dicomImport` ↔ `dicomdir`)。
+  検証コマンドの対象(`api/queries` ほか)の外で、今回の変更とは無関係。
+- 第 7 回の「残すと判断したもの」は変わらず(`App.css` の色の直書き、種別ごとの分岐、`oralExamHelpers.ts` の PUT ほか)。
 
 ## 第 7 回（2026-11-08）
 

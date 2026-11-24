@@ -340,10 +340,6 @@ export function buildReferralStatusBundle(sr: fhir4.ServiceRequest, status: "act
 
 // ---- 読み戻し ----
 
-export function isReferralServiceRequest(sr: fhir4.ServiceRequest): boolean {
-  return categoryCoding(sr, ORDER_TYPE_SYSTEM)?.code === REFERRAL_ORDER_TYPE.code;
-}
-
 export function referralDirectionOf(sr: fhir4.ServiceRequest): ReferralDirection {
   return categoryCoding(sr, REFERRAL_DIRECTION_SYSTEM)?.code === "outbound" ? "outbound" : "inbound";
 }

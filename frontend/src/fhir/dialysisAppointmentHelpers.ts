@@ -5,7 +5,6 @@ import {
   buildBookBundle,
   buildRescheduleBundle,
   emptyAppointmentForm,
-  isActiveAppointment,
 } from "./appointmentHelpers";
 import { DIALYSIS_SHIFT_SYSTEM } from "./dialysisOrderHelpers";
 import { dialysisShiftAt, type DialysisOccurrence, type DialysisShift } from "./dialysisShiftHelpers";
@@ -286,9 +285,4 @@ export function previousDialysisBeds(
     if (shift) byPattern.set(`${dayOfWeekCode(dialysisAppointmentDate(appointment))}|${shift.code}`, bedId);
   }
   return { byPattern, latest };
-}
-
-/** 一覧の「残りの予約」に数えるもの。 */
-export function isUpcomingDialysisAppointment(appointment: fhir4.Appointment, fromDate: string): boolean {
-  return isActiveAppointment(appointment) && dialysisAppointmentDate(appointment) >= fromDate;
 }

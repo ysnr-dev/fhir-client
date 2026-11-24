@@ -99,11 +99,6 @@ export function dialysisPatternOccurrences(
   return occurrences;
 }
 
-/** シフトの開始時刻。設定から消えたシフトは空。 */
-export function dialysisShiftStart(shifts: readonly DialysisShift[], code: string): string {
-  return shifts.find((shift) => shift.code === code)?.start ?? "";
-}
-
 /**
  * 時刻 HH:MM が入るシフト。枠はシフトの開始時刻に作るので開始の一致を先に見て、
  * 無ければ時間帯に入るものを返す。
