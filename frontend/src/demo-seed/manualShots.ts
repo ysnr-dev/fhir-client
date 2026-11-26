@@ -302,6 +302,16 @@ const STAFF: StaffSpec[] = [
   RESIDENT,
   NURSE,
   HEAD_NURSE,
+  // 診療記録の代行入力の写真で、撮影の医師の記録を書く医師事務作業補助者。
+  {
+    familyKanji: "事務",
+    givenKanji: "梅子",
+    familyKana: "ジム",
+    givenKana: "ウメコ",
+    roleCode: "medical-clerk",
+    department: "内科",
+    account: "CLERK",
+  },
   {
     familyKanji: "薬剤",
     givenKanji: "三郎",
