@@ -78,6 +78,14 @@ export function isNursingRoleCode(code: string | undefined): boolean {
   return Boolean(code && NURSE_ROLE_CODES.includes(code));
 }
 
+// 診療記録を代行入力する職種(事務系)。指示医師の記録として書き、指示医師の承認待ちになる。
+// 看護師・薬剤師・療法士などは自分の職種の記録を本人が作成者として書くので含めない。
+export const PROXY_NOTE_ROLE_CODES: readonly string[] = ["clerk", "medical-clerk"];
+
+export function isProxyNoteRoleCode(code: string | undefined): boolean {
+  return Boolean(code && PROXY_NOTE_ROLE_CODES.includes(code));
+}
+
 export interface PractitionerRoleValues {
   roleCode: string;
   organizationId: string;

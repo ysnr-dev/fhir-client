@@ -414,7 +414,7 @@ export function useCreateClinicalNote() {
     }: {
       composition: fhir4.Composition;
       entries: fhir4.BundleEntry[];
-      /** 同じ transaction の entry(カウンターサインの通知)が新規の記録を指すための urn:uuid。 */
+      /** 同じ transaction の entry(承認待ちの通知・代行入力の来歴)が新規の記録を指すための urn:uuid。 */
       fullUrl?: string;
     }) => saveClinicalNote(composition, entries, undefined, fullUrl),
     onSuccess: () => {
@@ -442,6 +442,7 @@ export function useUpdateClinicalNote() {
       queryClient.invalidateQueries({ queryKey: ["Composition", "search"] });
       queryClient.invalidateQueries({ queryKey: ["Composition", result.data.id] });
       queryClient.invalidateQueries({ queryKey: NOTIFICATION_TASK_KEY });
+      queryClient.invalidateQueries({ queryKey: ["Provenance", "search", "note", result.data.id] });
       queryClient.invalidateQueries({ queryKey: ["QuestionnaireResponse"] });
       queryClient.invalidateQueries({ queryKey: ["Observation", "search"] });
     },

@@ -1,8 +1,8 @@
 import {
-  NOTE_COUNTERSIGN_NOTE,
   buildCountersignedNote,
   closeNoteCountersignEntries,
   countersignStateOf,
+  noteApprovalText,
 } from "../fhir/countersignHelpers";
 import {
   buildCancelledNotificationTask,
@@ -98,7 +98,7 @@ export async function approvalTransactionEntries(
   return entries;
 }
 
-// ---- 研修医の診療記録のカウンターサイン ----
+// ---- 診療記録の承認(研修医のカウンターサイン・代行入力) ----
 
 /** 承認する記録。id の最新を読む(一覧が古いまま上書きしないように)。 */
 async function fetchCompositions(compositionIds: string[]): Promise<fhir4.Composition[]> {
@@ -111,8 +111,9 @@ async function fetchCompositions(compositionIds: string[]): Promise<fhir4.Compos
 }
 
 /**
- * 記録のカウンターサインの transaction entry。記録に指導医の署名(professional)を足して
- * PUT し(読んだ版を postBundle が ifMatch に添える)、承認待ちの通知を閉じる。
+ * 記録の承認の transaction entry。記録に承認の署名(研修医の記録は指導医の professional、
+ * 代行入力の記録は指示医師の legal)を足して PUT し(読んだ版を postBundle が ifMatch に添える)、
+ * 承認待ちの通知を閉じる。
  * 既に承認済み・作成中に戻っている記録には署名を重ねない。
  */
 export async function noteCountersignEntries(
@@ -128,7 +129,10 @@ export async function noteCountersignEntries(
       resource: buildCountersignedNote(composition, actor),
       request: { method: "PUT", url: `Composition/${composition.id}` },
     }));
-  entries.push(...closeNoteCountersignEntries(tasks, actor, NOTE_COUNTERSIGN_NOTE));
+  for (const composition of compositions) {
+    const own = tasks.filter((task) => task.focus?.reference === `Composition/${composition.id}`);
+    entries.push(...closeNoteCountersignEntries(own, actor, noteApprovalText(composition)));
+  }
   return entries;
 }
 

@@ -1,8 +1,14 @@
 import { useState } from "react";
-import { useCountersignContext, useNoteTasks, useReviewNote, useSaveNoteTask } from "../api/queries";
+import {
+  useCountersignContext,
+  useNoteProvenance,
+  useNoteTasks,
+  useReviewNote,
+  useSaveNoteTask,
+} from "../api/queries";
+import { isProxyEntryNote } from "../fhir/clinicalNoteHelpers";
 import {
   COUNTERSIGN_STATE_LABELS,
-  NOTE_COUNTERSIGN_NOTE,
   NOTE_COUNTERSIGN_TASK_CODE,
   NOTE_RETURN_NOTE,
   NOTE_RETURNED_TASK_CODE,
@@ -15,23 +21,30 @@ import {
   closeNoteCountersignEntries,
   countersignApprover,
   countersignStateOf,
-  noteAuthorId,
+  isNoteReviewer,
+  noteApprovalText,
   noteCommentsOf,
   noteReturnReason,
   type NoteComment,
 } from "../fhir/countersignHelpers";
 import { hasTaskCode } from "../fhir/notificationHelpers";
-import { dateTimeLabel } from "../lib/dates";
+import { lastEntererReference, provenancesOf, summarizeOrderProvenance } from "../fhir/provenanceHelpers";
+import { dateTimeLabel, dateTimeSecondsLabel } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { TrashIcon } from "./icons/TrashIcon";
 import { Modal } from "./Modal";
 
-// 研修医の診療記録のカウンターサイン(docs/countersign-design.md)。記録の詳細に置き、
-// 状態・承認者・差戻し理由・指導医のコメント歴を出す。受け持つ指導医には承認・差戻し・コメントの操作。
+// 診療記録の承認(docs/countersign-design.md)。記録の詳細に置き、状態・承認者・差戻し理由・
+// コメント歴を出す。研修医の記録は受け持つ指導医、代行入力の記録は指示医師(作成者)本人に
+// 承認・差戻し・コメントの操作を出す。代行入力の記録は入力者(来歴)も出す。
 
 export function NoteCountersignPanel({ note }: { note: fhir4.Composition }) {
   const patientId = note.subject?.reference?.split("/").pop() ?? "";
+  const proxy = isProxyEntryNote(note);
   const tasks = useNoteTasks(note.id);
+  const provenance = useNoteProvenance(proxy ? note.id : undefined);
+  const provenances = provenancesOf(provenance.data?.data);
+  const { proxyEntry, lastUpdate } = summarizeOrderProvenance(provenances);
   const { enterer, practitionerId, trainees } = useCountersignContext();
   const review = useReviewNote();
   const saveTask = useSaveNoteTask();
@@ -44,9 +57,11 @@ export function NoteCountersignPanel({ note }: { note: fhir4.Composition }) {
   const state = countersignStateOf(note, Boolean(returned));
   const approver = countersignApprover(note);
   const comments = noteCommentsOf(allTasks);
-  const authorId = noteAuthorId(note);
-  const supervising = Boolean(practitionerId) && practitionerId !== authorId && trainees.has(authorId);
+  const supervising = isNoteReviewer(note, practitionerId, trainees);
   const canReview = canCountersignNote(note, practitionerId, trainees);
+  // 代行入力の記録は、最後に入力した本人に差し戻す(来歴に入力者が無ければ差し戻せない)。
+  const returnOwner = proxy ? lastEntererReference(provenances) : undefined;
+  const canReturn = canReview && (!proxy || Boolean(returnOwner?.reference));
   // コメントは自分あての承認待ちの Task に積む。閉じていれば最後に自分あてだったものに積む。
   const mine = allTasks.filter(
     (t) => hasTaskCode(t, NOTE_COUNTERSIGN_TASK_CODE.code) && t.owner?.reference === `Practitioner/${practitionerId}`,
@@ -58,7 +73,7 @@ export function NoteCountersignPanel({ note }: { note: fhir4.Composition }) {
     review.mutate({
       original: note,
       next: buildCountersignedNote(note, enterer),
-      extraEntries: closeNoteCountersignEntries(allTasks, enterer, NOTE_COUNTERSIGN_NOTE),
+      extraEntries: closeNoteCountersignEntries(allTasks, enterer, noteApprovalText(note)),
     });
   }
 
@@ -70,7 +85,7 @@ export function NoteCountersignPanel({ note }: { note: fhir4.Composition }) {
         next: buildReturnedNote(note),
         extraEntries: [
           ...closeNoteCountersignEntries(allTasks, enterer, NOTE_RETURN_NOTE),
-          buildNoteReturnedEntry({ composition: note, patientId, reason, approver: enterer }),
+          buildNoteReturnedEntry({ composition: note, patientId, reason, approver: enterer, owner: returnOwner }),
         ],
       },
       { onSuccess: () => setReturning(false) },
@@ -91,9 +106,21 @@ export function NoteCountersignPanel({ note }: { note: fhir4.Composition }) {
 
   return (
     <fieldset>
-      <legend>カウンターサイン</legend>
-      <ErrorBanner error={tasks.error ?? review.error ?? saveTask.error} />
+      <legend>{proxy ? "代行入力" : "カウンターサイン"}</legend>
+      <ErrorBanner error={tasks.error ?? provenance.error ?? review.error ?? saveTask.error} />
       <dl className="prescription-detail__common">
+        {proxyEntry && (
+          <>
+            <dt>入力者</dt>
+            <dd>{`${proxyEntry.entererName}（指示: ${proxyEntry.authorName}）`}</dd>
+          </>
+        )}
+        {lastUpdate && (
+          <>
+            <dt>最終更新</dt>
+            <dd>{`${lastUpdate.name}　${dateTimeSecondsLabel(lastUpdate.at)}`}</dd>
+          </>
+        )}
         <dt>状態</dt>
         <dd>
           <span className={`countersign__state countersign__state--${state}`}>{COUNTERSIGN_STATE_LABELS[state]}</span>
@@ -102,14 +129,16 @@ export function NoteCountersignPanel({ note }: { note: fhir4.Composition }) {
               <button type="button" className="rp-card__compact-button" disabled={review.isPending} onClick={approve}>
                 承認
               </button>
-              <button
-                type="button"
-                className="rp-card__compact-button"
-                disabled={review.isPending}
-                onClick={() => setReturning(true)}
-              >
-                差戻し
-              </button>
+              {canReturn && (
+                <button
+                  type="button"
+                  className="rp-card__compact-button"
+                  disabled={review.isPending}
+                  onClick={() => setReturning(true)}
+                >
+                  差戻し
+                </button>
+              )}
             </span>
           )}
         </dd>

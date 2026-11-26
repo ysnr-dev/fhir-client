@@ -88,11 +88,6 @@ export const NURSING_NOTE_CATEGORY: fhir4.CodeableConcept = {
 export const NURSING_NOTE_CATEGORY_SEARCH = `${CLINICAL_NOTE_CATEGORY_SYSTEM}|nursing`;
 
 /**
- * 研修医・学生が書いた記録の印(Composition.category)。指導医のカウンターサインの対象で、
- * タイムラインのバッジと詳細の承認欄はこの印と attester だけで状態を読む(通知 Task を引き直さない)。
- * 書いた時点の区分なので、後から研修を終えてもこの記録は承認が要る記録のまま(docs/countersign-design.md)。
- */
-/**
  * チームの回診記録(チーム依頼への介入記録。docs/care-team-design.md §3)。経過記録(11506-3)のまま
  * category で見分け、event.detail で依頼を指す。
  */
@@ -120,16 +115,44 @@ export function compositionTeamRequestId(composition: fhir4.Composition): string
   );
 }
 
+function hasNoteCategory(composition: fhir4.Composition | undefined, code: string): boolean {
+  return (
+    composition?.category?.some((c) =>
+      c.coding?.some((coding) => coding.system === CLINICAL_NOTE_CATEGORY_SYSTEM && coding.code === code),
+    ) ?? false
+  );
+}
+
+/**
+ * 研修医・学生が書いた記録の印(Composition.category)。指導医のカウンターサインの対象で、
+ * タイムラインのバッジと詳細の承認欄はこの印と attester だけで状態を読む(通知 Task を引き直さない)。
+ * 書いた時点の区分なので、後から研修を終えてもこの記録は承認が要る記録のまま(docs/countersign-design.md)。
+ */
 export const COUNTERSIGN_CATEGORY: fhir4.CodeableConcept = {
   coding: [{ system: CLINICAL_NOTE_CATEGORY_SYSTEM, code: "countersign", display: "カウンターサイン対象" }],
 };
 
 export function isCountersignNote(composition: fhir4.Composition | undefined): boolean {
-  return (
-    composition?.category?.some((c) =>
-      c.coding?.some((coding) => coding.system === CLINICAL_NOTE_CATEGORY_SYSTEM && coding.code === "countersign"),
-    ) ?? false
-  );
+  return hasNoteCategory(composition, "countersign");
+}
+
+/**
+ * 代行入力の記録の印(Composition.category)。医師事務作業補助者などが指示医師の記録として書いたもので、
+ * author は指示医師、入力した本人は来歴(Provenance の enterer)に残る。指示医師が承認すると
+ * attester(legal = 指示医師)が付く(docs/features/orders-common.md「代行入力の記録と承認」)。
+ * 代行で書いた・直した記録に付け、以後は承認が要る記録のまま。
+ */
+export const PROXY_ENTRY_CATEGORY: fhir4.CodeableConcept = {
+  coding: [{ system: CLINICAL_NOTE_CATEGORY_SYSTEM, code: "proxy-entry", display: "代行入力" }],
+};
+
+export function isProxyEntryNote(composition: fhir4.Composition | undefined): boolean {
+  return hasNoteCategory(composition, "proxy-entry");
+}
+
+/** 承認が要る記録か(研修医のカウンターサインか代行入力)。 */
+export function requiresNoteApproval(composition: fhir4.Composition | undefined): boolean {
+  return isProxyEntryNote(composition) || isCountersignNote(composition);
 }
 
 export function isDischargeSummary(composition: fhir4.Composition | undefined): boolean {
@@ -588,9 +611,26 @@ export function buildClinicalNote(
     nursing?: boolean;
     /** 研修医・学生が書いた記録(同上)。指導医のカウンターサインの対象になる。 */
     countersign?: boolean;
+    /**
+     * 代行入力(医師事務作業補助者など)。新規では author を指示医師(proxyAuthor)にし、
+     * 新規・編集とも入力した本人の署名を付けずに代行入力の印を付ける(指示医師の承認待ちになる)。
+     */
+    proxyAuthor?: fhir4.Reference;
+    proxy?: boolean;
   },
 ): ClinicalNoteSave {
-  const { patientId, practitioner, existing, consultOrderId, teamRequestId, department, nursing, countersign } = options;
+  const {
+    patientId,
+    practitioner,
+    existing,
+    consultOrderId,
+    teamRequestId,
+    department,
+    nursing,
+    countersign,
+    proxyAuthor,
+    proxy,
+  } = options;
   const entries: fhir4.BundleEntry[] = [];
   // 保存後も参照され続ける保存済み QR の id。既存 Composition が参照していたものとの
   // 差分で「参照が外れた QR」を求め、同じ transaction で削除する(孤児を残さない)。
@@ -603,13 +643,15 @@ export function buildClinicalNote(
 
   const author: fhir4.Reference[] = existing
     ? existing.author
-    : [
-        {
-          reference: `Practitioner/${practitioner?.id}`,
-          // 一覧の作成者列は検索応答だけで描画するため display を埋めておく
-          display: practitioner ? practitionerDisplayName(practitioner) : undefined,
-        },
-      ];
+    : proxyAuthor
+      ? [proxyAuthor]
+      : [
+          {
+            reference: `Practitioner/${practitioner?.id}`,
+            // 一覧の作成者列は検索応答だけで描画するため display を埋めておく
+            display: practitioner ? practitionerDisplayName(practitioner) : undefined,
+          },
+        ];
 
   // 対象プロブレム(POMR)。指定が無ければセクションごと出さない。display に保存時点の
   // 「#番号 名称」を残しておくと参照解決なしでも描画できる(表示側は現在のプロブレム
@@ -651,7 +693,8 @@ export function buildClinicalNote(
     resourceType: "Composition",
     status,
     type,
-    attester: buildAttester(status, practitioner, existing),
+    // 代行入力は入力した本人が内容に責任を負う人ではないので署名しない(指示医師の承認で付く)。
+    attester: proxy ? undefined : buildAttester(status, practitioner, existing),
     subject: { reference: `Patient/${patientId}` },
     date: toFhirDateTime(values.date),
     author,
@@ -661,13 +704,14 @@ export function buildClinicalNote(
 
   if (event?.length) composition.event = event;
   const category = existing
-    ? existing.category
+    ? [...(existing.category ?? [])]
     : [
         ...(nursing ? [NURSING_NOTE_CATEGORY] : []),
         ...(countersign ? [COUNTERSIGN_CATEGORY] : []),
         ...(teamRequestId ? [TEAM_ROUND_CATEGORY] : []),
       ];
-  if (category?.length) composition.category = category;
+  if (proxy && !isProxyEntryNote({ ...composition, category })) category.push(PROXY_ENTRY_CATEGORY);
+  if (category.length) composition.category = category;
 
   // 診療科も同じく、新規は渡されたもの・編集は保存済みのものを引き継ぐ。
   const noteDepartment = department?.departmentId ? department : departmentOf(existing ?? {});

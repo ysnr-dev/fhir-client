@@ -381,7 +381,7 @@ const nursingSummaryReturnedKind = defineNotificationKind<NursingSummaryReturned
     Boolean(practitionerId && row.task.owner?.reference === `Practitioner/${practitionerId}`),
 });
 
-/** 研修医の記録を開いた状態のカルテ(詳細モーダル)。 */
+/** 承認する記録を開いた状態のカルテ(詳細モーダル)。 */
 function noteKarteLink(row: { patientId: string; compositionId: string }): string | null {
   if (!row.patientId || !row.compositionId) return null;
   const params = new URLSearchParams();
@@ -396,7 +396,7 @@ const noteCountersignKind = defineNotificationKind<NoteCountersignRow>({
   Cells: NoteCountersignNotificationCells,
   karteLink: noteKarteLink,
   action: { label: "承認", noteText: NOTE_COUNTERSIGN_NOTE },
-  // 承認できるのは宛先の指導医本人(差戻し・コメントはカルテの詳細から)。
+  // 承認できるのは宛先本人(研修医の記録は指導医、代行入力の記録は指示医師。差戻し・コメントはカルテの詳細から)。
   canAct: (row, practitionerId) =>
     Boolean(practitionerId && row.task.owner?.reference === `Practitioner/${practitionerId}`),
   actionEntries: (rows, actor) => noteCountersignEntries(rows, actor),

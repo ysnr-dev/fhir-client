@@ -295,6 +295,28 @@ export function buildPathwayApplyProvenanceEntry(
   return provenanceEntry([applyFullUrl], requester, "CREATE", enterer);
 }
 
+/**
+ * 診療記録の代行入力の来歴。対象は記録(Composition)で、指示医師は記録の author。
+ * 承認は来歴ではなく記録の署名(attester)に付ける(countersignHelpers)。ここは「誰が入力したか」の記録。
+ */
+export function buildNoteProvenanceEntry(
+  compositionReference: string,
+  author: fhir4.Reference,
+  activity: "CREATE" | "UPDATE",
+  enterer: OrderEnterer,
+): fhir4.BundleEntry {
+  return provenanceEntry([compositionReference], author, activity, enterer);
+}
+
+/** 最後の活動の入力者。代行入力の記録の差戻し先。 */
+export function lastEntererReference(provenances: fhir4.Provenance[]): fhir4.Reference | undefined {
+  const sorted = provenances
+    .filter((p) => !isAdvisoryOverrideProvenance(p) && !isDeleteProvenance(p))
+    .sort(byRecorded);
+  const last = sorted[sorted.length - 1];
+  return last ? agentOfType(last, ENTERER)?.who : undefined;
+}
+
 function provenanceEntry(
   targets: string[],
   requester: fhir4.Reference,

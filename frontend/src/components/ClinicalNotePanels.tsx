@@ -16,22 +16,32 @@ import {
   defaultSectionsForMode,
   emptyClinicalNoteForm,
   isCountersignNote,
+  isProxyEntryNote,
   parseClinicalNoteForm,
+  requiresNoteApproval,
   validateClinicalNote,
   type ClinicalNoteFormValues,
   type ClinicalNoteProblem,
 } from "../fhir/clinicalNoteHelpers";
 import {
   NOTE_COUNTERSIGN_NOTE,
+  NOTE_PROXY_APPROVAL_NOTE,
   buildCountersignedNote,
   buildNoteCountersignEntries,
+  buildNoteProxyApprovalEntry,
   closeNoteCountersignEntries,
   closeNoteReturnedEntries,
+  isNoteReviewer,
   noteAuthorId,
   noteLabelOf,
 } from "../fhir/countersignHelpers";
 import { isPatientMismatch } from "../fhir/patientHelpers";
-import { isNursingRoleCode, parsePractitionerRole } from "../fhir/practitionerRoleHelpers";
+import {
+  isNursingRoleCode,
+  isProxyNoteRoleCode,
+  parsePractitionerRole,
+} from "../fhir/practitionerRoleHelpers";
+import { buildNoteProvenanceEntry } from "../fhir/provenanceHelpers";
 import { useLoginAutofillSource } from "../hooks/useLoginAutofillSource";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
@@ -56,6 +66,7 @@ export function ClinicalNoteCreatePanel({
   // administrator など Practitioner 未紐付けのアカウントでは validate で保存を止める。
   const { practitionerId, practitioner } = useCurrentPractitioner();
   // 記録した診療科。ヘッダーで選択中の科を焼き付ける(オーダーの依頼科と同じ扱い)。
+  // 代行入力では、ヘッダーで選んだ指示医師が記録の作成者になる。
   const orderContext = useOrderContext();
   // 研修医・学生の記録は印を付け、確定したら指導医あての承認待ちを同じ transaction で作る。
   const countersign = useCountersignContext();
@@ -70,25 +81,51 @@ export function ClinicalNoteCreatePanel({
   const defaultTitle = roleCode
     ? titles.data?.items.find((t) => t.role_code === roleCode)
     : undefined;
+  // 事務系の職種は代行入力。指示医師の記録として書き、指示医師の承認待ちにする。
+  const proxy = isProxyNoteRoleCode(roleCode);
 
   function handleSubmit(values: ClinicalNoteFormValues) {
-    const error = validateClinicalNote(values, practitionerId);
+    const error =
+      validateClinicalNote(values, practitionerId) ??
+      (proxy && !orderContext.practitionerId ? "カルテ画面のヘッダーで指示医師を選んでください。" : null);
     if (error) {
       setValidationError(error);
       return;
     }
     setValidationError(null);
-    const trainee = Boolean(countersign.traineeLevel) && countersign.enterer;
+    const enterer = countersign.enterer;
+    const trainee = !proxy && Boolean(countersign.traineeLevel) && enterer;
+    const proxyAuthor: fhir4.Reference | undefined = proxy
+      ? {
+          reference: `Practitioner/${orderContext.practitionerId}`,
+          display: orderContext.practitionerName || undefined,
+        }
+      : undefined;
     const save = buildClinicalNote(values, {
       patientId,
       practitioner,
       department: orderContext,
       nursing: isNursingRoleCode(roleCode),
       countersign: Boolean(trainee),
+      proxy,
+      proxyAuthor,
     });
     const fullUrl = `urn:uuid:${crypto.randomUUID()}`;
     const entries = [...save.entries];
-    if (trainee && save.composition.status === "final") {
+    if (proxyAuthor && enterer) {
+      entries.push(buildNoteProvenanceEntry(fullUrl, proxyAuthor, "CREATE", enterer));
+      if (save.composition.status === "final") {
+        entries.push(
+          buildNoteProxyApprovalEntry({
+            focusReference: fullUrl,
+            patientId,
+            noteLabel: noteLabelOf(save.composition),
+            author: proxyAuthor,
+            enterer,
+          }),
+        );
+      }
+    } else if (trainee && save.composition.status === "final") {
       entries.push(
         ...buildNoteCountersignEntries({
           focusReference: fullUrl,
@@ -132,6 +169,8 @@ interface ClinicalNoteEditPanelProps {
 
 export function ClinicalNoteEditPanel({ patientId, noteId, onSaved }: ClinicalNoteEditPanelProps) {
   const { data: result, isLoading, error } = useEditSnapshot(useClinicalNote(noteId), noteId);
+  const login = useLoginAutofillSource();
+  const proxy = isProxyNoteRoleCode(login.source?.role ? parsePractitionerRole(login.source.role).roleCode : "");
   const note = result?.data;
   const patientMismatch = isPatientMismatch(patientId, note?.subject);
 
@@ -139,7 +178,7 @@ export function ClinicalNoteEditPanel({ patientId, noteId, onSaved }: ClinicalNo
     <>
       <ErrorBanner error={error} />
 
-      {isLoading ? (
+      {isLoading || !login.ready ? (
         <p>読み込み中...</p>
       ) : patientMismatch ? (
         <p className="patient-table__empty">指定された診療記録は別の患者のものです。</p>
@@ -149,6 +188,7 @@ export function ClinicalNoteEditPanel({ patientId, noteId, onSaved }: ClinicalNo
             patientId={patientId}
             note={note}
             etag={result?.etag ?? ""}
+            proxy={proxy}
             onSaved={onSaved}
           />
         )
@@ -162,11 +202,14 @@ function EditForm({
   patientId,
   note,
   etag,
+  proxy,
   onSaved,
 }: {
   patientId: string;
   note: fhir4.Composition;
   etag: string;
+  /** 事務系の職種のログイン(代行入力)。 */
+  proxy: boolean;
   onSaved: () => void;
 }) {
   const [initialValues] = useState(() => parseClinicalNoteForm(note));
@@ -179,7 +222,7 @@ function EditForm({
   // 研修医の記録のカウンターサイン。研修医本人が確定し直せばまた承認待ちに、
   // 指導医が直して保存すればその内容で承認済みにする(修正承認)。
   const countersign = useCountersignContext();
-  const noteTasks = useNoteTasks(isCountersignNote(note) ? note.id : undefined);
+  const noteTasks = useNoteTasks(requiresNoteApproval(note) || proxy ? note.id : undefined);
 
   // 確定済み(final/amended)の編集は保存で amended になる。ステータス選択は出さない。
   const statusLocked = note.status !== "preliminary";
@@ -195,13 +238,39 @@ function EditForm({
     setConflict(false);
     // 編集でも医療従事者を渡す。作成者(author)は既存を保つが、確定の署名は
     // 「今その内容に責任を負う人」なので、修正した本人に更新する。
-    const save = buildClinicalNote(values, { patientId, practitioner, existing: note });
+    const actor = countersign.enterer;
+    const author = note.author?.[0];
+    // 事務系の職種の編集は代行入力。記録は作成者(指示医師)の承認待ちに戻る。
+    const proxyEdit =
+      proxy && Boolean(actor && author?.reference) && author?.reference !== `Practitioner/${actor?.practitionerId}`;
+    const save = buildClinicalNote(values, { patientId, practitioner, existing: note, proxy: proxyEdit });
     let composition = save.composition;
     const entries = [...save.entries];
-    const actor = countersign.enterer;
-    if (isCountersignNote(note) && actor && composition.status !== "preliminary") {
-      const authorId = noteAuthorId(note);
-      const tasks = noteTasks.data ?? [];
+    const authorId = noteAuthorId(note);
+    const tasks = noteTasks.data ?? [];
+    if (proxyEdit && actor && author) {
+      // 代行入力の編集。入力者を来歴に残し、確定していれば前の承認待ち・差戻しを閉じて出し直す。
+      entries.push(buildNoteProvenanceEntry(`Composition/${note.id}`, author, "UPDATE", actor));
+      if (composition.status !== "preliminary") {
+        entries.push(...closeNoteReturnedEntries(tasks, actor));
+        entries.push(...closeNoteCountersignEntries(tasks, actor, NOTE_PROXY_APPROVAL_NOTE));
+        entries.push(
+          buildNoteProxyApprovalEntry({
+            focusReference: `Composition/${note.id}`,
+            patientId,
+            noteLabel: noteLabelOf(composition),
+            author,
+            enterer: actor,
+            encounter: composition.encounter,
+          }),
+        );
+      }
+    } else if (isProxyEntryNote(note) && actor && composition.status !== "preliminary") {
+      // 指示医師本人が直して保存したら、その内容に本人の署名(legal)が付いて承認済みになる。
+      if (authorId === actor.practitionerId) {
+        entries.push(...closeNoteCountersignEntries(tasks, actor, NOTE_PROXY_APPROVAL_NOTE));
+      }
+    } else if (isCountersignNote(note) && actor && composition.status !== "preliminary") {
       if (authorId === actor.practitionerId) {
         // 研修医本人の確定し直し。差戻しを閉じ、前の承認待ちを取り下げて出し直す。
         entries.push(...closeNoteReturnedEntries(tasks, actor));
@@ -246,10 +315,9 @@ function EditForm({
       {statusLocked && (
         <p className="clinical-note-edit__hint">
           確定済みの記録です。保存するとステータスは「修正済み」になります。
-          {isCountersignNote(note) &&
-            countersign.practitionerId !== noteAuthorId(note) &&
-            countersign.trainees.has(noteAuthorId(note)) &&
-            "保存した内容でカウンターサインします。"}
+          {!proxy &&
+            isNoteReviewer(note, countersign.practitionerId, countersign.trainees) &&
+            (isProxyEntryNote(note) ? "保存した内容で承認します。" : "保存した内容でカウンターサインします。")}
         </p>
       )}
       <ClinicalNoteForm

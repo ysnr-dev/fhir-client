@@ -3,10 +3,10 @@ import { useEncounter } from "../api/queries";
 import { NoteCountersignPanel } from "./NoteCountersignPanel";
 import {
   clinicalNoteAttestation,
-  isCountersignNote,
   isDischargeSummary,
   isNursingSummary,
   noteBodySections,
+  requiresNoteApproval,
   sectionResponseId,
   sectionTitle,
   stripSchemaImageNotes,
@@ -69,8 +69,8 @@ export function ClinicalNoteDetailPanel({
         </dl>
       </fieldset>
 
-      {/* 研修医・学生の記録は指導医のカウンターサインの状態と操作を続けて出す。 */}
-      {!hideCountersign && isCountersignNote(note) && <NoteCountersignPanel note={note} />}
+      {/* 研修医・学生の記録と代行入力の記録は、承認の状態と操作を続けて出す。 */}
+      {!hideCountersign && requiresNoteApproval(note) && <NoteCountersignPanel note={note} />}
 
       {(isDischargeSummary(note) || isNursingSummary(note)) && (
         <AdmissionInfo encounterId={dischargeSummaryEncounterId(note)} />
