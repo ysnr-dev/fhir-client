@@ -187,7 +187,7 @@ export function MedicalManagementOrderForm({
           <p className="error-banner__line error-banner__line--error">{shownError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
       <ErrorBanner error={master.error ?? records.error ?? documents.error} />
       <AdvisoryNotice advisories={session.advisories} />
 

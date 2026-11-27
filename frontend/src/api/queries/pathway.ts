@@ -227,7 +227,7 @@ export function useActivePathwaysByPatient(patientIds: string[]) {
  */
 export function useShiftPathwaySchedule() {
   const queryClient = useQueryClient();
-  const withOrderProvenance = useWithOrderProvenance();
+  const withOrderProvenance = useWithOrderProvenance({ existingOrders: true });
   return useMutation({
     mutationFn: (bundle: fhir4.Bundle) => postBundle(withOrderProvenance(bundle)),
     onSuccess: () => {

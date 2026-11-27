@@ -80,7 +80,7 @@ export function BroughtMedicationForm({
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
 
       <fieldset>
         <legend>聞き取り</legend>

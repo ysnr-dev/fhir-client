@@ -72,7 +72,7 @@ export function DepartmentForm({
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
 
       {!self.selfOrganizationId && (
         <label>

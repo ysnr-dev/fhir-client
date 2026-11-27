@@ -127,7 +127,7 @@ export function InfectionForm({
         </div>
       )}
 
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
 
       <div className="patient-fields__actions">
         <button type="submit" disabled={submitting}>

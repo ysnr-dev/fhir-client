@@ -91,7 +91,7 @@ export function PatientForm({
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
 
       <fieldset className="patient-fields__group-box">
         <legend>属性</legend>

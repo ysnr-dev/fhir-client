@@ -93,7 +93,7 @@ export function useSaveNursingProblem() {
 /** 評価・取消。解決・取消では展開した看護指示も閉じるので、指示の来歴も残す。 */
 export function useCloseNursingProblem() {
   const queryClient = useQueryClient();
-  const withProvenance = useWithOrderProvenance();
+  const withProvenance = useWithOrderProvenance({ existingOrders: true });
   return useMutation({
     mutationFn: (bundle: fhir4.Bundle) => postBundle(withProvenance(bundle)),
     onSuccess: () => {

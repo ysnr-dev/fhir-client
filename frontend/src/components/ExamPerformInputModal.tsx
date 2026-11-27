@@ -418,7 +418,7 @@ export function ExamPerformInputModal({
           <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={2} />
         </label>
 
-        <ErrorBanner error={submitError} />
+        <ErrorBanner error={submitError} reveal />
 
         <div className="lab-order-item__actions">
           <button type="submit" disabled={submitting || dataset.isLoading}>

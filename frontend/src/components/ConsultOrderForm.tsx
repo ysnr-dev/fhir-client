@@ -160,7 +160,7 @@ export function ConsultOrderForm({
           <p className="error-banner__line error-banner__line--error">{shownError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
       <ErrorBanner error={departments.error} />
 
       {/* 依頼先。科は必須、医師の指名は任意(一覧の軸は科なので、指名しても

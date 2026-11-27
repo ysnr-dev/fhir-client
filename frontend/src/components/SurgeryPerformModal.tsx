@@ -570,7 +570,7 @@ export function SurgeryPerformInputModal({
           />
         </fieldset>
 
-        <ErrorBanner error={submitError} />
+        <ErrorBanner error={submitError} reveal />
 
         <div className="lab-order-item__actions">
           <button type="submit" disabled={submitting}>

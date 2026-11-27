@@ -105,7 +105,7 @@ export function KarteFileUploadForm({
 
   return (
     <div className="karte-file-form">
-      <ErrorBanner error={createFiles.error} />
+      <ErrorBanner error={createFiles.error} reveal />
       {message && (
         <div className="error-banner" role="alert">
           <p className="error-banner__line error-banner__line--error">{message}</p>

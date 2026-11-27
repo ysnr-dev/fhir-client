@@ -180,7 +180,7 @@ export function PractitionerForm({
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
 
       <fieldset>
         <legend>氏名(漢字・必須)</legend>

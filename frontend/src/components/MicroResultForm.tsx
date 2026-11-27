@@ -345,7 +345,7 @@ export function MicroResultForm({
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
       <ErrorBanner
         error={specimenTypes.error ?? frequentOrganisms.error ?? frequentDrugs.error ?? methods.error}
       />

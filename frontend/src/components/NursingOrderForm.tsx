@@ -132,7 +132,7 @@ export function NursingOrderForm({
             <p className="error-banner__line error-banner__line--error">{shownError}</p>
           </div>
         )}
-        <ErrorBanner error={submitError} />
+        <ErrorBanner error={submitError} reveal />
 
         <fieldset>
           <legend>{fieldAlert.label("lines", "指示")}</legend>

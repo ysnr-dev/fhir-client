@@ -122,7 +122,7 @@ export function QuestionnaireEditor({
             <p className="error-banner__line error-banner__line--error">{validationError}</p>
           </div>
         )}
-        <ErrorBanner error={submitError} />
+        <ErrorBanner error={submitError} reveal />
         <ErrorBanner error={categoriesError} />
 
         <fieldset id="qe-section-meta" className="qe-section">

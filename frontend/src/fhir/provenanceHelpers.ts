@@ -167,6 +167,11 @@ export function buildOrderProvenanceEntry(
   return provenanceEntry(found.targets, found.requester, activity, enterer);
 }
 
+/** 依頼医師(requester)を持たないオーダーのヘッダを書こうとしているか。 */
+export function hasOrderWithoutRequester(bundle: fhir4.Bundle): boolean {
+  return (bundle.entry ?? []).some((entry) => isHeaderEntry(entry) && !entry.resource.requester?.reference);
+}
+
 /**
  * 登録・編集の Bundle で来歴の target にするもの(ヘッダ全部と MedicationRequest)と、
  * ヘッダに保存される指示医師。削除だけの Bundle や requester の無いオーダーは null。

@@ -84,7 +84,7 @@ export function ScheduleForm({
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
 
       <label>
         <span className="qp-field__label">

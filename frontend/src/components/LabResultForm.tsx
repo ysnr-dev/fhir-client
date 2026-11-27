@@ -323,7 +323,7 @@ export function LabResultForm({
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
       <ErrorBanner error={expansion.error} />
 
       <fieldset>

@@ -110,7 +110,7 @@ export function RehabOrderForm({
           <p className="error-banner__line error-banner__line--error">{shownError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
 
       <fieldset>
         <legend>リハビリ内容</legend>

@@ -458,7 +458,7 @@ export function MealOrderForm({
           <p className="error-banner__line error-banner__line--error">{shownError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
       <AdvisoryNotice advisories={session.advisories} />
       <ErrorBanner
         error={diets.error ?? staples.error ?? sideDishForms.error ?? mealCategories.error}

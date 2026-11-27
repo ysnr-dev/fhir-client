@@ -354,7 +354,7 @@ export function SurgeryOrderForm({
             <p className="error-banner__line error-banner__line--error">{shownError}</p>
           </div>
         )}
-        <ErrorBanner error={submitError} />
+        <ErrorBanner error={submitError} reveal />
         <ErrorBanner error={departments.error ?? locations.error} />
 
         <fieldset>

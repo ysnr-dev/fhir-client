@@ -181,7 +181,7 @@ export function ClinicalNoteForm({
       className={`patient-form clinical-note-form${values.mode === "free" ? " clinical-note-form--free" : ""}`}
       onSubmit={handleSubmit}
     >
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
       {validationError && (
         <div className="error-banner" role="alert">
           <p className="error-banner__line error-banner__line--error">{validationError}</p>

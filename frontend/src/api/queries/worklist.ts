@@ -340,7 +340,7 @@ export async function deleteOrderWithItems(srId: string, options: DeleteOrderOpt
  */
 export function useScheduleExamOrder() {
   const queryClient = useQueryClient();
-  const withProvenance = useWithOrderProvenance();
+  const withProvenance = useWithOrderProvenance({ existingOrders: true });
   return useMutation({
     mutationFn: (args: {
       order: fhir4.ServiceRequest;

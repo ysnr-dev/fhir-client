@@ -219,7 +219,7 @@ export function MicroOrderForm({
           <p className="error-banner__line error-banner__line--error">{shownError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
       <ErrorBanner
         error={specimenTypes.error ?? sites.error ?? methods.error ?? orderItems.error}
       />

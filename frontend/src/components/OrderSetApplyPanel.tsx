@@ -432,7 +432,7 @@ function OrderSetApplyForms({
           <p className="error-banner__line error-banner__line--error">{error}</p>
         </div>
       )}
-      <ErrorBanner error={create.error} />
+      <ErrorBanner error={create.error} reveal />
 
       <div className="prescription-form__submit order-set-apply__submit">
         <button type="button" onClick={handleRegister} disabled={create.isPending || includedCount === 0}>

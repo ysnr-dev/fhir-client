@@ -525,7 +525,7 @@ export function TransfusionOrderForm({
           <p className="error-banner__line error-banner__line--error">{shownError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
       <ErrorBanner error={products.error} />
       <AdvisoryNotice advisories={session.advisories} />
 

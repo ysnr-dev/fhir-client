@@ -733,7 +733,7 @@ export function EndoscopyOrderForm({
             <p className="error-banner__line error-banner__line--error">{shownError}</p>
           </div>
         )}
-        <ErrorBanner error={submitError} />
+        <ErrorBanner error={submitError} reveal />
         <ErrorBanner error={layouts.error ?? setMembers.error ?? catalog.error} />
         <AdvisoryNotice advisories={session.advisories} />
 

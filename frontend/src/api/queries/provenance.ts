@@ -3,6 +3,7 @@ import {
   buildActivityProvenanceEntry,
   buildAdvisoryOverrideProvenanceEntry,
   buildOrderProvenanceEntry,
+  hasOrderWithoutRequester,
   type OrderActivity,
   type OrderEnterer,
 } from "../../fhir/provenanceHelpers";
@@ -20,6 +21,8 @@ export function useOrderEnterer(): OrderEnterer | null {
   return useCountersignContext().enterer;
 }
 
+const MISSING_REQUESTER_MESSAGE = "カルテ画面のヘッダーで依頼医師を選んでください。";
+
 /**
  * オーダーの登録・編集 Bundle に「誰が入力したか」の Provenance を 1 件足す。
  *
@@ -28,10 +31,26 @@ export function useOrderEnterer(): OrderEnterer | null {
  * fhir/*.ts は React 非依存でログインユーザーを見られない。そこで登録(useCreatePrescription)と
  * 各種別の更新フックが、組み立て済みの Bundle をこれに通してから POST する
  * (postBundle はマスタ・予約枠まで通るので、そこに仕込むのは広すぎる)。
+ *
+ * 依頼医師を持たないオーダーを書こうとしたら例外を投げて登録を止める(mutation のエラーとしてフォームに出る)。
  */
-export function useWithOrderProvenance(): (bundle: fhir4.Bundle) => fhir4.Bundle {
+export function useWithOrderProvenance(
+  options: {
+    /**
+     * 既にあるオーダーを読んだまま書き戻す操作(予約・日程の変更)。依頼医師はフォームから組み直さないので、
+     * 依頼医師を持たない既存のオーダーでも止めない。
+     */
+    existingOrders?: boolean;
+  } = {},
+): (bundle: fhir4.Bundle) => fhir4.Bundle {
   const enterer = useOrderEnterer();
   return (bundle) => {
+    // 依頼医師の無いオーダーは誰の指示か分からず、来歴も承認待ちも付けられない。医師のログインは
+    // 本人が依頼医師に入るので、止まるのは指示医師を選んでいない代行入力。
+    if (enterer && !options.existingOrders && hasOrderWithoutRequester(bundle)) {
+      takeStagedAdvisoryOverrides();
+      throw new Error(MISSING_REQUESTER_MESSAGE);
+    }
     // フォームが登録の直前に置いた、無視した警告(docs/advisory-design.md §2.8)。来歴を付けない
     // 登録でも取り出して捨てる(次の登録に持ち越さない)。
     const overrides = takeStagedAdvisoryOverrides();

@@ -280,7 +280,7 @@ export function pendingRegimenOrders(targets: RegimenDayOrder[]): RegimenDayOrde
  */
 export function useMoveRegimenDays() {
   const queryClient = useQueryClient();
-  const withProvenance = useWithOrderProvenance();
+  const withProvenance = useWithOrderProvenance({ existingOrders: true });
   return useMutation({
     mutationFn: async ({
       targets,

@@ -103,7 +103,7 @@ export function ExamReportForm({
             <p className="error-banner__line error-banner__line--error">{imageError}</p>
           </div>
         )}
-        <ErrorBanner error={submitError} />
+        <ErrorBanner error={submitError} reveal />
 
         <form
           id={formId}

@@ -789,7 +789,7 @@ function RegimenApplyForm({
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError ?? labResults.error} />
+      <ErrorBanner error={submitError ?? labResults.error} reveal />
 
       <AdvisoryNotice advisories={unscopedAdvisories(session.advisories)} />
       <RegimenLabCheck checks={checks} summary={checkSummary} />

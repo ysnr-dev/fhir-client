@@ -89,7 +89,7 @@ export function DischargeSummaryForm({
   return (
     <>
       <form className="patient-form clinical-note-form" onSubmit={handleSubmit}>
-        <ErrorBanner error={submitError} />
+        <ErrorBanner error={submitError} reveal />
         {validationError && (
           <div className="error-banner" role="alert">
             <p className="error-banner__line error-banner__line--error">{validationError}</p>

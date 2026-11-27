@@ -212,7 +212,7 @@ export function DialysisOrderForm({
             <p className="error-banner__line error-banner__line--error">{shownError}</p>
           </div>
         )}
-        <ErrorBanner error={submitError} />
+        <ErrorBanner error={submitError} reveal />
 
         <fieldset>
           <legend>透析内容</legend>

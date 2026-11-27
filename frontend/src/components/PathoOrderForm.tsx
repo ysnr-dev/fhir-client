@@ -251,7 +251,7 @@ export function PathoOrderForm({
           <p className="error-banner__line error-banner__line--error">{shownError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
       <ErrorBanner error={methods.error} />
 
       <fieldset>

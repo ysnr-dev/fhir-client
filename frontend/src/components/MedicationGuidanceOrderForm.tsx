@@ -95,7 +95,7 @@ export function MedicationGuidanceOrderForm({
           <p className="error-banner__line error-banner__line--error">{shownError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
 
       <fieldset>
         <legend>指導内容</legend>

@@ -301,7 +301,7 @@ export function OralExamForm({
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
         </div>
       )}
-      <ErrorBanner error={submitError} />
+      <ErrorBanner error={submitError} reveal />
 
       <div className="patient-fields__actions">
         <button type="submit" disabled={submitting}>

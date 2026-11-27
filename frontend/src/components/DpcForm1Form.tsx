@@ -245,7 +245,7 @@ export function DpcForm1Form({
   return (
     <>
       <form className="patient-form dpc-form1" onSubmit={handleSubmit}>
-        <ErrorBanner error={submitError} />
+        <ErrorBanner error={submitError} reveal />
         <ErrorBanner error={conditions.error ?? mdc6.error ?? stem7.error} />
         {validationErrors.length > 0 && (
           <div className="error-banner" role="alert" ref={errorRef}>
