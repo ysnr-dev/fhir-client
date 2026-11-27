@@ -210,7 +210,8 @@ FHIR では職種・所属は Practitioner ではなく `PractitionerRole` に�
 `organization` の参照先だけでは判別できないためです。カルテ画面ヘッダーの依頼科・依頼医師
 （`OrderContextPicker`）は、この診療科ロールと自院設定から選択肢を組み立てます。医師以外の
 ログインは代行入力として指示医師も選び、入力した本人と指示医師の承認は `Provenance` に残します
-（「代行入力の記録と承認」）。
+（「代行入力の記録と承認」）。代行入力の選択メニューは「診療科」「医師」の 2 列で、左の列で科を選ぶと
+右の列にその科の医師が並びます。医師を選ぶまでは見出しに「医師未選択」と出ます。
 
 - 職種は `PractitionerRole.code`。コードは独自の CodeSystem
   `http://fhir-client.local/CodeSystem/practitioner-role` で、**HPKI（厚労省認可、MEDIS 運営）が

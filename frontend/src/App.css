@@ -127,16 +127,51 @@
   overflow-y: auto;
 }
 
-.order-context__menu .order-context__dept {
+/* 代行入力は診療科と医師を左右の列に分ける(左で科を開き、右でその科の医師を選ぶ)。
+   後ろにある .row-menu__items の指定を上書きするため詳細度を 2 クラスに上げている。 */
+.order-context__menu.order-context__menu--split {
+  flex-direction: row;
+  align-items: stretch;
+  min-width: 360px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.order-context__column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.order-context__menu--split .order-context__column {
+  flex: 1 1 0;
+  padding: 4px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.order-context__menu--split .order-context__column + .order-context__column {
+  border-left: 1px solid var(--border);
+}
+
+.order-context__heading {
+  margin: 0;
+  padding: 4px 12px 6px;
+  font-size: 12px;
+  color: var(--text);
+  opacity: 0.7;
+}
+
+.order-context__menu .row-menu__item.order-context__dept {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.order-context__menu .order-context__doctor {
-  padding-left: 24px;
-  font-size: 13px;
+/* 右の列に医師を出している科。 */
+.order-context__menu .row-menu__item.order-context__dept--open {
+  background: var(--accent-bg);
 }
 
 .order-context__menu .order-context__item--active {

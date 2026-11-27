@@ -25,7 +25,7 @@ import {
 // カルテ画面ヘッダーの「依頼科 / 依頼医師」。オーダーの依頼元をここで切り替える。
 //
 //   医師・歯科医師 … 依頼医師は本人なので依頼科だけを選ぶ(初期値は既定診療科)。
-//   それ以外       … 代行入力。依頼科を開くとその科の医師が出る階層選択。
+//   それ以外       … 代行入力。左の列で依頼科、右の列でその科の医師を選ぶ。
 //
 // 常時出ている表示なので、プルダウンではなく枠線のないテキストとして置き、
 // クリック(またはマウスオーバー)でメニューを開く。
@@ -158,7 +158,7 @@ export function OrderContextPicker() {
       setOpen(false);
       return;
     }
-    // 代行入力は科を変えたら指示医師を選び直す。同じ科なら開閉だけ切り替える。
+    // 代行入力は科を変えたら指示医師を選び直す。右の列にその科の医師を出す。
     const changed = current.departmentId !== department.id;
     update({
       ...current,
@@ -166,7 +166,7 @@ export function OrderContextPicker() {
       departmentName: department.name,
       ...(changed ? { practitionerId: "", practitionerName: "" } : {}),
     });
-    setExpandedId((id) => (id === department.id ? "" : department.id));
+    setExpandedId(department.id);
   }
 
   function selectDoctor(department: DepartmentOption, doctor: fhir4.Practitioner) {
@@ -187,7 +187,10 @@ export function OrderContextPicker() {
       ? practitionerDisplayName(practitioner)
       : value.practitionerName;
 
-  const summary = [value.departmentName || "診療科未選択", doctorName]
+  const expandedDepartment = departments.find((department) => department.id === expandedId);
+
+  // 代行入力は指示医師まで選んで初めてオーダーを登録できるので、未選択を見出しに出す。
+  const summary = [value.departmentName || "診療科未選択", doctorName || (isDoctor ? "" : "医師未選択")]
     .filter(Boolean)
     .join(" | ");
 
@@ -202,13 +205,20 @@ export function OrderContextPicker() {
         aria-haspopup="menu"
         aria-expanded={open}
         title={isDoctor ? "依頼科を選択" : "依頼科・依頼医師(指示医師)を選択"}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          // 開いたときは選択中の科の医師を右の列に出しておく。
+          setExpandedId(value.departmentId);
+          setOpen((v) => !v);
+        }}
       >
         {summary} <span aria-hidden="true">▾</span>
       </button>
 
       {open && (
-        <div className="row-menu__items order-context__menu" role="menu">
+        <div
+          className={`row-menu__items order-context__menu${isDoctor ? "" : " order-context__menu--split"}`}
+          role="menu"
+        >
           {departments.length === 0 ? (
             <p className="order-context__empty">
               {facilityDepartments.isPending || practitionerRoles.isPending
@@ -216,31 +226,41 @@ export function OrderContextPicker() {
                 : "選択できる診療科がありません"}
             </p>
           ) : (
-            departments.map((department) => (
-              <div key={department.id} className="order-context__group">
-                <button
-                  type="button"
-                  className={`row-menu__item order-context__dept${
-                    value.departmentId === department.id ? " order-context__item--active" : ""
-                  }`}
-                  aria-expanded={isDoctor ? undefined : expandedId === department.id}
-                  onClick={() => selectDepartment(department)}
-                >
-                  <span>{department.name}</span>
-                  {!isDoctor && (
-                    <span aria-hidden="true">{expandedId === department.id ? "▾" : "▸"}</span>
-                  )}
-                </button>
-                {!isDoctor && expandedId === department.id && (
-                  <DepartmentDoctorList
-                    department={department}
-                    facilityId={facilityId}
-                    selectedId={value.practitionerId}
-                    onSelect={selectDoctor}
-                  />
-                )}
+            <>
+              {/* 代行入力は左の列で科、右の列でその科の医師を選ぶ。医師のログインは科の列だけ。 */}
+              <div className="order-context__column">
+                {!isDoctor && <p className="order-context__heading">診療科</p>}
+                {departments.map((department) => (
+                  <button
+                    key={department.id}
+                    type="button"
+                    className={`row-menu__item order-context__dept${
+                      value.departmentId === department.id ? " order-context__item--active" : ""
+                    }${!isDoctor && expandedId === department.id ? " order-context__dept--open" : ""}`}
+                    aria-expanded={isDoctor ? undefined : expandedId === department.id}
+                    onClick={() => selectDepartment(department)}
+                  >
+                    <span>{department.name}</span>
+                    {!isDoctor && <span aria-hidden="true">▸</span>}
+                  </button>
+                ))}
               </div>
-            ))
+              {!isDoctor && (
+                <div className="order-context__column">
+                  <p className="order-context__heading">医師</p>
+                  {expandedDepartment ? (
+                    <DepartmentDoctorList
+                      department={expandedDepartment}
+                      facilityId={facilityId}
+                      selectedId={value.departmentId === expandedDepartment.id ? value.practitionerId : ""}
+                      onSelect={selectDoctor}
+                    />
+                  ) : (
+                    <p className="order-context__empty">診療科を選択</p>
+                  )}
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
@@ -248,7 +268,7 @@ export function OrderContextPicker() {
   );
 }
 
-// 展開した診療科にぶら下がる医師。開いたときだけ取りに行く。
+// 左の列で開いた診療科の医師。開いたときだけ取りに行く。
 function DepartmentDoctorList({
   department,
   facilityId,
@@ -267,7 +287,7 @@ function DepartmentDoctorList({
   if (doctors.length === 0) return <p className="order-context__empty">医師の登録がありません</p>;
 
   return (
-    <div className="order-context__doctors">
+    <>
       {doctors.map((doctor) => (
         <button
           key={doctor.id}
@@ -280,6 +300,6 @@ function DepartmentDoctorList({
           {practitionerDisplayName(doctor)}
         </button>
       ))}
-    </div>
+    </>
   );
 }
