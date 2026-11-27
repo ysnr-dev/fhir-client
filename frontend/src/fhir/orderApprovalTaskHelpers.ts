@@ -7,6 +7,12 @@ import {
   taskPatientId,
   type NotificationRowBase,
 } from "./notificationHelpers";
+import {
+  ACTIVITY_INPUT,
+  ORDER_APPROVAL_TASK_CODE,
+  TRAINEE_INPUT,
+  isTraineeApprovalTask,
+} from "./orderProxyEntererHelpers";
 import { orderSetOf } from "./orderSetHelpers";
 import { orderContextSummary, orderRequester } from "./orderHeader";
 import {
@@ -33,16 +39,14 @@ import { orderDay } from "./shared";
 // 一覧に出す情報(種別・開始日・依頼科/依頼医師・入力者)は Task.input と requester から
 // 読めるようにしてある。一覧から Provenance やオーダーを引き直さずに済ませるため。
 
-export const ORDER_APPROVAL_TASK_CODE = { code: "order-approval", display: "オーダー承認" };
+export { ORDER_APPROVAL_TASK_CODE, isTraineeApprovalTask };
 
 // Task.input のキー名。
-const ACTIVITY_INPUT = "活動";
 const KIND_INPUT = "種別";
 const ORDER_INPUT = "対象オーダー";
 const DAY_INPUT = "開始日";
 const CONTEXT_INPUT = "依頼";
 const ORDER_SET_INPUT = "セット";
-const TRAINEE_INPUT = "研修医";
 
 type OrderKind = ReturnType<typeof orderKindOf>;
 
@@ -161,11 +165,6 @@ export function buildOrderApprovalTaskEntries(
     }),
     request: { method: "POST", url: "Task" },
   }));
-}
-
-/** 研修医・学生の活動の承認待ちか(代行入力の承認待ちと対応の文言を分ける)。 */
-export function isTraineeApprovalTask(task: fhir4.Task): boolean {
-  return Boolean(taskInputOf(task, TRAINEE_INPUT)?.valueString);
 }
 
 /** 登録・編集の Bundle からヘッダとその参照を集める(来歴の target と同じ単位)。 */

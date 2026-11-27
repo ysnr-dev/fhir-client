@@ -1,5 +1,7 @@
 import { rxInquiryBadge, rxInquiryTasksByOrderId } from "./rxInquiryHelpers";
 import { rxTasksByOrderId } from "./rxTaskHelpers";
+import { proxyEntererNamesByOrderId } from "./orderProxyEntererHelpers";
+import { proxyEntererNamesByTarget } from "./provenanceHelpers";
 import { epochOf, isDateOnly, localDay, WEEKDAY_LABELS, weekdayOf } from "../lib/dates";
 import {
   clinicalNoteProblem,
@@ -297,6 +299,8 @@ interface KarteItemBase {
   dateTime: string;
   /** 診療日パネルに出す見出し。 */
   label: string;
+  /** 代行入力した人の氏名(診療記録とオーダー)。代行入力でなければ無い。 */
+  proxyEntererName?: string;
 }
 
 export type KarteTimelineItem = KarteItemBase &
@@ -996,12 +1000,17 @@ export function buildKarteTimeline(input: KarteTimelineInput): KarteTimelineResu
     }
   }
 
+  // 代行入力の記録は来歴(入力した本人)が一緒に届く。
+  const noteEntererByReference = proxyEntererNamesByTarget(
+    pickByType<fhir4.Provenance>(noteResources, "Provenance"),
+  );
   const noteItems: KarteTimelineItem[] = compositions.map((note) => ({
     kind: "note",
     id: note.id ?? "",
     day: dayOf(note.date),
     dateTime: note.date ?? "",
     label: note.title || KARTE_KIND_LABELS.note,
+    proxyEntererName: noteEntererByReference.get(`Composition/${note.id}`),
     note,
   }));
 
@@ -1369,9 +1378,13 @@ export function buildKarteTimeline(input: KarteTimelineInput): KarteTimelineResu
   const adverseEventItems = input.adverseEvents.filter((r) => r.onset).map(adverseEventItem);
   const lineDrainItems = input.lineDrains.filter((r) => r.insertedAt).map(lineDrainItem);
 
+  // オーダーの代行入力者は、代行の活動にだけ作られる承認の通知から読む。
+  const orderEntererById = proxyEntererNamesByOrderId(tasks);
   const visible = [
     ...noteItems,
-    ...prescriptionItems,
+    ...prescriptionItems.map((item) =>
+      orderEntererById.has(item.id) ? { ...item, proxyEntererName: orderEntererById.get(item.id) } : item,
+    ),
     ...qrItems,
     ...vitalItems,
     ...pathwayEvaluationItems,

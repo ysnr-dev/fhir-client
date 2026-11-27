@@ -143,6 +143,11 @@ export function karteNoteParams(patientId: string | undefined): URLSearchParams 
   return params;
 }
 
+/** 代行入力の記録の入力者(来歴)を、記録と同じレスポンスで添えてもらう。来歴を持つのは代行入力の記録だけ。 */
+export function appendKarteNoteIncludes(params: URLSearchParams): void {
+  params.append("_revinclude", "Provenance:target");
+}
+
 /** カルテに出すオーダーの検索の基本条件。看護指示を除いたヘッダだけ(明細は includes で添える)。 */
 export function karteOrderParams(patientId: string | undefined): URLSearchParams {
   const params = new URLSearchParams();
@@ -165,6 +170,9 @@ export function appendKarteOrderIncludes(params: URLSearchParams): void {
   // 検体検査・放射線検査カードの進捗(依頼済・受付済・実施済・中止)と、
   // 放射線検査の実施記録。進捗の Task は部門で code が違うだけなので 1 つで足りる。
   params.append("_revinclude", "Task:focus");
+  // 代行入力の承認の通知(カードに出す代行入力者)。来歴は操作のたびに 1 件できるので添えず、
+  // 代行の活動にだけ作られる通知から入力者を読む。
+  params.append("_revinclude", "Task:based-on");
   params.append("_revinclude", "Procedure:based-on");
   // 手術カードの麻酔科術前診察。カルテのテンプレート回答は期間とページで区切って読むので、
   // 申込の日と離れた回答はそちらからは拾えない。
@@ -217,6 +225,7 @@ export function useKarteClinicalNotesInfinite(
       params.set("_count", String(KARTE_PAGE));
       params.set("_offset", String(pageParam));
       params.set("_sort", "-date");
+      appendKarteNoteIncludes(params);
       // _summary は付けない。カルテは本文を
       // 表示し、テンプレート回答の重複判定にも section の参照拡張が要るため。
       return searchResource<fhir4.Composition>("Composition", params);

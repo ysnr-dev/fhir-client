@@ -492,6 +492,26 @@ export function summarizeOrderProvenance(provenances: fhir4.Provenance[]): Order
   };
 }
 
+/**
+ * 代行入力した人の氏名を、対象の参照("Composition/abc")ごとに引けるようにする。
+ * 登録・編集のうち最後の代行の活動の入力者で、代行の活動が無い対象は入らない。
+ */
+export function proxyEntererNamesByTarget(provenances: fhir4.Provenance[]): Map<string, string> {
+  const result = new Map<string, string>();
+  const entries = provenances
+    .filter((p) => !isAdvisoryOverrideProvenance(p) && !isDeleteProvenance(p))
+    .filter((p) => ["CREATE", "UPDATE"].includes(provenanceActivity(p)) && isProxyProvenance(p))
+    .sort(byRecorded);
+  for (const provenance of entries) {
+    const name = agentName(agentOfType(provenance, ENTERER));
+    if (!name) continue;
+    for (const target of provenance.target ?? []) {
+      if (target.reference) result.set(target.reference, name);
+    }
+  }
+  return result;
+}
+
 /** 検索結果の Bundle から Provenance だけを取り出す。 */
 export function provenancesOf(bundle: fhir4.Bundle | undefined): fhir4.Provenance[] {
   return resourcesOfType<fhir4.Provenance>(bundle, "Provenance");

@@ -30,6 +30,7 @@ import { deleteRecordsByTarget, type DeleteRecord } from "../../fhir/provenanceH
 import { readTypeHistory } from "../fhirClient";
 import { hasNextPage, searchAllPages } from "./core";
 import {
+  appendKarteNoteIncludes,
   appendKarteOrderIncludes,
   karteNoteParams,
   karteOrderParams,
@@ -104,6 +105,7 @@ function kartePrintCriteria(patientId: string, from: string, to: string) {
 async function readKartePrintSource(patientId: string, from: string, to: string): Promise<KartePrintSource> {
   const { notes, orders, undatedOrders, responses, vitals } = kartePrintCriteria(patientId, from, to);
   notes.set("_sort", "date");
+  appendKarteNoteIncludes(notes);
   orders.set("_sort", "occurrence");
   appendKarteOrderIncludes(orders);
   undatedOrders.set("_sort", "authoredon");

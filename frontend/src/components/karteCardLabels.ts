@@ -56,6 +56,12 @@ export function cardTitle(item: KarteTimelineItem): string {
 }
 
 export function cardMeta(item: KarteTimelineItem): string {
+  return [cardBaseMeta(item), item.proxyEntererName ? `代行入力：${item.proxyEntererName}` : ""]
+    .filter(Boolean)
+    .join(" | ");
+}
+
+function cardBaseMeta(item: KarteTimelineItem): string {
   const time = clockTime(item.dateTime);
   // 記録系のカードも、オーダーの「依頼科 | 依頼医師」と同じ並びで診療科・記入者を出す。
   const draft = isKarteDraft(item);
