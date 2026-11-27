@@ -137,8 +137,11 @@ cd ../fhir-client-docs && docker compose run --rm docs build --strict           
   (strict ビルドでは出ない)。使われなくなった写真は消す。
 - 直したページはプレビュー(`docker compose up -d docs`、`http://localhost:8000/fhir-client-docs/`)で開き、
   写真と手順の対応・表・図の描画を見る。Mermaid は shadow DOM に描かれるので、自動化で待つときは `.mermaid svg` を当てにしない。
-- `git -C ../fhir-client-docs status --short` で、意図しない写真まで変わっていないかを見る
-  (ラベルの番号のように撮り直しのたびに変わる写真は、資料の `CLAUDE.md` に書いてある)。
+- 撮り直した写真は、見た目が変わっていなくても WebP の中身が変わる。`scripts/photo-diff.mjs [<シーン名>]` で
+  最後のコミットと画素で比べ、変わった割合の大きいものから開いて見る。並び順・時刻・番号の揺れだけで反映と関係の無い
+  写真は `git -C ../fhir-client-docs checkout -- <写真>` で戻し、差分を反映した変更に絞る
+  (止まらないかを確かめるためだけに流したシーンの写真は、まるごと戻してよい)。
+  前の写真の丸のずれなど、反映と別の不備に気づいたら報告に入れる。
 
 ## 7. 報告
 
