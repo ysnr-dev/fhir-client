@@ -1,0 +1,944 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "25675b10-0ef3-4425-83c4-c1f8c3015cca",
+        "display": "検査"
+      }
+    }
+  ],
+  "url": "http://fhir-client.local/Questionnaire/physio-abdus-report-01",
+  "version": "1.0.0",
+  "name": "PHY_ABUS_RPT_01",
+  "title": "腹部超音波 所見",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "生理検査の所見レポート(腹部超音波)の「所見」に貼るテンプレート。臓器ごとに所見を選び、大きさ・部位などを詳細に書く。記入しなかった臓器は所見の文面に出ない。判定はレポートの「判定」欄に書く。",
+  "item": [
+    {
+      "linkId": "grp-basic",
+      "type": "group",
+      "text": "検査条件",
+      "item": [
+        {
+          "linkId": "visibility",
+          "type": "choice",
+          "text": "描出",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "good",
+                "display": "良好"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "fair",
+                "display": "やや不良"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "poor",
+                "display": "不良"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "visibility-note",
+          "type": "string",
+          "text": "描出の制限",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "腸管ガス・体格などで描出が不十分だった臓器や部位。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-liver",
+      "type": "group",
+      "text": "肝臓",
+      "item": [
+        {
+          "linkId": "liver",
+          "type": "choice",
+          "text": "所見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "normal",
+                "display": "異常なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "enlarged",
+                "display": "腫大"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "atrophy",
+                "display": "萎縮"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "fatty",
+                "display": "脂肪肝"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "chronic",
+                "display": "慢性肝障害の所見"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "cyst",
+                "display": "嚢胞"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "hemangioma",
+                "display": "血管腫"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mass",
+                "display": "腫瘤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "liver-detail",
+          "type": "string",
+          "text": "詳細",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "腫瘤は区域・大きさ・エコーレベル・境界を書く。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-gallbladder",
+      "type": "group",
+      "text": "胆嚢",
+      "item": [
+        {
+          "linkId": "gallbladder",
+          "type": "choice",
+          "text": "所見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "normal",
+                "display": "異常なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "stone",
+                "display": "結石"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "polyp",
+                "display": "ポリープ"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "wall",
+                "display": "壁肥厚"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "enlarged",
+                "display": "腫大"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "sludge",
+                "display": "胆泥"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "removed",
+                "display": "摘出後"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "gallbladder-detail",
+          "type": "string",
+          "text": "詳細"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-bile-duct",
+      "type": "group",
+      "text": "胆管",
+      "item": [
+        {
+          "linkId": "bile-duct",
+          "type": "choice",
+          "text": "所見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "normal",
+                "display": "異常なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "dilated",
+                "display": "拡張"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "stone",
+                "display": "結石"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "cbd",
+          "type": "decimal",
+          "text": "総胆管径",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 50
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "bile-duct-detail",
+          "type": "string",
+          "text": "詳細"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-pancreas",
+      "type": "group",
+      "text": "膵臓",
+      "item": [
+        {
+          "linkId": "pancreas",
+          "type": "choice",
+          "text": "所見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "normal",
+                "display": "異常なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "poor",
+                "display": "描出不良"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "duct",
+                "display": "膵管拡張"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "cyst",
+                "display": "嚢胞"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mass",
+                "display": "腫瘤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "atrophy",
+                "display": "萎縮"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "mpd",
+          "type": "decimal",
+          "text": "主膵管径",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 30
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "pancreas-detail",
+          "type": "string",
+          "text": "詳細"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-spleen",
+      "type": "group",
+      "text": "脾臓",
+      "item": [
+        {
+          "linkId": "spleen",
+          "type": "choice",
+          "text": "所見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "normal",
+                "display": "異常なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "enlarged",
+                "display": "腫大"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "accessory",
+                "display": "副脾"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mass",
+                "display": "腫瘤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "spleen-detail",
+          "type": "string",
+          "text": "詳細"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-kidney-r",
+      "type": "group",
+      "text": "右腎",
+      "item": [
+        {
+          "linkId": "kidney-r",
+          "type": "choice",
+          "text": "所見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "normal",
+                "display": "異常なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "stone",
+                "display": "結石"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "cyst",
+                "display": "嚢胞"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "hydro",
+                "display": "水腎症"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "atrophy",
+                "display": "萎縮"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mass",
+                "display": "腫瘤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "kidney-r-detail",
+          "type": "string",
+          "text": "詳細"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-kidney-l",
+      "type": "group",
+      "text": "左腎",
+      "item": [
+        {
+          "linkId": "kidney-l",
+          "type": "choice",
+          "text": "所見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "normal",
+                "display": "異常なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "stone",
+                "display": "結石"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "cyst",
+                "display": "嚢胞"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "hydro",
+                "display": "水腎症"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "atrophy",
+                "display": "萎縮"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mass",
+                "display": "腫瘤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "kidney-l-detail",
+          "type": "string",
+          "text": "詳細"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-bladder",
+      "type": "group",
+      "text": "膀胱・前立腺・子宮",
+      "item": [
+        {
+          "linkId": "bladder",
+          "type": "choice",
+          "text": "所見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "normal",
+                "display": "異常なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "wall",
+                "display": "膀胱壁肥厚"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mass",
+                "display": "腫瘤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "prostate",
+                "display": "前立腺腫大"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "uterus",
+                "display": "子宮・付属器の異常"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "bladder-detail",
+          "type": "string",
+          "text": "詳細"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-aorta",
+      "type": "group",
+      "text": "腹部大動脈",
+      "item": [
+        {
+          "linkId": "aorta",
+          "type": "choice",
+          "text": "所見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "normal",
+                "display": "異常なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "aneurysm",
+                "display": "瘤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "plaque",
+                "display": "プラーク"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aorta-diameter",
+          "type": "decimal",
+          "text": "最大短径",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 100
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aorta-detail",
+          "type": "string",
+          "text": "詳細"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-other",
+      "type": "group",
+      "text": "腹水・その他",
+      "item": [
+        {
+          "linkId": "ascites",
+          "type": "choice",
+          "text": "腹水",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "small",
+                "display": "少量"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等量"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "large",
+                "display": "多量"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "lymph-node",
+          "type": "choice",
+          "text": "リンパ節腫大",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "present",
+                "display": "あり"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "other-detail",
+          "type": "text",
+          "text": "補足",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "前回との比較もここに書く。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

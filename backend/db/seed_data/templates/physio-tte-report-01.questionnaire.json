@@ -1,0 +1,1268 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "25675b10-0ef3-4425-83c4-c1f8c3015cca",
+        "display": "検査"
+      }
+    }
+  ],
+  "url": "http://fhir-client.local/Questionnaire/physio-tte-report-01",
+  "version": "1.0.0",
+  "name": "PHY_TTE_RPT_01",
+  "title": "心臓超音波 所見",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "生理検査の所見レポート(経胸壁心臓超音波)の「所見」に貼るテンプレート。左室の大きさと収縮能・拡張能、左房と大動脈、右心系、弁、心膜の順に計測値と評価を書く。E/A と E/e' は入力した値から自動で計算する。記入しなかった項目は所見の文面に出ない。判定はレポートの「判定」欄に書く。",
+  "item": [
+    {
+      "linkId": "grp-basic",
+      "type": "group",
+      "text": "検査条件",
+      "item": [
+        {
+          "linkId": "image-quality",
+          "type": "choice",
+          "text": "描出",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "good",
+                "display": "良好"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "fair",
+                "display": "やや不良"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "poor",
+                "display": "不良"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "rhythm",
+          "type": "choice",
+          "text": "調律",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "sinus",
+                "display": "洞調律"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "af",
+                "display": "心房細動"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "hr",
+          "type": "integer",
+          "text": "心拍数",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 300
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "回/分",
+                "display": "回/分"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-lv",
+      "type": "group",
+      "text": "左室",
+      "item": [
+        {
+          "linkId": "lvdd",
+          "type": "decimal",
+          "text": "LVDd",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 100
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "lvds",
+          "type": "decimal",
+          "text": "LVDs",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 100
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "ivst",
+          "type": "decimal",
+          "text": "IVSTd",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 50
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "pwt",
+          "type": "decimal",
+          "text": "LVPWTd",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 50
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "ef",
+          "type": "integer",
+          "text": "LVEF",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 100
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "%",
+                "display": "%"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "ef-method",
+          "type": "choice",
+          "text": "LVEF の計測法",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "simpson",
+                "display": "modified Simpson 法"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "teichholz",
+                "display": "Teichholz 法"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "visual",
+                "display": "目視"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "wall-motion",
+          "type": "choice",
+          "text": "壁運動",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "normal",
+                "display": "正常"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "regional",
+                "display": "局所壁運動異常"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "diffuse",
+                "display": "びまん性壁運動低下"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "grp-regional",
+              "type": "group",
+              "text": "局所壁運動異常",
+              "item": [
+                {
+                  "linkId": "wall-motion-site",
+                  "type": "string",
+                  "text": "部位",
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+                      "valueMarkdown": "冠動脈の支配域や AHA の区域で書く(例: 前壁中隔 seg 7・8 akinesis)。"
+                    }
+                  ]
+                }
+              ],
+              "enableWhen": [
+                {
+                  "question": "wall-motion",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "regional"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-diastolic",
+      "type": "group",
+      "text": "拡張能",
+      "item": [
+        {
+          "linkId": "e-wave",
+          "type": "integer",
+          "text": "E",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 300
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "cm/s",
+                "display": "cm/s"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "a-wave",
+          "type": "integer",
+          "text": "A",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 300
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "cm/s",
+                "display": "cm/s"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "e-a",
+          "type": "decimal",
+          "text": "E/A",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(descendants().where(linkId = 'e-wave').answer.value.first().exists() and descendants().where(linkId = 'a-wave').answer.value.first().exists() and descendants().where(linkId = 'a-wave').answer.value.first() > 0, (descendants().where(linkId = 'e-wave').answer.value.first() / descendants().where(linkId = 'a-wave').answer.value.first()).round(1), {})"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "dct",
+          "type": "integer",
+          "text": "DcT",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 1000
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "ms",
+                "display": "ms"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "e-prime",
+          "type": "decimal",
+          "text": "e'(中隔)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 50
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "cm/s",
+                "display": "cm/s"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "e-e-prime",
+          "type": "decimal",
+          "text": "E/e'",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(descendants().where(linkId = 'e-wave').answer.value.first().exists() and descendants().where(linkId = 'e-prime').answer.value.first().exists() and descendants().where(linkId = 'e-prime').answer.value.first() > 0, (descendants().where(linkId = 'e-wave').answer.value.first() / descendants().where(linkId = 'e-prime').answer.value.first()).round(1), {})"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-la",
+      "type": "group",
+      "text": "左房・大動脈",
+      "item": [
+        {
+          "linkId": "lad",
+          "type": "decimal",
+          "text": "LAD",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 100
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "lavi",
+          "type": "decimal",
+          "text": "LAVI",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 300
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mL/m2",
+                "display": "mL/m2"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aod",
+          "type": "decimal",
+          "text": "AoD",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 100
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-rv",
+      "type": "group",
+      "text": "右心系",
+      "item": [
+        {
+          "linkId": "tapse",
+          "type": "decimal",
+          "text": "TAPSE",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 50
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "trpg",
+          "type": "integer",
+          "text": "TRPG",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 200
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mmHg",
+                "display": "mmHg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "ivc",
+          "type": "decimal",
+          "text": "IVC 径",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 50
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "ivc-collapse",
+          "type": "choice",
+          "text": "IVC の呼吸性変動",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "normal",
+                "display": "50% 以上"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "reduced",
+                "display": "50% 未満"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-valve",
+      "type": "group",
+      "text": "弁",
+      "item": [
+        {
+          "linkId": "as",
+          "type": "choice",
+          "text": "大動脈弁狭窄",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "av-vmax",
+          "type": "decimal",
+          "text": "AV 最大血流速度",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 10
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "m/s",
+                "display": "m/s"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "av-mpg",
+          "type": "integer",
+          "text": "AV 平均圧較差",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 200
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mmHg",
+                "display": "mmHg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "ava",
+          "type": "decimal",
+          "text": "AVA",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 2
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 10
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "cm2",
+                "display": "cm2"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "ar",
+          "type": "choice",
+          "text": "大動脈弁逆流",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "trivial",
+                "display": "微量"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "ms",
+          "type": "choice",
+          "text": "僧帽弁狭窄",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "mr",
+          "type": "choice",
+          "text": "僧帽弁逆流",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "trivial",
+                "display": "微量"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "tr",
+          "type": "choice",
+          "text": "三尖弁逆流",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "trivial",
+                "display": "微量"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "pr",
+          "type": "choice",
+          "text": "肺動脈弁逆流",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "trivial",
+                "display": "微量"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "valve-detail",
+          "type": "text",
+          "text": "弁の所見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "弁の形態(石灰化・逸脱・疣贅)、逆流の機序、人工弁など。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-other",
+      "type": "group",
+      "text": "心膜・その他",
+      "item": [
+        {
+          "linkId": "pericardial-effusion",
+          "type": "choice",
+          "text": "心嚢液",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "small",
+                "display": "少量"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等量"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "large",
+                "display": "多量"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "other-findings",
+          "type": "choice",
+          "text": "その他の所見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "thrombus",
+                "display": "心内血栓"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "vegetation",
+                "display": "疣贅"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "shunt",
+                "display": "短絡"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mass",
+                "display": "腫瘤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "other-detail",
+          "type": "text",
+          "text": "補足",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "前回との比較もここに書く。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

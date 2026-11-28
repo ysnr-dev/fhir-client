@@ -1,0 +1,1477 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "25675b10-0ef3-4425-83c4-c1f8c3015cca",
+        "display": "検査"
+      }
+    }
+  ],
+  "url": "http://fhir-client.local/Questionnaire/endoscopy-ercp-report-01",
+  "version": "1.0.0",
+  "name": "END_ERCP_RPT_01",
+  "title": "ERCP 所見",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "内視鏡の所見レポート(ERCP)の「所見」に貼るテンプレート。検査時情報・挿管・造影範囲・偶発症は JED 用語集[基本情報]～ERCP～の統一表記を選択肢に転記し、胆管・膵管・乳頭の所見と処置は自由文で書く(JED 診断処置用語の選択肢化は別途)。記入しなかった項目は所見の文面に出ない。",
+  "item": [
+    {
+      "linkId": "grp-exam",
+      "type": "group",
+      "text": "検査時情報",
+      "item": [
+        {
+          "linkId": "exam-antispasmodic",
+          "type": "choice",
+          "text": "鎮痙剤使用",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "l-menthol",
+                "display": "ｌ－メントール"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "anticholinergic",
+                "display": "抗コリン薬"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "glucagon",
+                "display": "グルカゴン"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "exam-sedation",
+          "type": "choice",
+          "text": "鎮静・鎮痛・麻酔",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "bzd",
+                "display": "BZD"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "analgesic",
+                "display": "鎮痛薬"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "propofol",
+                "display": "プロポフォール"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "dex",
+                "display": "DEX"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "general",
+                "display": "全身麻酔"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "exam-insufflation",
+          "type": "choice",
+          "text": "送気",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "co2",
+                "display": "CO2"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "air",
+                "display": "空気"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "exam-reach",
+          "type": "choice",
+          "text": "到達部位",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "esophagus",
+                "display": "食道"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "stomach",
+                "display": "胃"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "bulb",
+                "display": "十二指腸球部"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "descending",
+                "display": "十二指腸下行脚"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "major",
+                "display": "主乳頭"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "minor",
+                "display": "副乳頭"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "anastomosis",
+                "display": "膵管胆管吻合部"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "exam-ie",
+          "type": "choice",
+          "text": "画像強調観察",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "idus",
+                "display": "IDUS"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "exam-papilla-time",
+          "type": "integer",
+          "text": "乳頭部までの到達時間",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 600
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "分",
+                "display": "分"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "exam-total-time",
+          "type": "integer",
+          "text": "全施行時間",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 600
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "分",
+                "display": "分"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "exam-fluoro-time",
+          "type": "integer",
+          "text": "全照射時間",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 600
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "分",
+                "display": "分"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "exam-prior",
+          "type": "choice",
+          "text": "施行前の治療の有無",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "無し"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "bile-est",
+                "display": "胆管EST"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "panc-est",
+                "display": "膵管EST"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "minor-est",
+                "display": "副膵管EST"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "bile-stent",
+                "display": "胆道ステント"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "panc-stent",
+                "display": "膵管ステント"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "bile-epbd",
+                "display": "胆管EPBD"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "panc-epbd",
+                "display": "膵管EPBD"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "minor-epbd",
+                "display": "副膵管EPBD"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-cannulation",
+      "type": "group",
+      "text": "挿管",
+      "item": [
+        {
+          "linkId": "difficulty",
+          "type": "choice",
+          "text": "ERCP難度",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "grade1",
+                "display": "Grade 1"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "grade1x",
+                "display": "Grade 1X"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "grade2",
+                "display": "Grade 2"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "grade2x",
+                "display": "Grade 2X"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "grade3",
+                "display": "Grade 3"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "grade3x",
+                "display": "Grade 3X"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "bile-cannulation",
+          "type": "choice",
+          "text": "胆管挿管",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "success",
+                "display": "胆管成功"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "failure",
+                "display": "胆管不成功"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not-done",
+                "display": "胆管造影せず"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "deep",
+                "display": "深部挿管"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "panc-cannulation",
+          "type": "choice",
+          "text": "膵管挿管",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "success",
+                "display": "膵管成功"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "failure",
+                "display": "膵管不成功"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "deep",
+                "display": "深部挿管"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not-done",
+                "display": "膵管造影せず"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "first-approach",
+          "type": "choice",
+          "text": "最初の胆管へのアプローチ法",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "cannula-contrast",
+                "display": "カニュラ＋造影剤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "cannula-gw",
+                "display": "カニュラ＋ガイドワイヤー"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "papillotome-contrast",
+                "display": "パピロトミーナイフ＋造影剤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "papillotome-gw",
+                "display": "パピロトミーナイフ＋ガイドワイヤー"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "eus",
+                "display": "EUSガイド下"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not-biliary",
+                "display": "胆道非目的"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "approach-count",
+          "type": "choice",
+          "text": "深部挿入までの乳頭へのアプローチ回数",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1回"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2回"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "3回"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "4",
+                "display": "4回"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "5",
+                "display": "5回以上"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "final-approach",
+          "type": "choice",
+          "text": "最終的な深部挿入時のアプローチ方法",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "cannula-contrast",
+                "display": "カニュラ＋造影剤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "cannula-gw",
+                "display": "カニュラ＋ガイドワイヤーのみ"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "cannula-gw-contrast",
+                "display": "カニュラ＋ガイドワイヤー＋造影剤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "papillotome-contrast",
+                "display": "パピロトミーナイフ＋造影剤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "papillotome-gw",
+                "display": "パピロトミーナイフ＋ガイドワイヤー"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "papillotome-gw-contrast",
+                "display": "パピロトミーナイフ＋ガイドワイヤー＋造影剤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "pgw",
+                "display": "膵管ガイドワイヤー留置"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "pgw-precut",
+                "display": "膵管ガイドワイヤー＋膵管口切開"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "double-gw",
+                "display": "Double guidewire法"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "eus",
+                "display": "EUSガイド下"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "failed",
+                "display": "深部挿入出来ず"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not-biliary",
+                "display": "胆道非目的"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-imaging",
+      "type": "group",
+      "text": "造影所見",
+      "item": [
+        {
+          "linkId": "bile-range",
+          "type": "choice",
+          "text": "胆道造影範囲",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "gb",
+                "display": "胆嚢造影可"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "gb-removed",
+                "display": "胆嚢造影不可・胆摘後"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "gb-stone",
+                "display": "胆嚢造影不可・結石嵌頓"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "gb-tumor",
+                "display": "胆嚢造影不可・腫瘍"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "gb-not-done",
+                "display": "胆嚢造影せず"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "peripheral",
+                "display": "末梢肝内胆管まで"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "hilar",
+                "display": "肝門部胆管まで"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "lower",
+                "display": "総胆管下部まで"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "panc-range",
+          "type": "choice",
+          "text": "膵管造影範囲",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "tail",
+                "display": "尾部膵管まで"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "body",
+                "display": "体部膵管まで"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "head",
+                "display": "頭部膵管まで"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not-done",
+                "display": "造影せず"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "bile-max",
+          "type": "decimal",
+          "text": "胆管最大径",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 50
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "bile-upper",
+          "type": "decimal",
+          "text": "胆管径(上部)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 50
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "bile-middle",
+          "type": "decimal",
+          "text": "胆管径(中部)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 50
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "bile-lower",
+          "type": "decimal",
+          "text": "胆管径(下部)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 50
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "panc-max",
+          "type": "decimal",
+          "text": "膵管最大径",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 30
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "panc-head",
+          "type": "decimal",
+          "text": "膵管径(頭部)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 30
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "panc-body",
+          "type": "decimal",
+          "text": "膵管径(体部)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 30
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "panc-tail",
+          "type": "decimal",
+          "text": "膵管径(尾部)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 30
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mm",
+                "display": "mm"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "find-papilla",
+          "type": "text",
+          "text": "乳頭"
+        },
+        {
+          "linkId": "find-bile",
+          "type": "text",
+          "text": "胆管・胆嚢"
+        },
+        {
+          "linkId": "find-pancreas",
+          "type": "text",
+          "text": "膵管"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-procedure",
+      "type": "group",
+      "text": "処置",
+      "item": [
+        {
+          "linkId": "procedure",
+          "type": "text",
+          "text": "処置",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "EST・EPBD・結石除去・ステント留置・ドレナージ・生検・細胞診など。ステントは種類・径・長さを書く。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-adverse",
+      "type": "group",
+      "text": "偶発症",
+      "item": [
+        {
+          "linkId": "adverse",
+          "type": "choice",
+          "text": "偶発症",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "present",
+                "display": "あり"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "grp-adverse-detail",
+              "type": "group",
+              "text": "偶発症",
+              "item": [
+                {
+                  "linkId": "adverse-kind",
+                  "type": "choice",
+                  "text": "種類",
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                      "valueCodeableConcept": {
+                        "coding": [
+                          {
+                            "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                            "code": "check-box"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "answerOption": [
+                    {
+                      "valueCoding": {
+                        "code": "cardiopulmonary",
+                        "display": "循環呼吸器系"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "bleeding-mild",
+                        "display": "出血(軽度)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "bleeding-moderate",
+                        "display": "出血(中等度)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "bleeding-severe",
+                        "display": "出血(重症)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "perforation-mild",
+                        "display": "穿孔(軽度)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "perforation-moderate",
+                        "display": "穿孔(中等度)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "perforation-severe",
+                        "display": "穿孔(重症)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "pancreatitis-mild",
+                        "display": "膵炎(軽度)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "pancreatitis-moderate",
+                        "display": "膵炎(中等度)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "pancreatitis-severe",
+                        "display": "膵炎(重症)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "infection-mild",
+                        "display": "感染(軽度)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "infection-moderate",
+                        "display": "感染(中等度)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "infection-severe",
+                        "display": "感染(重症)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "basket-mild",
+                        "display": "バスケットの嵌頓(軽度)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "basket-moderate",
+                        "display": "バスケットの嵌頓(中等度)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "basket-severe",
+                        "display": "バスケットの嵌頓(重症)"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "other",
+                        "display": "その他"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "linkId": "adverse-days",
+                  "type": "integer",
+                  "text": "合併症が確認された日数",
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+                      "valueInteger": 0
+                    },
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+                      "valueInteger": 365
+                    },
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+                      "valueCoding": {
+                        "system": "http://unitsofmeasure.org",
+                        "code": "日",
+                        "display": "日"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "linkId": "adverse-outcome",
+                  "type": "choice",
+                  "text": "転帰",
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                      "valueCodeableConcept": {
+                        "coding": [
+                          {
+                            "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                            "code": "radio-button"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+                      "valueCode": "horizontal"
+                    }
+                  ],
+                  "answerOption": [
+                    {
+                      "valueCoding": {
+                        "code": "improved",
+                        "display": "軽快"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "unchanged",
+                        "display": "不変"
+                      }
+                    },
+                    {
+                      "valueCoding": {
+                        "code": "death",
+                        "display": "死亡"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "linkId": "adverse-detail",
+                  "type": "string",
+                  "text": "詳細"
+                }
+              ],
+              "enableWhen": [
+                {
+                  "question": "adverse",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "present"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-post",
+      "type": "group",
+      "text": "検査後情報",
+      "item": [
+        {
+          "linkId": "amylase",
+          "type": "integer",
+          "text": "翌日のamylase値",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 100000
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "IU/L",
+                "display": "IU/L"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
