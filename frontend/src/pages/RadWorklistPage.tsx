@@ -665,14 +665,16 @@ function WorklistRow({
       <td className="rad-worklist__content">
         <ul className="rad-worklist__items">
           {entries.map((entry) => (
-            <li key={entry.item.code}>{entryLabel(entry)}</li>
+            <li key={entry.item.code}>
+              {entryLabel(entry)}
+              {/* 造影検査で同意書が取得済みになっていない撮影。撮影の前に確かめる。 */}
+              {status !== "cancelled" && radContrastConsentMissing([entry.item, ...entry.members]) && (
+                <span className="dose-conversion__badge">同意書未取得</span>
+              )}
+            </li>
           ))}
           {entries.length === 0 && <li className="order-select__muted">撮影項目なし</li>}
         </ul>
-        {/* 造影検査で同意書が取得済みになっていないオーダー。撮影の前に確かめる。 */}
-        {status !== "cancelled" && radContrastConsentMissing(items) && (
-          <span className="dose-conversion__badge">同意書未取得</span>
-        )}
       </td>
       <td className="rad-worklist__compact">
         {summary.settingDisplay || "-"}
