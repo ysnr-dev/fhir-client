@@ -26,13 +26,15 @@ def group(link_id, text, items, enable_when=None):
         item["enableWhen"] = [{"question": enable_when[0], "operator": "=", "answerCoding": {"code": enable_when[1]}}]
     return item
 
-def field(link_id, type_, text, note=None, initial=None, expression=None):
+def field(link_id, type_, text, note=None, initial=None, expression=None, calculated=None):
+    """expression は初期値式、calculated は回答から求める計算式。"""
     item = {"linkId": link_id, "type": type_, "text": text}
     _note(item, note)
-    if expression:
-        item.setdefault("extension", []).append(
-            {"url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
-             "valueExpression": {"language": "text/fhirpath", "expression": expression}})
+    for url, value in [("sdc-questionnaire-initialExpression", expression), ("sdc-questionnaire-calculatedExpression", calculated)]:
+        if value:
+            item.setdefault("extension", []).append(
+                {"url": f"http://hl7.org/fhir/uv/sdc/StructureDefinition/{url}",
+                 "valueExpression": {"language": "text/fhirpath", "expression": value}})
     if initial is not None:
         item["initial"] = [{"valueString": initial}]
     return item
@@ -69,14 +71,31 @@ def choice(link_id, text, options, multiple=False, horizontal=True, note=None, c
         item["item"] = children
     return item
 
-def questionnaire(slug, name, title, description, category, items):
+LOINC = "http://loinc.org"
+LOCAL_ITEM = "http://fhir-client.local/CodeSystem/observation-item"
+
+def coded(item, system, code, display):
+    """項目コード(Questionnaire.item.code)。回答から Observation を作るとき Observation.code になる。"""
+    item["code"] = [{"system": system, "code": code, "display": display}]
+    return item
+
+def questionnaire(slug, name, title, description, category, items, extract_category=None):
+    """extract_category を渡すと、項目コードを付けた設問の回答から Observation を作る(その category で)。"""
     code, display = category
+    extensions = [{"url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+                   "valueCoding": {"system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+                                   "code": code, "display": display}}]
+    if extract_category:
+        extensions += [
+            {"url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-observationExtract", "valueBoolean": True},
+            {"url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-observation-extract-category",
+             "valueCodeableConcept": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                                                  "code": extract_category}]}},
+        ]
     return {
         "resourceType": "Questionnaire",
         "meta": {"profile": ["http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"]},
-        "extension": [{"url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
-                       "valueCoding": {"system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
-                                       "code": code, "display": display}}],
+        "extension": extensions,
         "url": f"http://fhir-client.local/Questionnaire/{slug}",
         "version": "1.0.0",
         "name": name,

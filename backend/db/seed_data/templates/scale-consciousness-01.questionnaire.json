@@ -1,0 +1,386 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "a16b9492-e4bf-4549-b99f-63432a652bde",
+        "display": "評価尺度"
+      }
+    },
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-observationExtract",
+      "valueBoolean": true
+    },
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-observation-extract-category",
+      "valueCodeableConcept": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+            "code": "exam"
+          }
+        ]
+      }
+    }
+  ],
+  "url": "http://fhir-client.local/Questionnaire/scale-consciousness-01",
+  "version": "1.0.0",
+  "name": "CONSCIOUS_01",
+  "title": "意識レベル(JCS・GCS)",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "意識レベルを JCS(Japan Coma Scale)と GCS(Glasgow Coma Scale)で記録する。GCS は E・V・M から表記(E4V5M6)と合計点を計算する。V が挿管・気管切開(T)のときは合計点を出さない。JCS と GCS の合計点から Observation を作る。",
+  "item": [
+    {
+      "linkId": "grp-jcs",
+      "type": "group",
+      "text": "JCS",
+      "item": [
+        {
+          "linkId": "jcs",
+          "type": "choice",
+          "text": "JCS",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:清明"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "I-1:だいたい清明だが、今ひとつはっきりしない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "I-2:見当識障害がある"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "I-3:自分の名前、生年月日が言えない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "10",
+                "display": "II-10:普通の呼びかけで容易に開眼する"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "20",
+                "display": "II-20:大きな声または体を揺さぶることにより開眼する"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "30",
+                "display": "II-30:痛み刺激を加えつつ呼びかけを繰り返すと、かろうじて開眼する"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "100",
+                "display": "III-100:痛み刺激に対し、払いのけるような動作をする"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "200",
+                "display": "III-200:痛み刺激で少し手足を動かしたり、顔をしかめる"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "300",
+                "display": "III-300:痛み刺激に反応しない"
+              }
+            }
+          ],
+          "code": [
+            {
+              "system": "http://fhir-client.local/CodeSystem/observation-item",
+              "code": "JCS",
+              "display": "JCS"
+            }
+          ]
+        },
+        {
+          "linkId": "jcs-suffix",
+          "type": "choice",
+          "text": "付加",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "R",
+                "display": "R:不穏"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "I",
+                "display": "I:失禁"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "A",
+                "display": "A:自発性喪失"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-gcs",
+      "type": "group",
+      "text": "GCS",
+      "item": [
+        {
+          "linkId": "gcs-e",
+          "type": "choice",
+          "text": "E 開眼",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "4",
+                "display": "4:自発的に開眼する"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "3:呼びかけで開眼する"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:痛み刺激で開眼する"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:開眼しない"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "gcs-v",
+          "type": "choice",
+          "text": "V 最良言語反応",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "5",
+                "display": "5:見当識がある"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "4",
+                "display": "4:混乱した会話"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "3:不適当な発語"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:理解できない音声"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:発語がない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "T",
+                "display": "T:挿管・気管切開"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "gcs-m",
+          "type": "choice",
+          "text": "M 最良運動反応",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "6",
+                "display": "6:命令に従う"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "5",
+                "display": "5:疼痛部位に手を持ってくる"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "4",
+                "display": "4:痛みから逃避する"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "3:異常屈曲"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:伸展"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:動かない"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "gcs-notation",
+          "type": "string",
+          "text": "GCS 表記",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(descendants().where(linkId = 'gcs-e').answer.value.exists() and descendants().where(linkId = 'gcs-v').answer.value.exists() and descendants().where(linkId = 'gcs-m').answer.value.exists(), 'E' + descendants().where(linkId = 'gcs-e').answer.value.code + 'V' + descendants().where(linkId = 'gcs-v').answer.value.code + 'M' + descendants().where(linkId = 'gcs-m').answer.value.code, {})"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "gcs-total",
+          "type": "integer",
+          "text": "GCS 合計",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "点",
+                "display": "点"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(descendants().where(linkId = 'gcs-e').answer.value.exists() and descendants().where(linkId = 'gcs-v').answer.value.where(code != 'T').exists() and descendants().where(linkId = 'gcs-m').answer.value.exists(), descendants().where(linkId = 'gcs-e').answer.value.code.toInteger() + descendants().where(linkId = 'gcs-v').answer.value.code.toInteger() + descendants().where(linkId = 'gcs-m').answer.value.code.toInteger(), {})"
+              }
+            }
+          ],
+          "code": [
+            {
+              "system": "http://loinc.org",
+              "code": "9269-2",
+              "display": "Glasgow coma score total"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

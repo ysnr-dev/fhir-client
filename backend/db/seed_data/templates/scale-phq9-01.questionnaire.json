@@ -1,0 +1,588 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "a16b9492-e4bf-4549-b99f-63432a652bde",
+        "display": "評価尺度"
+      }
+    },
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-observationExtract",
+      "valueBoolean": true
+    },
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-observation-extract-category",
+      "valueCodeableConcept": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+            "code": "survey"
+          }
+        ]
+      }
+    }
+  ],
+  "url": "http://fhir-client.local/Questionnaire/scale-phq9-01",
+  "version": "1.0.0",
+  "name": "PHQ9_01",
+  "title": "PHQ-9",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "PHQ-9(Patient Health Questionnaire-9)。この 2 週間の 9 項目の頻度(0〜3 点)から合計点(0〜27)と重症度を計算する。項目 9(希死念慮)は合計点に関わらず個別に確かめる。合計点から Observation を作る。",
+  "item": [
+    {
+      "linkId": "grp-items",
+      "type": "group",
+      "text": "この 2 週間の頻度",
+      "item": [
+        {
+          "linkId": "phq-1",
+          "type": "choice",
+          "text": "1 物事に対してほとんど興味がない、または楽しめない",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "全くない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "数日"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "半分以上"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "ほとんど毎日"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "phq-2",
+          "type": "choice",
+          "text": "2 気分が落ち込む、憂うつになる、または絶望的な気持ちになる",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "全くない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "数日"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "半分以上"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "ほとんど毎日"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "phq-3",
+          "type": "choice",
+          "text": "3 寝つきが悪い、途中で目が覚める、または逆に眠り過ぎる",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "全くない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "数日"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "半分以上"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "ほとんど毎日"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "phq-4",
+          "type": "choice",
+          "text": "4 疲れた感じがする、または気力がない",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "全くない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "数日"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "半分以上"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "ほとんど毎日"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "phq-5",
+          "type": "choice",
+          "text": "5 あまり食欲がない、または食べ過ぎる",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "全くない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "数日"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "半分以上"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "ほとんど毎日"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "phq-6",
+          "type": "choice",
+          "text": "6 自分はダメな人間だ、人生の敗北者だと気に病む、または自分自身あるいは家族に申し訳がないと感じる",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "全くない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "数日"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "半分以上"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "ほとんど毎日"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "phq-7",
+          "type": "choice",
+          "text": "7 新聞を読む、またはテレビを見ることなどに集中することが難しい",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "全くない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "数日"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "半分以上"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "ほとんど毎日"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "phq-8",
+          "type": "choice",
+          "text": "8 他人が気づくぐらいに動きや話し方が遅くなる、あるいは反対に、そわそわしたり落ち着かず、ふだんよりも動き回ることがある",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "全くない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "数日"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "半分以上"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "ほとんど毎日"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "phq-9",
+          "type": "choice",
+          "text": "9 死んだ方がましだ、あるいは自分を何らかの方法で傷つけようと思ったことがある",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "全くない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "数日"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "半分以上"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "ほとんど毎日"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-difficulty",
+      "type": "group",
+      "text": "生活への影響",
+      "item": [
+        {
+          "linkId": "phq-10",
+          "type": "choice",
+          "text": "10 上の問題によって、仕事や家事をしたり、他の人とうまくやっていくことがどのくらい困難になっていますか",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "全く困難でない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "やや困難"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "困難"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "極端に困難"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-total",
+      "type": "group",
+      "text": "合計",
+      "item": [
+        {
+          "linkId": "phq-total",
+          "type": "integer",
+          "text": "PHQ-9 合計",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "点",
+                "display": "点"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(descendants().where(linkId = 'phq-1' or linkId = 'phq-2' or linkId = 'phq-3' or linkId = 'phq-4' or linkId = 'phq-5' or linkId = 'phq-6' or linkId = 'phq-7' or linkId = 'phq-8' or linkId = 'phq-9').answer.value.exists(), descendants().where(linkId = 'phq-1' or linkId = 'phq-2' or linkId = 'phq-3' or linkId = 'phq-4' or linkId = 'phq-5' or linkId = 'phq-6' or linkId = 'phq-7' or linkId = 'phq-8' or linkId = 'phq-9').answer.value.select(code.toInteger()).sum(), {})"
+              }
+            }
+          ],
+          "code": [
+            {
+              "system": "http://loinc.org",
+              "code": "44261-6",
+              "display": "Patient Health Questionnaire 9 item (PHQ-9) total score [Reported]"
+            }
+          ]
+        },
+        {
+          "linkId": "phq-severity",
+          "type": "string",
+          "text": "重症度",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif((iif(descendants().where(linkId = 'phq-1' or linkId = 'phq-2' or linkId = 'phq-3' or linkId = 'phq-4' or linkId = 'phq-5' or linkId = 'phq-6' or linkId = 'phq-7' or linkId = 'phq-8' or linkId = 'phq-9').answer.value.exists(), descendants().where(linkId = 'phq-1' or linkId = 'phq-2' or linkId = 'phq-3' or linkId = 'phq-4' or linkId = 'phq-5' or linkId = 'phq-6' or linkId = 'phq-7' or linkId = 'phq-8' or linkId = 'phq-9').answer.value.select(code.toInteger()).sum(), {})).exists(), iif((iif(descendants().where(linkId = 'phq-1' or linkId = 'phq-2' or linkId = 'phq-3' or linkId = 'phq-4' or linkId = 'phq-5' or linkId = 'phq-6' or linkId = 'phq-7' or linkId = 'phq-8' or linkId = 'phq-9').answer.value.exists(), descendants().where(linkId = 'phq-1' or linkId = 'phq-2' or linkId = 'phq-3' or linkId = 'phq-4' or linkId = 'phq-5' or linkId = 'phq-6' or linkId = 'phq-7' or linkId = 'phq-8' or linkId = 'phq-9').answer.value.select(code.toInteger()).sum(), {})) >= 20, '重度', iif((iif(descendants().where(linkId = 'phq-1' or linkId = 'phq-2' or linkId = 'phq-3' or linkId = 'phq-4' or linkId = 'phq-5' or linkId = 'phq-6' or linkId = 'phq-7' or linkId = 'phq-8' or linkId = 'phq-9').answer.value.exists(), descendants().where(linkId = 'phq-1' or linkId = 'phq-2' or linkId = 'phq-3' or linkId = 'phq-4' or linkId = 'phq-5' or linkId = 'phq-6' or linkId = 'phq-7' or linkId = 'phq-8' or linkId = 'phq-9').answer.value.select(code.toInteger()).sum(), {})) >= 15, '中等度から重度', iif((iif(descendants().where(linkId = 'phq-1' or linkId = 'phq-2' or linkId = 'phq-3' or linkId = 'phq-4' or linkId = 'phq-5' or linkId = 'phq-6' or linkId = 'phq-7' or linkId = 'phq-8' or linkId = 'phq-9').answer.value.exists(), descendants().where(linkId = 'phq-1' or linkId = 'phq-2' or linkId = 'phq-3' or linkId = 'phq-4' or linkId = 'phq-5' or linkId = 'phq-6' or linkId = 'phq-7' or linkId = 'phq-8' or linkId = 'phq-9').answer.value.select(code.toInteger()).sum(), {})) >= 10, '中等度', iif((iif(descendants().where(linkId = 'phq-1' or linkId = 'phq-2' or linkId = 'phq-3' or linkId = 'phq-4' or linkId = 'phq-5' or linkId = 'phq-6' or linkId = 'phq-7' or linkId = 'phq-8' or linkId = 'phq-9').answer.value.exists(), descendants().where(linkId = 'phq-1' or linkId = 'phq-2' or linkId = 'phq-3' or linkId = 'phq-4' or linkId = 'phq-5' or linkId = 'phq-6' or linkId = 'phq-7' or linkId = 'phq-8' or linkId = 'phq-9').answer.value.select(code.toInteger()).sum(), {})) >= 5, '軽度', 'なし・最小限')))), {})"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

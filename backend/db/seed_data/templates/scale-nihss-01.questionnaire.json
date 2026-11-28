@@ -1,0 +1,779 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "a16b9492-e4bf-4549-b99f-63432a652bde",
+        "display": "評価尺度"
+      }
+    },
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-observationExtract",
+      "valueBoolean": true
+    },
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-observation-extract-category",
+      "valueCodeableConcept": {
+        "coding": [
+          {
+            "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+            "code": "exam"
+          }
+        ]
+      }
+    }
+  ],
+  "url": "http://fhir-client.local/Questionnaire/scale-nihss-01",
+  "version": "1.0.0",
+  "name": "NIHSS_01",
+  "title": "NIHSS",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "NIH Stroke Scale。15 項目の点数を選ぶと合計点(0〜42)を計算する。UN(切断・関節癒合、挿管など)は点数に数えない。合計点から Observation を作る。",
+  "item": [
+    {
+      "linkId": "grp-consciousness",
+      "type": "group",
+      "text": "意識・注視・視野・顔面",
+      "item": [
+        {
+          "linkId": "nih-1a",
+          "type": "choice",
+          "text": "1a 意識水準",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:完全に覚醒"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:簡単な刺激で覚醒"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:繰り返し刺激・強い刺激で覚醒"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "3:反射的な反応のみ・無反応"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "nih-1b",
+          "type": "choice",
+          "text": "1b 意識障害:質問(今の月・年齢)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:両方とも正解"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:一方のみ正解"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:両方とも不正解"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "nih-1c",
+          "type": "choice",
+          "text": "1c 意識障害:従命(開閉眼・手を握る)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:両方とも可能"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:一方のみ可能"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:両方とも不可能"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "nih-2",
+          "type": "choice",
+          "text": "2 最良の注視",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:正常"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:部分的注視麻痺"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:完全注視麻痺"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "nih-3",
+          "type": "choice",
+          "text": "3 視野",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:視野欠損なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:部分的半盲"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:完全半盲"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "3:両側性半盲"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "nih-4",
+          "type": "choice",
+          "text": "4 顔面麻痺",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:正常"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:軽度の麻痺"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:部分的麻痺"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "3:完全麻痺"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-motor",
+      "type": "group",
+      "text": "運動",
+      "item": [
+        {
+          "linkId": "nih-5a",
+          "type": "choice",
+          "text": "5a 左上肢の運動",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:10 秒間下垂なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:10 秒以内に下垂"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:重力に抗する動きがある"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "3:重力に抗する動きがない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "4",
+                "display": "4:全く動きがない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "UN",
+                "display": "UN:切断・関節癒合"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "nih-5b",
+          "type": "choice",
+          "text": "5b 右上肢の運動",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:10 秒間下垂なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:10 秒以内に下垂"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:重力に抗する動きがある"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "3:重力に抗する動きがない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "4",
+                "display": "4:全く動きがない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "UN",
+                "display": "UN:切断・関節癒合"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "nih-6a",
+          "type": "choice",
+          "text": "6a 左下肢の運動",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:5 秒間下垂なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:5 秒以内に下垂"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:重力に抗する動きがある"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "3:重力に抗する動きがない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "4",
+                "display": "4:全く動きがない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "UN",
+                "display": "UN:切断・関節癒合"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "nih-6b",
+          "type": "choice",
+          "text": "6b 右下肢の運動",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:5 秒間下垂なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:5 秒以内に下垂"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:重力に抗する動きがある"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "3:重力に抗する動きがない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "4",
+                "display": "4:全く動きがない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "UN",
+                "display": "UN:切断・関節癒合"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-other",
+      "type": "group",
+      "text": "失調・感覚・言語",
+      "item": [
+        {
+          "linkId": "nih-7",
+          "type": "choice",
+          "text": "7 運動失調",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:1 肢にあり"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:2 肢にあり"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "UN",
+                "display": "UN:切断・関節癒合"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "nih-8",
+          "type": "choice",
+          "text": "8 感覚",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:障害なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:軽度から中等度の障害"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:重度から完全な感覚脱失"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "nih-9",
+          "type": "choice",
+          "text": "9 最良の言語",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:失語なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:軽度から中等度の失語"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:重度の失語"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "3:無言・全失語"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "nih-10",
+          "type": "choice",
+          "text": "10 構音障害",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:正常"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:軽度から中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:重度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "UN",
+                "display": "UN:挿管・身体的障壁"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "nih-11",
+          "type": "choice",
+          "text": "11 消去現象と注意障害",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0:異常なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1:1 つの感覚様式で消去現象・注意障害"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2:2 つ以上の感覚様式で消去現象・重度の半側無視"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-total",
+      "type": "group",
+      "text": "合計",
+      "item": [
+        {
+          "linkId": "nih-total",
+          "type": "integer",
+          "text": "NIHSS 合計",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "点",
+                "display": "点"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(descendants().where(linkId = 'nih-1a' or linkId = 'nih-1b' or linkId = 'nih-1c' or linkId = 'nih-2' or linkId = 'nih-3' or linkId = 'nih-4' or linkId = 'nih-5a' or linkId = 'nih-5b' or linkId = 'nih-6a' or linkId = 'nih-6b' or linkId = 'nih-7' or linkId = 'nih-8' or linkId = 'nih-9' or linkId = 'nih-10' or linkId = 'nih-11').answer.value.exists(), descendants().where(linkId = 'nih-1a' or linkId = 'nih-1b' or linkId = 'nih-1c' or linkId = 'nih-2' or linkId = 'nih-3' or linkId = 'nih-4' or linkId = 'nih-5a' or linkId = 'nih-5b' or linkId = 'nih-6a' or linkId = 'nih-6b' or linkId = 'nih-7' or linkId = 'nih-8' or linkId = 'nih-9' or linkId = 'nih-10' or linkId = 'nih-11').answer.value.select(code.toInteger()).sum(), {})"
+              }
+            }
+          ],
+          "code": [
+            {
+              "system": "http://loinc.org",
+              "code": "72089-6",
+              "display": "Total score [NIH Stroke Scale]"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
