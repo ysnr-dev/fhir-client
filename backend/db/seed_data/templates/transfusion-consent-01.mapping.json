@@ -1,0 +1,44 @@
+[
+  {
+    "linkId": "products",
+    "code": "rbc",
+    "show": [
+      "mark_products_rbc"
+    ]
+  },
+  {
+    "linkId": "products",
+    "code": "ffp",
+    "show": [
+      "mark_products_ffp"
+    ]
+  },
+  {
+    "linkId": "products",
+    "code": "pc",
+    "show": [
+      "mark_products_pc"
+    ]
+  },
+  {
+    "linkId": "products",
+    "code": "alb",
+    "show": [
+      "mark_products_alb"
+    ]
+  },
+  {
+    "linkId": "products",
+    "code": "fraction",
+    "show": [
+      "mark_products_fraction"
+    ]
+  },
+  {
+    "linkId": "products",
+    "code": "autologous",
+    "show": [
+      "mark_products_autologous"
+    ]
+  }
+]

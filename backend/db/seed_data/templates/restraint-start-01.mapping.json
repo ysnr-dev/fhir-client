@@ -1,0 +1,177 @@
+[
+  {
+    "linkId": "urgency",
+    "code": "yes",
+    "show": [
+      "mark_urgency_yes"
+    ]
+  },
+  {
+    "linkId": "non_substitutability",
+    "code": "yes",
+    "show": [
+      "mark_non_substitutability_yes"
+    ]
+  },
+  {
+    "linkId": "temporariness",
+    "code": "yes",
+    "show": [
+      "mark_temporariness_yes"
+    ]
+  },
+  {
+    "linkId": "behaviors",
+    "code": "self_removal",
+    "show": [
+      "mark_behaviors_self_removal"
+    ]
+  },
+  {
+    "linkId": "behaviors",
+    "code": "fall",
+    "show": [
+      "mark_behaviors_fall"
+    ]
+  },
+  {
+    "linkId": "behaviors",
+    "code": "wound",
+    "show": [
+      "mark_behaviors_wound"
+    ]
+  },
+  {
+    "linkId": "behaviors",
+    "code": "violence",
+    "show": [
+      "mark_behaviors_violence"
+    ]
+  },
+  {
+    "linkId": "behaviors",
+    "code": "other",
+    "show": [
+      "mark_behaviors_other"
+    ]
+  },
+  {
+    "linkId": "alternatives",
+    "code": "watch",
+    "show": [
+      "mark_alternatives_watch"
+    ]
+  },
+  {
+    "linkId": "alternatives",
+    "code": "sensor",
+    "show": [
+      "mark_alternatives_sensor"
+    ]
+  },
+  {
+    "linkId": "alternatives",
+    "code": "low_bed",
+    "show": [
+      "mark_alternatives_low_bed"
+    ]
+  },
+  {
+    "linkId": "alternatives",
+    "code": "line_fix",
+    "show": [
+      "mark_alternatives_line_fix"
+    ]
+  },
+  {
+    "linkId": "alternatives",
+    "code": "line_review",
+    "show": [
+      "mark_alternatives_line_review"
+    ]
+  },
+  {
+    "linkId": "alternatives",
+    "code": "discomfort",
+    "show": [
+      "mark_alternatives_discomfort"
+    ]
+  },
+  {
+    "linkId": "alternatives",
+    "code": "environment",
+    "show": [
+      "mark_alternatives_environment"
+    ]
+  },
+  {
+    "linkId": "alternatives",
+    "code": "drug_review",
+    "show": [
+      "mark_alternatives_drug_review"
+    ]
+  },
+  {
+    "linkId": "alternatives",
+    "code": "other",
+    "show": [
+      "mark_alternatives_other"
+    ]
+  },
+  {
+    "linkId": "methods",
+    "code": "trunk",
+    "show": [
+      "mark_methods_trunk"
+    ]
+  },
+  {
+    "linkId": "methods",
+    "code": "upper_limb",
+    "show": [
+      "mark_methods_upper_limb"
+    ]
+  },
+  {
+    "linkId": "methods",
+    "code": "lower_limb",
+    "show": [
+      "mark_methods_lower_limb"
+    ]
+  },
+  {
+    "linkId": "methods",
+    "code": "mitten",
+    "show": [
+      "mark_methods_mitten"
+    ]
+  },
+  {
+    "linkId": "methods",
+    "code": "jumpsuit",
+    "show": [
+      "mark_methods_jumpsuit"
+    ]
+  },
+  {
+    "linkId": "methods",
+    "code": "chair_belt",
+    "show": [
+      "mark_methods_chair_belt"
+    ]
+  },
+  {
+    "linkId": "methods",
+    "code": "bed_rail",
+    "show": [
+      "mark_methods_bed_rail"
+    ]
+  },
+  {
+    "linkId": "methods",
+    "code": "other",
+    "show": [
+      "mark_methods_other"
+    ]
+  }
+]

@@ -1,0 +1,269 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "f4fdd205-3ae5-483a-a1e1-ecbc76e578d6",
+        "display": "輸血"
+      }
+    }
+  ],
+  "url": "http://fhir-client.local/Questionnaire/transfusion-consent-01",
+  "version": "1.0.0",
+  "name": "TF_CONSENT_01",
+  "title": "輸血療法の説明・同意書",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "輸血療法(血液製剤・血漿分画製剤・自己血)の説明内容を記録し、患者が署名する同意書を帳票で出すテンプレート。説明の欄は「輸血療法の実施に関する指針」のインフォームド・コンセントの項目に沿い、患者ごとに変わらない説明は初期値の文で入る。説明した医師をメタ情報の記入者に、説明日を記入日時に持つ。同意・不同意と署名は帳票の上で記入する。",
+  "item": [
+    {
+      "linkId": "grp_target",
+      "type": "group",
+      "text": "輸血の対象",
+      "item": [
+        {
+          "linkId": "disease_name",
+          "type": "string",
+          "text": "病名",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "フォームを開いた時点で、転帰「継続」の傷病名(Condition)が初期値として入る(編集可)。"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%conditions"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "purpose",
+          "type": "text",
+          "text": "輸血の必要性",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "輸血が必要な理由と、輸血で期待できること。"
+            }
+          ]
+        },
+        {
+          "linkId": "products",
+          "type": "choice",
+          "text": "使用する血液製剤",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "一連の輸血治療で使う可能性のある製剤をすべて選ぶ。帳票では選んだ製剤の□が■になる。"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "rbc",
+                "display": "赤血球製剤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "ffp",
+                "display": "新鮮凍結血漿"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "pc",
+                "display": "血小板製剤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "alb",
+                "display": "アルブミン製剤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "fraction",
+                "display": "その他の血漿分画製剤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "autologous",
+                "display": "自己血"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "volume",
+          "type": "string",
+          "text": "予定使用量"
+        },
+        {
+          "linkId": "period",
+          "type": "string",
+          "text": "輸血の予定期間",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "この同意が及ぶ一連の輸血治療の範囲(例: 手術中から術後 1 週間)。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp_explain",
+      "type": "group",
+      "text": "説明内容",
+      "item": [
+        {
+          "linkId": "risks",
+          "type": "text",
+          "text": "副作用・合併症",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "患者の状態で上がるリスクがあれば書き足す。"
+            }
+          ],
+          "initial": [
+            {
+              "valueString": "発熱・じんましんなどのアレルギー反応が起こることがあります。まれに、呼吸困難や血圧低下(アナフィラキシー)、輸血関連急性肺障害、循環過負荷、溶血性副作用、肝炎ウイルス・HIV などの感染症が起こることがあります。"
+            }
+          ]
+        },
+        {
+          "linkId": "relief",
+          "type": "text",
+          "text": "健康被害の救済制度",
+          "initial": [
+            {
+              "valueString": "適正に使用したにもかかわらず副作用や感染症による健康被害が生じた場合、医薬品副作用被害救済制度・生物由来製品感染等被害救済制度の給付の対象になることがあります。自己血輸血は対象になりません。"
+            }
+          ]
+        },
+        {
+          "linkId": "autologous",
+          "type": "text",
+          "text": "自己血輸血",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "自己血輸血の適応がない・時間がないなどの事情があれば書き足す。"
+            }
+          ],
+          "initial": [
+            {
+              "valueString": "予定された手術などでは、ご自身の血液をあらかじめ採っておき輸血する方法(自己血輸血)を選べる場合があります。"
+            }
+          ]
+        },
+        {
+          "linkId": "infection_test",
+          "type": "text",
+          "text": "感染症検査と検体の保管",
+          "initial": [
+            {
+              "valueString": "輸血の前後に感染症の検査を行うことがあります。輸血による感染症が疑われたときの調査のため、輸血前の血液を一定期間保管します。"
+            }
+          ]
+        },
+        {
+          "linkId": "record_keeping",
+          "type": "text",
+          "text": "記録の保管と調査への使用",
+          "initial": [
+            {
+              "valueString": "使用した製剤の名称・製造番号などの記録は20年間保管し、感染症などの調査が必要になったときに使用します。"
+            }
+          ]
+        },
+        {
+          "linkId": "no_transfusion",
+          "type": "text",
+          "text": "輸血を行わない場合の見通し",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "輸血をしない場合に予想されることと、代わりになる治療。"
+            }
+          ]
+        },
+        {
+          "linkId": "other_notes",
+          "type": "text",
+          "text": "その他の注意点",
+          "initial": [
+            {
+              "valueString": "輸血中・輸血後に寒気・発疹・息苦しさなど体調の変化があれば、すぐに医師・看護師に伝えてください。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp_record",
+      "type": "group",
+      "text": "説明の記録",
+      "item": [
+        {
+          "linkId": "attendees",
+          "type": "string",
+          "text": "同席者",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "同席した家族・キーパーソンの氏名と続柄、医療者側の同席者。説明した医師はメタ情報の記入者が持つ。"
+            }
+          ]
+        },
+        {
+          "linkId": "questions",
+          "type": "text",
+          "text": "質問と回答",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "患者・家族からの質問と回答の要点。質問がなければ「質問なし」。"
+            }
+          ]
+        },
+        {
+          "linkId": "remarks",
+          "type": "text",
+          "text": "備考"
+        }
+      ]
+    }
+  ]
+}

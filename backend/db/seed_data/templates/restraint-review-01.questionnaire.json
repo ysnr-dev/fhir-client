@@ -1,0 +1,511 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "8b555dbc-1241-4bae-be70-193973baf1a0",
+        "display": "身体的拘束"
+      }
+    }
+  ],
+  "url": "http://fhir-client.local/Questionnaire/restraint-review-01",
+  "version": "1.0.0",
+  "name": "RESTRAINT_RV_01",
+  "title": "身体的拘束 観察・評価",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "身体的拘束の実施中に、拘束の状態・皮膚と循環の観察・一時解除を記録し、3 要件を見直して継続・一部解除・解除を判断するテンプレート。勤務帯ごと・日ごとに繰り返し書く。観察した時刻は記入日時が持つ。",
+  "item": [
+    {
+      "linkId": "grp_current",
+      "type": "group",
+      "text": "実施中の拘束",
+      "item": [
+        {
+          "linkId": "methods",
+          "type": "choice",
+          "text": "拘束の方法",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "trunk",
+                "display": "体幹の抑制"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "upper_limb",
+                "display": "上肢の抑制"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "lower_limb",
+                "display": "下肢の抑制"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mitten",
+                "display": "ミトン型の手袋"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "jumpsuit",
+                "display": "介護衣(つなぎ服)"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "chair_belt",
+                "display": "車いす・椅子のベルト"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "bed_rail",
+                "display": "ベッド柵(四方を囲む)"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "site_detail",
+          "type": "string",
+          "text": "部位・用具の詳細"
+        }
+      ]
+    },
+    {
+      "linkId": "grp_observe",
+      "type": "group",
+      "text": "観察",
+      "item": [
+        {
+          "linkId": "findings",
+          "type": "choice",
+          "text": "拘束部位の観察",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "異常なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "redness",
+                "display": "発赤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "abrasion",
+                "display": "擦過傷・表皮剥離"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "edema",
+                "display": "浮腫"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "circulation",
+                "display": "循環障害(冷感・チアノーゼ・しびれ)"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "contracture",
+                "display": "関節の拘縮・可動域の低下"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "distress",
+                "display": "苦痛の訴え・抵抗"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "findings_note",
+          "type": "string",
+          "text": "観察の詳細"
+        },
+        {
+          "linkId": "patient_state",
+          "type": "text",
+          "text": "患者の状態",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "意識・せん妄・興奮・睡眠など。"
+            }
+          ]
+        },
+        {
+          "linkId": "temporary_release",
+          "type": "choice",
+          "text": "一時解除",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "done",
+                "display": "実施"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not_done",
+                "display": "未実施"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "grp_release",
+              "type": "group",
+              "text": "一時解除の内容",
+              "item": [
+                {
+                  "linkId": "release_note",
+                  "type": "text",
+                  "text": "一時解除中のケア",
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+                      "valueMarkdown": "解除した時間帯と、その間に行ったケア(清拭・体位変換・リハビリ・家族の付き添いなど)。"
+                    }
+                  ]
+                }
+              ],
+              "enableWhen": [
+                {
+                  "question": "temporary_release",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "done"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp_reassess",
+      "type": "group",
+      "text": "継続の判断",
+      "item": [
+        {
+          "linkId": "urgency",
+          "type": "choice",
+          "text": "切迫性",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "患者本人または他の患者等の生命・身体が危険にさらされる可能性が著しく高い。"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "該当"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "非該当"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "urgency_note",
+          "type": "string",
+          "text": "切迫性の根拠"
+        },
+        {
+          "linkId": "non_substitutability",
+          "type": "choice",
+          "text": "非代替性",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "身体的拘束のほかに代わりになる看護・介護の方法がない。"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "該当"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "非該当"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "non_substitutability_note",
+          "type": "string",
+          "text": "非代替性の根拠"
+        },
+        {
+          "linkId": "temporariness",
+          "type": "choice",
+          "text": "一時性",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "身体的拘束が一時的なものである。"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "該当"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "非該当"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "temporariness_note",
+          "type": "string",
+          "text": "一時性の根拠"
+        },
+        {
+          "linkId": "decision",
+          "type": "choice",
+          "text": "判断",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "continue",
+                "display": "継続"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "reduce",
+                "display": "一部解除・方法の変更"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "end",
+                "display": "解除"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "grp_change",
+              "type": "group",
+              "text": "方法の変更",
+              "item": [
+                {
+                  "linkId": "change_detail",
+                  "type": "string",
+                  "text": "変更後の方法"
+                }
+              ],
+              "enableWhen": [
+                {
+                  "question": "decision",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "reduce"
+                  }
+                }
+              ]
+            },
+            {
+              "linkId": "grp_end",
+              "type": "group",
+              "text": "解除",
+              "item": [
+                {
+                  "linkId": "end_datetime",
+                  "type": "dateTime",
+                  "text": "解除日時"
+                }
+              ],
+              "enableWhen": [
+                {
+                  "question": "decision",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "end"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "decision_reason",
+          "type": "text",
+          "text": "判断の理由"
+        },
+        {
+          "linkId": "decision_members",
+          "type": "string",
+          "text": "判断に加わった職員"
+        }
+      ]
+    }
+  ]
+}
