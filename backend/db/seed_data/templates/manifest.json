@@ -21,6 +21,7 @@
     {"file": "physio-abdus-report-01.questionnaire.json"},
     {"file": "rad-ct-01.questionnaire.json"},
     {"file": "rad-mri-01.questionnaire.json"},
+    {"file": "rad-contrast-consent-01.questionnaire.json", "tlf": "rad-contrast-consent-01.tlf", "mapping": "rad-contrast-consent-01.mapping.json"},
     {"file": "patho-synoptic-colon-01.questionnaire.json"},
     {"file": "patho-synoptic-tnm-01.questionnaire.json"},
     {"file": "sur-preop-01.questionnaire.json"},

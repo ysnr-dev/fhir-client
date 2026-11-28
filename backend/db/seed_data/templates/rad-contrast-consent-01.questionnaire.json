@@ -1,0 +1,230 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "25675b10-0ef3-4425-83c4-c1f8c3015cca",
+        "display": "検査"
+      }
+    }
+  ],
+  "url": "http://fhir-client.local/Questionnaire/rad-contrast-consent-01",
+  "version": "1.0.0",
+  "name": "RAD_CONSENT_01",
+  "title": "造影剤使用検査の説明・同意書",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "造影剤を使う検査(造影 CT・造影 MRI・血管撮影など)の説明内容を記録し、患者が署名する同意書を帳票で出すテンプレート。患者ごとに変わらない説明は初期値の文で入る。説明した医師をメタ情報の記入者に、説明日を記入日時に持つ。同意・不同意と署名は帳票の上で記入する。",
+  "item": [
+    {
+      "linkId": "grp_exam",
+      "type": "group",
+      "text": "検査",
+      "item": [
+        {
+          "linkId": "disease_name",
+          "type": "string",
+          "text": "病名",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "フォームを開いた時点で、転帰「継続」の傷病名(Condition)が初期値として入る(編集可)。"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%conditions"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "exam_name",
+          "type": "string",
+          "text": "検査名",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "造影 CT・造影 MRI・血管撮影など、造影剤を使う検査の名前。"
+            }
+          ]
+        },
+        {
+          "linkId": "exam_date",
+          "type": "string",
+          "text": "検査予定日"
+        },
+        {
+          "linkId": "agents",
+          "type": "choice",
+          "text": "使用する造影剤",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "使う造影剤の種類を選ぶ。帳票では選んだ種類の□が■になる。"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "iodine",
+                "display": "ヨード造影剤(CT・血管撮影など)"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "gadolinium",
+                "display": "ガドリニウム造影剤(MRI)"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "purpose",
+          "type": "text",
+          "text": "造影剤を使う理由",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "造影剤を使うことで何が分かるか。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp_explain",
+      "type": "group",
+      "text": "説明内容",
+      "item": [
+        {
+          "linkId": "risks",
+          "type": "text",
+          "text": "副作用",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "患者の状態で上がるリスクがあれば書き足す。"
+            }
+          ],
+          "initial": [
+            {
+              "valueString": "吐き気・嘔吐・かゆみ・じんましん・熱感などの軽い副作用が起こることがあります。まれに、呼吸困難・血圧低下・意識障害などの重い副作用(アナフィラキシー)が起こり、きわめてまれに死亡の報告があります。検査の数時間後から数日後に、発疹・かゆみなどが出ることがあります(遅発性副作用)。"
+            }
+          ]
+        },
+        {
+          "linkId": "risk_factors",
+          "type": "text",
+          "text": "副作用が起こりやすい方",
+          "initial": [
+            {
+              "valueString": "造影剤で副作用が出たことがある方、気管支喘息・アレルギー体質の方、腎臓の働きが低下している方、甲状腺の病気のある方、糖尿病の薬(ビグアナイド系)を飲んでいる方、妊娠中・授乳中の方は、副作用が起こりやすい、または使用を控えることがあります。当てはまる場合は必ずお知らせください。"
+            }
+          ]
+        },
+        {
+          "linkId": "extravasation",
+          "type": "text",
+          "text": "造影剤の血管外への漏れ",
+          "initial": [
+            {
+              "valueString": "造影剤を勢いよく注入するため、血管の外に漏れて、注射した部位が腫れたり痛んだりすることがあります。多くは自然に吸収されますが、まれに処置が必要になります。"
+            }
+          ]
+        },
+        {
+          "linkId": "care",
+          "type": "text",
+          "text": "検査の前後の注意",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "休薬の指示(ビグアナイド系など)があれば、薬の名前と期間を書き足す。"
+            }
+          ],
+          "initial": [
+            {
+              "valueString": "検査の前の食事・内服は、検査の案内に従ってください。検査のあとは、造影剤を早く体の外に出すため、水分を多めにとってください。帰宅後に発疹・息苦しさ・気分不良などがあれば、すぐに連絡してください。"
+            }
+          ]
+        },
+        {
+          "linkId": "without_contrast",
+          "type": "text",
+          "text": "造影剤を使わない場合",
+          "initial": [
+            {
+              "valueString": "造影剤を使わない場合、病変の有無や広がりを十分に評価できないことがあります。ほかの検査で代えられる場合があります。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp_record",
+      "type": "group",
+      "text": "説明の記録",
+      "item": [
+        {
+          "linkId": "attendees",
+          "type": "string",
+          "text": "同席者",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "同席した家族・キーパーソンの氏名と続柄。説明した医師はメタ情報の記入者が持つ。"
+            }
+          ]
+        },
+        {
+          "linkId": "questions",
+          "type": "text",
+          "text": "質問と回答",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "患者・家族からの質問と回答の要点。質問がなければ「質問なし」。"
+            }
+          ]
+        },
+        {
+          "linkId": "remarks",
+          "type": "text",
+          "text": "備考"
+        }
+      ]
+    }
+  ]
+}

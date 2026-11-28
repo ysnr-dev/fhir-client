@@ -247,3 +247,25 @@ export function radDuplicateAdvisories(items: RadDuplicateItem[], existing: RadE
   }
   return advisories;
 }
+
+// ---- 造影検査の同意書(docs/rad-backlog.md C-2) ----
+
+/** 同意の確認に使う撮影の 1 件。GP(親を持たない項目)が同意の印を持つ。 */
+export interface RadConsentItem extends RadSafetyItem {
+  code: string;
+  parentCode: string;
+  contrastConsent?: boolean;
+}
+
+/**
+ * 造影を伴う GP のうち、同意書を取得済みにしていないものがあるか。セットは構成項目に造影が
+ * あれば造影の GP とみなす。造影の無いオーダーは false。
+ */
+export function radContrastConsentMissing(items: RadConsentItem[]): boolean {
+  return items
+    .filter((item) => !item.parentCode)
+    .some((top) => {
+      const shots = [top, ...items.filter((item) => item.parentCode === top.code)];
+      return shots.some(isContrastExam) && top.contrastConsent !== true;
+    });
+}

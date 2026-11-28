@@ -21,7 +21,7 @@
 ```text
 CareTeam
   status      = active / inactive
-  category[0] = http://fhir-client.local/CodeSystem/care-team-kind | nst / ict / pressure-ulcer / palliative / dementia / rst / other
+  category[0] = http://fhir-client.local/CodeSystem/care-team-kind | nst / ict / pressure-ulcer / palliative / dementia / rst / radiology / other
   name
   managingOrganization[0] = 自院 Organization
   participant[] { role[0] = http://fhir-client.local/CodeSystem/care-team-role | lead / member, member = Practitioner(display に氏名) }

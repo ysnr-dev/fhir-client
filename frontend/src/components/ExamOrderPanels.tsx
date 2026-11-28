@@ -54,6 +54,11 @@ export interface ExamOrderPanelsConfig<V extends { setting: PrescriptionSetting 
     Error,
     { bundle: fhir4.Bundle; booking: RadBookingChange | null }
   >;
+  /**
+   * 登録の Bundle に、部門への連絡などを足す(放射線の至急オーダーの通知)。
+   * hook として呼ぶので、宛先のチームなどを読んでおける。
+   */
+  useDecorateCreate?: () => (bundle: fhir4.Bundle) => fhir4.Bundle;
   emptyForm: (problem: ProblemRef | null, setting: PrescriptionSetting) => V;
   buildDoForm: (values: V, setting: PrescriptionSetting) => V;
   buildOrderBundle: (
@@ -94,13 +99,21 @@ export interface ExamOrderEditPanelProps {
   onSaved: () => void;
 }
 
+const identity = (bundle: fhir4.Bundle) => bundle;
+
+function useIdentityDecorator() {
+  return identity;
+}
+
 export function createExamOrderPanels<V extends { setting: PrescriptionSetting }, P>(
   config: ExamOrderPanelsConfig<V, P>,
 ) {
   const { Form } = config;
+  const useDecorateCreate = config.useDecorateCreate ?? useIdentityDecorator;
 
   function CreatePanel({ patientId, sourceSrId, defaultProblem, onSaved }: ExamOrderCreatePanelProps) {
     const createOrder = useCreatePrescription();
+    const decorateCreate = useDecorateCreate();
     const source = config.useInitialValues(sourceSrId, patientId);
     // 入外区分の初期値は入院中なら「入院」。DO でも DO 元ではなくいまの状態に合わせる。
     const defaultSetting = useDefaultOrderSetting(patientId);
@@ -141,7 +154,7 @@ export function createExamOrderPanels<V extends { setting: PrescriptionSetting }
         ? config.buildOrderWithPerformBundle(values, patientId, attribution, performs, booking)
         : config.buildOrderBundle(values, patientId, attribution, booking);
 
-      createOrder.mutate(bundle, {
+      createOrder.mutate(decorateCreate(bundle), {
         onSuccess: () => {
           // 即実施では実施済の Task まで作るので、部門一覧の当日ぶんも読み直す
           // (オーダーの無効化キーは検索(ServiceRequest search)だけを見ている)。

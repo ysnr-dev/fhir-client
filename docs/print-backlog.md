@@ -58,7 +58,7 @@ backend の帳票ルートは `backend/config/routes.rb` の `namespace :reports
 | 予約票(次回以降の予約、保存時印刷、日未定、バーコード) | 高 | gap §2.10 | `GET /reports/appointment_slip/:patient_id/pdf`、同梱 .tlf 1 枚 |
 | 薬剤情報提供書・お薬手帳シール・薬袋ラベル | 高 | order-common §4.6 | ラベルは `injection_label.tlf` と同じ器。情報提供書は医薬品マスタに効能・注意文が要る |
 | 検査結果報告書(患者控え。累積表 = 項目 × 採取日) | 高 | lab B-3、gap §4.5 | 1 件分は対応済み(§1.1 #8)。累積表は `lab_result.tlf` の list の作りを流用できる |
-| 検査案内(放射線・内視鏡・生理の前処置説明、患者控え) | 中 | rad C-1 | 項目マスタに `patient_instruction` を足して差し込む |
+| 検査案内(放射線・内視鏡・生理の前処置説明、患者控え) — **放射線は対応済み(2026-11-28、カルテのカードの「検査案内」)** | 中 | rad C-1 | 項目マスタに `patient_instruction` を足して差し込む |
 | 説明書・パンフレット(印刷だけの文書ライブラリ) | 中 | gap §2.2 | `document_templates.kind = reference`、右ペインから「印刷のみ」 |
 | 患者用パス(クリニカルパスの患者向け日程表) | 中 | pathway E-4 | — |
 | ~~化学療法の患者向けスケジュール表~~ — **対応済み(2026-10-31、chemo-regimen §8.25)** | 中 | chemo-regimen E-2 | `GET /reports/regimens/:id/schedule/pdf` |

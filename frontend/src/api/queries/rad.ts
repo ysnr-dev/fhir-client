@@ -1,4 +1,7 @@
+import { useMemo } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isRadOrderNoticeTask, radOrderNoticeEntry } from "../../fhir/radOrderNoticeHelpers";
+import { useCareTeams } from "./careTeam";
 import { EXAM_REPORT_CONFIGS, isExamReport } from "../../fhir/examReportHelpers";
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
 import {
@@ -8,6 +11,7 @@ import {
   radOrderItemRequests,
   radOrderItems,
   radOrderResponseIds,
+  radReportRequired,
   radOrderTime,
 } from "../../fhir/radOrderHelpers";
 import { radPerformRecords } from "../../fhir/radDoseHelpers";
@@ -26,7 +30,7 @@ import { orderDay, resourcesOfType } from "../../fhir/shared";
 import { postBundle, searchResource } from "../fhirClient";
 import { fetchAppointmentSlots, invalidateAppointments } from "./appointment";
 import { assertNoExamReportForCancel, examReportDeleteGuard } from "./examReport";
-import { invalidateProvenance, useWithOrderProvenance } from "./provenance";
+import { invalidateProvenance, useOrderEnterer, useWithOrderProvenance } from "./provenance";
 import {
   cancelsPerform,
   deleteOrderWithItems,
@@ -70,18 +74,20 @@ export interface RadWorklistResult {
 }
 
 async function fetchRadWorklist(date: string): Promise<RadWorklistResult> {
+  return fetchRadRows((page) =>
+    worklistParams(`${ORDER_TYPE_SYSTEM}|${RAD_ORDER_TYPE.code}`, date, page, "occurrence"),
+  );
+}
+
+/** ヘッダの検索条件を受け取り、撮影項目・進捗・読影レポートを添えて行にする。 */
+async function fetchRadRows(baseParams: (page: number) => URLSearchParams): Promise<RadWorklistResult> {
   const orders: fhir4.ServiceRequest[] = [];
   const items: fhir4.ServiceRequest[] = [];
   const reportByOrderId = new Map<string, { id: string; status: string }>();
 
   const { patientsById, tasks, truncated } = await fetchWorklistBundles(
     (page) => {
-      const params = worklistParams(
-        `${ORDER_TYPE_SYSTEM}|${RAD_ORDER_TYPE.code}`,
-        date,
-        page,
-        "occurrence",
-      );
+      const params = baseParams(page);
       // 撮影項目・進捗・読影レポートも同じ応答に添えてもらう。
       // _revinclude は複数指定するので append(set だと先に入れたものが消える)。
       params.set("_revinclude:iterate", "ServiceRequest:based-on");
@@ -143,6 +149,40 @@ export function useRadWorklist(date: string) {
 }
 
 const RAD_WORKLIST_KEY = (date: string) => ["ServiceRequest", "rad-worklist", date];
+
+// ---- 読影待ち(docs/rad-backlog.md A-5) ----
+
+/** 読影待ちを遡る日数。これより前の撮影は並べない。 */
+export const RAD_READING_DAYS = 60;
+
+/**
+ * 読影待ちの検査。撮影日が from 以降で、実施済・読影あり・レポートが未登録か暫定のオーダーを、
+ * 撮影日の古い順に並べる。実施済かどうかは上流で絞り(_has)、読影の要否とレポートの状態は
+ * 読んだ行から決める(読影の要否は明細の拡張で、検索できない)。
+ */
+async function fetchRadReadingWorklist(from: string): Promise<RadWorklistResult> {
+  const { rows, truncated } = await fetchRadRows((page) => {
+    const params = worklistParams(`${ORDER_TYPE_SYSTEM}|${RAD_ORDER_TYPE.code}`, `ge${from}`, page, "occurrence");
+    params.set("_has:Task:focus:status", "completed");
+    return params;
+  });
+  const waiting = rows.filter(
+    (row) =>
+      radTaskStatus(row.task) === "completed" &&
+      (!row.reportId || row.reportStatus === "preliminary") &&
+      radReportRequired(radOrderItems(row.order, row.itemRequests)),
+  );
+  waiting.sort((a, b) => (a.order.occurrenceDateTime ?? "").localeCompare(b.order.occurrenceDateTime ?? ""));
+  return { rows: waiting, truncated };
+}
+
+export function useRadReadingWorklist(from: string) {
+  return useQuery({
+    queryKey: [...RAD_WORKLIST_KEY("reading"), from],
+    queryFn: () => fetchRadReadingWorklist(from),
+    placeholderData: keepPreviousData,
+  });
+}
 
 /**
  * 受付・実施などの進捗を書き込む。実施済から戻す(取消)ときは、実施記録も同じ transaction で消す。
@@ -278,6 +318,49 @@ export function useRadRoomOptions() {
   };
 }
 
+// ---- 放射線部への連絡(docs/rad-result-design.md §10.3) ----
+
+/** 放射線部のチーム(種別 radiology の有効なチームの先頭)。通知の宛先。未登録なら undefined。 */
+export function useRadiologyTeam(): fhir4.Reference | undefined {
+  const teams = useCareTeams({ kind: "radiology" });
+  const team = teams.data?.[0];
+  return useMemo(
+    () => (team?.id ? { reference: `CareTeam/${team.id}`, display: team.name } : undefined),
+    [team],
+  );
+}
+
+/**
+ * 更新する放射線オーダーが受付済なら、放射線部への連絡の entry を返す。進捗と未対応の連絡は
+ * その場で引き直す(編集を開いたあとに受け付けられていることがある)。
+ */
+async function acceptedChangeNoticeEntry(
+  bundle: fhir4.Bundle,
+  team: fhir4.Reference,
+  requester: { practitionerId: string; display: string } | undefined,
+): Promise<fhir4.BundleEntry | null> {
+  const requests = (bundle.entry ?? [])
+    .map((entry) => entry.resource)
+    .filter((resource): resource is fhir4.ServiceRequest => resource?.resourceType === "ServiceRequest");
+  const order = requests.find((request) => request.id && isRadServiceRequest(request) && !request.basedOn?.length);
+  if (!order?.id) return null;
+  const params = new URLSearchParams();
+  params.set("focus", `ServiceRequest/${order.id}`);
+  params.set("_count", "50");
+  const { data } = await searchResource<fhir4.Task>("Task", params);
+  const tasks = resourcesOfType<fhir4.Task>(data, "Task");
+  if (radTaskStatus(radTasksByOrderId(tasks).get(order.id)) !== "accepted") return null;
+  return radOrderNoticeEntry({
+    reason: "changed",
+    order,
+    itemRequests: radOrderItemRequests(requests, order.id),
+    orderReference: `ServiceRequest/${order.id}`,
+    team,
+    requester,
+    existing: tasks.find((task) => isRadOrderNoticeTask(task) && task.status === "requested"),
+  });
+}
+
 /** 予約日時の変更(付け替え先の枠)。放射線オーダーの更新に同梱する。 */
 export interface RadBookingChange {
   appointment: fhir4.Appointment;
@@ -295,14 +378,19 @@ export interface RadBookingChange {
 export function useUpdateRadOrder() {
   const queryClient = useQueryClient();
   const withProvenance = useWithOrderProvenance();
+  const team = useRadiologyTeam();
+  const enterer = useOrderEnterer();
   return useMutation({
     mutationFn: async ({
-      bundle,
+      bundle: updateBundle,
       booking,
     }: {
       bundle: fhir4.Bundle;
       booking: RadBookingChange | null;
     }) => {
+      // 受け付けたあとの変更は、放射線部のチームに知らせる。
+      const notice = team ? await acceptedChangeNoticeEntry(updateBundle, team, enterer ?? undefined) : null;
+      const bundle = notice ? { ...updateBundle, entry: [...(updateBundle.entry ?? []), notice] } : updateBundle;
       if (!booking) return postBundle(withProvenance(bundle));
       // 空きに戻す元の枠は参照しか持っていないので、ここで引き直す(取消と同じ)。
       const entries = buildRescheduleEntries(
@@ -317,6 +405,7 @@ export function useUpdateRadOrder() {
       // まとめて読み直させる。
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest"] });
       invalidateAppointments(queryClient);
+      // 来歴と、放射線部への連絡(通知)を読み直させる。
       invalidateProvenance(queryClient);
     },
   });

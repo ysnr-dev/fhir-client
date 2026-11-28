@@ -145,6 +145,13 @@ import {
 } from "../../fhir/teamRequestTaskHelpers";
 import { teamRequestAcceptEntries } from "../../api/notificationActions";
 import { TeamRequestNotificationCells } from "./TeamRequestNotificationCells";
+import { RadOrderNoticeNotificationCells } from "./RadOrderNoticeNotificationCells";
+import {
+  RAD_ORDER_NOTICE_NOTE,
+  RAD_ORDER_NOTICE_TASK_CODE,
+  radOrderNoticeRowOf,
+  type RadOrderNoticeRow,
+} from "../../fhir/radOrderNoticeHelpers";
 
 // 通知の種別ごとの振る舞いをまとめた対応表。通知そのものの形は notificationHelpers、
 // ここは「一覧でどう見せて、どう対応済みにするか」だけを持つ。
@@ -510,6 +517,22 @@ const teamRequestKind = defineNotificationKind<TeamRequestNotificationRow>({
   actionEntries: (rows) => teamRequestAcceptEntries(rows),
 });
 
+const radOrderNoticeKind = defineNotificationKind<RadOrderNoticeRow>({
+  code: RAD_ORDER_NOTICE_TASK_CODE.code,
+  label: RAD_ORDER_NOTICE_TASK_CODE.display,
+  toRow: radOrderNoticeRowOf,
+  Cells: RadOrderNoticeNotificationCells,
+  // オーダーの詳細モーダルを開いた状態のカルテ(受付・実施は放射線検査一覧で行う)。
+  karteLink: (row) => {
+    if (!row.patientId || !row.orderId) return null;
+    const params = new URLSearchParams();
+    params.set(KARTE_DETAIL_PARAM, formatKarteDetail({ kind: "rad-order", id: row.orderId }));
+    return `/patients/${row.patientId}/karte?${params.toString()}`;
+  },
+  // 放射線部の誰か 1 人が確認すれば、メンバー全員の一覧から消える。
+  action: { label: "確認", noteText: RAD_ORDER_NOTICE_NOTE },
+});
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const NOTIFICATION_KINDS: NotificationKindDef<any>[] = [
   labPanicKind,
@@ -530,6 +553,7 @@ export const NOTIFICATION_KINDS: NotificationKindDef<any>[] = [
   ewsAlertKind,
   antimicrobialNotificationKind,
   teamRequestKind,
+  radOrderNoticeKind,
 ];
 
 /** 一覧の検索に渡す `code` の値。種別を全部並べて 1 回で引く(カンマ区切りは OR)。 */

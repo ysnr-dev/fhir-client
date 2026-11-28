@@ -60,6 +60,7 @@ import { AdvisoryNotice } from "./AdvisoryNotice";
 import { useAdvisoryRuleAdvisories } from "../hooks/useAdvisoryRuleAdvisories";
 import { useAdvisorySession } from "../hooks/useAdvisorySession";
 import { useInfectionAdvisory, usePregnancyAdvisory } from "../hooks/usePatientStateAdvisories";
+import { isContrastExam } from "../fhir/radSafetyHelpers";
 import { useRadDuplicateAdvisories } from "../hooks/useRadDuplicateAdvisories";
 import { useRadSafetyAdvisories } from "../hooks/useRadSafetyAdvisories";
 import { ProblemSelect } from "./ProblemSelect";
@@ -376,6 +377,7 @@ export function RadOrderForm({
       reasonName: "",
       purpose: "",
       remarks: "",
+      reportRequired: item.report_required,
       purposeTemplate: null,
       remarksTemplate: null,
       parentCode,
@@ -1409,6 +1411,27 @@ function GroupEditor({
           ))}
         </ul>
       )}
+
+      <div className="rad-gp__flags">
+        <label>
+          <input
+            type="checkbox"
+            checked={item.reportRequired !== false}
+            onChange={(e) => onChange(item.code, { reportRequired: e.target.checked })}
+          />
+          読影
+        </label>
+        {!setMode && [item, ...members].some(isContrastExam) && (
+          <label>
+            <input
+              type="checkbox"
+              checked={item.contrastConsent === true}
+              onChange={(e) => onChange(item.code, { contrastConsent: e.target.checked })}
+            />
+            造影同意書取得済
+          </label>
+        )}
+      </div>
 
       <div className="rad-gp__fields">
         {!setMode && (

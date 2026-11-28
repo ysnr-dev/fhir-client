@@ -142,6 +142,13 @@ export interface RadOrderItemLine {
    */
   parentCode: string;
   /**
+   * 読影の要否(GP 単位。セットは親が持つ)。false は読影しない検査で、読影待ちの一覧に並ばない。
+   * 未設定は読影あり(この印を持たないオーダーを読影待ちから落とさないため)。
+   */
+  reportRequired?: boolean;
+  /** 造影検査の同意書を取得済みか(GP 単位)。造影を伴う GP だけが使う。 */
+  contrastConsent?: boolean;
+  /**
    * 他の撮影項目と同じオーダーにまとめられるか(マスタの写しではなく、登録時に
    * オーダーを分けるためだけに使う印)。false の項目は 1 件で 1 オーダーになる。
    * FHIR には出さないので、保存済みのオーダーを読んだ時点では判断できない。
@@ -247,6 +254,17 @@ export function entryLabel(entry: RadOrderEntry): string {
 // ---- FHIR リソースの組み立て ----
 
 /** ServiceRequest が放射線検査オーダーかどうか。処方・注射・検体検査との振り分けに使う。 */
+/** 読影の要否(明細の拡張。false のときだけ持つ)。 */
+const REPORT_REQUIRED_EXT_URL = "http://fhir-client.local/StructureDefinition/rad-report-required";
+/** 造影検査の同意書を取得済み(明細の拡張。取得済みのときだけ持つ)。 */
+const CONTRAST_CONSENT_EXT_URL = "http://fhir-client.local/StructureDefinition/rad-contrast-consent";
+
+/** 読影するオーダーか。GP のどれかが読影ありなら読影する。 */
+export function radReportRequired(items: RadOrderItemLine[]): boolean {
+  const top = topLevelItems(items);
+  return top.length === 0 || top.some((item) => item.reportRequired !== false);
+}
+
 export function isRadServiceRequest(sr: fhir4.ServiceRequest): boolean {
   return (sr.category ?? []).some((category) =>
     category.coding?.some((c) => c.system === ORDER_TYPE_SYSTEM && c.code === RAD_ORDER_TYPE.code),
@@ -335,6 +353,9 @@ function buildItemRequest(
   if (templateRefs.remarks) {
     extension.push({ url: REMARKS_QR_EXT_URL, valueReference: { reference: templateRefs.remarks } });
   }
+  // 読影なしは既定と違うときだけ書く(未設定 = 読影あり)。
+  if (item.reportRequired === false) extension.push({ url: REPORT_REQUIRED_EXT_URL, valueBoolean: false });
+  if (item.contrastConsent) extension.push({ url: CONTRAST_CONSENT_EXT_URL, valueBoolean: true });
   if (extension.length > 0) resource.extension = extension;
 
   if (item.remarks) {
@@ -408,6 +429,10 @@ function parseItemRequest(request: fhir4.ServiceRequest, parentCode: string): Ra
     purposeTemplate: templateBindingOf(templateResponseIdOf(request, PURPOSE_QR_EXT_URL)),
     remarksTemplate: templateBindingOf(templateResponseIdOf(request, REMARKS_QR_EXT_URL)),
     parentCode,
+    reportRequired:
+      request.extension?.find((e) => e.url === REPORT_REQUIRED_EXT_URL)?.valueBoolean !== false,
+    contrastConsent:
+      request.extension?.find((e) => e.url === CONTRAST_CONSENT_EXT_URL)?.valueBoolean === true,
     // 保存済みのオーダーには載っていない印なので、いったんグループ化として読む。
     // 編集・DO では、登録前にオーダー画面が今のマスタから入れ直す。
     groupable: true,

@@ -58,6 +58,10 @@ interface Draft {
   report_findings_template_canonical: string;
   // 実施入力をする項目か。false なら一覧の「実施」でそのまま実施済にする。
   requires_perform_input: boolean;
+  // 読影の要否の既定。オーダーで項目ごとに変えられる。
+  report_required: boolean;
+  // 検査案内に刷る前処置・注意。
+  patient_instruction: string;
   // 実施入力の初期明細になるデータセット。1項目1つ。
   dataset_code: string;
   // 予約必須の項目か。true なら検査予約を押さえてからオーダーする(必ず単独)。
@@ -88,6 +92,8 @@ const emptyDraft: Draft = {
   remarks_template_canonical: "",
   report_findings_template_canonical: "",
   requires_perform_input: true,
+  report_required: true,
+  patient_instruction: "",
   dataset_code: "",
   requires_appointment: false,
   duration_minutes: "",
@@ -117,6 +123,8 @@ function toPayload(draft: Draft, elementCodes: ElementCodes, elementNames: strin
     remarks_template_canonical: draft.remarks_template_canonical || null,
     report_findings_template_canonical: draft.report_findings_template_canonical || null,
     requires_perform_input: draft.requires_perform_input,
+    report_required: draft.report_required,
+    patient_instruction: draft.patient_instruction.trim() || null,
     // 実施入力をしない項目は初期明細も持たない。
     dataset_code: (draft.requires_perform_input && draft.dataset_code) || null,
     requires_appointment: draft.requires_appointment,
@@ -419,6 +427,8 @@ function ItemEditModal({ itemId, onClose }: ItemEditModalProps) {
       remarks_template_canonical: d.remarks_template_canonical ?? "",
       report_findings_template_canonical: d.report_findings_template_canonical ?? "",
       requires_perform_input: d.requires_perform_input,
+      report_required: d.report_required,
+      patient_instruction: d.patient_instruction ?? "",
       dataset_code: d.dataset_code ?? "",
       requires_appointment: d.requires_appointment,
       duration_minutes: d.duration_minutes === null ? "" : String(d.duration_minutes),
@@ -680,7 +690,26 @@ function ItemEditModal({ itemId, onClose }: ItemEditModalProps) {
             disabled={!draft.requires_perform_input}
             onChange={(dataset_code) => setDraft((prev) => ({ ...prev, dataset_code }))}
           />
+          <label>
+            読影
+            <select
+              value={draft.report_required ? "true" : "false"}
+              onChange={(e) => setDraft({ ...draft, report_required: e.target.value === "true" })}
+            >
+              <option value="true">あり</option>
+              <option value="false">なし</option>
+            </select>
+          </label>
         </div>
+
+        <label className="rad-perform__comment">
+          検査案内の前処置・注意
+          <textarea
+            value={draft.patient_instruction}
+            onChange={(e) => setDraft({ ...draft, patient_instruction: e.target.value })}
+            rows={3}
+          />
+        </label>
 
         {drlFields.length > 0 && (
           <div className="lab-order-item__fields">

@@ -1,0 +1,23 @@
+[
+  {
+    "linkId": "agents",
+    "code": "iodine",
+    "show": [
+      "mark_agents_iodine"
+    ]
+  },
+  {
+    "linkId": "agents",
+    "code": "gadolinium",
+    "show": [
+      "mark_agents_gadolinium"
+    ]
+  },
+  {
+    "linkId": "agents",
+    "code": "other",
+    "show": [
+      "mark_agents_other"
+    ]
+  }
+]

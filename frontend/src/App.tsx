@@ -46,6 +46,7 @@ import { PathwayPrintPage } from "./pages/PathwayPrintPage";
 import { LabOutsourcePage } from "./pages/LabOutsourcePage";
 import { LabOutsourceSlipPage } from "./pages/LabOutsourceSlipPage";
 import { RadIrradiationRecordPage } from "./pages/RadIrradiationRecordPage";
+import { RadExamGuidePage } from "./pages/RadExamGuidePage";
 import { PhysioWorklistPage } from "./pages/PhysioWorklistPage";
 import { PhysioExamTypePage } from "./pages/PhysioExamTypePage";
 import { PhysioItemPage } from "./pages/PhysioItemPage";
@@ -202,6 +203,7 @@ import {
   INJECTION_PRINT_PATH,
   LAB_OUTSOURCE_SLIP_PATH,
   PATHWAY_PRINT_PATH,
+  RAD_EXAM_GUIDE_PATH,
   RAD_IRRADIATION_RECORD_PATH,
 } from "./api/reportsClient";
 import { InjectionPrintPage } from "./pages/InjectionPrintPage";
@@ -250,6 +252,7 @@ function App() {
     pathname.startsWith(PATHWAY_PRINT_PATH) ||
     pathname.startsWith(LAB_OUTSOURCE_SLIP_PATH) ||
     pathname.startsWith(RAD_IRRADIATION_RECORD_PATH) ||
+    pathname.startsWith(RAD_EXAM_GUIDE_PATH) ||
     pathname.startsWith(DIALYSIS_CHART_PRINT_PATH) ||
     pathname.startsWith(ANESTHESIA_CHART_PRINT_PATH);
   // Web 問診の患者画面。ログインの外(AuthGate の外)で、トークンだけで開く。
@@ -412,6 +415,7 @@ function App() {
           <Route path="/lab-outsource" element={<LabOutsourcePage />} />
           <Route path={LAB_OUTSOURCE_SLIP_PATH} element={<LabOutsourceSlipPage />} />
           <Route path={RAD_IRRADIATION_RECORD_PATH} element={<RadIrradiationRecordPage />} />
+          <Route path={RAD_EXAM_GUIDE_PATH} element={<RadExamGuidePage />} />
           <Route path="/lab-result-imports" element={<LabResultImportPage />} />
           <Route path="/lab-result-imports/:id" element={<LabResultImportDetailPage />} />
           <Route path="/micro-worklist" element={<MicroWorklistPage />} />

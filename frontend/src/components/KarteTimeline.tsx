@@ -83,6 +83,7 @@ import { InjectionCancelModal } from "./InjectionCancelModal";
 import { InjectionPerformModal } from "./InjectionPerformModal";
 import { ExamReportEntryModal } from "./ExamReportEntryModal";
 import { TreatmentRecordModal } from "./TreatmentRecordModal";
+import { radExamGuideUrl } from "../api/reportsClient";
 import { EXAM_REPORT_CONFIGS, EXAM_REPORT_KIND_OF_ORDER } from "../fhir/examReportHelpers";
 import { InjectionDeleteModal } from "./InjectionDeleteModal";
 import { KarteDeleteModal } from "./KarteDeleteModal";
@@ -400,6 +401,7 @@ const KarteCard = memo(function KarteCard({
           order: item.serviceRequest,
         }
       : null;
+  const radEditLocked = item.kind === "rad-order" && item.status === "completed";
   const hasAnesthesiaPreop = item.kind === "surgery-order" && Boolean(item.anesthesiaPreop);
 
   // 部門の進捗(依頼済・受付済・実施済・中止)。カードだけで分かるよう、メタ行の先頭に添える。
@@ -724,6 +726,17 @@ const KarteCard = memo(function KarteCard({
                 {`${examReport.config.labels.report}${examReport.reportId ? "編集" : "登録"}`}
               </button>
             )}
+            {/* 患者に渡す検査案内。撮る前に渡すものなので、依頼済・受付済のときだけ出す。 */}
+            {item.kind === "rad-order" && (item.status === "requested" || item.status === "accepted") && (
+              <a
+                className="row-menu__item"
+                href={radExamGuideUrl(item.serviceRequest.id ?? "")}
+                target="_blank"
+                rel="noopener"
+              >
+                検査案内
+              </a>
+            )}
             {/* 副作用は撮影の後に出るので、実施済のときだけ出す。 */}
             {item.kind === "rad-order" && item.status === "completed" && (
               <button type="button" className="row-menu__item" onClick={() => setRadAdverseOpen(true)}>
@@ -930,7 +943,15 @@ const KarteCard = memo(function KarteCard({
               </button>
             ) : (
               <>
-                <button type="button" className="row-menu__item" onClick={() => onEdit(item)}>
+                <button
+                  type="button"
+                  className="row-menu__item"
+                  // 実施済の放射線検査は、実施記録・線量・読影レポートと食い違うので内容を変えさせない
+                  // (直すときは放射線検査一覧で取消してから)。
+                  disabled={radEditLocked}
+                  title={radEditLocked ? "実施済のため編集できません(放射線検査一覧で取消してから直します)" : undefined}
+                  onClick={() => onEdit(item)}
+                >
                   編集
                 </button>
                 <button

@@ -6,6 +6,7 @@ import {
   type RadOrderItemLine,
 } from "../../fhir/radOrderHelpers";
 import type { RadPerformDisplay } from "../../fhir/radResultHelpers";
+import { isContrastExam } from "../../fhir/radSafetyHelpers";
 import {
   schemaAnnotatedLines,
 } from "../../fhir/questionnaireResponseHelpers";
@@ -66,6 +67,11 @@ export function RadOrderCardBody({
             <div className="karte-rp__head">
               <span className="karte-rp__number">{`GP${index + 1}`}</span>
               <span className="karte-order__group-name">{entryLabel(entry)}</span>
+              {/* 造影検査で同意書が取得済みになっていない GP。見出しにはせず、小さなラベルで添える
+                  (暫定報告などのカードの印と同じ形。注意を引きすぎない濃さにする)。 */}
+              {shots.some(isContrastExam) && entry.item.contrastConsent !== true && (
+                <span className="micro-result__badge micro-result__badge--muted">同意書未取得</span>
+              )}
             </div>
             <ul className="karte-rp__medicines">
               {shots.map((shot) => (

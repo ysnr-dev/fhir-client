@@ -1,4 +1,5 @@
-import { today } from "../lib/dates";
+import { addDays, today } from "../lib/dates";
+import { orderDay } from "../fhir/shared";
 import { radIrradiationRecordUrl } from "../api/reportsClient";
 import {
   useEffect,
@@ -12,6 +13,8 @@ import { Link } from "react-router-dom";
 import { useReturnLinkState } from "../returnTo";
 import {
   useSelfDepartments,
+  RAD_READING_DAYS,
+  useRadReadingWorklist,
   useRadWorklist,
   useScheduleExamOrder,
   UNSCHEDULED_WORKLIST_DATE,
@@ -45,8 +48,10 @@ import {
   orderEntries,
   radOrderItems,
   radOrderTime,
+  radReportRequired,
   summarizeRadOrder,
 } from "../fhir/radOrderHelpers";
+import { radContrastConsentMissing } from "../fhir/radSafetyHelpers";
 import { EXAM_REPORT_CONFIGS, examReportStatusDisplay } from "../fhir/examReportHelpers";
 import {
   RAD_TASK_STATUS_OPTIONS,
@@ -67,9 +72,10 @@ import {
 
 /**
  * 日付別と日付未定(実施予定日の無いオーダー)のタブ。手術一覧と同じ分け方。
+ * 読影待ちは実施済で読影レポートが確定していない検査を、撮影日をまたいで並べる。
  * 線量集計は一覧ではなく、期間の実施から線量の分布を出す(components/RadDoseStats)。
  */
-type Tab = "dated" | "undated" | "dose";
+type Tab = "dated" | "undated" | "reading" | "dose";
 
 interface Filters {
   modalityCode: string;
@@ -116,8 +122,13 @@ export function RadWorklistPage() {
   const datedList = useRadWorklist(date);
   // 日付未定はタブを開いていなくても件数を出すので常に読む(件数は小さい)。
   const undatedList = useRadWorklist(UNSCHEDULED_WORKLIST_DATE);
-  const worklist = undated ? undatedList : datedList;
+  // 読影待ちもタブに件数を出すので常に読む。
+  const readingFrom = useMemo(() => addDays(today(), -RAD_READING_DAYS), []);
+  const readingList = useRadReadingWorklist(readingFrom);
+  const reading = tab === "reading";
+  const worklist = reading ? readingList : undated ? undatedList : datedList;
   const undatedCount = undatedList.data?.rows.length ?? 0;
+  const readingCount = readingList.data?.rows.length ?? 0;
   const catalog = useRadJj1017Catalog();
   const departments = useSelfDepartments();
   const updateStatus = useUpdateRadTaskStatus();
@@ -269,6 +280,15 @@ export function RadWorklistPage() {
         <button
           type="button"
           role="tab"
+          aria-selected={reading}
+          className={reading ? "order-select__tab is-active" : "order-select__tab"}
+          onClick={() => setTab("reading")}
+        >
+          読影待ち{readingCount > 0 && ` (${readingCount})`}
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={tab === "dose"}
           className={tab === "dose" ? "order-select__tab is-active" : "order-select__tab"}
           onClick={() => setTab("dose")}
@@ -283,8 +303,8 @@ export function RadWorklistPage() {
         <>
           <FilterForm
             date={date}
-            // 日付未定タブは日付で絞らないので日付欄を出さない。
-            undated={undated}
+            // 日付未定・読影待ちのタブは日付で絞らないので日付欄を出さない。
+            undated={undated || reading}
             filters={filters}
             modalities={catalog.data?.modality ?? []}
             wards={wardOptions}
@@ -299,7 +319,7 @@ export function RadWorklistPage() {
 
           {worklist.data?.truncated && (
             <p className="error-banner__line error-banner__line--error" role="status">
-              この日のオーダーが多いため、一部のみ表示しています。
+              オーダーが多いため、一部のみ表示しています。
             </p>
           )}
 
@@ -312,7 +332,7 @@ export function RadWorklistPage() {
                   <thead>
                     <tr>
                       {/* 横に送っても「いつ・誰の撮影か」は残す(左 3 列を固定する)。 */}
-                      <th className="rad-worklist__time sticky-table__fix-1">撮影時刻</th>
+                      <th className="rad-worklist__time sticky-table__fix-1">{reading ? "撮影日時" : "撮影時刻"}</th>
                       <th className="sticky-table__fix-2">患者番号</th>
                       <th className="sticky-table__fix-3">患者氏名</th>
                       <PatientProfileHeadCells />
@@ -331,6 +351,7 @@ export function RadWorklistPage() {
                         key={row.order.id}
                         row={row}
                         pictograms={pictograms}
+                        showDate={reading}
                         rowProps={drawer.rowProps(
                           row.patient?.id && row.order.id,
                           summarizeRadOrder(row.order).urgent ? "rad-worklist__row--urgent" : undefined,
@@ -342,9 +363,11 @@ export function RadWorklistPage() {
                       <tr>
                         <td colSpan={12} className="master-search__empty">
                           {total === 0
-                            ? undated
-                              ? "日付未定の放射線検査オーダーはありません"
-                              : "この撮影日の放射線検査オーダーはありません"
+                            ? reading
+                              ? "読影待ちの検査はありません"
+                              : undated
+                                ? "日付未定の放射線検査オーダーはありません"
+                                : "この撮影日の放射線検査オーダーはありません"
                             : "絞り込みに該当する検査がありません"}
                         </td>
                       </tr>
@@ -583,6 +606,7 @@ function secondaryActionsOf(row: RadWorklistRow) {
 function WorklistRow({
   row,
   rowProps,
+  showDate,
   pictograms,
   ...rowActions
 }: {
@@ -591,18 +615,25 @@ function WorklistRow({
   pictograms: ReturnType<typeof useRowPictogramSources>;
   /** 行を押してドロワーを開くための className と onClick。 */
   rowProps: ComponentProps<"tr">;
+  /** 撮影時刻の前に撮影日も出す(日をまたいで並べるタブ)。 */
+  showDate?: boolean;
 } & WorklistRowActions) {
   // カルテの「戻る」でこの一覧に戻れるように遷移元を渡す。
   const returnLinkState = useReturnLinkState();
   const { order, patient, task } = row;
   const summary = summarizeRadOrder(order);
-  const entries = orderEntries(radOrderItems(order, row.itemRequests));
+  const items = radOrderItems(order, row.itemRequests);
+  const entries = orderEntries(items);
   const status = radTaskStatus(task);
   const requester = orderRequester(order);
 
   return (
     <tr {...rowProps}>
-      <td className="rad-worklist__time sticky-table__fix-1">{radOrderTime(order) || "-"}</td>
+      <td className="rad-worklist__time sticky-table__fix-1">
+        {showDate
+          ? [orderDay(order), radOrderTime(order)].filter(Boolean).join(" ")
+          : radOrderTime(order) || "-"}
+      </td>
       <td className="sticky-table__fix-2">{patient?.identifier?.[0]?.value ?? "-"}</td>
       <td className="sticky-table__fix-3">
         {patient ? (
@@ -625,6 +656,10 @@ function WorklistRow({
           ))}
           {entries.length === 0 && <li className="order-select__muted">撮影項目なし</li>}
         </ul>
+        {/* 造影検査で同意書が取得済みになっていないオーダー。撮影の前に確かめる。 */}
+        {status !== "cancelled" && radContrastConsentMissing(items) && (
+          <span className="dose-conversion__badge">同意書未取得</span>
+        )}
       </td>
       <td className="rad-worklist__compact">
         {summary.settingDisplay || "-"}
@@ -642,7 +677,7 @@ function WorklistRow({
         {row.reportId ? (
           examReportStatusDisplay(row.reportStatus) || "登録済"
         ) : (
-          <span className="order-select__muted">未</span>
+          <span className="order-select__muted">{radReportRequired(items) ? "未" : "不要"}</span>
         )}
       </td>
       <td className="rad-worklist__actions sticky-table__fix-actions">
