@@ -32965,7 +32965,12 @@ button.dialysis-board__empty--book:hover {
 }
 
 /* ---- 部門一覧のドロワーに出す、選んだ行のオーダー(components/RadWorklistOrderSection.tsx)。 ---- */
+/* ドロワーは下の患者プロファイルだけがスクロールするので、オーダーの区画は自分でスクロールする。
+   内容が長くても(特別指示・実施情報)プロファイルを押し出さないよう、高さはドロワーの半分まで。 */
 .patient-drawer__order {
+  flex-shrink: 0;
+  max-height: 50%;
+  overflow-y: auto;
   margin-bottom: 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
