@@ -27,6 +27,7 @@ import { DateStepper } from "../components/DateStepper";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { ExamBookingModal } from "../components/ExamBookingModal";
 import { RadDoseStats } from "../components/RadDoseStats";
+import { RadExamStats } from "../components/RadExamStats";
 import { RadPerformModal } from "../components/RadPerformModal";
 import { RadWorklistOrderSection } from "../components/RadWorklistOrderSection";
 import { TreatmentRecordModal } from "../components/TreatmentRecordModal";
@@ -73,9 +74,10 @@ import {
 /**
  * 日付別と日付未定(実施予定日の無いオーダー)のタブ。手術一覧と同じ分け方。
  * 読影待ちは実施済で読影レポートが確定していない検査を、撮影日をまたいで並べる。
- * 線量集計は一覧ではなく、期間の実施から線量の分布を出す(components/RadDoseStats)。
+ * 件数集計と線量集計は一覧ではなく、期間の検査を数える(components/RadExamStats)・期間の実施から
+ * 線量の分布を出す(components/RadDoseStats)。
  */
-type Tab = "dated" | "undated" | "reading" | "dose";
+type Tab = "dated" | "undated" | "reading" | "count" | "dose";
 
 interface Filters {
   modalityCode: string;
@@ -289,6 +291,15 @@ export function RadWorklistPage() {
         <button
           type="button"
           role="tab"
+          aria-selected={tab === "count"}
+          className={tab === "count" ? "order-select__tab is-active" : "order-select__tab"}
+          onClick={() => setTab("count")}
+        >
+          件数集計
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={tab === "dose"}
           className={tab === "dose" ? "order-select__tab is-active" : "order-select__tab"}
           onClick={() => setTab("dose")}
@@ -297,7 +308,9 @@ export function RadWorklistPage() {
         </button>
       </div>
 
-      {tab === "dose" ? (
+      {tab === "count" ? (
+        <RadExamStats />
+      ) : tab === "dose" ? (
         <RadDoseStats />
       ) : (
         <>

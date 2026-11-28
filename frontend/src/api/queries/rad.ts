@@ -14,6 +14,7 @@ import {
   radReportRequired,
   radOrderTime,
 } from "../../fhir/radOrderHelpers";
+import type { RadCountSource } from "../../fhir/radCountHelpers";
 import { radPerformRecords } from "../../fhir/radDoseHelpers";
 import { buildRadPerformDeleteEntries } from "../../fhir/radResultHelpers";
 import {
@@ -40,7 +41,7 @@ import {
   worklistParams,
 } from "./worklist";
 import { invalidateOrderDependents } from "./orderDelete";
-import { SearchLimitError, WORKLIST_PAGE } from "./core";
+import { searchAllPages, SearchLimitError, WORKLIST_PAGE } from "./core";
 import { fetchPerformExtract } from "./performExtract";
 
 // ---- 放射線検査一覧(部門ワークリスト) ----
@@ -180,6 +181,48 @@ export function useRadReadingWorklist(from: string) {
   return useQuery({
     queryKey: [...RAD_WORKLIST_KEY("reading"), from],
     queryFn: () => fetchRadReadingWorklist(from),
+    placeholderData: keepPreviousData,
+  });
+}
+
+// ---- 件数集計(docs/rad-result-design.md §8.5) ----
+
+const RAD_COUNT_PAGING = { page: WORKLIST_PAGE, maxPages: 10 };
+
+/**
+ * 撮影日が期間に入る放射線検査オーダーを、撮影項目と進捗を添えて読む。合計に使うので、
+ * 読み切れないときは欠けたまま返さずエラーにする。
+ */
+async function fetchRadCountSources(from: string, to: string, signal: AbortSignal): Promise<RadCountSource[]> {
+  const params = new URLSearchParams();
+  params.set("category", `${ORDER_TYPE_SYSTEM}|${RAD_ORDER_TYPE.code}`);
+  params.set("based-on:missing", "true");
+  params.append("occurrence", `ge${from}`);
+  params.append("occurrence", `le${to}`);
+  params.set("_revinclude:iterate", "ServiceRequest:based-on");
+  params.append("_revinclude", "Task:focus");
+  const { matches, bundles } = await searchAllPages<fhir4.ServiceRequest>("ServiceRequest", params, {
+    ...RAD_COUNT_PAGING,
+    complete: true,
+    signal,
+  });
+  const included = bundles.flatMap((bundle) =>
+    (bundle.entry ?? []).filter((entry) => entry.search?.mode === "include").map((entry) => entry.resource),
+  );
+  const items = included.filter((r): r is fhir4.ServiceRequest => r?.resourceType === "ServiceRequest");
+  const tasks = radTasksByOrderId(included.filter((r): r is fhir4.Task => r?.resourceType === "Task"));
+  return matches.filter(isRadServiceRequest).map((order) => ({
+    order,
+    itemRequests: radOrderItemRequests(items, order.id ?? ""),
+    task: tasks.get(order.id ?? ""),
+  }));
+}
+
+export function useRadCountSources(from: string, to: string) {
+  return useQuery({
+    queryKey: [...RAD_WORKLIST_KEY("counts"), from, to],
+    queryFn: ({ signal }) => fetchRadCountSources(from, to, signal),
+    enabled: Boolean(from && to),
     placeholderData: keepPreviousData,
   });
 }
