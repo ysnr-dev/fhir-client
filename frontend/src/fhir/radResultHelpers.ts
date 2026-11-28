@@ -42,9 +42,26 @@ const PROCEDURE_PROFILE = "http://jpfhir.jp/fhir/core/StructureDefinition/JP_Pro
 const RAD_PROCEDURE_CODE_SYSTEM = "http://fhir-client.local/CodeSystem/rad-procedure-code";
 /** usedCode。施設内の器材コード(放射線器材マスタ)。 */
 const RAD_MATERIAL_SYSTEM = "http://fhir-client.local/CodeSystem/rad-material";
-/** usedCode。算定に使うレセプト電算の特定器材コード。 */
 /** 被曝線量の測定項目。DICOM RDSR を取り込む段階で標準コードを追加する。 */
-const RAD_DOSE_SYSTEM = "http://fhir-client.local/CodeSystem/rad-dose";
+export const RAD_DOSE_SYSTEM = "http://fhir-client.local/CodeSystem/rad-dose";
+
+// 再撮影。撮り直した事実と理由を実施記録(ハブ)に残す。理由はコードで持ち、
+// 線量集計で再撮影の割合と内訳を出せるようにする。
+const RETAKE_EXT_URL = "http://fhir-client.local/StructureDefinition/rad-retake";
+const RETAKE_REASON_SYSTEM = "http://fhir-client.local/CodeSystem/rad-retake-reason";
+
+export const RAD_RETAKE_REASONS: CodeOption[] = [
+  { code: "motion", display: "体動" },
+  { code: "positioning", display: "ポジショニング不良" },
+  { code: "exposure", display: "撮影条件不良" },
+  { code: "artifact", display: "アーチファクト" },
+  { code: "equipment", display: "装置不良" },
+  { code: "other", display: "その他" },
+];
+
+function retakeReasonDisplay(code: string): string {
+  return RAD_RETAKE_REASONS.find((o) => o.code === code)?.display ?? code;
+}
 
 // usedCode は CodeableConcept なので数量を持てない。器材は「造影剤注入用チューブ 2本」の
 // ように数量で算定するため、拡張で数量を添える(行を数量ぶん繰り返す形にはしない)。
@@ -72,9 +89,9 @@ export function radRouteDisplay(code: string): string {
 }
 
 /** 被曝線量の測定項目。モダリティごとに出す欄が変わる。 */
-export type DoseKey = "ctdivol" | "dlp" | "dap" | "fluoroscopy-time";
+export type DoseKey = "ctdivol" | "dlp" | "dap" | "fluoroscopy-time" | "activity";
 
-interface DoseField {
+export interface DoseField {
   key: DoseKey;
   display: string;
   /** 入力欄に出す単位表記。 */
@@ -88,16 +105,21 @@ const DOSE_FIELDS: Record<DoseKey, DoseField> = {
   dlp: { key: "dlp", display: "DLP", unit: "mGy·cm", ucum: "mGy.cm" },
   dap: { key: "dap", display: "DAP(面積線量)", unit: "Gy·cm²", ucum: "Gy.cm2" },
   "fluoroscopy-time": { key: "fluoroscopy-time", display: "透視時間", unit: "秒", ucum: "s" },
+  activity: { key: "activity", display: "実投与量", unit: "MBq", ucum: "MBq" },
 };
 
+/** 線量項目の一覧(定義順)。線量履歴・集計の列に使う。 */
+export const DOSE_FIELD_LIST: DoseField[] = Object.values(DOSE_FIELDS);
+
 // JJ1017 の種別(モダリティ)コード → 実測が出る線量項目。
-// 6=Ｘ線CT検査 / 3=Ｘ線血管撮影 / 2=Ｘ線透視・造影。
+// 6=Ｘ線CT検査 / 3=Ｘ線血管撮影 / 2=Ｘ線透視・造影 / 8=核医学検査(放射性医薬品の実投与量)。
 // 単純撮影(1・G など)は装置から実測値が出ないため線量欄を出さない。空欄を毎回
 // 飛ばすことになると入力自体が形骸化する。
 const DOSE_KEYS_BY_MODALITY: Record<string, DoseKey[]> = {
   "6": ["ctdivol", "dlp"],
   "3": ["dap", "fluoroscopy-time"],
   "2": ["dap", "fluoroscopy-time"],
+  "8": ["activity"],
 };
 
 /**
@@ -151,6 +173,11 @@ export interface RadPerformFormValues {
   performedAt: string;
   performerId: string;
   performerName: string;
+  /** 撮影室(Location)。撮影した装置のある部屋で、照射録と線量集計の軸になる。未選択は空。 */
+  locationId: string;
+  locationName: string;
+  /** 再撮影の理由(RAD_RETAKE_REASONS のコード)。再撮影が無ければ空。 */
+  retakeReasonCode: string;
   procedures: RadProcedureLine[];
   contrasts: RadContrastLine[];
   materials: RadMaterialLine[];
@@ -302,6 +329,28 @@ function performEntries(
   const hub = baseProcedure(values, subject, orderReference, performedDateTime);
   if (values.procedures[0]) hub.code = procedureCode(values.procedures[0]);
   if (values.materials.length > 0) hub.usedCode = values.materials.map(usedCodeOf);
+  if (values.locationId) {
+    hub.location = {
+      reference: `Location/${values.locationId}`,
+      display: values.locationName || undefined,
+    };
+  }
+  if (values.retakeReasonCode) {
+    hub.extension = [
+      {
+        url: RETAKE_EXT_URL,
+        valueCodeableConcept: {
+          coding: [
+            {
+              system: RETAKE_REASON_SYSTEM,
+              code: values.retakeReasonCode,
+              display: retakeReasonDisplay(values.retakeReasonCode),
+            },
+          ],
+        },
+      },
+    ];
+  }
   if (values.comment.trim()) hub.note = [{ text: values.comment.trim() }];
 
   const entries: fhir4.BundleEntry[] = [
@@ -437,6 +486,8 @@ export function radPerformSummary(values: RadPerformFormValues): string {
   const doses = Object.values(values.doses).filter(Boolean).length;
   return [
     values.performedAt.replace("T", " "),
+    values.locationName,
+    values.retakeReasonCode ? "再撮影あり" : "",
     values.procedures.length > 0 ? `手技 ${values.procedures.length}` : "",
     values.contrasts.length > 0 ? `造影剤 ${values.contrasts.length}` : "",
     values.materials.length > 0 ? `器材 ${values.materials.length}` : "",
@@ -494,6 +545,10 @@ export interface RadPerformDisplay {
   /** 実施日時 "YYYY-MM-DD HH:mm"。持たない実施記録では空。 */
   performedAt: string;
   performerName: string;
+  /** 撮影室。記録していない実施では空。 */
+  locationName: string;
+  /** 再撮影の理由の表示。再撮影が無ければ空。 */
+  retakeReason: string;
   /** 実施した手技。ハブの code と、partOf でぶら下がる 2 件目以降。 */
   procedures: string[];
   /** 造影剤。「イオパミロン注300 100mL 静脈内」の形。 */
@@ -569,6 +624,21 @@ function contrastLabel(administration: fhir4.MedicationAdministration): string {
     .join(" ");
 }
 
+/** 実施記録(ハブ)の再撮影の理由コード。再撮影が無ければ空。 */
+export function radRetakeReasonCode(procedure: fhir4.Procedure): string {
+  return (
+    procedure.extension
+      ?.find((e) => e.url === RETAKE_EXT_URL)
+      ?.valueCodeableConcept?.coding?.find((c) => c.system === RETAKE_REASON_SYSTEM)?.code ?? ""
+  );
+}
+
+/** 被曝線量の Observation の線量項目。線量以外の Observation は undefined。 */
+export function doseKeyOf(observation: fhir4.Observation): DoseKey | undefined {
+  const code = observation.code?.coding?.find((c) => c.system === RAD_DOSE_SYSTEM)?.code;
+  return code && code in DOSE_FIELDS ? (code as DoseKey) : undefined;
+}
+
 function doseLabel(observation: fhir4.Observation): string {
   return [conceptLabel(observation.code), quantityLabel(observation.valueQuantity)]
     .filter(Boolean)
@@ -620,6 +690,8 @@ export function radPerformsByOrderId(
       id: hubId,
       performedAt: performedLabel(hub),
       performerName: hub.performer?.[0]?.actor?.display ?? "",
+      locationName: hub.location?.display ?? "",
+      retakeReason: retakeReasonDisplay(radRetakeReasonCode(hub)),
       procedures: [hub, ...children].map((p) => conceptLabel(p.code)).filter(Boolean),
       contrasts: administrations.filter(partOf).map(contrastLabel).filter(Boolean),
       materials: (hub.usedCode ?? [])

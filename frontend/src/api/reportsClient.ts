@@ -143,6 +143,13 @@ export function pathwayPrintUrl(pathwayId: number | string): string {
   return `${PATHWAY_PRINT_PATH}/${encodeURIComponent(pathwayId)}`;
 }
 
+/** 照射録を紙に出す画面(pages/RadIrradiationRecordPage)。実施日 1 日ぶん。 */
+export const RAD_IRRADIATION_RECORD_PATH = "/rad-irradiation-record";
+
+export function radIrradiationRecordUrl(date: string): string {
+  return `${RAD_IRRADIATION_RECORD_PATH}?date=${encodeURIComponent(date)}`;
+}
+
 /** 外注伝票を紙に出す画面(pages/LabOutsourceSlipPage)。外注先 1 つ・提出日 1 日ぶん。 */
 export const LAB_OUTSOURCE_SLIP_PATH = "/lab-outsource-slip";
 

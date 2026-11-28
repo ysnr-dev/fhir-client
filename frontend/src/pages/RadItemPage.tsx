@@ -19,6 +19,8 @@ import {
   type RadItemFilters,
 } from "../api/masterQueries";
 import { useQuestionnaireOptions, useScheduleOptions } from "../api/queries";
+import { DRL_COLUMN_BY_DOSE } from "../fhir/radDoseHelpers";
+import { doseFieldsForModalities, type DoseKey } from "../fhir/radResultHelpers";
 import { scheduleSummary } from "../fhir/scheduleHelpers";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { Modal } from "../components/Modal";
@@ -64,6 +66,8 @@ interface Draft {
   duration_minutes: string;
   // 予約を取る先の枠表(FHIR Schedule の id)。予約必須の項目だけが持つ。
   appointment_schedule_id: string;
+  // 診断参考レベル(DRL)。線量項目のキー → 値。その項目の種別で出る線量欄のぶんだけ入れる。
+  drl: Partial<Record<DoseKey, string>>;
 }
 
 const emptyDraft: Draft = {
@@ -88,6 +92,7 @@ const emptyDraft: Draft = {
   requires_appointment: false,
   duration_minutes: "",
   appointment_schedule_id: "",
+  drl: {},
 };
 
 // 要素コードは要素名をキーに持つ(列名は保存時に <要素名>_code へ写す)。
@@ -120,6 +125,14 @@ function toPayload(draft: Draft, elementCodes: ElementCodes, elementNames: strin
     appointment_schedule_id:
       (draft.requires_appointment && draft.appointment_schedule_id) || null,
   };
+  // 種別を変えて欄が出なくなった線量項目の値は残さない。
+  const doseKeys = new Set(
+    draft.kind === "set" ? [] : doseFieldsForModalities([elementCodes.modality ?? ""]).map((f) => f.key),
+  );
+  for (const key of Object.keys(DRL_COLUMN_BY_DOSE) as DoseKey[]) {
+    const value = doseKeys.has(key) ? draft.drl[key] : "";
+    payload[DRL_COLUMN_BY_DOSE[key]] = value ? Number(value) : null;
+  }
   for (const element of elementNames) {
     // セットは撮影そのものではないので要素を持たせない。
     const value = draft.kind === "set" ? "" : (elementCodes[element] ?? "");
@@ -410,6 +423,13 @@ function ItemEditModal({ itemId, onClose }: ItemEditModalProps) {
       requires_appointment: d.requires_appointment,
       duration_minutes: d.duration_minutes === null ? "" : String(d.duration_minutes),
       appointment_schedule_id: d.appointment_schedule_id ?? "",
+      drl: Object.fromEntries(
+        (Object.keys(DRL_COLUMN_BY_DOSE) as DoseKey[]).flatMap((key) => {
+          const value = d[DRL_COLUMN_BY_DOSE[key]];
+          // 小数の列は "13.0" の形で届くので、末尾の 0 を落として入力欄に出す。
+          return value == null ? [] : [[key, String(Number(value))]];
+        }),
+      ),
     });
     setElementCodes(readElementCodes(d));
   }, [detail.data]);
@@ -463,6 +483,8 @@ function ItemEditModal({ itemId, onClose }: ItemEditModalProps) {
 
   const saving = mutations.create.isPending || mutations.update.isPending;
   const isSet = draft.kind === "set";
+  // 診断参考レベルの欄は、この項目の種別で実施入力に出る線量項目のぶんだけ出す。
+  const drlFields = isSet ? [] : doseFieldsForModalities([elementCodes.modality ?? ""]);
   const preview = meta.data
     ? composeJj1017Code(meta.data, elementCodes, draft.generic_extension_code)
     : "";
@@ -659,6 +681,25 @@ function ItemEditModal({ itemId, onClose }: ItemEditModalProps) {
             onChange={(dataset_code) => setDraft((prev) => ({ ...prev, dataset_code }))}
           />
         </div>
+
+        {drlFields.length > 0 && (
+          <div className="lab-order-item__fields">
+            {drlFields.map((field) => (
+              <label key={field.key}>
+                {`診断参考レベル ${field.display}(${field.unit})`}
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={draft.drl[field.key] ?? ""}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, drl: { ...prev.drl, [field.key]: e.target.value } }))
+                  }
+                />
+              </label>
+            ))}
+          </div>
+        )}
 
         <TemplateDefaults
           purpose={draft.purpose_template_canonical}

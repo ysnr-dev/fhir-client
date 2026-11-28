@@ -131,6 +131,15 @@ export interface RadItem {
    * 通常の枠表選択にフォールバックする。
    */
   appointment_schedule_id: string | null;
+  /**
+   * 診断参考レベル(DRL)。線量項目ごとの目安の値で、線量集計が期間の中央値と比べる。
+   * 単位は実施入力の線量欄と同じ(CTDIvol mGy・DLP mGy·cm・DAP Gy·cm²・透視時間 秒・実投与量 MBq)。
+   */
+  drl_ctdivol: string | null;
+  drl_dlp: string | null;
+  drl_dap: string | null;
+  drl_fluoroscopy_time: string | null;
+  drl_activity: string | null;
 }
 
 // 要素コード → 名称。一覧・詳細APIが載っているコードの分だけ添えて返す。
@@ -195,6 +204,11 @@ export interface RadItemPayload {
   requires_appointment?: boolean;
   duration_minutes?: number | null;
   appointment_schedule_id?: string | null;
+  drl_ctdivol?: number | null;
+  drl_dlp?: number | null;
+  drl_dap?: number | null;
+  drl_fluoroscopy_time?: number | null;
+  drl_activity?: number | null;
 }
 
 export interface RadSetItemPayload {

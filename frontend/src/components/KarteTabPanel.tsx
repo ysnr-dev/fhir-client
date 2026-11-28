@@ -8,6 +8,7 @@ import { KarteChartTab } from "./KarteChartTab";
 import { KarteChemoTab } from "./KarteChemoTab";
 import { KarteConditionTab } from "./KarteConditionTab";
 import { KarteExamReportTab } from "./KarteExamReportTab";
+import { KarteRadDoseTab } from "./KarteRadDoseTab";
 import { KarteFileTab } from "./KarteFileTab";
 import { KarteImagingTab } from "./KarteImagingTab";
 import { KarteInjectionTab } from "./KarteInjectionTab";
@@ -128,6 +129,7 @@ export function KarteTabPanel({ tab: key, patientId, view, onViewChange, baseDat
     const config = EXAM_REPORT_KINDS.find((kind) => kind.tabKey === key);
     return config ? <KarteExamReportTab key={key} config={config} {...props} baseDate={baseDate} /> : null;
   }
+  if (key === "rad-dose") return <KarteRadDoseTab patientId={patientId} />;
   // 食事オーダーの編集も、登録と同じ右ペインで開く(暦は表示に徹する)。
   if (key === "meal") {
     return (

@@ -200,6 +200,8 @@ export const KARTE_TABS = [
   { key: "patho", label: "病理検査" },
   // 読影・所見レポート。オーダーから書くのでタブは読むための場所(病理と同じ日付ペインの形)。
   { key: "rad-report", label: "放射線検査" },
+  // 被曝線量の履歴。線量を記録する検査(CT・血管撮影・透視・核医学)の実施と期間の合計を読む。
+  { key: "rad-dose", label: "被曝線量" },
   { key: "physio-report", label: "生理検査" },
   { key: "endoscopy-report", label: "内視鏡" },
   // 看護プロファイル。入院ごとに区画(テンプレート)の最新の回答を読む(時系列のカードにしない)。
@@ -236,7 +238,7 @@ export const KARTE_TAB_GROUPS: ReadonlyArray<{ label: string; keys: readonly Kar
   { label: "診療情報", keys: ["medication-history", "injection", "chemo", "pathway", "meal", "chart", "clinical-dashboard"] },
   {
     label: "検査結果",
-    keys: ["lab", "lab-timeline", "micro", "patho", "rad-report", "physio-report", "endoscopy-report"],
+    keys: ["lab", "lab-timeline", "micro", "patho", "rad-report", "rad-dose", "physio-report", "endoscopy-report"],
   },
   { label: "看護", keys: ["nursing-profile", "nursing", "nursing-care-plan"] },
   { label: "その他", keys: ["karte-print", "imaging", "smart-apps"] },

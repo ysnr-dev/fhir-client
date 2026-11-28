@@ -217,6 +217,18 @@ RSpec.describe "Master::RadItems", type: :request do
       expect(body["duration_minutes"]).to eq(45)
     end
 
+    it "診断参考レベルを線量項目ごとに登録でき、0 以下は弾く" do
+      post "/master/rad_items", params: { item_code: "R0011", name: "胸部CT単純",
+                                          drl_ctdivol: "13", drl_dlp: "510" }
+      expect(response).to have_http_status(:created)
+      expect(body["drl_ctdivol"].to_f).to eq(13.0)
+      expect(body["drl_dlp"].to_f).to eq(510.0)
+      expect(body["drl_dap"]).to be_nil
+
+      post "/master/rad_items", params: { item_code: "R0012", name: "腹部CT単純", drl_dlp: "0" }
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
     it "予約必須の項目は予約枠を紐づけて登録でき、予約不要に変えると外れる" do
       post "/master/rad_items", params: { item_code: "R0010", name: "CT頭部",
                                           requires_appointment: true, groupable: false,

@@ -249,6 +249,7 @@ API: `resources :rad_jj1017_codes, only: %i[index create update destroy]`（inde
   - 32桁コードのリアルタイムプレビュー（未指定要素は0埋めで合成して表示）
   - 「頻用コード表から検索」ボタン → §7の検索モーダルで1件選択すると要素・名称を自動反映（JLACマスタから検索→自動反映と同じUX）
   - kind=set のとき `PanelItemsEditor` 同様の子項目エディタ（単項目をインクリメンタル検索で追加・並べ替え・削除）
+  - 診断参考レベル(DRL): 線量項目ごとの目安の値(`drl_ctdivol` / `drl_dlp` / `drl_dap` / `drl_fluoroscopy_time` / `drl_activity`)。その項目の種別で実施入力に出る線量項目のぶんだけ欄を出す。線量集計が期間の中央値と比べる(`docs/rad-result-design.md` §8.2)
 - show APIは検体検査と同様に詳細を1リクエストで返す（要素コードに名称をJOINして添付、set_items含む）。destroyはセット行を手動カスケード削除。
 
 API: `resources :rad_order_items, only: %i[index show create update destroy]`、`resources :rad_set_items, only: %i[index create update destroy]`。

@@ -8,11 +8,18 @@ import type {
 } from "../api/masterClient";
 import { radDatasetHooks, useLotRequiredCodes } from "../api/masterQueries";
 import { useCurrentPractitioner } from "../api/authQueries";
-import { useRegisterRadPerform, type RadWorklistRow } from "../api/queries";
+import {
+  useOrderAppointment,
+  useRadRoomOptions,
+  useRegisterRadPerform,
+  type RadWorklistRow,
+} from "../api/queries";
+import { appointmentActorId } from "../fhir/appointmentHelpers";
 import { toDateTimeInput } from "../fhir/clinicalNoteHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { radOrderItems, type RadOrderItemLine } from "../fhir/radOrderHelpers";
 import {
+  RAD_RETAKE_REASONS,
   RAD_ROUTE_OPTIONS,
   buildRadPerformBundle,
   doseFieldsForModalities,
@@ -60,6 +67,8 @@ interface Props {
 /** 放射線検査一覧の「実施」。入力した内容をその場で登録する。 */
 export function RadPerformModal({ row, onClose }: Props) {
   const register = useRegisterRadPerform();
+  // 予約を取ってある検査は、押さえた撮影室を初期値にする。
+  const { appointment } = useOrderAppointment(row.order.id);
 
   const items = useMemo(
     () => radOrderItems(row.order, row.itemRequests),
@@ -69,6 +78,7 @@ export function RadPerformModal({ row, onClose }: Props) {
   return (
     <RadPerformInputModal
       items={items}
+      defaultLocationId={appointment ? appointmentActorId(appointment, "Location") : ""}
       submitLabel="実施登録"
       submitting={register.isPending}
       submitError={register.error}
@@ -88,6 +98,8 @@ interface InputProps {
    * なく、前に入れた内容から始める)。
    */
   initialValues?: RadPerformFormValues | null;
+  /** 撮影室の初期値(予約で押さえた部屋)。選び直すまでの間だけ効く。 */
+  defaultLocationId?: string;
   submitLabel: string;
   submitting?: boolean;
   submitError?: unknown;
@@ -98,6 +110,7 @@ interface InputProps {
 export function RadPerformInputModal({
   items,
   initialValues = null,
+  defaultLocationId = "",
   submitLabel,
   submitting = false,
   submitError,
@@ -122,6 +135,14 @@ export function RadPerformInputModal({
     initialValues?.doses ?? {},
   );
   const [adding, setAdding] = useState<Adding>(null);
+
+  const rooms = useRadRoomOptions();
+  // 選び直すまでは予約の撮影室に従う(予約は後から読めるので、初期値として固めない)。
+  const [chosenLocationId, setChosenLocationId] = useState<string | null>(
+    initialValues ? initialValues.locationId : null,
+  );
+  const locationId = chosenLocationId ?? defaultLocationId;
+  const [retakeReasonCode, setRetakeReasonCode] = useState(initialValues?.retakeReasonCode ?? "");
 
   const datasetDetails = useMemo(() => dedupeDatasetDetails(dataset.details), [dataset.details]);
 
@@ -190,6 +211,9 @@ export function RadPerformInputModal({
     performedAt,
     performerId: practitionerId ?? "",
     performerName: practitioner ? practitionerDisplayName(practitioner) : "",
+    locationId,
+    locationName: rooms.locations.find((room) => room.id === locationId)?.name ?? "",
+    retakeReasonCode,
     procedures: lines.procedures,
     contrasts: lines.contrasts,
     materials: lines.materials,
@@ -228,6 +252,28 @@ export function RadPerformInputModal({
               disabled
             />
           </label>
+          <label>
+            撮影室
+            <select value={locationId} onChange={(e) => setChosenLocationId(e.target.value)}>
+              <option value="">未選択</option>
+              {rooms.locations.map((room) => (
+                <option key={room.id} value={room.id}>
+                  {room.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            再撮影
+            <select value={retakeReasonCode} onChange={(e) => setRetakeReasonCode(e.target.value)}>
+              <option value="">なし</option>
+              {RAD_RETAKE_REASONS.map((reason) => (
+                <option key={reason.code} value={reason.code}>
+                  {reason.display}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         {/* 何を撮った分の実施入力なのか。取り違えると別の患者・別の検査に
@@ -237,7 +283,7 @@ export function RadPerformInputModal({
           {items.map((item) => item.name).join("、") || "撮影項目なし"}
         </p>
 
-        <ErrorBanner error={dataset.error} />
+        <ErrorBanner error={dataset.error ?? rooms.error} />
 
         <section className="lab-order-item__section">
           <div className="lab-order-item__section-head">

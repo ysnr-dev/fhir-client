@@ -89,7 +89,7 @@ backend の帳票ルートは `backend/config/routes.rb` の `namespace :reports
 | 持参薬鑑定書・指示書 | 中 | gap §2.10 | .tlf 1 枚 |
 | 処置指示票・処置報告書 | 中 | gap §2.10、treatment-design 214 行 | 注射箋と同じ基盤 |
 | 注射実施シート(1 日サマリ)・注射カレンダー・処方カレンダーの印刷 | 中 | gap §2.10、§2.7 | 一覧印刷の基盤(§3-4) |
-| 照射録 | 中 | rad D-3 | — |
+| 照射録 — **対応済み(2026-11-28、放射線検査一覧の「照射録」。ブラウザの印刷)** | 中 | rad D-3 | — |
 | 読影レポート・所見レポートの PDF | 中 | rad-report-design 493 行、exam-report-design 29 行 | 紹介状に添える用途 |
 | 麻酔記録(麻酔チャート)の印刷 | 中 | anesthesia-design 253 行 | SVG → PDF の別経路が要る |
 | はい膳表・食札 | 中 | meal-design 962 行 | — |

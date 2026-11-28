@@ -9,10 +9,13 @@ import {
   radOrderResponseIds,
   radOrderTime,
 } from "../../fhir/radOrderHelpers";
+import { radPerformRecords } from "../../fhir/radDoseHelpers";
 import { buildRadPerformDeleteEntries } from "../../fhir/radResultHelpers";
 import { buildRadTaskUpdate, radTasksByOrderId, radTaskStatus, type RadTaskStatus } from "../../fhir/radTaskHelpers";
 import { buildRescheduleEntries } from "../../fhir/appointmentHelpers";
-import { postBundle } from "../fhirClient";
+import { RAD_ROOM_TYPE_CODE, sortLocations } from "../../fhir/locationHelpers";
+import { resourcesOfType } from "../../fhir/shared";
+import { postBundle, searchResource } from "../fhirClient";
 import { fetchAppointmentSlots, invalidateAppointments } from "./appointment";
 import { assertNoExamReportForCancel, examReportDeleteGuard } from "./examReport";
 import { invalidateProvenance, useWithOrderProvenance } from "./provenance";
@@ -25,6 +28,8 @@ import {
   worklistParams,
 } from "./worklist";
 import { invalidateOrderDependents } from "./orderDelete";
+import { SearchLimitError } from "./core";
+import { fetchPerformExtract } from "./performExtract";
 
 // ---- 放射線検査一覧(部門ワークリスト) ----
 //
@@ -166,6 +171,61 @@ export function useRegisterRadPerform() {
       queryClient.invalidateQueries({ queryKey: ["Procedure", "search"] });
     },
   });
+}
+
+// ---- 実施記録の期間読み(線量履歴・線量集計・照射録) ----
+
+export interface RadPerformRecordsCriteria {
+  /** 実施日の範囲。空は絞らない(患者の全期間)。 */
+  from: string;
+  to: string;
+  patientId?: string;
+  /** 欠けた結果を使えない読み込み(集計・照射録)。上限に達したらエラーにする。 */
+  complete?: boolean;
+}
+
+/**
+ * 放射線検査の実施を、実施 1 回 1 行(新しい順)で読む。実施のハブを実施日で引き、線量・造影剤・
+ * オーダーと明細を同じ応答に添えてもらう(データ抽出の実施記録と同じ読み方)。
+ */
+export function useRadPerformRecords(criteria: RadPerformRecordsCriteria, enabled = true) {
+  return useQuery({
+    queryKey: ["Procedure", "search", "rad-perform-records", criteria],
+    queryFn: async ({ signal }) => {
+      const result = await fetchPerformExtract(
+        {
+          orderType: RAD_ORDER_TYPE.code,
+          from: criteria.from,
+          to: criteria.to,
+          patientIds: criteria.patientId ? [criteria.patientId] : undefined,
+        },
+        signal,
+      );
+      if (criteria.complete && result.truncated) throw new SearchLimitError();
+      return { records: radPerformRecords(result), truncated: result.truncated };
+    },
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** 実施入力で選ぶ撮影室(種別が放射線の、使用中の場所)。 */
+export function useRadRoomOptions() {
+  const params = new URLSearchParams();
+  params.set("status", "active");
+  params.set("type", RAD_ROOM_TYPE_CODE);
+  params.set("_count", "100");
+
+  const query = useQuery({
+    queryKey: ["Location", "search", "rad-room-options"],
+    queryFn: () => searchResource<fhir4.Location>("Location", params),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  return {
+    ...query,
+    locations: sortLocations(resourcesOfType<fhir4.Location>(query.data?.data, "Location")),
+  };
 }
 
 /** 予約日時の変更(付け替え先の枠)。放射線オーダーの更新に同梱する。 */

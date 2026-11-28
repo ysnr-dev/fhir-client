@@ -131,6 +131,12 @@ function RadPerformSection({ performs }: { performs: RadPerformDisplay[] }) {
             {perform.performerName && (
               <span className="karte-perform__meta">{perform.performerName}</span>
             )}
+            {perform.locationName && (
+              <span className="karte-perform__meta">{perform.locationName}</span>
+            )}
+            {perform.retakeReason && (
+              <span className="karte-perform__meta">{`再撮影(${perform.retakeReason})`}</span>
+            )}
             {/* 実施記録があるのに撮影まで至っていない例外(造影剤だけ入れて中止など)。 */}
             {perform.statusNote && (
               <span className="karte-perform__status">{perform.statusNote}</span>

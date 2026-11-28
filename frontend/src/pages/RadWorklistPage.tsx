@@ -1,4 +1,5 @@
 import { today } from "../lib/dates";
+import { radIrradiationRecordUrl } from "../api/reportsClient";
 import {
   useEffect,
   useMemo,
@@ -22,6 +23,7 @@ import { useRadItemsByCodes, useRadJj1017Catalog } from "../api/masterQueries";
 import { DateStepper } from "../components/DateStepper";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { ExamBookingModal } from "../components/ExamBookingModal";
+import { RadDoseStats } from "../components/RadDoseStats";
 import { RadPerformModal } from "../components/RadPerformModal";
 import { ExamReportEntryModal } from "../components/ExamReportEntryModal";
 import { PatientProfileDrawer, useRowDrawer } from "../components/PatientProfileDrawer";
@@ -61,8 +63,11 @@ import {
 // 撮影日だけが上流での絞り込みで、残りは読み込んだ 1 日ぶんから画面側で絞る
 // (理由は api/queries/rad.ts の「放射線検査一覧」の節)。
 
-/** 日付別と日付未定(実施予定日の無いオーダー)のタブ。手術一覧と同じ分け方。 */
-type Tab = "dated" | "undated";
+/**
+ * 日付別と日付未定(実施予定日の無いオーダー)のタブ。手術一覧と同じ分け方。
+ * 線量集計は一覧ではなく、期間の実施から線量の分布を出す(components/RadDoseStats)。
+ */
+type Tab = "dated" | "undated" | "dose";
 
 interface Filters {
   modalityCode: string;
@@ -230,14 +235,19 @@ export function RadWorklistPage() {
     <div className="page">
       <div className="page__header">
         <h1>放射線検査一覧</h1>
+        {tab === "dated" && (
+          <a className="button" href={radIrradiationRecordUrl(date)} target="_blank" rel="noopener">
+            照射録
+          </a>
+        )}
       </div>
 
       <div className="order-select__tabs" role="tablist">
         <button
           type="button"
           role="tab"
-          aria-selected={!undated}
-          className={!undated ? "order-select__tab is-active" : "order-select__tab"}
+          aria-selected={tab === "dated"}
+          className={tab === "dated" ? "order-select__tab is-active" : "order-select__tab"}
           onClick={() => setTab("dated")}
         >
           撮影日別
@@ -251,80 +261,96 @@ export function RadWorklistPage() {
         >
           日付未定{undatedCount > 0 && ` (${undatedCount})`}
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "dose"}
+          className={tab === "dose" ? "order-select__tab is-active" : "order-select__tab"}
+          onClick={() => setTab("dose")}
+        >
+          線量集計
+        </button>
       </div>
 
-      <FilterForm
-        date={date}
-        // 日付未定タブは日付で絞らないので日付欄を出さない。
-        undated={undated}
-        filters={filters}
-        modalities={catalog.data?.modality ?? []}
-        wards={wardOptions}
-        departments={departments.departments}
-        onDateChange={handleDateChange}
-        onChange={setFilters}
-      />
-
-      <ErrorBanner error={worklist.error} />
-      <ErrorBanner error={catalog.error ?? departments.error ?? items.error} />
-      <ErrorBanner error={updateStatus.error} />
-
-      {worklist.data?.truncated && (
-        <p className="error-banner__line error-banner__line--error" role="status">
-          この日のオーダーが多いため、一部のみ表示しています。
-        </p>
-      )}
-
-      {worklist.isLoading ? (
-        <p>読み込み中...</p>
+      {tab === "dose" ? (
+        <RadDoseStats />
       ) : (
         <>
-          <div className="rad-worklist-wrap sticky-table-wrap">
-            <table className="rad-worklist sticky-table">
-              <thead>
-                <tr>
-                  {/* 横に送っても「いつ・誰の撮影か」は残す(左 3 列を固定する)。 */}
-                  <th className="rad-worklist__time sticky-table__fix-1">撮影時刻</th>
-                  <th className="sticky-table__fix-2">患者番号</th>
-                  <th className="sticky-table__fix-3">患者氏名</th>
-                  <PatientProfileHeadCells />
-                  <th className="rad-worklist__content">撮影内容</th>
-                  <th className="rad-worklist__compact">区分</th>
-                  <th className="rad-worklist__compact">病棟</th>
-                  <th>依頼科 | 依頼医師</th>
-                  <th className="rad-worklist__compact">ステータス</th>
-                  <th className="rad-worklist__compact">読影</th>
-                  <th className="rad-worklist__actions sticky-table__fix-actions"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <WorklistRow
-                    key={row.order.id}
-                    row={row}
-                    pictograms={pictograms}
-                    rowProps={drawer.rowProps(
-                      row.patient?.id && row.order.id,
-                      summarizeRadOrder(row.order).urgent ? "rad-worklist__row--urgent" : undefined,
+          <FilterForm
+            date={date}
+            // 日付未定タブは日付で絞らないので日付欄を出さない。
+            undated={undated}
+            filters={filters}
+            modalities={catalog.data?.modality ?? []}
+            wards={wardOptions}
+            departments={departments.departments}
+            onDateChange={handleDateChange}
+            onChange={setFilters}
+          />
+
+          <ErrorBanner error={worklist.error} />
+          <ErrorBanner error={catalog.error ?? departments.error ?? items.error} />
+          <ErrorBanner error={updateStatus.error} />
+
+          {worklist.data?.truncated && (
+            <p className="error-banner__line error-banner__line--error" role="status">
+              この日のオーダーが多いため、一部のみ表示しています。
+            </p>
+          )}
+
+          {worklist.isLoading ? (
+            <p>読み込み中...</p>
+          ) : (
+            <>
+              <div className="rad-worklist-wrap sticky-table-wrap">
+                <table className="rad-worklist sticky-table">
+                  <thead>
+                    <tr>
+                      {/* 横に送っても「いつ・誰の撮影か」は残す(左 3 列を固定する)。 */}
+                      <th className="rad-worklist__time sticky-table__fix-1">撮影時刻</th>
+                      <th className="sticky-table__fix-2">患者番号</th>
+                      <th className="sticky-table__fix-3">患者氏名</th>
+                      <PatientProfileHeadCells />
+                      <th className="rad-worklist__content">撮影内容</th>
+                      <th className="rad-worklist__compact">区分</th>
+                      <th className="rad-worklist__compact">病棟</th>
+                      <th>依頼科 | 依頼医師</th>
+                      <th className="rad-worklist__compact">ステータス</th>
+                      <th className="rad-worklist__compact">読影</th>
+                      <th className="rad-worklist__actions sticky-table__fix-actions"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <WorklistRow
+                        key={row.order.id}
+                        row={row}
+                        pictograms={pictograms}
+                        rowProps={drawer.rowProps(
+                          row.patient?.id && row.order.id,
+                          summarizeRadOrder(row.order).urgent ? "rad-worklist__row--urgent" : undefined,
+                        )}
+                        {...actionsFor(row)}
+                      />
+                    ))}
+                    {rows.length === 0 && (
+                      <tr>
+                        <td colSpan={12} className="master-search__empty">
+                          {total === 0
+                            ? undated
+                              ? "日付未定の放射線検査オーダーはありません"
+                              : "この撮影日の放射線検査オーダーはありません"
+                            : "絞り込みに該当する検査がありません"}
+                        </td>
+                      </tr>
                     )}
-                    {...actionsFor(row)}
-                  />
-                ))}
-                {rows.length === 0 && (
-                  <tr>
-                    <td colSpan={12} className="master-search__empty">
-                      {total === 0
-                        ? undated
-                          ? "日付未定の放射線検査オーダーはありません"
-                          : "この撮影日の放射線検査オーダーはありません"
-                        : "絞り込みに該当する検査がありません"}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <p className="order-select__muted rad-worklist__count">{rows.length} 件</p>
+                  </tbody>
+                </table>
+              </div>
+              <p className="order-select__muted rad-worklist__count">{rows.length} 件</p>
+            </>
+          )}
+
         </>
       )}
 

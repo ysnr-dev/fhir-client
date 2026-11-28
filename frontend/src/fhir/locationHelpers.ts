@@ -44,6 +44,9 @@ export const LOCATION_TYPE_OPTIONS = [
 // useLocationSearch 参照)。種別を増やすときはここに足すだけでよい。
 export const LOCATION_TYPE_CODES = LOCATION_TYPE_OPTIONS.map((o) => o.code);
 
+/** 放射線の撮影室。実施入力で撮影した部屋として選ぶ。 */
+export const RAD_ROOM_TYPE_CODE = "RADDX";
+
 /** 外来の診察室。受付先に選べる場所はこれだけ(ReceptionFields)。 */
 export const OUTPATIENT_ROOM_TYPE_CODE = "OF";
 

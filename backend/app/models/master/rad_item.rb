@@ -24,6 +24,9 @@ module Master
     validates :kind, inclusion: { in: KINDS }
     validates :duration_minutes, numericality: { only_integer: true, greater_than: 0 },
                                  allow_nil: true
+    # 診断参考レベル(DRL)。線量項目ごとの目安の値で、線量集計が中央値と比べる。
+    DRL_COLUMNS = %i[drl_ctdivol drl_dlp drl_dap drl_fluoroscopy_time drl_activity].freeze
+    validates(*DRL_COLUMNS, numericality: { greater_than: 0 }, allow_nil: true)
     validate :element_codes_are_valid
     validate :valid_period_is_ordered
     validate :solo_item_is_not_a_set_member

@@ -32953,3 +32953,8 @@ button.dialysis-board__empty--book:hover {
   color: var(--text);
   font-size: 12px;
 }
+
+/* ---- 照射録(pages/RadIrradiationRecordPage.tsx)。紙面の体裁は外注検査依頼書と共通で、署名の欄だけ幅を取る。 ---- */
+.lab-outsource-slip__table .rad-irradiation-record__sign {
+  width: 22mm;
+}
