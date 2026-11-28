@@ -6,10 +6,82 @@ fhir-client の非効率なコードを洗い出し、リファクタリング�
 1. クライアントが手元でしている絞り込み・並べ替え・結合のうち、FHIR サーバーに任せた方がよいもの
 2. コメントに残った修正経緯と、過剰な説明
 
-- 調査日: 2026-09-15（第 1 回）、2026-09-27（第 2 回）、2026-10-04（第 3 回）、2026-10-20（第 4 回）、2026-10-24（第 5 回）、2026-11-01（第 6 回）、2026-11-08（第 7 回）、2026-11-24（第 8 回。下の節）
+- 調査日: 2026-09-15（第 1 回）、2026-09-27（第 2 回）、2026-10-04（第 3 回）、2026-10-20（第 4 回）、2026-10-24（第 5 回）、2026-11-01（第 6 回）、2026-11-08（第 7 回）、2026-11-24（第 8 回）、2026-11-28（第 9 回。下の節）
 - 調査範囲: `frontend/src`、`backend/app`、上流 fhir-server の
   `app/lib/fhir/search_definitions/*.rb` と `app/lib/fhir/search_references.rb`
 - 行番号は調査時点のもの。着手時は関数名で探し直すこと。
+
+## 第 9 回（2026-11-28）
+
+第 8 回以降の約 4k 行(31 コミット。代行入力・標準テンプレートの取込・放射線検査の線量管理／読影待ちほか)を含めて
+全体を洗い、第 8 回の「次の候補 1」のうち生理検査・内視鏡のオーダーフォームを同日実施した。差し引き約 1,640 行減。
+FHIR の組み立て関数(`fhir/*OrderHelpers.ts`)は触っていない。backend と上流 fhir-server も触っていない。
+
+### 正しさ
+
+- **直した(見た目だけ)**: 内視鏡のオーダーフォームは、セットの内容としての入力(`onOpenTemplate` を渡さないとき)でも
+  検査目的・特別指示の右に空の操作列(`rad-gp__template-actions`、幅 116px)を出していた。共通の `TemplateTextField`
+  (放射線・生理検査と同じ)に替えたので、セット登録画面で入力欄が生理検査と同じ幅になる。患者に出すオーダーの画面は同じ。
+- 見つけたが直していない(直すかはユーザーの判断):
+  - **積んだフォームの一括 submit(`hideSubmit`)で、ブラウザの入力検証を外すかがフォームによって違う。**
+    後から足した種別(内視鏡・看護指示・食事・手術ほか 15 本)は `noValidate={hideSubmit}` を持ち、最初の種別
+    (処方・注射・検体検査・放射線・生理検査・処置・病名)は持たない。実施日の `max` を超える日付などで、前者は
+    フォームの検証だけ、後者はブラウザの吹き出しで止まる。今回は `ExamOrderFormConfig.skipsNativeValidationWhenStacked`
+    (生理検査 false・内視鏡 true)で今の動きを保った。揃えるならこの設定を消して `noValidate={hideSubmit}` にする。
+  - 第 8 回の「生理検査の実施入力にロット番号の欄が無い」、第 7 回の `Ssmix2::MessagesController#purge` は未修正のまま。
+
+第 8 回に「食い違い」として挙げた依頼病名の `<label>` の入れ子は、字下げが違うだけで DOM は同じだった。
+
+### 上流に寄せた
+
+なし。
+
+### コメント整理
+
+スキャンの当たりは前回と同じく業務の意味で使う語だったので、書き換えは無し。
+
+### 未使用の削除
+
+- フォームの共通化で参照が無くなった別名 10 件: `physioExamTypeName` / `endoscopyExamTypeName`、
+  `physioPerformSummary` / `endoscopyPerformSummary`、型の `PhysioOrderPriority` / `PhysioOrderSplit` /
+  `PhysioPerformFormValues` と内視鏡の同じ 3 つ。
+- backend・上流は 0 件(`dead-ruby-methods.py`)。
+
+### 機械的な重複統合
+
+**生理検査・内視鏡のオーダーフォーム(`components/*OrderForm.tsx`、各約 1,640 行、正規化後の差 112 行)**
+
+- 入力欄を `components/ExamOrderForm.tsx` に寄せ、部門のファイルは設定(`ExamOrderFormConfig`: 警告の文脈・項目の呼び名
+  「検査項目」／「オーダー項目」・マスタの hook・実施入力のモーダル・上の `skipsNativeValidationWhenStacked`)を渡すだけ
+  (約 30 行)。`PhysioOrderForm` / `EndoscopyOrderForm` の名前と props は変えていないので、`*OrderPanels.tsx` と
+  `orderSetRegistry.tsx` は無変更。`ExamPerformInputModal` と同じ形。
+- フォーム内にあった `TemplateTextField` の写しは消し、共通の `components/TemplateTextField.tsx` を使う。
+- 型は `Exam*`(`examOrderHelpers` / `examResultHelpers`)と `ExamItem` を直接使う。
+- 検証(画面): カルテ右ペインの生理検査で、未選択の登録(「検査項目を 1 つ以上選択してください。」)、伝票からの選択と
+  セットの展開、項目検索(「該当する検査項目がありません」)、即実施の未入力の検証と実施入力モーダル、登録 →
+  カードの表示と上流の ServiceRequest 4 件(ヘッダ・セット親・構成 2 件)→ 編集で読み戻し(検証のオーダーは削除済み)。
+  内視鏡は伝票の選択・予約必須項目の表示・「オーダー項目」の文言。セット登録画面で両部門のフォーム。コンソールのエラー無し。
+- 検証(全体): `tsc -b`・lint(エラー 0、警告 195 件。写しが減ったぶん着手前の 197 件から 2 件減)・import 循環 0・
+  `dead-exports.cjs` の参照ゼロは `demo-seed` の `preflight` だけ。backend は触っていないので rspec は回していない。
+
+### 次の候補(今回やらない)
+
+1. **放射線のオーダーフォームを `ExamOrderForm` に乗せる**(`RadOrderForm.tsx` 1,640 行。67 行・65 行・56 行の塊が 3 部門同一)。
+   JJ1017・部位・左右・重複撮影の警告・同意書を持つので設定だけでは畳めない。先に `OrderFrame` / `FrameDateTime` /
+   `GroupEditor` の枠を部品に切り出す形になる。処置(`TreatmentOrderForm.tsx` 1,230 行)はその次。
+2. **処置のオーダー登録・編集パネルと初期値 hook**(第 6 回の候補 2。機能の判断待ち)。
+3. **ワークリスト 12 画面の共通部品**(第 7 回の候補 3 のまま)。
+4. **JANIS コード表の取込 3 本**(第 7 回の候補 4 のまま)。
+5. `masterClient` の `if (!res.ok) throw await buildError(res);`。
+6. `dead-exports.cjs` の「export だけ不要」約 1,450 件。
+7. backend の `set_search_columns`。
+
+### 残すと判断したもの
+
+- 手術・病理のオーダーフォームにある `TemplateTextField` の写し。ラベルを包まず `aria-label` で名前を付け、行数と
+  placeholder も違う(fieldset 直下に置くための別の作り)。共通版に寄せると props が増えるだけ。
+- `LabOrderItemSearchModal` と `LabOrderItemPage` の検索フォーム 54 行。モーダルは選ぶだけ、画面は編集への入口で、後ろが違う。
+- 第 8 回の「残すと判断したもの」は変わらず(`App.css` の色の直書き 144 行、種別ごとの分岐、`oralExamHelpers.ts` の PUT ほか)。
 
 ## 第 8 回（2026-11-24）
 

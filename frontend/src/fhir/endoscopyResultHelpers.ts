@@ -1,9 +1,7 @@
 import {
   createExamResultHelpers,
-  examPerformSummary,
   type ExamImmediatePerforms,
   type ExamPerformDisplay,
-  type ExamPerformFormValues,
 } from "./examResultHelpers";
 import type { CodeOption } from "./injectionHelpers";
 import {
@@ -35,7 +33,6 @@ export const ENDOSCOPY_ROUTE_OPTIONS: CodeOption[] = [
   { code: "PR", display: "直腸内" },
 ];
 
-export type EndoscopyPerformFormValues = ExamPerformFormValues;
 /** 即実施の実施入力。キーは `splitEndoscopyOrderValues` のキー(どのオーダーぶんか)。 */
 export type EndoscopyImmediatePerforms = ExamImmediatePerforms;
 export type EndoscopyPerformDisplay = ExamPerformDisplay;
@@ -58,8 +55,6 @@ export const buildEndoscopyPerformBundle = helpers.buildPerformBundle;
 
 /** 即実施でのオーダー登録(オーダー + 実施記録 + 実施済の Task)。 */
 export const buildEndoscopyOrderWithPerformBundle = helpers.buildOrderWithPerformBundle;
-
-export const endoscopyPerformSummary = examPerformSummary;
 
 /** 実施の取消で実施記録を片付ける DELETE エントリ。 */
 export const buildEndoscopyPerformDeleteEntries = helpers.buildPerformDeleteEntries;

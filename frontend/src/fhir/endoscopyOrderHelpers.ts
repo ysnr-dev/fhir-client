@@ -11,8 +11,6 @@ import {
   type ExamOrderEntry,
   type ExamOrderFormValues,
   type ExamOrderItemLine,
-  type ExamOrderPriority,
-  type ExamOrderSplit,
 } from "./examOrderHelpers";
 
 export {
@@ -41,11 +39,9 @@ export const ENDOSCOPY_ORDER_TYPE = { code: "endoscopy", display: "内視鏡" };
 // 内視鏡オーダー項目マスタの独自コード。
 export const ENDOSCOPY_ORDER_ITEM_SYSTEM = "http://fhir-client.local/CodeSystem/endoscopy-order-item";
 
-export type EndoscopyOrderPriority = ExamOrderPriority;
 export type EndoscopyOrderItemLine = ExamOrderItemLine;
 export type EndoscopyOrderFormValues = ExamOrderFormValues;
 export type EndoscopyOrderEntry = ExamOrderEntry;
-export type EndoscopyOrderSplit = ExamOrderSplit;
 
 const helpers = createExamOrderHelpers({
   orderType: ENDOSCOPY_ORDER_TYPE,

@@ -11,8 +11,6 @@ import {
   type ExamOrderEntry,
   type ExamOrderFormValues,
   type ExamOrderItemLine,
-  type ExamOrderPriority,
-  type ExamOrderSplit,
 } from "./examOrderHelpers";
 
 export {
@@ -36,11 +34,9 @@ export const PHYSIO_ORDER_TYPE = { code: "physio", display: "生理検査" };
 // 生理検査オーダー項目マスタの独自コード。
 export const PHYSIO_ORDER_ITEM_SYSTEM = "http://fhir-client.local/CodeSystem/physio-order-item";
 
-export type PhysioOrderPriority = ExamOrderPriority;
 export type PhysioOrderItemLine = ExamOrderItemLine;
 export type PhysioOrderFormValues = ExamOrderFormValues;
 export type PhysioOrderEntry = ExamOrderEntry;
-export type PhysioOrderSplit = ExamOrderSplit;
 
 const helpers = createExamOrderHelpers({
   orderType: PHYSIO_ORDER_TYPE,

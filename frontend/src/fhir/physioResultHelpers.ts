@@ -1,9 +1,7 @@
 import {
   createExamResultHelpers,
-  examPerformSummary,
   type ExamImmediatePerforms,
   type ExamPerformDisplay,
-  type ExamPerformFormValues,
 } from "./examResultHelpers";
 import type { CodeOption } from "./injectionHelpers";
 import {
@@ -35,7 +33,6 @@ export const PHYSIO_ROUTE_OPTIONS: CodeOption[] = [
   { code: "IH", display: "吸入" },
 ];
 
-export type PhysioPerformFormValues = ExamPerformFormValues;
 /** 即実施の実施入力。キーは `splitPhysioOrderValues` のキー(どのオーダーぶんか)。 */
 export type PhysioImmediatePerforms = ExamImmediatePerforms;
 export type PhysioPerformDisplay = ExamPerformDisplay;
@@ -58,8 +55,6 @@ export const buildPhysioPerformBundle = helpers.buildPerformBundle;
 
 /** 即実施でのオーダー登録(オーダー + 実施記録 + 実施済の Task)。 */
 export const buildPhysioOrderWithPerformBundle = helpers.buildOrderWithPerformBundle;
-
-export const physioPerformSummary = examPerformSummary;
 
 /** 実施の取消で実施記録を片付ける DELETE エントリ。 */
 export const buildPhysioPerformDeleteEntries = helpers.buildPerformDeleteEntries;

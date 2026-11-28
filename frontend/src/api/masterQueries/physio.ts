@@ -1,5 +1,5 @@
 import { physioMasterClient } from "../masterClient";
-import { examMasterHooks, examTypeNameOf } from "./examMaster";
+import { examMasterHooks } from "./examMaster";
 
 // ---- 生理検査オーダーのマスタ ----
 //
@@ -18,4 +18,3 @@ export const usePhysioItemsByCodes = hooks.useItemsByCodes;
 export const usePhysioSetMembers = hooks.useSetMembers;
 export const physioItemLayoutHooks = hooks.itemLayoutHooks;
 export const physioDatasetHooks = hooks.datasetHooks;
-export const physioExamTypeName = examTypeNameOf;

@@ -1,5 +1,5 @@
 import { endoscopyMasterClient } from "../masterClient";
-import { examMasterHooks, examTypeNameOf } from "./examMaster";
+import { examMasterHooks } from "./examMaster";
 
 // ---- 内視鏡オーダーのマスタ ----
 //
@@ -18,4 +18,3 @@ export const useEndoscopyItemsByCodes = hooks.useItemsByCodes;
 export const useEndoscopySetMembers = hooks.useSetMembers;
 export const endoscopyItemLayoutHooks = hooks.itemLayoutHooks;
 export const endoscopyDatasetHooks = hooks.datasetHooks;
-export const endoscopyExamTypeName = examTypeNameOf;
