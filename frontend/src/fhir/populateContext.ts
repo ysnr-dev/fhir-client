@@ -19,7 +19,13 @@ import { bloodTypeLabel } from "./transfusionOrderHelpers";
 import type { BloodTypeSummary } from "./bloodTypeHelpers";
 import { cancerPopulateValues, type CancerPopulateSources } from "./cancerRegistryHelpers";
 import { infectiousDiseaseValues } from "./infectiousDiseaseReportHelpers";
-import { conditionCategoryOf, ICD10_SYSTEM, isActiveCondition, summarizeCondition } from "./conditionHelpers";
+import {
+  conditionCategoryOf,
+  DISEASE_RECEIPT_SYSTEM,
+  ICD10_SYSTEM,
+  isActiveCondition,
+  summarizeCondition,
+} from "./conditionHelpers";
 import {
   encounterAdmissionDate,
   encounterAttendingName,
@@ -283,6 +289,22 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
   },
   {
     group: "体格・バイタル",
+    variable: "bodyHeightDate",
+    label: "身長の測定日",
+    expression: "%bodyHeightDate",
+    description: "最新の身長を測った日を入れます。",
+    sample: "2026-09-05",
+  },
+  {
+    group: "体格・バイタル",
+    variable: "bodyWeightDate",
+    label: "体重の測定日",
+    expression: "%bodyWeightDate",
+    description: "最新の体重を測った日を入れます。",
+    sample: "2026-09-20",
+  },
+  {
+    group: "体格・バイタル",
     variable: "bmi",
     label: "BMI",
     expression: "%bmi",
@@ -521,6 +543,15 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
     description:
       "転帰が「継続」の傷病名を、開始日の新しい順に「、」区切りで並べます。プロブレム・既往歴・保険病名の区別はしません。",
     sample: "2型糖尿病、高血圧症、脂質異常症",
+  },
+  {
+    group: "傷病名",
+    variable: "conditionList",
+    label: "傷病名(継続中・1 件ずつ)",
+    expression: "%conditionList[0].name",
+    description:
+      "転帰が「継続」の傷病名を、開始日の新しい順に 1 件ずつ持ちます(name・code・icd10・startDate)。code はレセ電算用の傷病名コードです。[0] を [1]・[2] に書き換えて 2 件目・3 件目を取ります。",
+    sample: "2型糖尿病",
   },
   {
     group: "傷病名",
@@ -1213,6 +1244,23 @@ export function formatConditions(conditions: fhir4.Condition[]): string {
     .join("、");
 }
 
+/** %conditionList。転帰「継続」の傷病名を取得順(開始日の新しい順)に 1 件ずつ。 */
+export function conditionListValues(
+  conditions: fhir4.Condition[],
+): { name: string; code: string; icd10: string; startDate: string }[] {
+  return conditions
+    .map((c) => {
+      const summary = summarizeCondition(c);
+      return {
+        name: summary.name,
+        code: codingBySystem(c.code?.coding, DISEASE_RECEIPT_SYSTEM)?.code ?? "",
+        icd10: codingBySystem(c.code?.coding, ICD10_SYSTEM)?.code ?? "",
+        startDate: summary.startDate,
+      };
+    })
+    .filter((row) => row.name);
+}
+
 // 継続中のプロブレムを番号順に「#1 病名」で 1 行ずつ。番号の無いものは後ろに回す。
 export function formatProblems(conditions: fhir4.Condition[]): string {
   return conditions
@@ -1510,6 +1558,8 @@ export function buildPopulateContext(sources: PopulateSources): Record<string, u
     birthDateWareki: toWareki(patient.birthDate),
     bodyHeight: body.height?.value,
     bodyWeight: body.weight?.value,
+    bodyHeightDate: body.height?.date.slice(0, 10),
+    bodyWeightDate: body.weight?.date.slice(0, 10),
     bmi: body.bmi ?? undefined,
     egfr: renal?.egfr ?? undefined,
     ccr: renal?.ccr ?? undefined,
@@ -1521,6 +1571,7 @@ export function buildPopulateContext(sources: PopulateSources): Record<string, u
     cautions: formatCautions(sources.flags, sources.cautionsByCode),
     ...admissionValues(sources.admission, today),
     conditions: formatConditions(sources.conditions),
+    conditionList: conditionListValues(sources.conditions),
     problems: formatProblems(sources.conditions),
     diagnosisIcd10: diagnosisIcd10Codes(sources.conditions),
     pastHistory: formatPastHistory(sources.allConditions),

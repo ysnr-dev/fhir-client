@@ -91,6 +91,8 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
     書き始めたときはその入院)、無ければ今の入院です。褥瘡対策に関する診療計画書が看護プロファイル「褥瘡リスク」を写すのに使っています。
   - 分類「体格・バイタル」の eGFR(`%egfr`、日本腎臓学会の式)とクレアチニンクリアランス(`%ccr`、Cockcroft-Gault の式)は、
     直近のクレアチニンと年齢・性別(CCr は体重も)から求めます(処方の用量チェックと同じ値)。式が参照するときだけ検査結果を読みます。
+  - 分類「傷病名」の `%conditionList` は、継続中の傷病名を 1 件ずつ(名称 `name`・レセ電算用の傷病名コード `code`・ICD-10 `icd10`・
+    開始日 `startDate`)持ちます。`%conditionList[0].name` のように添字で 1 件目・2 件目を取り、様式の「傷病名（1）（2）（3）」の欄に使います。
   - 分類「処方・検査」の `%activeMedicationCodes` は、投与中の処方薬の成分コード(YJ コードの上 7 桁)の並びです。「で始まる」と組み合わせて
     薬効分類や成分の有無を判定します(施設の規則の「ワルファリン内服中」など)。持参薬は含みません。
   - 分類「栄養」には、いまの食事(`%mealDiet`、今日続いている最新の食事オーダーの食種・主食・副食形態・塩分制限)と、
@@ -134,7 +136,12 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
     主治医意見書の様式 `backend/db/seed_data/templates/care-opinion-form-01.json`(`care-opinion-form-01.md`、2 ページ・項目 238 件)、
     生活習慣病 療養計画書の初回用・継続用 `lifestyle-plan-initial-form-01.json` / `lifestyle-plan-continued-form-01.json`(`lifestyle-plan-form-01.md`)、
     歯科疾患管理料に係る管理計画書の初回用・継続用 `dental-plan-initial-form-01.json` / `dental-plan-continued-form-01.json`
-    (`dental-plan-form-01.md`。口腔内の状況の歯式図・むし歯の有無・歯数は口腔診査情報の変数から入る)が標準テンプレートにあります(「標準テンプレートの取込」)。
+    (`dental-plan-form-01.md`。口腔内の状況の歯式図・むし歯の有無・歯数は口腔診査情報の変数から入る)、
+    紹介状の返書 `referral-reply-form-01.json`(`referral-reply-form-01.md`)、栄養情報提供書(別紙様式 12 の 5)
+    `nutrition-info-form-01.json`(`nutrition-info-form-01.md`。GLIM・必要栄養量は栄養スクリーニングと栄養管理計画書の回答から入る)、
+    訪問看護指示書(別紙様式 16)・特別訪問看護指示書(別紙様式 18)`visiting-nurse-order-form-01.json` /
+    `special-visiting-nurse-order-form-01.json`(`visiting-nurse-order-form-01.md`。傷病名と傷病名コード・投与中の薬剤・留置物が入る)が
+    標準テンプレートにあります(「標準テンプレートの取込」)。
 
 ## テンプレートのエクスポート / インポート
 
@@ -176,6 +183,8 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
 - **標準テンプレートを足すとき**: ファイルを `backend/db/seed_data/templates/` に置き、`manifest.json` に 1 行足す(帳票付きは
   `tlf`・`mapping` も)。spec がディレクトリと manifest の食い違いを検出します。説明(項目の対応など)は
   従来どおり `docs/report-mappings/*.md` に書き、生成スクリプト(`gen_*.py`)は `backend/db/seed_data/templates/` へ書き出します。
+  様式の生成スクリプトは、紙面の部品(罫線・□・入力欄を同じ座標で置く `Sheet` / `Flow`、PNG 化と書き出し)を
+  `docs/report-mappings/form_sheet.py` から使います。様式の初期値式は `%` で始めます(`%` で始まらない式は評価されません)。
 
 ## 帳票PDF出力（QuestionnaireResponse の ThinReports 帳票）
 
