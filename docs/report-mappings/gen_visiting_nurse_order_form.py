@@ -41,11 +41,14 @@ def title(s, y, names, note):
     return y + 24
 
 
-def period(s, y, prefix, label, x=330):
+def period(s, y, prefix, label, x=330, start_today=None):
+    """指示期間の行。開始の初期値は start_today(省略時は訪問看護・特別看護の指示期間だけ)で今日にする。"""
+    if start_today is None:
+        start_today = prefix in ("visit", "special")
     f = Flow(s, y, x, R, FS)
     f.t(label).at(x + 190).t("（")
     f.tx(f"f_{prefix}_from", f"{label}（開始）", 240, type="date", align="center",
-         initial_expression="%today" if prefix in ("visit", "special") else "")
+         initial_expression="%today" if start_today else "")
     f.t("～")
     f.tx(f"f_{prefix}_to", f"{label}（終了）", 240, type="date", align="center")
     f.t("）")
@@ -75,8 +78,9 @@ def patient_row(s, y, with_address):
     return y
 
 
-def signature(s, y, with_address):
-    s.text(L + 10, y, "上記のとおり、指示いたします。", FS)
+def signature(s, y, with_address, station="事業所", station_below=None, lead="上記のとおり、指示いたします。"):
+    """指示日・医療機関・医師署名と宛先(station 殿)。station_below が偽なら宛先を医師署名と同じ高さの左側に置く。"""
+    s.text(L + 10, y, lead, FS)
     s.field("f_written_date", "date", "指示日", R - 300, y - 4, 290, 30, align="right", initial_expression="%today")
     y += 30
     X, FX = 560, 720
@@ -93,15 +97,38 @@ def signature(s, y, with_address):
     s.text(X, y, "医師署名（又は記名押印）", FS)
     s.field("f_doctor", "text", "医師氏名", X + tw("医師署名（又は記名押印）", FS) + 10, y - 6, R - X - tw("医師署名（又は記名押印）", FS) - 20, 32, 12,
             initial_expression="%authorName")
-    # 様式 16 は紙面の下端に余白が無いので、事業所を医師署名と同じ高さの左側に置く。
-    if not with_address:
+    # 様式 16 は紙面の下端に余白が無いので、宛先を医師署名と同じ高さの左側に置く。
+    below = not with_address if station_below is None else station_below
+    if below:
         y += 50
-    s.text(L + 10, y, "事業所", FS)
-    s.field("f_station", "text", "事業所", L + 80, y - 6, 240, 32, 11)
-    s.text(L + 330, y, "殿", FS)
-    assert X > L + 330 + tw("殿", FS)
+    s.text(L + 10, y, station, FS)
+    sx = max(L + 80, L + 20 + tw(station, FS))
+    s.field("f_station", "text", station, sx, y - 6, 240, 32, 11)
+    s.text(sx + 250, y, "殿", FS)
+    assert below or X > sx + 250 + tw("殿", FS)
     y += 34
     assert y <= H - 30, f"ページからはみ出す: {y}"
+    return y
+
+
+def diagnosis_rows(s, y, transfer=True):
+    """主たる傷病名（1）〜（3）と傷病名コードの 2 行。transfer が偽なら転記ボタンを出さない(上の行の入力欄に重なるとき)。"""
+    C = [290, 583, 876, R]
+    s.hline(L, R, y)
+    s.label(L, y, C[0], y + 40, "主たる傷病名", FS, align="left")
+    for i in range(3):
+        s.text(C[i] + 8, y + 9, f"（{i + 1}）", FS)
+        s.field(f"f_dx{i + 1}", "text", f"主たる傷病名（{i + 1}）", C[i] + 56, y + 5, C[i + 1] - C[i] - 62, 30,
+                initial_expression=condition(i, "name"), transfer_kinds=["condition"] if transfer else [])
+    y += 40
+    s.hline(L, R, y, dashed=True)
+    s.label(L, y, C[0], y + 34, "傷病名コード", FS, align="left")
+    for i in range(3):
+        s.field(f"f_dx{i + 1}_code", "text", f"傷病名コード（{i + 1}）", C[i] + 10, y + 3, C[i + 1] - C[i] - 20, 28,
+                align="center", initial_expression=condition(i, "code"))
+    for x in C[:3]:
+        s.vline(x, y - 40, y + 34)
+    y += 34
     return y
 
 
@@ -114,23 +141,7 @@ def build_form16():
     top = y + 6
     y = patient_row(s, top, True)
 
-    # ---- 主たる傷病名・傷病名コード ----
-    C = [290, 583, 876, R]
-    s.hline(L, R, y)
-    s.label(L, y, C[0], y + 40, "主たる傷病名", FS, align="left")
-    for i in range(3):
-        s.text(C[i] + 8, y + 9, f"（{i + 1}）", FS)
-        s.field(f"f_dx{i + 1}", "text", f"主たる傷病名（{i + 1}）", C[i] + 56, y + 5, C[i + 1] - C[i] - 62, 30,
-                initial_expression=condition(i, "name"), transfer_kinds=["condition"])
-    y += 40
-    s.hline(L, R, y, dashed=True)
-    s.label(L, y, C[0], y + 34, "傷病名コード", FS, align="left")
-    for i in range(3):
-        s.field(f"f_dx{i + 1}_code", "text", f"傷病名コード（{i + 1}）", C[i] + 10, y + 3, C[i + 1] - C[i] - 20, 28,
-                align="center", initial_expression=condition(i, "code"))
-    for x in C[:3]:
-        s.vline(x, y - 40, y + 34)
-    y += 34
+    y = diagnosis_rows(s, y)
 
     # ---- 現在の状況 ----
     VC, SC, SC2, X = 110, 290, 330, 300
@@ -341,6 +352,7 @@ def build_form18():
     return s
 
 
-out_dir = sys.argv[1] if len(sys.argv) > 1 else None
-write_export(build_form16(), "visiting-nurse-order-form-01", "訪問看護指示書", CATEGORY, out_dir)
-write_export(build_form18(), "special-visiting-nurse-order-form-01", "特別訪問看護指示書", CATEGORY, out_dir)
+if __name__ == "__main__":
+    out_dir = sys.argv[1] if len(sys.argv) > 1 else None
+    write_export(build_form16(), "visiting-nurse-order-form-01", "訪問看護指示書", CATEGORY, out_dir)
+    write_export(build_form18(), "special-visiting-nurse-order-form-01", "特別訪問看護指示書", CATEGORY, out_dir)

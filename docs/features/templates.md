@@ -146,6 +146,9 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
     `nutrition-info-form-01.json`(`nutrition-info-form-01.md`。GLIM・必要栄養量は栄養スクリーニングと栄養管理計画書の回答から入る)、
     訪問看護指示書(別紙様式 16)・特別訪問看護指示書(別紙様式 18)`visiting-nurse-order-form-01.json` /
     `special-visiting-nurse-order-form-01.json`(`visiting-nurse-order-form-01.md`。傷病名と傷病名コード・投与中の薬剤・留置物が入る)、
+    精神科訪問看護指示書(別紙様式 17)・精神科特別訪問看護指示書(別紙様式 17 の 2)`psych-visiting-nurse-order-form-01.json` /
+    `psych-special-visiting-nurse-order-form-01.json`(`psych-visiting-nurse-order-form-01.md`)、
+    介護職員等喀痰吸引等指示書(別紙様式 34)`suction-order-form-01.json`(`suction-order-form-01.md`。留置物から使用医療機器が入る)、
     リハビリテーション実施計画書(別紙様式 21 の実施計画書の面、A4 2 ページ)`rehab-plan-form-01.json`(`rehab-plan-form-01.md`。
     算定病名・発症日・開始日・療法はリハビリオーダーから入る)とその総合実施計画書の面(A4 2 ページ)`rehab-comprehensive-form-01.json`
     (`rehab-comprehensive-form-01.md`)、歯科疾患在宅療養管理料に係る管理計画書(歯科の別紙様式 3)`dental-home-care-plan-form-01.json`
