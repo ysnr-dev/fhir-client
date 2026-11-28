@@ -142,8 +142,6 @@ export interface RadItem {
   drl_activity: string | null;
   /** 読影の要否の既定。オーダーで項目ごとに変えられる。 */
   report_required: boolean;
-  /** 検査案内(患者に渡す紙)に刷る前処置・注意。 */
-  patient_instruction: string | null;
 }
 
 // 要素コード → 名称。一覧・詳細APIが載っているコードの分だけ添えて返す。
@@ -214,7 +212,6 @@ export interface RadItemPayload {
   drl_fluoroscopy_time?: number | null;
   drl_activity?: number | null;
   report_required?: boolean;
-  patient_instruction?: string | null;
 }
 
 export interface RadSetItemPayload {

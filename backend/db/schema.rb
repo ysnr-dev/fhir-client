@@ -2565,7 +2565,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_000002) do
     t.decimal "drl_fluoroscopy_time", precision: 10, scale: 2
     t.decimal "drl_activity", precision: 10, scale: 2
     t.boolean "report_required", default: true, null: false
-    t.text "patient_instruction"
     t.index ["dataset_code"], name: "index_master_rad_items_on_dataset_code"
     t.index ["groupable"], name: "index_master_rad_items_on_groupable"
     t.index ["item_code"], name: "index_master_rad_items_on_item_code", unique: true

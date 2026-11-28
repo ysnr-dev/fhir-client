@@ -361,7 +361,7 @@ export function useRadRoomOptions() {
   };
 }
 
-// ---- 放射線部への連絡(docs/rad-result-design.md §10.3) ----
+// ---- 放射線部への連絡(docs/rad-result-design.md §10.2) ----
 
 /** 放射線部のチーム(種別 radiology の有効なチームの先頭)。通知の宛先。未登録なら undefined。 */
 export function useRadiologyTeam(): fhir4.Reference | undefined {

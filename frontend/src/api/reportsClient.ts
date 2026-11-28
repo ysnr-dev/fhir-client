@@ -150,13 +150,6 @@ export function radIrradiationRecordUrl(date: string): string {
   return `${RAD_IRRADIATION_RECORD_PATH}?date=${encodeURIComponent(date)}`;
 }
 
-/** 検査案内(患者控え)を紙に出す画面(pages/RadExamGuidePage)。放射線検査オーダー 1 件ぶん。 */
-export const RAD_EXAM_GUIDE_PATH = "/rad-exam-guide";
-
-export function radExamGuideUrl(orderId: string): string {
-  return `${RAD_EXAM_GUIDE_PATH}?order=${encodeURIComponent(orderId)}`;
-}
-
 /** 外注伝票を紙に出す画面(pages/LabOutsourceSlipPage)。外注先 1 つ・提出日 1 日ぶん。 */
 export const LAB_OUTSOURCE_SLIP_PATH = "/lab-outsource-slip";
 

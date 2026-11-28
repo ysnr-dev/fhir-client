@@ -10,7 +10,7 @@ import {
 import { entryLabel, isRadServiceRequest, orderEntries, radOrderItems, summarizeRadOrder } from "./radOrderHelpers";
 import { orderDay } from "./shared";
 
-// 放射線部への連絡の通知(docs/rad-result-design.md §10.3)。
+// 放射線部への連絡の通知(docs/rad-result-design.md §10.2)。
 //
 // 宛先は個人ではなく放射線部のチーム(CareTeam、種別 radiology)。メンバーの通知に並び、誰か 1 人が
 // 確認すれば全員の一覧から消える。出すのは、放射線検査一覧を見ているだけでは気づきにくい 2 つ:

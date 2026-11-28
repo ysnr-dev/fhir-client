@@ -83,7 +83,6 @@ import { InjectionCancelModal } from "./InjectionCancelModal";
 import { InjectionPerformModal } from "./InjectionPerformModal";
 import { ExamReportEntryModal } from "./ExamReportEntryModal";
 import { TreatmentRecordModal } from "./TreatmentRecordModal";
-import { radExamGuideUrl } from "../api/reportsClient";
 import { EXAM_REPORT_CONFIGS, EXAM_REPORT_KIND_OF_ORDER } from "../fhir/examReportHelpers";
 import { InjectionDeleteModal } from "./InjectionDeleteModal";
 import { KarteDeleteModal } from "./KarteDeleteModal";
@@ -725,17 +724,6 @@ const KarteCard = memo(function KarteCard({
               >
                 {`${examReport.config.labels.report}${examReport.reportId ? "編集" : "登録"}`}
               </button>
-            )}
-            {/* 患者に渡す検査案内。撮る前に渡すものなので、依頼済・受付済のときだけ出す。 */}
-            {item.kind === "rad-order" && (item.status === "requested" || item.status === "accepted") && (
-              <a
-                className="row-menu__item"
-                href={radExamGuideUrl(item.serviceRequest.id ?? "")}
-                target="_blank"
-                rel="noopener"
-              >
-                検査案内
-              </a>
             )}
             {/* 副作用は撮影の後に出るので、実施済のときだけ出す。 */}
             {item.kind === "rad-order" && item.status === "completed" && (

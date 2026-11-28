@@ -32992,33 +32992,3 @@ button.dialysis-board__empty--book:hover {
   gap: 4px;
   font-size: 12px;
 }
-
-/* ---- 検査案内(pages/RadExamGuidePage.tsx)。患者が読む紙なので、外注検査依頼書の体裁より文字を大きくする。 ---- */
-.rad-exam-guide {
-  font-size: 11pt;
-}
-
-.rad-exam-guide .lab-outsource-slip__info {
-  grid-template-columns: auto 1fr;
-  gap: 4px 12px;
-  margin-bottom: 12px;
-  font-size: 12pt;
-}
-
-.rad-exam-guide__when {
-  font-weight: 600;
-}
-
-.lab-outsource-slip__table .rad-exam-guide__minutes {
-  width: 5.5em;
-  white-space: nowrap;
-}
-
-.rad-exam-guide__instruction {
-  white-space: pre-wrap;
-}
-
-.rad-exam-guide .lab-outsource-slip__table th,
-.rad-exam-guide .lab-outsource-slip__table td {
-  padding: 4px 6px;
-}
