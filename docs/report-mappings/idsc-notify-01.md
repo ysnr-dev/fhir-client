@@ -5,9 +5,9 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `idsc-notify-01.questionnaire.json` | 感染症 発生届(共通項目) | `IDSC_NOTIFY_01` / `http://fhir-client.local/Questionnaire/idsc-notify-01\|1.0.0` |
+| `backend/db/seed_data/templates/idsc-notify-01.questionnaire.json` | 感染症 発生届(共通項目) | `IDSC_NOTIFY_01` / `http://fhir-client.local/Questionnaire/idsc-notify-01\|1.0.0` |
 
-レイアウト(`.tlf`)・マッピング定義は無し(届出様式は疾患ごとに違うため)。テンプレート一覧のインポートから取り込む。
+レイアウト(`.tlf`)・マッピング定義は無し(届出様式は疾患ごとに違うため)。テンプレート一覧の「標準テンプレート」から取り込む。
 カテゴリは **「検査」**(code `25675b10-0ef3-4425-83c4-c1f8c3015cca`)。
 
 ## 構成

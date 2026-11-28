@@ -7,9 +7,9 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `rad-mri-01.questionnaire.json` | MRI検査 安全確認・特別指示 | `RAD_MRI_01` / `http://fhir-client.local/Questionnaire/rad-mri-01\|1.0.0` |
+| `backend/db/seed_data/templates/rad-mri-01.questionnaire.json` | MRI検査 安全確認・特別指示 | `RAD_MRI_01` / `http://fhir-client.local/Questionnaire/rad-mri-01\|1.0.0` |
 
-レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧のインポートから取り込む。カテゴリは
+レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧の「標準テンプレート」から取り込む。カテゴリは
 CT と同じ **「検査」**。MRI の撮影項目マスタ(`/rad-items` の「既定のテンプレート」→ 特別指示)に
 設定しておけば、項目を選んだ時点で選択済みになる。
 

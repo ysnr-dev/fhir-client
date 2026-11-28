@@ -4,11 +4,11 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `physio-ecg-report-01.questionnaire.json` | 心電図 所見 | `PHY_ECG_RPT_01` / `http://fhir-client.local/Questionnaire/physio-ecg-report-01\|1.0.0` |
-| `endoscopy-egd-report-01.questionnaire.json` | 上部内視鏡 所見 | `END_EGD_RPT_01` / `http://fhir-client.local/Questionnaire/endoscopy-egd-report-01\|1.0.0` |
-| `endoscopy-cs-report-01.questionnaire.json` | 大腸内視鏡 所見 | `END_CS_RPT_01` / `http://fhir-client.local/Questionnaire/endoscopy-cs-report-01\|1.0.0` |
+| `backend/db/seed_data/templates/physio-ecg-report-01.questionnaire.json` | 心電図 所見 | `PHY_ECG_RPT_01` / `http://fhir-client.local/Questionnaire/physio-ecg-report-01\|1.0.0` |
+| `backend/db/seed_data/templates/endoscopy-egd-report-01.questionnaire.json` | 上部内視鏡 所見 | `END_EGD_RPT_01` / `http://fhir-client.local/Questionnaire/endoscopy-egd-report-01\|1.0.0` |
+| `backend/db/seed_data/templates/endoscopy-cs-report-01.questionnaire.json` | 大腸内視鏡 所見 | `END_CS_RPT_01` / `http://fhir-client.local/Questionnaire/endoscopy-cs-report-01\|1.0.0` |
 
-レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧のインポートから取り込む。カテゴリは
+レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧の「標準テンプレート」から取り込む。カテゴリは
 **「検査」**(code `25675b10-0ef3-4425-83c4-c1f8c3015cca`)。
 
 ## 使い方

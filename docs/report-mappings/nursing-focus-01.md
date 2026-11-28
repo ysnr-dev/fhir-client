@@ -5,9 +5,9 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `nursing-focus-01.questionnaire.json` | フォーカスチャーティング(F-DAR) | `NURS_FOCUS_01` / `http://fhir-client.local/Questionnaire/nursing-focus-01\|1.0.0` |
+| `backend/db/seed_data/templates/nursing-focus-01.questionnaire.json` | フォーカスチャーティング(F-DAR) | `NURS_FOCUS_01` / `http://fhir-client.local/Questionnaire/nursing-focus-01\|1.0.0` |
 
-レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧のインポートから取り込む。カテゴリ **「看護記録」**
+レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧の「標準テンプレート」から取り込む。カテゴリ **「看護記録」**
 (code `ed9cf5a2-5752-4e62-85e5-cab6667aa11d`)を拡張に持たせてある(別環境へ入れるときは `questionnaire_categories` に
 作った code へ差し替えるか、同じ code でカテゴリを作る)。
 

@@ -354,7 +354,7 @@ master_surgery_categories -- 術式の種別(分類)。parent_code の自己参�
 | API | `surgery_items`(index/show/create/update/destroy) |
 | spec | リクエスト 1 本(14 examples)。backend 全 986 examples green |
 | FHIR 変換 | `fhir/surgeryOrderHelpers.ts` / `surgeryTaskHelpers.ts` / `surgeryResultHelpers.ts` |
-| テンプレート | `docs/report-mappings/sur-preop-01.questionnaire.json`(`SUR_PREOP_01`)。カテゴリ「手術」 |
+| テンプレート | `backend/db/seed_data/templates/sur-preop-01.questionnaire.json`(`SUR_PREOP_01`)。カテゴリ「手術」 |
 | 画面 | `SurgeryItemPage` / `SurgeryWorklistPage` / `SurgeryOrderForm` / `SurgeryOrderPanels` / `SurgeryOrderDetailPanel` / `SurgeryItemSearchModal` / `SurgeryScheduleModal` / `SurgeryRoomDaySchedule` / `useSurgeryOrderInitialValues` |
 | カルテ | `karteTimeline` に `surgery-order` 種別、`KarteRightPane` の「手術」ボタン、`KarteTimeline` のカード、`KarteCardModals` の詳細/JSON、`KarteCategoryList` / `karteUrl` / `KartePage` の分岐 |
 | 共通 | `MedicalProcedureSearchModal` に K/L 章、`locationHelpers` に SU |

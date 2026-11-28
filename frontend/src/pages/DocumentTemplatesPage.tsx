@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import type { DocumentTemplateKind, DocumentTemplateSummary } from "../api/adminClient";
 import { useDocumentTemplates } from "../api/adminQueries";
 import { useImportDocumentFormTemplate } from "../api/queries";
+import { StandardTemplateModal } from "../components/StandardTemplateModal";
 import { DocumentTemplateForm } from "../components/DocumentTemplateForm";
 import { DocumentTemplateTable } from "../components/DocumentTemplateTable";
 import { ErrorBanner } from "../components/ErrorBanner";
@@ -34,6 +35,7 @@ export function DocumentTemplatesPage() {
   const [mode, setMode] = useState<FormMode | null>(null);
   const [variablesOpen, setVariablesOpen] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [standardOpen, setStandardOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importTemplate = useImportDocumentFormTemplate();
 
@@ -90,6 +92,11 @@ export function DocumentTemplatesPage() {
             </>
           )}
           {!mode && (
+            <button type="button" onClick={() => setStandardOpen(true)}>
+              標準テンプレート
+            </button>
+          )}
+          {!mode && (
             <button type="button" onClick={() => setMode({ kind: "create" })}>
               新規登録
             </button>
@@ -144,6 +151,7 @@ export function DocumentTemplatesPage() {
         <PopulateExpressionModal placeholder onClose={() => setVariablesOpen(false)} />
       )}
       {categoriesOpen && <FileCategoryModal onClose={() => setCategoriesOpen(false)} />}
+      {standardOpen && <StandardTemplateModal kinds={[tab]} onClose={() => setStandardOpen(false)} />}
     </div>
   );
 }

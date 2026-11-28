@@ -4,17 +4,15 @@
 
 | ファイル | 用途 |
 |---|---|
-| `nutrition-plan-01.questionnaire.json` | テンプレート。name `NUT_PLAN_01`、`http://fhir-client.local/Questionnaire/nutrition-plan-01\|1.0.0`。カテゴリ「栄養管理」 |
-| `nutrition-plan-01.tlf` | A4 縦の ThinReports レイアウト。`/report-layouts` で登録する |
-| `nutrition-plan-01.mapping.json` | 栄養補給方法・栄養食事相談の □ を ■ に切り替えるマッピング定義 |
+| `backend/db/seed_data/templates/nutrition-plan-01.questionnaire.json` | テンプレート。name `NUT_PLAN_01`、`http://fhir-client.local/Questionnaire/nutrition-plan-01\|1.0.0`。カテゴリ「栄養管理」 |
+| `backend/db/seed_data/templates/nutrition-plan-01.tlf` | A4 縦の ThinReports レイアウト。標準テンプレートの取込でテンプレートと一緒に登録される |
+| `backend/db/seed_data/templates/nutrition-plan-01.mapping.json` | 栄養補給方法・栄養食事相談の □ を ■ に切り替えるマッピング定義 |
 | `gen_nutrition_plan_tlf.py` | 上の 2 ファイルを生成するスクリプト(`python3 gen_nutrition_plan_tlf.py`) |
 
 ## 使い方
 
-1. テンプレート一覧 → インポートで `nutrition-plan-01.questionnaire.json` を取り込む。
-2. `/report-layouts` で新規登録: canonical にこのテンプレートを選び、`nutrition-plan-01.tlf` をアップロードし、
-   マッピング定義に `nutrition-plan-01.mapping.json` の中身を貼る(空にすると ■ が出ない)。
-3. 施設設定「文書作成の督促」の「栄養管理計画書のテンプレート」に url を設定する。
+1. テンプレート一覧の「標準テンプレート」で取り込む(帳票レイアウトとマッピング定義も一緒に登録される)。
+2. 施設設定「文書作成の督促」の「栄養管理計画書のテンプレート」に url を設定する。
 
 ## 項目と帳票
 

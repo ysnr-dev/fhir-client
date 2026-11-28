@@ -67,7 +67,7 @@ AST チームの介入、AUD / DOT の集計。抗菌薬適正使用支援加算
   - 患者のこれまでの通知(状態を問わない、`Task?code=…&subject=Patient/…`)に同じ束・同じオーダーのものがあれば作らない。
     別の束で同じ薬を出し直した場合は新しく作る。
   - オーダー削除は既存の `postOrderDeleteBundle` が focus・basedOn の Task を消す。
-- **［設計］** 届出書 `AST_NOTIFY_01`(`docs/report-mappings/ast-notify-01.questionnaire.json`)は `/ast-worklist` の「届出」タブから
+- **［設計］** 届出書 `AST_NOTIFY_01`(`backend/db/seed_data/templates/ast-notify-01.questionnaire.json`)は `/ast-worklist` の「届出」タブから
   オーダーに `basedOn` で結んで書く。テンプレート回答の保存(`saveResponse`)に `extraEntries` を通し、同じ transaction で:
   届出制は通知を完了(note「届出書を提出しました。」)、許可制は通知の `input` に届出書の参照を足して「許可待ち」にする。
   許可は AST チームのメンバーだけが一覧の「許可」で行い、完了(note「特定抗菌薬の使用を許可しました。」)。
@@ -77,7 +77,7 @@ AST チームの介入、AUD / DOT の集計。抗菌薬適正使用支援加算
 ### 2.2 AST チーム
 
 - **［設計］** `care-team-kind` に `ast`(抗菌薬適正使用(AST))を足した。介入は既存のチーム依頼、回診記録は既定テンプレートに
-  `AST_ROUND_01`(`docs/report-mappings/ast-round-01.questionnaire.json`)を設定して使う。
+  `AST_ROUND_01`(`backend/db/seed_data/templates/ast-round-01.questionnaire.json`)を設定して使う。
 - スクリーニング(チームの保存条件)の seed は作っていない。保存条件は「特定抗菌薬」で絞れず、チームの id が環境ごとに違うため。
 
 ### 2.3 一覧 `/ast-worklist`(`pages/AstWorklistPage.tsx`)

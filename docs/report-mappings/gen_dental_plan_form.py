@@ -3,7 +3,7 @@ import base64, io, json, os, sys
 # 紙面は同じディレクトリの dental-plan-form-01.pdf(厚生労働省の様式の 1・2 ページ)をそのまま 150dpi の PNG にし、
 # 項目は PDF の文字の座標(pt)から置く(□ の上にチェック項目、（ ）の中に入力欄)。歯式図の欄は塗りつぶして
 # 口腔診査の歯式図(画像)を重ねる。
-# 使い方: python3 gen_dental_plan_form.py [出力先ディレクトリ](既定はこのスクリプトの場所)
+# 使い方: python3 gen_dental_plan_form.py [出力先ディレクトリ](既定 backend/db/seed_data/templates)
 #   pypdfium2 と Pillow が要る(pip install pypdfium2 pillow)。
 #   dental-plan-initial-form-01.json(初回用)と dental-plan-continued-form-01.json(継続用)を書き出す。
 import pypdfium2 as pdfium
@@ -224,7 +224,7 @@ def render(page_index):
     return buffer.getvalue()
 
 
-out_dir = sys.argv[1] if len(sys.argv) > 1 else HERE
+out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "../../backend/db/seed_data/templates")
 for page_index, build, slug, name in ((0, build_initial, "dental-plan-initial-form-01", "歯科疾患管理料に係る管理計画書（初回用）"),
                                       (1, build_continued, "dental-plan-continued-form-01", "歯科疾患管理料に係る管理計画書（継続用）")):
     sheet = build()

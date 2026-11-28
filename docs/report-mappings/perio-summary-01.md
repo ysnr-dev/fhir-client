@@ -5,7 +5,7 @@
 
 | ファイル | 用途 |
 |---|---|
-| `perio-summary-01.questionnaire.json` | テンプレート(Questionnaire)。テンプレート一覧のインポートから取り込む(name: `PERIO_SUM_01`、`http://fhir-client.local/Questionnaire/perio-summary-01|1.0.0`) |
+| `backend/db/seed_data/templates/perio-summary-01.questionnaire.json` | テンプレート(Questionnaire)。テンプレート一覧の「標準テンプレート」から取り込む(name: `PERIO_SUM_01`、`http://fhir-client.local/Questionnaire/perio-summary-01|1.0.0`) |
 
 帳票レイアウトはありません。
 

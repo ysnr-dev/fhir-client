@@ -116,7 +116,7 @@ ServiceRequest (category: order-type|team-request)
 ## 6. 褥瘡の DESIGN-R 評価と発生率
 
 - **［設計］** 評価はテンプレート(看護プロファイルと同じ考え方)。同梱の `PU_DESIGNR_01`
-  (`docs/report-mappings/pressure-ulcer-designr-01.questionnaire.json`、カテゴリ「褥瘡」)は **1 創 1 回答**で、評価のたびに新しい
+  (`backend/db/seed_data/templates/pressure-ulcer-designr-01.questionnaire.json`、カテゴリ「褥瘡」)は **1 創 1 回答**で、評価のたびに新しい
   回答を書く(前回値複写が使える)。項目: 部位(選択肢 + その他の名称)、発生区分(持込 / 院内発生)、発生日、状態(継続 / 治癒)、
   治癒日、DESIGN-R 2020 の 7 項目(選択肢のコードは記号そのもの: d0・d1・d2・D3・D4・D5・DDTI・DU / e0・e1・e3・E6 /
   s0・s3・s6・s8・s9・s12・S15 / i0・i1・I3C・I3・I9 / g0・g1・g3・G4・G5・G6 / n0・N3・N6 / p0・P6・P9・P12・P24)、
@@ -126,7 +126,7 @@ ServiceRequest (category: order-type|team-request)
   `answer.value.code.replaceMatches(...)` は複数回答で「singleton を期待」のエラーになる(fhirpath.js 5.0)。
 - **［設計］** チャート定義プリセット「褥瘡(DESIGN-R)」(院内共通。migration `20261010200000` で投入): 合計の折れ線と 7 項目の
   選択肢の行(記号の順 = 重さ)、体重。複数の創があると同じ行に混ざる(創ごとの経過は褥瘡管理の一覧で見る)。
-- **［設計］** 施設設定 `pressure_ulcer.template`(DESIGN-R のテンプレートの url。版を問わない。既定は同梱の url)。
+- **［設計］** 施設設定 `pressure_ulcer.template`(DESIGN-R のテンプレートの url。版を問わない。既定は標準テンプレートの url)。
   褥瘡管理はこのテンプレートの回答から数える。施設が複製して項目を直すときも linkId(`pu_site` / `pu_onset_kind` / `pu_onset_date` /
   `pu_state` / `pu_healed_date` / `designr_*`)は変えない。
 - **［設計］** 褥瘡管理(`/pressure-ulcer`、「看護業務」メニュー。`pages/PressureUlcerPage.tsx`):

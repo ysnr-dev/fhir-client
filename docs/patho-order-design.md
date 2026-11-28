@@ -219,7 +219,7 @@ completed 検査済 / cancelled 中止`。受付は**病理受付の画面でラ
 ### 4.7 診断のテンプレート記入（シノプティックレポート、2026-10-25）
 
 組織診・術中迅速の「診断」は自由文に加えてテンプレート（Questionnaire）から書ける。取扱い規約・UICC TNM の
-項目を選択肢で記録する**シノプティックレポート**で、同梱テンプレートは固形がん共通 TNM（`PATHO_TNM_01`）と
+項目を選択肢で記録する**シノプティックレポート**で、標準テンプレートは固形がん共通 TNM（`PATHO_TNM_01`）と
 大腸癌（`PATHO_COLON_01`。`docs/report-mappings/patho-synoptic.md`）。
 
 - 作りは所見レポート（`docs/exam-report-design.md`）の所見・診断と同じ。記入内容の正本は QuestionnaireResponse、

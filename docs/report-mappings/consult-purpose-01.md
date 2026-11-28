@@ -6,10 +6,10 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `consult-purpose-01.questionnaire.json` | 他科依頼 依頼目的 | `CONSULT_PUR_01` / `http://fhir-client.local/Questionnaire/consult-purpose-01\|1.0.0` |
+| `backend/db/seed_data/templates/consult-purpose-01.questionnaire.json` | 他科依頼 依頼目的 | `CONSULT_PUR_01` / `http://fhir-client.local/Questionnaire/consult-purpose-01\|1.0.0` |
 
 レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外)。テンプレート一覧の
-インポートから取り込む。カテゴリ **「他科依頼」** を拡張に持たせてある
+「標準テンプレート」から取り込む。カテゴリ **「他科依頼」** を拡張に持たせてある
 (このテンプレートのために新設したカテゴリ。code は環境ごとに違うので、
 別環境へ入れるときは `questionnaire_categories` に作った code へ差し替える)。
 

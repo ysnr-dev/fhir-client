@@ -417,7 +417,7 @@ RSpec.describe "FacilitySettings", type: :request do
   end
 
   describe "PATCH /facility_settings (cancer_registry)" do
-    it "院内がん登録のテンプレートの url を保存し、既定は同梱の HBCR_01" do
+    it "院内がん登録のテンプレートの url を保存し、既定は標準テンプレートの HBCR_01" do
       with_admin_token(nil) { get "/facility_settings" }
       expect(JSON.parse(response.body)["cancer_registry"]).to eq(
         "template" => "http://fhir-client.local/Questionnaire/hbcr-01",
@@ -440,7 +440,7 @@ RSpec.describe "FacilitySettings", type: :request do
   end
 
   describe "PATCH /facility_settings (infectious_disease_report)" do
-    it "発生届のテンプレートの url を保存し、既定は同梱の IDSC_NOTIFY_01" do
+    it "発生届のテンプレートの url を保存し、既定は標準テンプレートの IDSC_NOTIFY_01" do
       with_admin_token(nil) { get "/facility_settings" }
       expect(JSON.parse(response.body)["infectious_disease_report"]).to eq(
         "template" => "http://fhir-client.local/Questionnaire/idsc-notify-01",
@@ -458,7 +458,7 @@ RSpec.describe "FacilitySettings", type: :request do
   end
 
   describe "PATCH /facility_settings (ncd_registration)" do
-    it "症例登録のテンプレートの url を保存し、既定は同梱の NCD_CASE_01" do
+    it "症例登録のテンプレートの url を保存し、既定は標準テンプレートの NCD_CASE_01" do
       with_admin_token(nil) { get "/facility_settings" }
       expect(JSON.parse(response.body)["ncd_registration"]).to eq(
         "template" => "http://fhir-client.local/Questionnaire/ncd-case-01",
@@ -496,7 +496,7 @@ RSpec.describe "FacilitySettings", type: :request do
   end
 
   describe "PATCH /facility_settings (anesthesia_preop)" do
-    it "術前診察のテンプレートの url を保存し、既定は同梱の SUR_ANESPRE_01" do
+    it "術前診察のテンプレートの url を保存し、既定は標準テンプレートの SUR_ANESPRE_01" do
       with_admin_token(nil) { get "/facility_settings" }
       expect(JSON.parse(response.body)["anesthesia_preop"]).to eq(
         "template" => "http://fhir-client.local/Questionnaire/sur-anes-preop-01",

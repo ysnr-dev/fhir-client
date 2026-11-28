@@ -14,6 +14,7 @@ backend/   Rails 8 API-only (port 3001)
   app/services/                             FhirGateway, マスタ取込(master_import), 帳票(ThinReports), DICOM, レセコン連携, SS-MIX2 出力(ssmix2)
   lib/report_layouts/                       帳票レイアウト(.tlf)
   db/seed_data/                             seed 同梱のマスタ CSV
+  db/seed_data/templates/                   標準テンプレート(Questionnaire・帳票・文書テンプレート。manifest.json)。画面の「標準テンプレート」で取り込む
 frontend/  Vite + React 19 + TypeScript (port 5173)
   src/api/fhirClient.ts                     FHIR 呼び出しの唯一の入口(search/read/create/update/delete/postBundle)
   src/api/queries/*.ts                      TanStack Query の hook(ドメインごと、index.ts で再 export)

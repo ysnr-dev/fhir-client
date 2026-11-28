@@ -6,7 +6,7 @@ set -euo pipefail
 
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 IG="${FHIR_IG_DIR:-$ROOT/../fhir-ig}"
-# FHIR リソースを組み立てる・書き込むコードと、同梱テンプレート(Questionnaire)の置き場
+# FHIR リソースを組み立てる・書き込むコードと、標準テンプレート(Questionnaire)の置き場
 PATHS=(frontend/src/fhir backend/app/services docs/report-mappings)
 
 if [ ! -d "$IG/.git" ]; then

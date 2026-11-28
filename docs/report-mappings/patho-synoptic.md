@@ -5,10 +5,10 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `patho-synoptic-tnm-01.questionnaire.json` | 病理診断 TNM(固形がん共通) | `PATHO_TNM_01` / `http://fhir-client.local/Questionnaire/patho-synoptic-tnm-01\|1.0.0` |
-| `patho-synoptic-colon-01.questionnaire.json` | 病理診断 大腸癌(切除標本) | `PATHO_COLON_01` / `http://fhir-client.local/Questionnaire/patho-synoptic-colon-01\|1.0.0` |
+| `backend/db/seed_data/templates/patho-synoptic-tnm-01.questionnaire.json` | 病理診断 TNM(固形がん共通) | `PATHO_TNM_01` / `http://fhir-client.local/Questionnaire/patho-synoptic-tnm-01\|1.0.0` |
+| `backend/db/seed_data/templates/patho-synoptic-colon-01.questionnaire.json` | 病理診断 大腸癌(切除標本) | `PATHO_COLON_01` / `http://fhir-client.local/Questionnaire/patho-synoptic-colon-01\|1.0.0` |
 
-レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧のインポートから取り込む。カテゴリは
+レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧の「標準テンプレート」から取り込む。カテゴリは
 **「検査」**(code `25675b10-0ef3-4425-83c4-c1f8c3015cca`)。
 
 ## 使い方

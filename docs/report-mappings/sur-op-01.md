@@ -6,10 +6,10 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `sur-op-01.questionnaire.json` | 手術記録 | `SUR_OP_01` / `http://fhir-client.local/Questionnaire/sur-op-01\|1.0.0` |
+| `backend/db/seed_data/templates/sur-op-01.questionnaire.json` | 手術記録 | `SUR_OP_01` / `http://fhir-client.local/Questionnaire/sur-op-01\|1.0.0` |
 
 レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外。記録・保管用のテンプレート)。
-テンプレート一覧のインポートから取り込む。カテゴリ **「手術」**
+テンプレート一覧の「標準テンプレート」から取り込む。カテゴリ **「手術」**
 (code `9c4e1f37-8a52-4bd6-b071-3f8e2a5c9d14`)を拡張に持たせてある。
 
 ## 実施入力と重複させない線引き

@@ -6,10 +6,10 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `nutrition-guidance-record-01.questionnaire.json` | 栄養指導 指導記録 | `NUTGUIDE_REC_01` / `http://fhir-client.local/Questionnaire/nutrition-guidance-record-01\|1.0.0` |
+| `backend/db/seed_data/templates/nutrition-guidance-record-01.questionnaire.json` | 栄養指導 指導記録 | `NUTGUIDE_REC_01` / `http://fhir-client.local/Questionnaire/nutrition-guidance-record-01\|1.0.0` |
 
 レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外)。テンプレート一覧の
-インポートから取り込む。カテゴリ **「栄養指導」** を拡張に持たせてある
+「標準テンプレート」から取り込む。カテゴリ **「栄養指導」** を拡張に持たせてある
 (このテンプレートのために新設したカテゴリ)。
 
 > **取り込む前に**: JSON の `questionnaire-template-category` 拡張の

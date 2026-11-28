@@ -7,18 +7,15 @@
 
 | ファイル | 用途 |
 |---|---|
-| `referral-01.questionnaire.json` | テンプレート(Questionnaire)のエクスポートファイル。テンプレート一覧のインポートから取り込む(name: `REFERRAL_01`、`http://example4.com|1.0.0`) |
-| `referral-01.tlf` | 紙様式を再現した ThinReports レイアウト。管理画面 `/report-layouts` で登録する |
+| `backend/db/seed_data/templates/referral-01.questionnaire.json` | テンプレート(Questionnaire)のエクスポートファイル。テンプレート一覧の「標準テンプレート」から取り込む(name: `REFERRAL_01`、`http://example4.com|1.0.0`) |
+| `backend/db/seed_data/templates/referral-01.tlf` | 紙様式を再現した ThinReports レイアウト。標準テンプレートの取込でテンプレートと一緒に登録される |
 
 マッピング定義は不要（回答値は ID 規約 linkId = アイテム ID、メタ情報は
 予約 ID をレイアウトに直接置いている）。登録時は「マッピング定義」欄を空のままにする。
 
 ## 使い方
 
-1. テンプレート一覧 → インポートで `referral-01.questionnaire.json` を選択して保存。
-2. `/report-layouts` で新規登録: canonical にこのテンプレート
-   (`http://example4.com|1.0.0`)を選択し、`referral-01.tlf` をアップロード
-   （マッピング定義は空）。
+1. テンプレート一覧の「標準テンプレート」で取り込む(帳票レイアウトも一緒に登録される。マッピング定義は空)。
 
 ## FHIR リソースからの自動取り込み（初期値式）
 

@@ -59,7 +59,7 @@ Observation・申込を 1 検索で揃える。依頼科で絞れる(`based-on.d
 
 ### 2.3 施設設定
 
-［設計］`facility_settings.ncd_registration = { "template": "<url>" }`(既定は同梱テンプレートの url)。
+［設計］`facility_settings.ncd_registration = { "template": "<url>" }`(既定は標準テンプレートの url)。
 
 ## 3. 初期値変数「手術」(`fhir/populateSurgery.ts`)
 
@@ -105,7 +105,7 @@ Observation・申込を 1 検索で揃える。依頼科で絞れる(`based-on.d
 - `api/queries/populate.ts`(手術と入院の読み込み)、`fhir/populateContext.ts`(変数一覧)
 - `api/queries/ncd.ts`、`pages/NcdRegistrationPage.tsx`、`appMenu.ts`(データ > NCD症例登録)、`App.tsx`
 - backend `FacilitySettings::SETTINGS` の `ncd_registration`、spec、`FacilitySettingsPage`
-- `docs/report-mappings/ncd-case-01.questionnaire.json`(`NCD_CASE_01`)
+- `backend/db/seed_data/templates/ncd-case-01.questionnaire.json`(`NCD_CASE_01`)
 
 ## 6. 検証(開発環境、2026-10-25)
 

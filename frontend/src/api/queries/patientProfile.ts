@@ -741,45 +741,47 @@ export interface ImportQuestionnaireResult {
   layoutWarning?: string;
 }
 
-// エクスポートファイルを取り込んで新しいテンプレートとして保存する。
+// エクスポートファイル(の中身)を取り込んで新しいテンプレートとして保存する。
 // 保存は新規作成と同じ経路(画像込み transaction Bundle。canonical 重複は上流が 422 で弾く)。
 // 帳票レイアウトが同梱されていれば report_layouts へも登録する。
+export async function importQuestionnaireText(text: string): Promise<ImportQuestionnaireResult> {
+  const { values, reportLayout, layoutWarning } = parseTransferImport(text);
+  const { items, entries } = collectPendingImageEntries(values.items);
+  const questionnaire = buildQuestionnaire({ ...values, items });
+  const result = await saveWithImages(questionnaire, entries);
+  if (!reportLayout) return { result, layoutStatus: "none", layoutWarning };
+
+  // テンプレート本体(上流)が主、レイアウト(backend DB)は従。レイアウト側の
+  // 失敗でインポート全体を失敗にせず、手動登録のフォールバックを案内する。
+  // canonical の一意性は上流の保存(422/duplicate)が保証するので、保存が通った
+  // 時点で同じ canonical のレイアウトは「上流にテンプレートが無い孤児レコード」
+  // に限られる → 上書きする。
+  try {
+    const canonical = questionnaireCanonical(result.data);
+    const [existing] = await fetchReportLayouts(canonical);
+    const payload = {
+      name: reportLayout.name,
+      questionnaire_url: result.data.url ?? "",
+      questionnaire_version: result.data.version ?? "",
+      tlf: reportLayout.tlf,
+      mapping: reportLayout.mapping,
+    };
+    if (existing) {
+      await updateReportLayout(existing.id, payload);
+      return { result, layoutStatus: "updated" };
+    }
+    await createReportLayout(payload);
+    return { result, layoutStatus: "created" };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { result, layoutStatus: "none", layoutError: message };
+  }
+}
+
 export function useImportQuestionnaire() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (file: File): Promise<ImportQuestionnaireResult> => {
-      const { values, reportLayout, layoutWarning } = parseTransferImport(await file.text());
-      const { items, entries } = collectPendingImageEntries(values.items);
-      const questionnaire = buildQuestionnaire({ ...values, items });
-      const result = await saveWithImages(questionnaire, entries);
-      if (!reportLayout) return { result, layoutStatus: "none", layoutWarning };
-
-      // テンプレート本体(上流)が主、レイアウト(backend DB)は従。レイアウト側の
-      // 失敗でインポート全体を失敗にせず、手動登録のフォールバックを案内する。
-      // canonical の一意性は上流の保存(422/duplicate)が保証するので、保存が通った
-      // 時点で同じ canonical のレイアウトは「上流にテンプレートが無い孤児レコード」
-      // に限られる → 上書きする。
-      try {
-        const canonical = questionnaireCanonical(result.data);
-        const [existing] = await fetchReportLayouts(canonical);
-        const payload = {
-          name: reportLayout.name,
-          questionnaire_url: result.data.url ?? "",
-          questionnaire_version: result.data.version ?? "",
-          tlf: reportLayout.tlf,
-          mapping: reportLayout.mapping,
-        };
-        if (existing) {
-          await updateReportLayout(existing.id, payload);
-          return { result, layoutStatus: "updated" };
-        }
-        await createReportLayout(payload);
-        return { result, layoutStatus: "created" };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return { result, layoutStatus: "none", layoutError: message };
-      }
-    },
+    mutationFn: async (file: File) => importQuestionnaireText(await file.text()),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["Questionnaire", "search"] });
     },

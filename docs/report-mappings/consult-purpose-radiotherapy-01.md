@@ -7,7 +7,7 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `consult-purpose-radiotherapy-01.questionnaire.json` | 他科依頼 放射線治療依頼 | `CONSULT_RT_01` / `http://fhir-client.local/Questionnaire/consult-purpose-radiotherapy-01\|1.0.0` |
+| `backend/db/seed_data/templates/consult-purpose-radiotherapy-01.questionnaire.json` | 他科依頼 放射線治療依頼 | `CONSULT_RT_01` / `http://fhir-client.local/Questionnaire/consult-purpose-radiotherapy-01\|1.0.0` |
 
 作りと使い方は汎用版(`consult-purpose-01.md`)と同じ。カテゴリ「他科依頼」の code は環境ごとに
 違うので、別環境へ入れるときは差し替える。

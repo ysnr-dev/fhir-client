@@ -58,8 +58,8 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
   「はい / いいえ」は choice で作ります。
 - 1 ページにトップレベルの item 1 つ(ふつうは group)を出すので、質問はグループに分けます。
   `display` 型も 1 ページに数えます。
-- 例として `docs/report-mappings/intake-general-01.questionnaire.json`(`INTAKE_01`: 主訴・経過・既往歴・服薬・
-  アレルギー・妊娠と喫煙)を置いてあります。テンプレートのインポートで取り込めます。
+- 例として `backend/db/seed_data/templates/intake-general-01.questionnaire.json`(`INTAKE_01`: 主訴・経過・既往歴・服薬・
+  アレルギー・妊娠と喫煙)が標準テンプレートにあります(「標準テンプレートの取込」)。
 
 ## 文書作成(文書テンプレート)
 
@@ -79,7 +79,7 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
 - **Word / Excel**(.docx / .xlsx): 様式の中に `{{患者番号}}` のようなプレースホルダー(「変数一覧」の名前か `%` で始まる
   初期値式)を書いておくと、作成時にカルテの値を差し込んだファイルを患者ファイルとして保存し、ダウンロードします。
   続きは手元の Word / Excel で書き、「ファイル」タブの「差し替え」で戻します。PDF にはしません。
-  例として診療情報提供書の Word テンプレート `docs/report-mappings/referral-word-01.docx`(`referral-word-01.md`)を置いてあります。
+  例として診療情報提供書の Word テンプレート `backend/db/seed_data/templates/referral-word-01.docx`(`referral-word-01.md`)が標準テンプレートにあります(「標準テンプレートの取込」)。
   - 「変数一覧」(初期値式・条件の「変数」も同じ画面)は分類(患者・傷病名・手術など)ごとに開閉でき、開いた時点ではすべて
     閉じています。設定済みの式から開いたときは、その変数の分類だけが開きます。
   - **検査項目の最新値**は「変数一覧」の「検査項目の最新値」で結果項目と取り出す値(値・単位・採取日・採取からの日数・値と単位・判定)を選ぶと、
@@ -130,11 +130,11 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
     (`GET /admin/document_templates/:id/export`。code と Questionnaire の canonical は含めません)。
     「様式」タブの「インポート」でそのファイルを取り込むと、新しい code と Questionnaire の 1 版で無効の様式として登録します。
     名称が使われていれば末尾に番号を付け、カテゴリは code、無ければ名称で取り込み先のものに引き当てます(無ければ未設定)。
-  - 例として診療情報提供書の様式 `docs/report-mappings/referral-form-01.json`(`referral-form-01.md`)と、
-    主治医意見書の様式 `docs/report-mappings/care-opinion-form-01.json`(`care-opinion-form-01.md`、2 ページ・項目 238 件)、
+  - 例として診療情報提供書の様式 `backend/db/seed_data/templates/referral-form-01.json`(`referral-form-01.md`)と、
+    主治医意見書の様式 `backend/db/seed_data/templates/care-opinion-form-01.json`(`care-opinion-form-01.md`、2 ページ・項目 238 件)、
     生活習慣病 療養計画書の初回用・継続用 `lifestyle-plan-initial-form-01.json` / `lifestyle-plan-continued-form-01.json`(`lifestyle-plan-form-01.md`)、
     歯科疾患管理料に係る管理計画書の初回用・継続用 `dental-plan-initial-form-01.json` / `dental-plan-continued-form-01.json`
-    (`dental-plan-form-01.md`。口腔内の状況の歯式図・むし歯の有無・歯数は口腔診査情報の変数から入る)を置いてあります。
+    (`dental-plan-form-01.md`。口腔内の状況の歯式図・むし歯の有無・歯数は口腔診査情報の変数から入る)が標準テンプレートにあります(「標準テンプレートの取込」)。
 
 ## テンプレートのエクスポート / インポート
 
@@ -152,6 +152,30 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
   なります(取り込みたい場合は既存側を削除するか、ファイルの `url` / `version` を変更してください)。
 - エディタが扱わない要素・拡張はインポート時に失われます(本アプリで作成したテンプレートの
   移行を前提とします)。
+
+## 標準テンプレートの取込
+
+本アプリが前提にしているテンプレート・帳票レイアウト・文書テンプレートを backend に同梱し
+(`backend/db/seed_data/templates/`、一覧は `manifest.json`)、画面から選んで取り込めます。
+施設設定の既定値が指すテンプレート(褥瘡の DESIGN-R 評価・院内がん登録・感染症の発生届・NCD・麻酔科術前診察)も
+ここに含まれるので、新しい環境ではまず取り込みます。本番は起動時に `db:seed` が走らず、上流への書き込みは
+画面の保存と同じ経路にそろえたいので、seed ではなく画面からの取込にしています。
+
+- **入口**: テンプレート一覧の「標準テンプレート」(テンプレートと帳票レイアウト)と、文書テンプレートの
+  「標準テンプレート」(開いているタブの様式、または Word / Excel)。一覧に名称・種別・カテゴリ・状態が並び、
+  未取込のものが選ばれた状態で開きます。「取込」で 1 件ずつ取り込み、件ごとに結果(失敗はその理由)を出します。
+- **取込済みの判定**: テンプレートは同じ url が上流に版を問わず 1 つでもあれば取込済(施設で直した版があれば標準の版は入れない)。
+  様式・Word / Excel は同じ名前の文書テンプレートがあれば取込済。取込済みのものは選べません。
+- **取り込み方**: テンプレートはインポートと同じ経路(帳票レイアウトが付いていれば `report_layouts` にも登録)。
+  様式は様式のインポートと同じく無効で登録し、Word / Excel も無効で登録します(中身を確かめてから有効にする)。
+- **カテゴリ**: 標準側のカテゴリ(テンプレートカテゴリ・ファイルカテゴリ)を code、無ければ名称で取り込み先に引き当て、
+  どちらも無ければ標準側と同じ code で作ります。名称で引き当てたテンプレートは、カテゴリの拡張を取り込み先の code に
+  書き換えて保存します。
+- **API**: `GET /admin/standard_templates`(一覧)・`GET /admin/standard_templates/:key`(本体。テンプレートはエクスポートと
+  同じ包みの形、様式はエクスポートの形、Word / Excel は base64)。認証は帳票レイアウトと同じアプリ本体のログイン。
+- **標準テンプレートを足すとき**: ファイルを `backend/db/seed_data/templates/` に置き、`manifest.json` に 1 行足す(帳票付きは
+  `tlf`・`mapping` も)。spec がディレクトリと manifest の食い違いを検出します。説明(項目の対応など)は
+  従来どおり `docs/report-mappings/*.md` に書き、生成スクリプト(`gen_*.py`)は `backend/db/seed_data/templates/` へ書き出します。
 
 ## 帳票PDF出力（QuestionnaireResponse の ThinReports 帳票）
 
@@ -235,7 +259,7 @@ POMR は「基礎データから異常所見を抽出してプロブレムリス
 （[`docs/report-mappings/basic-data.md`](../report-mappings/basic-data.md)、
 `social-01` / `family-01` / `ros-01` の 3 ファイル）。専用の構造化フォームを領域ごとに作らず
 テンプレートで賄うことで、設問の追加・変更を画面から行えるようにしています。テンプレート一覧の
-インポートから取り込み、カテゴリ「基礎データ」でまとめます。
+「標準テンプレート」から取り込み、カテゴリ「基礎データ」でまとめます。
 
 - **社会歴**は JP Core の `JP_Observation_SocialHistory`（`JP_ObservationSocialHistoryCode_CS`）に
   設問を 1 対 1 で対応させ、各項目の `item.code` に持たせています（18 項目）。SDC の Observation

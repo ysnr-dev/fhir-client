@@ -5,7 +5,7 @@
 
 | ファイル | 用途 |
 |---|---|
-| `oral-function-01.questionnaire.json` | テンプレート(Questionnaire)。テンプレート一覧のインポートから取り込む(name: `ORAL_FUNC_01`、`http://fhir-client.local/Questionnaire/oral-function-01|1.0.0`) |
+| `backend/db/seed_data/templates/oral-function-01.questionnaire.json` | テンプレート(Questionnaire)。テンプレート一覧の「標準テンプレート」から取り込む(name: `ORAL_FUNC_01`、`http://fhir-client.local/Questionnaire/oral-function-01|1.0.0`) |
 
 帳票レイアウトはありません。
 

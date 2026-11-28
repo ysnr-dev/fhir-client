@@ -2,7 +2,7 @@ import base64, json, os, subprocess, sys, tempfile
 # 診療情報提供書(別紙様式 11 相当)の様式テンプレートのエクスポートファイルを生成する。
 # 紙面は HTML で組み、Chrome のヘッドレスで A4 150dpi(1240x1754px)の PNG にする。
 # 罫線・見出しと項目の配置は同じ座標表から作るので、項目は必ず枠の中に収まる。
-# 使い方: python3 gen_referral_form.py [出力先 JSON](既定 referral-form-01.json)
+# 使い方: python3 gen_referral_form.py [出力先 JSON](既定 backend/db/seed_data/templates/referral-form-01.json)
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 W, H = 1240, 1754
 L, R = 100, 1140          # 左右の罫線
@@ -145,7 +145,7 @@ body{{position:relative;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;col
 .l{{position:absolute;background:#000}}
 </style></head><body>{''.join(html)}</body></html>"""
 
-out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "referral-form-01.json")
+out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../backend/db/seed_data/templates"), "referral-form-01.json")
 with tempfile.TemporaryDirectory() as tmp:
     html_path = os.path.join(tmp, "page.html")
     png_path = os.path.join(tmp, "page.png")

@@ -62,7 +62,7 @@ QuestionnaireResponse 1 件 = 届出 1 件。対象の病名は回答の対象�
 
 ### 2.3 施設設定
 
-［設計］`facility_settings.infectious_disease_report = { "template": "<url>" }`(既定は同梱テンプレートの url)。
+［設計］`facility_settings.infectious_disease_report = { "template": "<url>" }`(既定は標準テンプレートの url)。
 
 ## 3. 初期値変数「届出対象の感染症」(`fhir/populateContext.ts`)
 
@@ -103,7 +103,7 @@ QuestionnaireResponse 1 件 = 届出 1 件。対象の病名は回答の対象�
 - `pages/InfectiousDiseaseReportPage.tsx`、`appMenu.ts`(診療業務 > 感染症発生届)、`App.tsx`、`fhir/homeCards.ts` + `InfectiousReportsCard`
 - `karteUrl.ts` / `KartePage.tsx`: `open=condition-template:<Condition id>@<url>`(院内がん登録も同じ)
 - backend `FacilitySettings::SETTINGS` の `infectious_disease_report`、spec、`FacilitySettingsPage`
-- `docs/report-mappings/idsc-notify-01.questionnaire.json`(`IDSC_NOTIFY_01`)
+- `backend/db/seed_data/templates/idsc-notify-01.questionnaire.json`(`IDSC_NOTIFY_01`)
 
 ## 6. 検証(開発環境、2026-10-25)
 

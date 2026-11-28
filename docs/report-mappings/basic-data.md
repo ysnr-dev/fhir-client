@@ -6,12 +6,12 @@ POMR(問題志向型診療録)の 5 要素のうち **基礎データ(Data Base)
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `social-01.questionnaire.json` | 社会歴 | `SOCIAL_01` / `http://fhir-client.local/Questionnaire/social-01\|1.0.0` |
-| `family-01.questionnaire.json` | 家族歴 | `FAMILY_01` / `http://fhir-client.local/Questionnaire/family-01\|1.0.0` |
-| `ros-01.questionnaire.json` | システムレビュー | `ROS_01` / `http://fhir-client.local/Questionnaire/ros-01\|1.0.0` |
+| `backend/db/seed_data/templates/social-01.questionnaire.json` | 社会歴 | `SOCIAL_01` / `http://fhir-client.local/Questionnaire/social-01\|1.0.0` |
+| `backend/db/seed_data/templates/family-01.questionnaire.json` | 家族歴 | `FAMILY_01` / `http://fhir-client.local/Questionnaire/family-01\|1.0.0` |
+| `backend/db/seed_data/templates/ros-01.questionnaire.json` | システムレビュー | `ROS_01` / `http://fhir-client.local/Questionnaire/ros-01\|1.0.0` |
 
 レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外)。テンプレート一覧の
-インポートから取り込む。3 件ともカテゴリ **「基礎データ」**
+「標準テンプレート」から取り込む。3 件ともカテゴリ **「基礎データ」**
 (code `6f3a9c14-5d02-4e7b-9a83-2c6e1b40d7f5`)を拡張に持たせてあるので、取り込む前に
 同じ code のカテゴリを作っておくとカテゴリマスタ側の並び順が効く(未登録でも拡張の
 表示名でグループ化されるため、取り込み自体は先でもよい)。

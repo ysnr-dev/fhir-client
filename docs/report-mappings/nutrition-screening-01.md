@@ -1,11 +1,11 @@
 # 栄養スクリーニング(NUT_SCREEN_01)
 
-入院時の栄養スクリーニングとアセスメント(`docs/nutrition-care-plan-design.md`)。テンプレート一覧のインポートから取り込み、
+入院時の栄養スクリーニングとアセスメント(`docs/nutrition-care-plan-design.md`)。テンプレート一覧の「標準テンプレート」から取り込み、
 施設設定「文書作成の督促」の「栄養スクリーニングのテンプレート」に url を設定する。帳票(`.tlf`)は無い。
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `nutrition-screening-01.questionnaire.json` | 栄養スクリーニング | `NUT_SCREEN_01` / `http://fhir-client.local/Questionnaire/nutrition-screening-01\|1.0.0` |
+| `backend/db/seed_data/templates/nutrition-screening-01.questionnaire.json` | 栄養スクリーニング | `NUT_SCREEN_01` / `http://fhir-client.local/Questionnaire/nutrition-screening-01\|1.0.0` |
 
 カテゴリ **「栄養管理」** を拡張に持たせてある(code `7a1d4c86-2f39-4b05-8e6a-0c9b3d5f2e71`。別環境へ入れるときは
 `questionnaire_categories` に同じ code でカテゴリを作るか、作った code へ差し替える)。

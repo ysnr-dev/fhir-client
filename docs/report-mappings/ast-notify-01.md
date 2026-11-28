@@ -4,10 +4,10 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `ast-notify-01.questionnaire.json` | 特定抗菌薬 届出書 | `AST_NOTIFY_01` / `http://fhir-client.local/Questionnaire/ast-notify-01\|1.0.0` |
-| `ast-round-01.questionnaire.json` | AST 回診記録 | `AST_ROUND_01` / `http://fhir-client.local/Questionnaire/ast-round-01\|1.0.0` |
+| `backend/db/seed_data/templates/ast-notify-01.questionnaire.json` | 特定抗菌薬 届出書 | `AST_NOTIFY_01` / `http://fhir-client.local/Questionnaire/ast-notify-01\|1.0.0` |
+| `backend/db/seed_data/templates/ast-round-01.questionnaire.json` | AST 回診記録 | `AST_ROUND_01` / `http://fhir-client.local/Questionnaire/ast-round-01\|1.0.0` |
 
-レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧のインポートから取り込む。カテゴリは持たせていない
+レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧の「標準テンプレート」から取り込む。カテゴリは持たせていない
 (取り込んだあとに施設のカテゴリを付ける)。
 
 ## 届出書(`AST_NOTIFY_01`)

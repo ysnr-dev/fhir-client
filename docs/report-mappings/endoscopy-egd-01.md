@@ -6,9 +6,9 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `endoscopy-egd-01.questionnaire.json` | 上部内視鏡 前処置・鎮静指示 | `END_EGD_01` / `http://fhir-client.local/Questionnaire/endoscopy-egd-01\|1.0.0` |
+| `backend/db/seed_data/templates/endoscopy-egd-01.questionnaire.json` | 上部内視鏡 前処置・鎮静指示 | `END_EGD_01` / `http://fhir-client.local/Questionnaire/endoscopy-egd-01\|1.0.0` |
 
-レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外)。テンプレート一覧のインポートから
+レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外)。テンプレート一覧の「標準テンプレート」から
 取り込む。カテゴリ **「検査」**(code `25675b10-0ef3-4425-83c4-c1f8c3015cca`)を拡張に持たせてある。
 
 ## 使い方: 内視鏡オーダーの「特別指示」に貼る

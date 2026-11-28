@@ -255,7 +255,7 @@ backend の変更は無し(§3)。上流 FHIR サーバーの変更も無し
 
 ## 7. 実装したもの
 
-- 依頼目的テンプレート: `docs/report-mappings/consult-purpose-01.questionnaire.json`
+- 依頼目的テンプレート: `backend/db/seed_data/templates/consult-purpose-01.questionnaire.json`
   (カテゴリ「他科依頼」を新設)
 - オーダー: `fhir/consultOrderHelpers.ts` / `components/ConsultOrderForm.tsx` /
   `ConsultOrderPanels.tsx` / `ConsultOrderDetailPanel.tsx` /

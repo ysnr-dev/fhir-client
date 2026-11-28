@@ -1,14 +1,14 @@
 # 看護プロファイルの雛形テンプレート
 
-看護プロファイル(`docs/nursing-profile-design.md`)の区画の雛形。テンプレート一覧のインポートから取り込み、
+看護プロファイル(`docs/nursing-profile-design.md`)の区画の雛形。テンプレート一覧の「標準テンプレート」から取り込み、
 管理 > 施設設定「看護プロファイルの区画」で並べる。施設の様式に合わせて複製・修正して使う想定。
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `nursing-profile-admission-01.questionnaire.json` | 入院時情報 | `NP_ADMIT_01` / `http://fhir-client.local/Questionnaire/nursing-profile-admission-01\|1.0.0` |
-| `nursing-profile-adl-01.questionnaire.json` | 生活・ADL | `NP_ADL_01` / `http://fhir-client.local/Questionnaire/nursing-profile-adl-01\|1.0.0` |
-| `nursing-profile-fall-01.questionnaire.json` | 転倒・転落リスク | `NP_FALL_01` / `http://fhir-client.local/Questionnaire/nursing-profile-fall-01\|1.0.0` |
-| `nursing-profile-pressure-ulcer-01.questionnaire.json` | 褥瘡リスク | `NP_PU_01` / `http://fhir-client.local/Questionnaire/nursing-profile-pressure-ulcer-01\|1.0.0` |
+| `backend/db/seed_data/templates/nursing-profile-admission-01.questionnaire.json` | 入院時情報 | `NP_ADMIT_01` / `http://fhir-client.local/Questionnaire/nursing-profile-admission-01\|1.0.0` |
+| `backend/db/seed_data/templates/nursing-profile-adl-01.questionnaire.json` | 生活・ADL | `NP_ADL_01` / `http://fhir-client.local/Questionnaire/nursing-profile-adl-01\|1.0.0` |
+| `backend/db/seed_data/templates/nursing-profile-fall-01.questionnaire.json` | 転倒・転落リスク | `NP_FALL_01` / `http://fhir-client.local/Questionnaire/nursing-profile-fall-01\|1.0.0` |
+| `backend/db/seed_data/templates/nursing-profile-pressure-ulcer-01.questionnaire.json` | 褥瘡リスク | `NP_PU_01` / `http://fhir-client.local/Questionnaire/nursing-profile-pressure-ulcer-01\|1.0.0` |
 
 カテゴリ **「看護プロファイル」** を拡張に持たせてある(code `d2a7c5e1-3b84-4f6a-9e10-7c4b2a8f5e36`。別環境へ入れるときは
 `questionnaire_categories` に作った code へ差し替えるか、同じ code でカテゴリを作る)。帳票(`.tlf`)は無い。

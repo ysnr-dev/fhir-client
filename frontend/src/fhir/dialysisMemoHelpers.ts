@@ -1,7 +1,7 @@
 // 透析の患者メモ(docs/dialysis-order-design.md §6.1)。消毒液・止血方法・導入年月日・シャントのシェーマなど、
 // 透析室の看護師が穿刺・止血のたびに見返す患者ごとの状態。
 //
-// テンプレート(同梱の雛形 `docs/report-mappings/dialysis-memo-01.questionnaire.json`)の回答を
+// テンプレート(標準テンプレートの雛形 `backend/db/seed_data/templates/dialysis-memo-01.questionnaire.json`)の回答を
 // 患者 1 人に 1 件持ち、書き直しは同じ回答の更新にする(版の履歴は上流の _history)。
 // 入院に結び付かないので、用途の印(meta.tag)で引き、カルテの時系列から外す。
 import { questionnaireCanonical, QR_PURPOSE_SYSTEM } from "./questionnaireResponseHelpers";

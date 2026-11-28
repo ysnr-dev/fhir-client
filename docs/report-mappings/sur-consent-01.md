@@ -7,19 +7,17 @@
 
 | ファイル | 用途 |
 |---|---|
-| `sur-consent-01.questionnaire.json` | テンプレート(Questionnaire)のエクスポートファイル。テンプレート一覧のインポートから取り込む(name: `SUR_CONSENT_01`、`http://fhir-client.local/Questionnaire/sur-consent-01\|1.0.0`) |
-| `sur-consent-01.tlf` | A4 縦の同意書レイアウト |
-| `sur-consent-01.mapping.json` | 「輸血の可能性」あり/なしに○を出し分けるマッピング定義 |
+| `backend/db/seed_data/templates/sur-consent-01.questionnaire.json` | テンプレート(Questionnaire)のエクスポートファイル。テンプレート一覧の「標準テンプレート」から取り込む(name: `SUR_CONSENT_01`、`http://fhir-client.local/Questionnaire/sur-consent-01\|1.0.0`) |
+| `backend/db/seed_data/templates/sur-consent-01.tlf` | A4 縦の同意書レイアウト |
+| `backend/db/seed_data/templates/sur-consent-01.mapping.json` | 「輸血の可能性」あり/なしに○を出し分けるマッピング定義 |
 
 カテゴリ **「手術」**(code `9c4e1f37-8a52-4bd6-b071-3f8e2a5c9d14`)を拡張に持たせてある。
 
 ## 使い方
 
-1. テンプレート一覧 → インポートで `sur-consent-01.questionnaire.json` を選択して保存。
-2. `/report-layouts` で新規登録: 対象テンプレートにこのテンプレートを選択し、
-   `sur-consent-01.tlf` をアップロード。**マッピング定義に
-   `sur-consent-01.mapping.json` の中身を貼る**(空にすると○が出ない)。
-3. カルテ →「テンプレート」→ 手術 → 手術説明・同意書で説明内容を記入して登録。
+1. テンプレート一覧の「標準テンプレート」で取り込む(帳票レイアウトとマッピング定義も一緒に登録される)。
+   手で登録し直すときは、マッピング定義に `sur-consent-01.mapping.json` の中身を貼る(空にすると○が出ない)。
+2. カルテ →「テンプレート」→ 手術 → 手術説明・同意書で説明内容を記入して登録。
    カードの「PDF」から帳票を出し、紙で患者に渡して署名をもらう。
 
 **説明した医師はメタ情報の記入者(`qr_author`)、説明日は記入日時(`qr_authored`)が持つ**

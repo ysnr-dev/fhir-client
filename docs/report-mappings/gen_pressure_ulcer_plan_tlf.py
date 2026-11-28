@@ -1,6 +1,7 @@
 import json
+import os
 # 褥瘡対策に関する診療計画書(別紙3 相当、A4 縦)の .tlf とマッピング定義を生成する。
-#   python3 gen_pressure_ulcer_plan_tlf.py  → pressure-ulcer-plan-01.tlf / pressure-ulcer-plan-01.mapping.json
+#   python3 gen_pressure_ulcer_plan_tlf.py  → backend/db/seed_data/templates/pressure-ulcer-plan-01.tlf / pressure-ulcer-plan-01.mapping.json
 # text-block の id はテンプレートの linkId(ItemIdMapper の規約でそのまま通る)。
 # □ の上に同じ位置・大きさの ■ を display: false で重ね、マッピングの show で選んだ側だけ出す。
 FONT = ["IPAMincho"]
@@ -165,6 +166,7 @@ for item in items:
 layout = {"version": "0.11.0", "title": "褥瘡対策に関する診療計画書",
           "report": {"paper-type": "A4", "orientation": "portrait", "margin": [0, 0, 0, 0]},
           "state": {"layout-guides": []}, "items": items}
-json.dump(layout, open("pressure-ulcer-plan-01.tlf", "w"), ensure_ascii=False, indent=2)
-json.dump(rules, open("pressure-ulcer-plan-01.mapping.json", "w"), ensure_ascii=False, indent=2)
+OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../backend/db/seed_data/templates")
+json.dump(layout, open(os.path.join(OUT_DIR, "pressure-ulcer-plan-01.tlf"), "w"), ensure_ascii=False, indent=2)
+json.dump(rules, open(os.path.join(OUT_DIR, "pressure-ulcer-plan-01.mapping.json"), "w"), ensure_ascii=False, indent=2)
 print("bottom", bottom)

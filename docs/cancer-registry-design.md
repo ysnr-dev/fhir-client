@@ -19,7 +19,7 @@ NCD・感染症の発生届は別に扱う。
 - 登録対象(がんの病名が付いた患者)と登録の状況を横断して見る一覧(データ > 院内がん登録、`/cancer-registry`)
 - 一覧の行からカルテの右ペインで登録(テンプレート回答)を始める。腫瘍(病名)を紐付ける
 - テンプレートの初期値変数「腫瘍」「病理」の追加(腫瘍の病名・診断日・病理診断・初回治療の日付など)と、
-  同梱テンプレート `HBCR_01` への初期値式の設定
+  標準テンプレート `HBCR_01` への初期値式の設定
 - 登録済み(確定)の回答を標準登録様式の項目番号順の CSV に出す
 
 含めないもの(§7):
@@ -70,7 +70,7 @@ QuestionnaireResponse 1 件 = 1 腫瘍。
 
 ### 2.3 施設設定
 
-［設計］`facility_settings.cancer_registry = { "template": "<テンプレートの url>" }`(既定は同梱テンプレートの url)。
+［設計］`facility_settings.cancer_registry = { "template": "<テンプレートの url>" }`(既定は標準テンプレートの url)。
 褥瘡管理の DESIGN-R と同じ形(`QUESTIONNAIRE_URL`、版を問わない)。
 
 ## 3. 初期値変数(`fhir/populateContext.ts`)
@@ -112,7 +112,7 @@ QuestionnaireResponse 1 件 = 1 腫瘍。
 - ［設計］有無の項目([700] など)は、日付が入るときだけ「1 自施設で施行」にし、無いときは空のまま
   (「施行なし」を機械的に入れると、まだ行っていないだけの治療を「なし」で確定しかねない)。
 
-同梱テンプレート `HBCR_01` に設定した初期値式は `docs/report-mappings/hbcr-01.md`「FHIR リソースからの自動取り込み」。
+標準テンプレート `HBCR_01` に設定した初期値式は `docs/report-mappings/hbcr-01.md`「FHIR リソースからの自動取り込み」。
 
 ## 4. 一覧(データ > 院内がん登録、`/cancer-registry`)
 
@@ -146,7 +146,7 @@ QuestionnaireResponse 1 件 = 1 腫瘍。
   - `karteUrl.ts` / `pages/KartePage.tsx`: `open=condition-template:<Condition id>@<url>`(感染症の発生届と共用)
   - `api/queries/cancerRegistry.ts`、`pages/CancerRegistryPage.tsx`、`appMenu.ts`(データ > 院内がん登録)、`App.tsx`
   - `pages/FacilitySettingsPage.tsx` / `api/adminClient.ts`: 施設設定「院内がん登録」
-- `docs/report-mappings/hbcr-01.questionnaire.json`: 初期値式の追加(開発環境のテンプレートにも反映)
+- `backend/db/seed_data/templates/hbcr-01.questionnaire.json`: 初期値式の追加(開発環境のテンプレートにも反映)
 
 ## 6. 検証(開発環境)
 

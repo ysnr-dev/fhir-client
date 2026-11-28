@@ -22,10 +22,10 @@ backend の帳票ルートは `backend/config/routes.rb` の `namespace :reports
 | 2 | 注射箋(注射指示票を兼ねる、A5、1 オーダー = 1 日分) | 注射一覧(`pages/InjectionWorklistPage.tsx`)の「注射箋発行」「注射箋再発行」 | `GET /reports/injections/:order_id/pdf` | `injection_order.tlf` |
 | 3 | 注射ラベル(RP 単位、60×40mm、患者番号バーコード) | 同じ画面の「注射ラベル発行」 | `GET /reports/injection_labels/:order_id/pdf` | `injection_label.tlf` |
 | 4 | 検体ラベル(採取管 1 本 = 1 枚、CODE128) | 検体検査一覧(`pages/LabWorklistPage.tsx`)の「ラベル発行」 | `GET /reports/lab_labels/:order_id/pdf`。発行で Specimen を作り採番 | `lab_label.tlf` |
-| 5 | テンプレート回答(QuestionnaireResponse)の PDF | カルテ時系列(`components/KarteTimeline.tsx`)のテンプレートカードの「PDF」。レイアウト登録済みのテンプレートだけ有効 | `GET /reports/questionnaire_responses/:id/pdf`。レイアウトは `/report-layouts` で DB(`report_layouts`)に登録 | `docs/report-mappings/` に見本 4 本(入院診療計画書 `admission-plan-01`・診療情報提供書 `referral-01`・手術説明同意書 `sur-consent-01`・周術期口腔機能管理計画書 `perio-01`)。`shikan-01` は mapping だけで .tlf が無い |
+| 5 | テンプレート回答(QuestionnaireResponse)の PDF | カルテ時系列(`components/KarteTimeline.tsx`)のテンプレートカードの「PDF」。レイアウト登録済みのテンプレートだけ有効 | `GET /reports/questionnaire_responses/:id/pdf`。レイアウトは `/report-layouts` で DB(`report_layouts`)に登録 | `backend/db/seed_data/templates/` に標準テンプレート 4 本(入院診療計画書 `admission-plan-01`・診療情報提供書 `referral-01`・手術説明同意書 `sur-consent-01`・周術期口腔機能管理計画書 `perio-01`)。`shikan-01` は mapping だけで .tlf が無い |
 | 6 | カルテ印刷(診療経過記録 = 2 号用紙、A4、期間指定、履歴の差分) | 「その他」→「カルテ印刷」(`components/KartePrintTab.tsx`)→ 別タブ `pages/KartePrintPage.tsx` | `window.print()`。`App.css` の `@page` / `@media print` | なし(HTML) |
 | 7 | 文書作成(Word / Excel 様式への差し込み) | カルテ右ペイン「文書作成」(`components/DocumentCreatePanel.tsx`) | ブラウザ内で `{{ }}` を置換し患者ファイルに保存してダウンロード。PDF 化はしない | 施設が `/document-templates` に登録。同梱様式なし |
-| 9 | 文書作成(PDF / 画像の様式に項目を置いて入力) | 同じ「文書作成」で様式テンプレートを選ぶ(`components/documentForm/DocumentFormFill.tsx`) | `POST /reports/document_forms/:template_id/pdf`、Prawn(ページ画像 + `text_box`)。回答は QuestionnaireResponse | 施設が `/document-templates` のデザイナで登録。見本は `docs/report-mappings/` の `*-form-01.json`(インポートで取り込む) |
+| 9 | 文書作成(PDF / 画像の様式に項目を置いて入力) | 同じ「文書作成」で様式テンプレートを選ぶ(`components/documentForm/DocumentFormFill.tsx`) | `POST /reports/document_forms/:template_id/pdf`、Prawn(ページ画像 + `text_box`)。回答は QuestionnaireResponse | 施設が `/document-templates` のデザイナで登録。標準テンプレートは `backend/db/seed_data/templates/` の `*-form-01.json`(「標準テンプレート」で取り込む) |
 | 8 | 検査結果報告書(1 件分、A4、2 段組み、材料なし) | 検査結果の内容表示(`components/LabResultDetailPanel.tsx`)の「印刷」 | `GET /reports/lab_results/:report_id/pdf`、ThinReports(左右 2 本の list) | `lab_result.tlf` |
 
 印刷ではないファイル出力: データ抽出の CSV、DPC 患者一覧 CSV と様式 1 提出ファイル(FF1)、

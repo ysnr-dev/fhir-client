@@ -5,9 +5,9 @@ POMR の 5 要素のうち **初期計画(Initial Plan)** にあたるテンプ�
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `plan-01.questionnaire.json` | 初期計画(Dx/Rx/Ex) | `PLAN_01` / `http://fhir-client.local/Questionnaire/plan-01\|1.0.0` |
+| `backend/db/seed_data/templates/plan-01.questionnaire.json` | 初期計画(Dx/Rx/Ex) | `PLAN_01` / `http://fhir-client.local/Questionnaire/plan-01\|1.0.0` |
 
-レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外)。テンプレート一覧のインポートから
+レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外)。テンプレート一覧の「標準テンプレート」から
 取り込む。カテゴリ **「診療計画」**(code `b41c7e28-9f56-4d03-8a17-5e2c9b04af61`)を拡張に持たせて
 ある。
 

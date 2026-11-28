@@ -433,6 +433,8 @@ export interface QuestionnaireCategorySummary {
 }
 
 export interface QuestionnaireCategoryPayload {
+  /** 未指定なら backend が採番する。標準テンプレートの取込は元のコードをそのまま使う。 */
+  code?: string;
   name?: string;
   display_order?: number;
 }
@@ -482,6 +484,8 @@ export interface FileCategorySummary {
 }
 
 export interface FileCategoryPayload {
+  /** 未指定なら backend が採番する。標準テンプレートの取込は元のコードをそのまま使う。 */
+  code?: string;
   name?: string;
   display_order?: number;
 }
@@ -512,6 +516,57 @@ export async function updateFileCategory(
 export async function deleteFileCategory(id: number): Promise<void> {
   const res = await adminFetch(`${FILE_CATEGORIES}/${id}`, { method: "DELETE" });
   if (!res.ok) throw await buildError(res);
+}
+
+// --- 標準テンプレート --------------------------------------------------------
+// backend の db/seed_data/templates に置いた標準のテンプレート・様式・Word。取り込みは画面のインポートと同じ処理で行う。
+
+export type StandardTemplateKind = "questionnaire" | "form" | "office";
+
+export interface StandardTemplateCategory {
+  code: string;
+  name: string;
+}
+
+export interface StandardTemplateSummary {
+  key: string;
+  kind: StandardTemplateKind;
+  title: string;
+  /** questionnaire だけ。取込済みかどうかは url で上流と突き合わせる。 */
+  url?: string;
+  version?: string;
+  /** questionnaire はテンプレートカテゴリ、form・office はファイルカテゴリ。 */
+  category: StandardTemplateCategory | null;
+  /** questionnaire に帳票レイアウトが付いているか。 */
+  report_layout?: boolean;
+}
+
+export type StandardTemplatePayload =
+  | {
+      kind: "questionnaire";
+      questionnaire: fhir4.Questionnaire;
+      reportLayout?: { name: string; tlf: string; mapping: string };
+    }
+  | { kind: "form"; form: unknown }
+  | {
+      kind: "office";
+      name: string;
+      file_name: string;
+      content_type: string;
+      /** 本体(base64)。 */
+      file_data: string;
+      category: StandardTemplateCategory | null;
+    };
+
+const STANDARD_TEMPLATES = "/admin/standard_templates";
+
+export async function fetchStandardTemplates(): Promise<StandardTemplateSummary[]> {
+  const body = await adminJson<{ total: number; items: StandardTemplateSummary[] }>(STANDARD_TEMPLATES);
+  return body.items;
+}
+
+export async function fetchStandardTemplate(key: string): Promise<StandardTemplatePayload> {
+  return adminJson<StandardTemplatePayload>(`${STANDARD_TEMPLATES}/${encodeURIComponent(key)}`);
 }
 
 // --- 文書テンプレート --------------------------------------------------------

@@ -6,22 +6,18 @@
 
 | ファイル | 用途 |
 |---|---|
-| `admission-plan-01.questionnaire.json` | テンプレート(Questionnaire)のエクスポートファイル。テンプレート一覧のインポートから取り込む(name: `ADM_PLAN_01`、`http://fhir-client.local/Questionnaire/admission-plan-01\|1.0.0`) |
-| `admission-plan-01.tlf` | 紙様式を再現した ThinReports レイアウト。管理画面 `/report-layouts` で登録する |
-| `admission-plan-01.mapping.json` | 「特別な栄養管理の必要性」の有／無に○を出し分けるマッピング定義 |
+| `backend/db/seed_data/templates/admission-plan-01.questionnaire.json` | テンプレート(Questionnaire)のエクスポートファイル。テンプレート一覧の「標準テンプレート」から取り込む(name: `ADM_PLAN_01`、`http://fhir-client.local/Questionnaire/admission-plan-01\|1.0.0`) |
+| `backend/db/seed_data/templates/admission-plan-01.tlf` | 紙様式を再現した ThinReports レイアウト。標準テンプレートの取込でテンプレートと一緒に登録される |
+| `backend/db/seed_data/templates/admission-plan-01.mapping.json` | 「特別な栄養管理の必要性」の有／無に○を出し分けるマッピング定義 |
 
 ## 使い方
 
-1. テンプレート一覧 → インポートで `admission-plan-01.questionnaire.json` を選択して保存。
-2. `/report-layouts` で新規登録: canonical にこのテンプレート
-   (`http://fhir-client.local/Questionnaire/admission-plan-01|1.0.0`)を選択し、
-   `admission-plan-01.tlf` をアップロード。**マッピング定義に
-   `admission-plan-01.mapping.json` の中身を貼る**(空にすると有／無の○が出ない)。
+1. テンプレート一覧の「標準テンプレート」で取り込む(帳票レイアウトとマッピング定義も一緒に登録される)。
+   手で登録し直すときは、マッピング定義に `admission-plan-01.mapping.json` の中身を貼る(空にすると有／無の○が出ない)。
 
 カテゴリ **「診療計画」**(code `b41c7e28-9f56-4d03-8a17-5e2c9b04af61`)を拡張に持たせて
-ある(`plan-01` と同じカテゴリ)。この code は環境ごとのマスタ UUID なので、別環境へ
-持っていくとマスタに無い code として扱われるが、拡張の表示名でグループが作られるため
-インポート自体は問題なく通る。
+ある(`plan-01` と同じカテゴリ)。標準テンプレートの取込は、取り込み先にこの code か同じ名前の
+カテゴリが無ければ、同じ code で作る。
 
 ## 項目と帳票の対応
 

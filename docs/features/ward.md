@@ -331,8 +331,7 @@ date=le<選択日>   選択日までに入院している
   - テンプレートの回答は入院を持てばそれで、持たなければ記入日が入院期間(入院日の 7 日前から)に入るもので当てます。
   - 対象と期限は施設設定「文書作成の督促」の「看護サマリーの期限」と、入院診療計画書・栄養スクリーニング・
     栄養管理計画書・褥瘡リスク評価・褥瘡対策計画書それぞれの「テンプレート」「期限」(backend の `admission_documents`)。テンプレートは既定で未設定で、
-    未設定なら列を出しません(同梱の雛形は `docs/report-mappings/admission-plan-01.*`・`nutrition-screening-01.*`・
-    `nutrition-plan-01.*`・`nursing-profile-pressure-ulcer-01.*`・`pressure-ulcer-plan-01.*`)。
+    未設定なら列を出しません(標準テンプレートの `ADM_PLAN_01`・`NUT_SCREEN_01`・`NUT_PLAN_01`・`NP_PU_01`・`PU_PLAN_01` が使える)。
 
 ## 食事一覧（給食部門）
 

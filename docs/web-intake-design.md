@@ -121,7 +121,7 @@ intake_responses
   予約の診療科に合えばこちらを優先)、`expires_hours`(予約が無いときの有効時間、既定 24)。施設設定画面の「Web 問診」区画。
 - 患者向けに使うテンプレートの条件(`docs/features/templates.md`「患者向けの質問票」): 初期値変数と `loginAutofill` を使わない、
   シェーマ画像が無い、質問をグループに分ける、はい / いいえは choice。
-- 例: `docs/report-mappings/intake-general-01.questionnaire.json`(`INTAKE_01`、主訴・経過・既往歴・服薬・アレルギー・妊娠と喫煙。
+- 例: `backend/db/seed_data/templates/intake-general-01.questionnaire.json`(`INTAKE_01`、主訴・経過・既往歴・服薬・アレルギー・妊娠と喫煙。
   enableWhen は JASPEHR の制約に合わせ choice の子グループに置く)。
 
 ## 5. 対象外・残課題

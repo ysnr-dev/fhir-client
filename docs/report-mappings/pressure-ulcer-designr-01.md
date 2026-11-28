@@ -1,11 +1,11 @@
 # 褥瘡 DESIGN-R評価(PU_DESIGNR_01)
 
-褥瘡管理(`docs/care-team-design.md` §6)の評価テンプレート。テンプレート一覧のインポートから取り込み、
+褥瘡管理(`docs/care-team-design.md` §6)の評価テンプレート。テンプレート一覧の「標準テンプレート」から取り込み、
 施設設定「褥瘡管理」の DESIGN-R 評価のテンプレートに url を設定する(既定はこの url)。
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `pressure-ulcer-designr-01.questionnaire.json` | 褥瘡 DESIGN-R評価 | `PU_DESIGNR_01` / `http://fhir-client.local/Questionnaire/pressure-ulcer-designr-01\|1.0.0` |
+| `backend/db/seed_data/templates/pressure-ulcer-designr-01.questionnaire.json` | 褥瘡 DESIGN-R評価 | `PU_DESIGNR_01` / `http://fhir-client.local/Questionnaire/pressure-ulcer-designr-01\|1.0.0` |
 
 カテゴリ **「褥瘡」** を拡張に持たせてある(code `3f0c9a52-7d61-4b8e-9a2c-5e1b7c4d8f02`。別環境へ入れるときは
 `questionnaire_categories` に同じ code でカテゴリを作るか、作った code へ差し替える)。帳票(`.tlf`)は無い。

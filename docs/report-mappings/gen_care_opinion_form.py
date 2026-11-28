@@ -2,7 +2,7 @@ import base64, json, os, subprocess, sys, tempfile
 # 主治医意見書(介護保険)の様式テンプレートのエクスポートファイルを生成する。
 # 紙面は HTML で組み、Chrome のヘッドレスで A4 150dpi(1240x1754px)の PNG を 2 ページ作る。
 # 文字・□・入力欄は同じ座標計算(Flow)で置くので、チェック項目は必ず□の上に乗る。
-# 使い方: python3 gen_care_opinion_form.py [出力先 JSON](既定 care-opinion-form-01.json)
+# 使い方: python3 gen_care_opinion_form.py [出力先 JSON](既定 backend/db/seed_data/templates/care-opinion-form-01.json)
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 W, H = 1240, 1754
 L, R = 70, 1170           # 枠の左右
@@ -480,7 +480,7 @@ def render(items, tmp, n):
         return f.read()
 
 
-out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "care-opinion-form-01.json")
+out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../backend/db/seed_data/templates"), "care-opinion-form-01.json")
 with tempfile.TemporaryDirectory() as tmp:
     pngs = [render(pages[n], tmp, n) for n in (1, 2)]
 

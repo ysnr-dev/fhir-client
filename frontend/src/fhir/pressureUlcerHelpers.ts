@@ -2,8 +2,8 @@ import { addDays, localDay } from "../lib/dates";
 import { containedPractitionerName } from "./questionnaireResponseHelpers";
 import { referenceId } from "./shared";
 
-// 褥瘡の DESIGN-R 評価と発生率(docs/care-team-design.md §6)。評価は同梱テンプレート PU_DESIGNR_01
-// (docs/report-mappings/pressure-ulcer-designr-01.questionnaire.json)の回答で、**1 創 1 回答**。
+// 褥瘡の DESIGN-R 評価と発生率(docs/care-team-design.md §6)。評価は標準テンプレート PU_DESIGNR_01
+// (backend/db/seed_data/templates/pressure-ulcer-designr-01.questionnaire.json)の回答で、**1 創 1 回答**。
 // 評価のたびに新しい回答を書くので、創の今の状態は「患者 × 部位の最新の回答」。
 // 項目の linkId はテンプレートの約束で、施設が複製して直すときも linkId は変えない。
 

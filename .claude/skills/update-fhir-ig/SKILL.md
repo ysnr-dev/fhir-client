@@ -49,7 +49,7 @@ IG に書かないもの(FSH の `Description`・本文ページ・例のどこ�
 - 組み立て関数(`build*` など)の出力の形が変わった: 要素の追加・削除、必ず出る ⇔ 条件付き、category の並び、
   参照先のリソース、status の取りうる値
 - 新しいリソース種別・オーダー種別(`fhir/orderKinds.ts`)・通知 Task の種別
-- 同梱テンプレート(`docs/report-mappings/*.questionnaire.json`)
+- 標準テンプレート(`backend/db/seed_data/templates/*.questionnaire.json`)
 - backend が書くリソース(連携・取込・DICOM など `backend/app/services`)
 - 出力の不具合を直した(IG は直した後の形だけにする)
 

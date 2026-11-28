@@ -19,7 +19,7 @@
       "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
       "valueCoding": {
         "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
-        "code": "00000000-0000-0000-0000-000000000000",
+        "code": "143c1e23-4d33-42a5-a252-ad72953bb954",
         "display": "栄養指導"
       }
     }

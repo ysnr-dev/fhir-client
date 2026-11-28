@@ -6,9 +6,9 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `rad-ct-01.questionnaire.json` | CT検査 特別指示 | `RAD_CT_01` / `http://fhir-client.local/Questionnaire/rad-ct-01\|1.0.0` |
+| `backend/db/seed_data/templates/rad-ct-01.questionnaire.json` | CT検査 特別指示 | `RAD_CT_01` / `http://fhir-client.local/Questionnaire/rad-ct-01\|1.0.0` |
 
-レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外)。テンプレート一覧のインポートから
+レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外)。テンプレート一覧の「標準テンプレート」から
 取り込む。カテゴリ **「検査」**(code `25675b10-0ef3-4425-83c4-c1f8c3015cca`)を拡張に持たせてある。
 
 ## 使い方: 放射線オーダーの「特別指示」に貼る

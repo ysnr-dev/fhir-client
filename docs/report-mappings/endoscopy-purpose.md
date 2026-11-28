@@ -10,15 +10,15 @@ QuestionnaireResponse に残るので、将来 JED 向けの出力を作ると�
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `endoscopy-purpose-egd-01.questionnaire.json` | 上部内視鏡 検査目的 | `END_EGD_PUR_01` / `http://fhir-client.local/Questionnaire/endoscopy-purpose-egd-01\|1.0.0` |
-| `endoscopy-purpose-cs-01.questionnaire.json` | 下部内視鏡 検査目的 | `END_CS_PUR_01` / `…/endoscopy-purpose-cs-01\|1.0.0` |
-| `endoscopy-purpose-sb-01.questionnaire.json` | 小腸内視鏡 検査目的 | `END_SB_PUR_01` / `…/endoscopy-purpose-sb-01\|1.0.0` |
-| `endoscopy-purpose-ercp-01.questionnaire.json` | ERCP 検査目的 | `END_ERCP_PUR_01` / `…/endoscopy-purpose-ercp-01\|1.0.0` |
+| `backend/db/seed_data/templates/endoscopy-purpose-egd-01.questionnaire.json` | 上部内視鏡 検査目的 | `END_EGD_PUR_01` / `http://fhir-client.local/Questionnaire/endoscopy-purpose-egd-01\|1.0.0` |
+| `backend/db/seed_data/templates/endoscopy-purpose-cs-01.questionnaire.json` | 下部内視鏡 検査目的 | `END_CS_PUR_01` / `…/endoscopy-purpose-cs-01\|1.0.0` |
+| `backend/db/seed_data/templates/endoscopy-purpose-sb-01.questionnaire.json` | 小腸内視鏡 検査目的 | `END_SB_PUR_01` / `…/endoscopy-purpose-sb-01\|1.0.0` |
+| `backend/db/seed_data/templates/endoscopy-purpose-ercp-01.questionnaire.json` | ERCP 検査目的 | `END_ERCP_PUR_01` / `…/endoscopy-purpose-ercp-01\|1.0.0` |
 
 name が略記なのは JASPEHR の jsp-5(15バイト以内)に収めるため。画面に出るのは
 title の方なので、どの種別かはそちらで分かる。
 
-レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧のインポートから取り込む。
+レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧の「標準テンプレート」から取り込む。
 カテゴリ **「検査」**(code `25675b10-0ef3-4425-83c4-c1f8c3015cca`)を拡張に持たせてある。
 
 ## 使い方

@@ -26,7 +26,7 @@ import { codingBySystem, MEDICINE_CODE_SYSTEM, PRESCRIPTION_ORDER_TYPE } from ".
 
 export const ANTIMICROBIAL_NOTIFICATION_TASK_CODE = { code: "antimicrobial-notification", display: "特定抗菌薬の届出" };
 
-/** 届出書のテンプレート(docs/report-mappings/ast-notify-01.questionnaire.json)。 */
+/** 届出書のテンプレート(backend/db/seed_data/templates/ast-notify-01.questionnaire.json)。 */
 export const AST_NOTIFY_QUESTIONNAIRE_URL = "http://fhir-client.local/Questionnaire/ast-notify-01";
 
 /** 許可したときに通知へ残す文。 */

@@ -1,11 +1,11 @@
 # 透析の患者メモの雛形テンプレート
 
-透析の患者メモ(`docs/dialysis-order-design.md` §6.1)の雛形。テンプレート一覧のインポートから取り込むと、
+透析の患者メモ(`docs/dialysis-order-design.md` §6.1)の雛形。テンプレート一覧の「標準テンプレート」から取り込むと、
 透析オーダーの詳細とボードの「患者メモ」から書けるようになる(施設設定は無い。アプリは url で探す)。
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `dialysis-memo-01.questionnaire.json` | 透析の患者メモ | `HD_MEMO_01` / `http://fhir-client.local/Questionnaire/dialysis-memo-01\|1.0.0` |
+| `backend/db/seed_data/templates/dialysis-memo-01.questionnaire.json` | 透析の患者メモ | `HD_MEMO_01` / `http://fhir-client.local/Questionnaire/dialysis-memo-01\|1.0.0` |
 
 項目や台紙を施設の様式に合わせるときは、**同じ url のまま**テンプレート編集で版を上げる(url を変えると患者メモの入口から見つからない)。
 カテゴリ・帳票(`.tlf`)は無い。

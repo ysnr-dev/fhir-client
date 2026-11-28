@@ -3,7 +3,7 @@ from xml.sax.saxutils import escape
 # 診療情報提供書(別紙様式 11 相当)の Word テンプレート(.docx)を生成する。
 # 文書作成の「Word / Excel」で使う。{{ }} は文書テンプレート画面の「変数一覧」の名前。
 # 本文の欄は表の行の最小の高さだけを決めるので、差し込んだ値や追記に合わせて行が伸びる。
-# 使い方: python3 gen_referral_docx.py [出力先](既定 referral-word-01.docx)
+# 使い方: python3 gen_referral_docx.py [出力先](既定 backend/db/seed_data/templates/referral-word-01.docx)
 FONT = "游明朝"
 # A4、余白 20mm。幅の単位は twip(1mm = 56.7)。
 PAGE_W, PAGE_H, MARGIN = 11906, 16838, 1134
@@ -129,7 +129,7 @@ rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
         'Target="word/document.xml"/></Relationships>')
 
-out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "referral-word-01.docx")
+out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../backend/db/seed_data/templates"), "referral-word-01.docx")
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("[Content_Types].xml", content_types)
     z.writestr("_rels/.rels", rels)

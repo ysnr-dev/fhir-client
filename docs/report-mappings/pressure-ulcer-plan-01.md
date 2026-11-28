@@ -4,19 +4,17 @@
 
 | ファイル | 用途 |
 |---|---|
-| `pressure-ulcer-plan-01.questionnaire.json` | テンプレート。name `PU_PLAN_01`、`http://fhir-client.local/Questionnaire/pressure-ulcer-plan-01\|1.0.0`。カテゴリ「褥瘡」 |
-| `pressure-ulcer-plan-01.tlf` | A4 縦の ThinReports レイアウト。`/report-layouts` で登録する |
-| `pressure-ulcer-plan-01.mapping.json` | 褥瘡の有無・日常生活自立度・危険因子の □ を ■ に切り替えるマッピング定義 |
+| `backend/db/seed_data/templates/pressure-ulcer-plan-01.questionnaire.json` | テンプレート。name `PU_PLAN_01`、`http://fhir-client.local/Questionnaire/pressure-ulcer-plan-01\|1.0.0`。カテゴリ「褥瘡」 |
+| `backend/db/seed_data/templates/pressure-ulcer-plan-01.tlf` | A4 縦の ThinReports レイアウト。標準テンプレートの取込でテンプレートと一緒に登録される |
+| `backend/db/seed_data/templates/pressure-ulcer-plan-01.mapping.json` | 褥瘡の有無・日常生活自立度・危険因子の □ を ■ に切り替えるマッピング定義 |
 | `gen_pressure_ulcer_plan_tlf.py` | 上の 2 ファイルを生成するスクリプト(`python3 gen_pressure_ulcer_plan_tlf.py`) |
 
 カテゴリ「褥瘡」は `pressure-ulcer-designr-01` と同じ code(`3f0c9a52-7d61-4b8e-9a2c-5e1b7c4d8f02`)。
 
 ## 使い方
 
-1. テンプレート一覧 → インポートで `pressure-ulcer-plan-01.questionnaire.json` を取り込む。
-2. `/report-layouts` で新規登録: canonical にこのテンプレートを選び、`pressure-ulcer-plan-01.tlf` をアップロードし、
-   マッピング定義に `pressure-ulcer-plan-01.mapping.json` の中身を貼る(空にすると ■ が出ない)。
-3. 施設設定「文書作成の督促」の「褥瘡リスク評価のテンプレート」に看護プロファイルの「褥瘡リスク」
+1. テンプレート一覧の「標準テンプレート」で取り込む(帳票レイアウトとマッピング定義も一緒に登録される)。
+2. 施設設定「文書作成の督促」の「褥瘡リスク評価のテンプレート」に看護プロファイルの「褥瘡リスク」
    (`nursing-profile-pressure-ulcer-01`)を、「褥瘡対策計画書のテンプレート」にこのテンプレートの url を設定する。
 
 ## 項目と帳票

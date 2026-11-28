@@ -6,7 +6,7 @@
 
 | ファイル | 用途 |
 |---|---|
-| `hbcr-01.questionnaire.json` | テンプレート(Questionnaire)のエクスポートファイル。テンプレート一覧のインポートから取り込む(name: `HBCR_01`、`http://fhir-client.local/Questionnaire/hbcr-01\|2016.1`) |
+| `backend/db/seed_data/templates/hbcr-01.questionnaire.json` | テンプレート(Questionnaire)のエクスポートファイル。テンプレート一覧の「標準テンプレート」から取り込む(name: `HBCR_01`、`http://fhir-client.local/Questionnaire/hbcr-01\|2016.1`) |
 
 レイアウト(`.tlf`)・マッピング定義は無し（帳票出力は対象外。登録・保管用のテンプレート）。
 

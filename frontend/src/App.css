@@ -1890,6 +1890,40 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   color: var(--text-h);
 }
 
+/* 標準テンプレートの取込(StandardTemplateModal)。件数が多いので表だけを縦にスクロールし、見出しは上に留める。 */
+.standard-template__list {
+  max-height: 60vh;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+
+.standard-template__list .patient-table {
+  margin-bottom: 0;
+}
+
+.standard-template__list thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+
+.standard-template__check {
+  width: 32px;
+}
+
+.standard-template__nowrap {
+  white-space: nowrap;
+}
+
+.standard-template__message {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.standard-template__failed {
+  color: var(--danger);
+}
+
 .questionnaire-import__success {
   margin: 0 0 12px;
   font-size: 14px;

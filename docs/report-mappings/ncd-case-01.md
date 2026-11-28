@@ -5,9 +5,9 @@ NCD(National Clinical Database)の症例登録の基本項目。NCD 症例登録
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `ncd-case-01.questionnaire.json` | NCD 症例登録(基本項目) | `NCD_CASE_01` / `http://fhir-client.local/Questionnaire/ncd-case-01\|1.0.0` |
+| `backend/db/seed_data/templates/ncd-case-01.questionnaire.json` | NCD 症例登録(基本項目) | `NCD_CASE_01` / `http://fhir-client.local/Questionnaire/ncd-case-01\|1.0.0` |
 
-レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧のインポートから取り込む。カテゴリは
+レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧の「標準テンプレート」から取り込む。カテゴリは
 **「検査」**(code `25675b10-0ef3-4425-83c4-c1f8c3015cca`)。
 
 ## 構成

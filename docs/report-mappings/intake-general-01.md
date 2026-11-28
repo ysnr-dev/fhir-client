@@ -4,9 +4,9 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `intake-general-01.questionnaire.json` | 問診票(一般) | `INTAKE_01` / `http://fhir-client.local/Questionnaire/intake-general-01\|1.0.0` |
+| `backend/db/seed_data/templates/intake-general-01.questionnaire.json` | 問診票(一般) | `INTAKE_01` / `http://fhir-client.local/Questionnaire/intake-general-01\|1.0.0` |
 
-レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧のインポートから取り込み、
+レイアウト(`.tlf`)・マッピング定義は無し。テンプレート一覧の「標準テンプレート」から取り込み、
 「管理 > 施設設定 > Web 問診」の質問票に並べる(診療科ごとに別の質問票を使うなら診療科の欄で選ぶ)。
 
 ## 患者向けの質問票の条件

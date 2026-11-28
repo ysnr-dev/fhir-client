@@ -63,6 +63,9 @@ Rails.application.routes.draw do
     # テンプレートカテゴリ(独自マスタ)。Questionnaire 側は拡張に code を持つ。
     resources :questionnaire_categories, only: %i[index create update destroy]
 
+    # 標準テンプレート(db/seed_data/templates)。画面がインポートと同じ処理で取り込む。
+    resources :standard_templates, only: %i[index show], param: :key
+
     # ファイルカテゴリ(独自マスタ)。取り込んだファイルの DocumentReference 側は
     # category の coding に code を持つ。
     resources :file_categories, only: %i[index create update destroy]

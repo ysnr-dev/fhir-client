@@ -8,9 +8,9 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `radiotherapy-review-01.questionnaire.json` | 放射線治療 週次レビュー | `RT_REVIEW_01` / `http://fhir-client.local/Questionnaire/radiotherapy-review-01\|1.0.0` |
+| `backend/db/seed_data/templates/radiotherapy-review-01.questionnaire.json` | 放射線治療 週次レビュー | `RT_REVIEW_01` / `http://fhir-client.local/Questionnaire/radiotherapy-review-01\|1.0.0` |
 
-レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外)。テンプレート一覧のインポートから
+レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外)。テンプレート一覧の「標準テンプレート」から
 取り込む。カテゴリ **「放射線治療」**(code `c8f5a301-6d24-4b9e-8f07-1a3e5c7b9d20`)を拡張に
 持たせてある。カテゴリの code は環境ごとに違うので、別環境へ入れるときは差し替える
 (カテゴリが無ければ先に「管理 > テンプレートカテゴリ」で作る)。

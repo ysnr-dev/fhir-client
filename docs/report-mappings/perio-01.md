@@ -5,17 +5,14 @@
 
 | ファイル | 用途 |
 |---|---|
-| `perio-01.questionnaire.json` | テンプレート(Questionnaire)のエクスポートファイル。テンプレート一覧のインポートから取り込む(name: `PERIO_01`、`http://example3.com|1.0.0`) |
-| `perio-01.tlf` | 紙様式を再現した ThinReports レイアウト。管理画面 `/report-layouts` で登録する |
-| `perio-01.mapping.json` | チェックマーク表示切替のマッピング定義。レイアウト登録時に「マッピング定義」欄へ貼り付ける |
+| `backend/db/seed_data/templates/perio-01.questionnaire.json` | テンプレート(Questionnaire)のエクスポートファイル。テンプレート一覧の「標準テンプレート」から取り込む(name: `PERIO_01`、`http://example3.com|1.0.0`) |
+| `backend/db/seed_data/templates/perio-01.tlf` | 紙様式を再現した ThinReports レイアウト。標準テンプレートの取込でテンプレートと一緒に登録される |
+| `backend/db/seed_data/templates/perio-01.mapping.json` | チェックマーク表示切替のマッピング定義。標準テンプレートの取込でレイアウトと一緒に登録される |
 
 ## 使い方
 
-1. テンプレート一覧 → インポートで `perio-01.questionnaire.json` を選択して保存
-   (口腔図のシェーマ画像は保存時に Binary として自動作成)。
-2. `/report-layouts` で新規登録: canonical にこのテンプレート
-   (`http://example3.com|1.0.0`)を選択し、`perio-01.tlf` をアップロード、
-   `perio-01.mapping.json` の内容をマッピング定義欄へ貼り付けて保存。
+1. テンプレート一覧の「標準テンプレート」で取り込む(帳票レイアウトとマッピング定義も一緒に登録される)。
+   口腔図のシェーマ画像は保存時に Binary として自動作成される。
 
 ## 対応の要点
 

@@ -191,7 +191,7 @@ seed は `db/seed_data/endoscopy_exam_types.csv`(上部消化管内視鏡 / 小�
 | `END_SB_PUR_01` 小腸内視鏡 検査目的 | 小腸 | 検査目的14語+補足 |
 | `END_ERCP_PUR_01` ERCP 検査目的 | ERCP | 検査目的15語+補足 |
 
-`docs/report-mappings/endoscopy-purpose-*.questionnaire.json`(解説は
+`backend/db/seed_data/templates/endoscopy-purpose-*.questionnaire.json`(解説は
 `endoscopy-purpose.md`)。項目マスタの既定テンプレート(purpose_template_canonical)に
 検査種別に合うものを設定して使う。選択肢はシートの掲載順のまま、表記は一字も
 変えずに転記する(変えると用語統一の意味が無くなる)。前処置・鎮静などその他の

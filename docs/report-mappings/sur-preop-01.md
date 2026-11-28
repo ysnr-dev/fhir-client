@@ -7,9 +7,9 @@
 
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
-| `sur-preop-01.questionnaire.json` | 術前指示 | `SUR_PREOP_01` / `http://fhir-client.local/Questionnaire/sur-preop-01\|1.0.0` |
+| `backend/db/seed_data/templates/sur-preop-01.questionnaire.json` | 術前指示 | `SUR_PREOP_01` / `http://fhir-client.local/Questionnaire/sur-preop-01\|1.0.0` |
 
-レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外)。テンプレート一覧のインポートから
+レイアウト(`.tlf`)・マッピング定義は無し(帳票出力は対象外)。テンプレート一覧の「標準テンプレート」から
 取り込む。カテゴリ **「手術」**(code `9c4e1f37-8a52-4bd6-b071-3f8e2a5c9d14`)を拡張に持たせてある。
 
 ## 使い方: 手術オーダーの「術前指示」に貼る

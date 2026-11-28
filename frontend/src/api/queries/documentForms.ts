@@ -179,39 +179,41 @@ export function useExportDocumentFormTemplate() {
  * テンプレート → Questionnaire の順に書き、Questionnaire を作れなければテンプレートを消す
  * (ページ画像や配置の不備で backend に弾かれたとき、上流に使われない Questionnaire を残さない)。
  */
+export async function importDocumentFormText(text: string): Promise<DocumentTemplateSummary> {
+  const imported = parseDocumentFormImport(text);
+  const [name, categories] = await Promise.all([unusedTemplateName(imported.name), fetchFileCategories()]);
+  const category = imported.fileCategory
+    ? (categories.find((c) => c.code === imported.fileCategory?.code) ??
+      categories.find((c) => c.name === imported.fileCategory?.name))
+    : undefined;
+  const code = crypto.randomUUID();
+  const version = nextQuestionnaireVersion(null);
+  const created = await createDocumentTemplate({
+    kind: "form",
+    code,
+    name,
+    file_category_id: category?.id ?? null,
+    file_name: imported.fileName,
+    content_type: imported.contentType,
+    layout: imported.layout,
+    questionnaire_url: documentFormQuestionnaireUrl(code),
+    questionnaire_version: version,
+    active: false,
+    pages: imported.pages,
+  });
+  try {
+    await createResource(buildDocumentFormQuestionnaire({ code, name }, imported.layout, version));
+  } catch (error) {
+    await deleteDocumentTemplate(created.id).catch(() => undefined);
+    throw error;
+  }
+  return created;
+}
+
 export function useImportDocumentFormTemplate() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (file: File): Promise<DocumentTemplateSummary> => {
-      const imported = parseDocumentFormImport(await file.text());
-      const [name, categories] = await Promise.all([unusedTemplateName(imported.name), fetchFileCategories()]);
-      const category = imported.fileCategory
-        ? (categories.find((c) => c.code === imported.fileCategory?.code) ??
-          categories.find((c) => c.name === imported.fileCategory?.name))
-        : undefined;
-      const code = crypto.randomUUID();
-      const version = nextQuestionnaireVersion(null);
-      const created = await createDocumentTemplate({
-        kind: "form",
-        code,
-        name,
-        file_category_id: category?.id ?? null,
-        file_name: imported.fileName,
-        content_type: imported.contentType,
-        layout: imported.layout,
-        questionnaire_url: documentFormQuestionnaireUrl(code),
-        questionnaire_version: version,
-        active: false,
-        pages: imported.pages,
-      });
-      try {
-        await createResource(buildDocumentFormQuestionnaire({ code, name }, imported.layout, version));
-      } catch (error) {
-        await deleteDocumentTemplate(created.id).catch(() => undefined);
-        throw error;
-      }
-      return created;
-    },
+    mutationFn: async (file: File) => importDocumentFormText(await file.text()),
     retry: false,
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: DOCUMENT_TEMPLATES_KEY });

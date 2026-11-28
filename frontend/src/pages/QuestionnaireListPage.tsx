@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import type { StandardTemplateKind } from "../api/adminClient";
 import { useQuestionnaireCategories } from "../api/adminQueries";
 import { useAllQuestionnaires, useImportQuestionnaire } from "../api/queries";
+import { StandardTemplateModal } from "../components/StandardTemplateModal";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { QuestionnaireCategoryModal } from "../components/QuestionnaireCategoryModal";
 import { QuestionnaireTable } from "../components/QuestionnaireTable";
 import { TruncatedNotice } from "../components/TruncatedNotice";
 import { groupTemplatesByCategory } from "../fhir/questionnaireCategory";
 import { MasterBackLink } from "../components/MasterBackLink";
+
+const QUESTIONNAIRE_KINDS: StandardTemplateKind[] = ["questionnaire"];
 
 // カテゴリ未設定のテンプレートを表す左の一覧の項目。
 const UNCATEGORIZED = "uncategorized";
@@ -22,6 +26,7 @@ interface CategoryNavItem {
 // 左に出す。選択は URL に持たせ、編集画面から戻っても同じカテゴリを開く。
 export function QuestionnaireListPage() {
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [standardOpen, setStandardOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -92,6 +97,9 @@ export function QuestionnaireListPage() {
           >
             {importQuestionnaire.isPending ? "インポート中..." : "インポート"}
           </button>
+          <button type="button" className="button" onClick={() => setStandardOpen(true)}>
+            標準テンプレート
+          </button>
           <Link to="/questionnaires/new" className="button">
             新規作成
           </Link>
@@ -102,6 +110,7 @@ export function QuestionnaireListPage() {
       {categoryModalOpen && (
         <QuestionnaireCategoryModal onClose={() => setCategoryModalOpen(false)} />
       )}
+      {standardOpen && <StandardTemplateModal kinds={QUESTIONNAIRE_KINDS} onClose={() => setStandardOpen(false)} />}
 
       <ErrorBanner error={error} />
       <ErrorBanner error={categoriesError} />

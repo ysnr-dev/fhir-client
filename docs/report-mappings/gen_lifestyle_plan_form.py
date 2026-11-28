@@ -2,7 +2,7 @@ import base64, json, os, subprocess, sys, tempfile
 # 生活習慣病 療養計画書(別紙様式 9 初回用・別紙様式 9 の 2 継続用)の様式テンプレートのエクスポートファイルを生成する。
 # 紙面は HTML で組み、Chrome のヘッドレスで A4 150dpi(1240x1754px)の PNG にする。
 # 文字・□・入力欄は同じ座標計算(Flow)で置くので、チェック項目は必ず□の上に乗る。
-# 使い方: python3 gen_lifestyle_plan_form.py [出力先ディレクトリ](既定はこのスクリプトの場所)
+# 使い方: python3 gen_lifestyle_plan_form.py [出力先ディレクトリ](既定 backend/db/seed_data/templates)
 #   lifestyle-plan-initial-form-01.json(初回用)と lifestyle-plan-continued-form-01.json(継続用)を書き出す。
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 W, H = 1240, 1754
@@ -415,7 +415,7 @@ def render(items, tmp):
         return f.read()
 
 
-out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.abspath(__file__))
+out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../backend/db/seed_data/templates")
 for continued, slug, name in ((False, "lifestyle-plan-initial-form-01", "生活習慣病 療養計画書（初回用）"),
                               (True, "lifestyle-plan-continued-form-01", "生活習慣病 療養計画書（継続用）")):
     sheet = build(continued)

@@ -248,13 +248,13 @@ class FacilitySettings < ApplicationRecord
   }.freeze
 
   # 褥瘡管理(docs/care-team-design.md §6)。template は DESIGN-R 評価のテンプレートの url(版を問わない)。
-  # 褥瘡管理の保有患者・発生率はこのテンプレートの回答から数える。既定は同梱の PU_DESIGNR_01。
+  # 褥瘡管理の保有患者・発生率はこのテンプレートの回答から数える。既定は標準テンプレートの PU_DESIGNR_01。
   DEFAULT_PRESSURE_ULCER = {
     "template" => "http://fhir-client.local/Questionnaire/pressure-ulcer-designr-01"
   }.freeze
 
   # 院内がん登録(docs/cancer-registry-design.md)。template は登録(標準登録様式)のテンプレートの url(版を問わない)。
-  # 登録対象の一覧はこのテンプレートの回答で登録の状況を出す。既定は同梱の HBCR_01。
+  # 登録対象の一覧はこのテンプレートの回答で登録の状況を出す。既定は標準テンプレートの HBCR_01。
   DEFAULT_CANCER_REGISTRY = {
     "template" => "http://fhir-client.local/Questionnaire/hbcr-01"
   }.freeze
