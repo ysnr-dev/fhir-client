@@ -71,7 +71,10 @@
     {"file": "visiting-nurse-order-form-01.json"},
     {"file": "special-visiting-nurse-order-form-01.json"},
     {"file": "rehab-plan-form-01.json"},
-    {"file": "rehab-comprehensive-form-01.json"}
+    {"file": "rehab-comprehensive-form-01.json"},
+    {"file": "dental-home-care-plan-form-01.json"},
+    {"file": "oral-hypofunction-plan-form-01.json"},
+    {"file": "perio-report-form-01.json"}
   ],
   "office_documents": [
     {"file": "referral-word-01.docx", "name": "診療情報提供書(Word)", "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "file_category": {"code": "1c504eb2-1abb-426a-810f-5102cae33628", "name": "紹介状"}}

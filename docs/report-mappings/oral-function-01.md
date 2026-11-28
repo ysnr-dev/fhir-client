@@ -7,7 +7,8 @@
 |---|---|
 | `backend/db/seed_data/templates/oral-function-01.questionnaire.json` | テンプレート(Questionnaire)。テンプレート一覧の「標準テンプレート」から取り込む(name: `ORAL_FUNC_01`、`http://fhir-client.local/Questionnaire/oral-function-01|1.0.0`) |
 
-帳票レイアウトはありません。
+帳票レイアウトはありません。最新の回の検査値と低下の判定は、様式の初期値式から `%oralFunction` で読めます
+(口腔機能低下症の管理計画書 `oral-hypofunction-plan-form-01.md` が使う)。
 
 ## 項目としきい値
 

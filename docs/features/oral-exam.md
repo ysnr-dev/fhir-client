@@ -166,6 +166,9 @@ TF-3〜TF-26 のどれかがあれば TF-27(歯あり・状態不明)を落と�
 歯式図の画像(`%oralExamChart`。様式の「画像」項目用。`fhir/oralExamChartImage.ts` が紙の歯式図と同じアーチ状に描く)を入れられます
 (`fhir/populateOralExam.ts`)。本数の数え方は見出しの下の本数と同じです。
 歯科疾患管理料の管理計画書(`../report-mappings/dental-plan-form-01.md`)の口腔内の状況の歯式図・むし歯の有無・歯数はこれで入ります。
+歯科疾患在宅療養管理料の管理計画書(`../report-mappings/dental-home-care-plan-form-01.md`)は、歯ごとの基本状態から上顎・下顎の
+義歯(総義歯・部分床義歯・義歯なし)も判定します。同じ分類の `%oralFunction` は、口腔機能の検査(`ORAL_FUNC_01`)の最新の回の
+検査値と低下の判定で、口腔機能低下症の管理計画書(`../report-mappings/oral-hypofunction-plan-form-01.md`)が使います。
 
 ## コード表(`/master/oral_exam_codes`)
 

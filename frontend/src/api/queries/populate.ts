@@ -46,6 +46,11 @@ import { usePractitioner, usePractitionerRoles } from "./practitioner";
 import { resourcesOfType, setOrderPeriod } from "./core";
 import { isMealServiceRequest, MEAL_ORDER_TYPE } from "../../fhir/mealOrderHelpers";
 import { isRehabServiceRequest, REHAB_ORDER_TYPE, REHAB_POPULATE_VARIABLES } from "../../fhir/rehabOrderHelpers";
+import {
+  ORAL_FUNCTION_CODES,
+  ORAL_FUNCTION_ITEM_SYSTEM,
+  ORAL_FUNCTION_POPULATE_VARIABLES,
+} from "../../fhir/populateOralFunction";
 
 /** 項目ごとの最新値を拾うのに読むバイタルの件数(新しい順)。測定 10 回ぶん程度。 */
 const VITAL_COUNT = 50;
@@ -98,6 +103,7 @@ export function usePopulateSources(
   const renal = useMemo(() => usesVariables(expressions ?? [], RENAL_POPULATE_VARIABLES), [expressions]);
   const devices = useMemo(() => usesVariables(expressions ?? [], LINE_DRAIN_POPULATE_VARIABLES), [expressions]);
   const rehab = useMemo(() => usesVariables(expressions ?? [], REHAB_POPULATE_VARIABLES), [expressions]);
+  const oralFunction = useMemo(() => usesVariables(expressions ?? [], ORAL_FUNCTION_POPULATE_VARIABLES), [expressions]);
   // 記入を始めた日で固定する(日付をまたいで開きっぱなしでも値がぶれないように)。
   const [today] = useState(todayString);
 
@@ -379,6 +385,18 @@ export function usePopulateSources(
     enabled: Boolean(patientId && rehab),
   });
 
+  // ---- 最新の口腔機能の検査(式が参照するときだけ) ----
+  const oralFunctionParams = new URLSearchParams();
+  oralFunctionParams.set("patient", `Patient/${patientId}`);
+  oralFunctionParams.set("code", ORAL_FUNCTION_CODES.map((code) => `${ORAL_FUNCTION_ITEM_SYSTEM}|${code}`).join(","));
+  oralFunctionParams.set("_sort", "-date");
+  oralFunctionParams.set("_count", "30");
+  const oralFunctionObservations = useQuery({
+    queryKey: ["Observation", "search", "populate-oral-function", patientId],
+    queryFn: () => searchResource<fhir4.Observation>("Observation", oralFunctionParams, { strict: true }),
+    enabled: Boolean(patientId && oralFunction),
+  });
+
   const allConditions = useKarteConditions(patientId);
   const allergies = useActiveAllergies(patientId);
   const flags = useActiveFlags(patientId);
@@ -440,6 +458,7 @@ export function usePopulateSources(
     mealOrders.isLoading ||
     lineDrains.isLoading ||
     rehabOrders.isLoading ||
+    oralFunctionObservations.isLoading ||
     recentLabs.isLoading;
 
   const author = practitioner.data?.data;
@@ -522,6 +541,9 @@ export function usePopulateSources(
       rehabOrders: rehab
         ? resourcesOfType<fhir4.ServiceRequest>(rehabOrders.data?.data, "ServiceRequest").filter(isRehabServiceRequest)
         : undefined,
+      oralFunctionObservations: oralFunction
+        ? resourcesOfType<fhir4.Observation>(oralFunctionObservations.data?.data, "Observation")
+        : undefined,
     };
   }, [
     today,
@@ -572,6 +594,8 @@ export function usePopulateSources(
     lineDrains.data,
     rehab,
     rehabOrders.data,
+    oralFunction,
+    oralFunctionObservations.data,
   ]);
 
   return {
@@ -587,6 +611,7 @@ export function usePopulateSources(
       mealOrders.error ??
       lineDrains.error ??
       rehabOrders.error ??
+      oralFunctionObservations.error ??
       recentLabs.error ??
       null,
     sources,

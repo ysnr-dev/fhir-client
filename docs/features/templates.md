@@ -93,6 +93,9 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
     直近のクレアチニンと年齢・性別(CCr は体重も)から求めます(処方の用量チェックと同じ値)。式が参照するときだけ検査結果を読みます。
   - 分類「傷病名」の `%conditionList` は、継続中の傷病名を 1 件ずつ(名称 `name`・レセ電算用の傷病名コード `code`・ICD-10 `icd10`・
     開始日 `startDate`)持ちます。`%conditionList[0].name` のように添字で 1 件目・2 件目を取り、様式の「傷病名（1）（2）（3）」の欄に使います。
+  - 分類「口腔診査」の `%oralFunction` は、標準テンプレート「口腔機能の検査」(`ORAL_FUNC_01`)の最新の 1 回分の検査値
+    (`tci`・`moisture`・`biteForce`・`odkPa` など)と、下位症状ごとの低下の判定 `low`(`%oralFunction.low.dryness` が低下なら true、
+    基準内なら false、測っていなければ空)です。回答から作られた Observation を読みます。
   - 分類「リハビリ」の `%rehabOrder` は、最新のリハビリオーダー 1 件の疾患別リハ区分 `category`・対象疾患名 `targetDisease`・
     起算日 `onsetDate`・開始日 `startDate`・療法種別のコードの並び `therapies`(pt・ot・st)です。式が参照するときだけ読みます。
   - 分類「処方・検査」の `%activeMedicationCodes` は、投与中の処方薬の成分コード(YJ コードの上 7 桁)の並びです。「で始まる」と組み合わせて
@@ -145,7 +148,10 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
     `special-visiting-nurse-order-form-01.json`(`visiting-nurse-order-form-01.md`。傷病名と傷病名コード・投与中の薬剤・留置物が入る)、
     リハビリテーション実施計画書(別紙様式 21 の実施計画書の面、A4 2 ページ)`rehab-plan-form-01.json`(`rehab-plan-form-01.md`。
     算定病名・発症日・開始日・療法はリハビリオーダーから入る)とその総合実施計画書の面(A4 2 ページ)`rehab-comprehensive-form-01.json`
-    (`rehab-comprehensive-form-01.md`)が標準テンプレートにあります(「標準テンプレートの取込」)。
+    (`rehab-comprehensive-form-01.md`)、歯科疾患在宅療養管理料に係る管理計画書(歯科の別紙様式 3)`dental-home-care-plan-form-01.json`
+    (`dental-home-care-plan-form-01.md`)、口腔機能低下症の管理計画書(日本歯科医学会の別添 3)`oral-hypofunction-plan-form-01.json`
+    (`oral-hypofunction-plan-form-01.md`。検査結果と判定は「口腔機能の検査」から入る)、周術期等口腔機能管理報告書
+    `perio-report-form-01.json`(`perio-report-form-01.md`)が標準テンプレートにあります(「標準テンプレートの取込」)。
 
 ## テンプレートのエクスポート / インポート
 

@@ -57,6 +57,7 @@ import { oralExamPopulateValues, type OralExamPopulateSources } from "./populate
 import { surgeryPopulateValues, type SurgeryPopulateSources } from "./populateSurgery";
 import { lineDrainPopulateValues } from "./lineDrainHelpers";
 import { rehabOrderPopulateValue } from "./rehabOrderHelpers";
+import { oralFunctionPopulateValue } from "./populateOralFunction";
 import { codingBySystem, LOINC_SYSTEM } from "./shared";
 
 export interface PopulateSources {
@@ -117,6 +118,8 @@ export interface PopulateSources {
   lineDrains?: fhir4.Procedure[];
   /** リハビリオーダー(新しい順)。式が %rehabOrder を参照するときだけ揃う。 */
   rehabOrders?: fhir4.ServiceRequest[];
+  /** 口腔機能の検査の Observation(新しい順)。式が %oralFunction を参照するときだけ揃う。 */
+  oralFunctionObservations?: fhir4.Observation[];
 }
 
 /** 留置中の管の変数。参照するときだけ留置台帳を読む。 */
@@ -1107,6 +1110,15 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
       "最新の口腔診査の歯式図を画像(PNG)にして入れます。様式の「画像」項目で使い、紙面の歯式図の欄に塗りつぶしで重ねます。紙の歯式図と同じアーチ状(患者の右が左、乳歯は内側)で、歯の色・歯面・健診記号・略号・ブリッジ・義歯の線は画面の歯式図と同じです。Word / Excel では使えません。",
     sample: "(画像)",
   },
+  {
+    group: "口腔診査",
+    variable: "oralFunction",
+    label: "口腔機能の検査(最新)",
+    expression: "%oralFunction.low.hygiene",
+    description:
+      "標準テンプレート「口腔機能の検査」の最新の 1 回分を持ちます。検査値は tci・moisture・biteForce・remainingTeeth・odkPa・odkTa・odkKa・tonguePressure・glucose・eat10・hypoCount、検査日は date です。low の下に下位症状ごとの低下の判定(hygiene・dryness・bite・lip・tongueTip・tongueBack・tonguePressure・mastication・swallowing)があり、低下なら true、基準内なら false、測っていなければ空です。",
+    sample: "true",
+  },
 
   // ---- 処方・検査 ----
   {
@@ -1604,6 +1616,9 @@ export function buildPopulateContext(sources: PopulateSources): Record<string, u
     mealDiet: sources.mealOrders?.[0] ? mealOrderOneLine(sources.mealOrders[0]) : "",
     devices: lineDrainPopulateValues(sources.lineDrains ?? [], today),
     rehabOrder: sources.rehabOrders?.[0] ? rehabOrderPopulateValue(sources.rehabOrders[0]) : undefined,
+    oralFunction: sources.oralFunctionObservations
+      ? oralFunctionPopulateValue(sources.oralFunctionObservations)
+      : undefined,
     targetEnergyMin: target?.energy[0],
     targetEnergyMax: target?.energy[1],
     targetProteinMin: target?.protein[0],
