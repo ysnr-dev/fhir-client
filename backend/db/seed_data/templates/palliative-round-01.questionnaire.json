@@ -1,0 +1,918 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "513f43c9-d430-4bfa-a493-a89c53a3c8ab",
+        "display": "チーム回診"
+      }
+    }
+  ],
+  "url": "http://fhir-client.local/Questionnaire/palliative-round-01",
+  "version": "1.0.0",
+  "name": "PALL_ROUND_01",
+  "title": "緩和ケア 回診記録",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "緩和ケアチームの回診・介入の記録。全身状態と身体症状・精神症状、鎮痛薬の使用、病状の理解と本人の希望、家族の状況を評価し、主治医への提案と受け入れを残す。チーム医療の回診記録の既定テンプレートに設定して使う。",
+  "item": [
+    {
+      "linkId": "grp_general",
+      "type": "group",
+      "text": "全身状態",
+      "item": [
+        {
+          "linkId": "disease",
+          "type": "string",
+          "text": "対象疾患",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%conditions"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "ps",
+          "type": "choice",
+          "text": "ECOG PS",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "0: 無症状 / 1: 軽い労働は可 / 2: 日中の半分以上は起きている / 3: 日中の半分以上を臥床 / 4: 終日臥床。"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "0",
+                "display": "0"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "1"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "2"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "3"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "4",
+                "display": "4"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp_pain",
+      "type": "group",
+      "text": "疼痛",
+      "item": [
+        {
+          "linkId": "pain_nrs",
+          "type": "integer",
+          "text": "疼痛 NRS",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 10
+            }
+          ]
+        },
+        {
+          "linkId": "pain_detail",
+          "type": "text",
+          "text": "部位・性状・パターン",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "部位、侵害受容性 / 神経障害性、持続痛 / 突出痛、増悪因子。"
+            }
+          ]
+        },
+        {
+          "linkId": "analgesics",
+          "type": "text",
+          "text": "鎮痛薬・症状緩和の薬剤",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "投与中の処方薬が入る。オピオイド・鎮痛補助薬・制吐薬など関係するものを残し、注射は書き足す。"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%activeMedications"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "rescue_count",
+          "type": "integer",
+          "text": "レスキューの使用回数(24 時間)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 50
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "回",
+                "display": "回"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "side_effects",
+          "type": "string",
+          "text": "鎮痛薬の副作用",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "便秘・悪心・眠気・せん妄など。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp_symptoms",
+      "type": "group",
+      "text": "身体症状",
+      "item": [
+        {
+          "linkId": "dyspnea",
+          "type": "choice",
+          "text": "呼吸困難",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "nausea",
+          "type": "choice",
+          "text": "悪心・嘔吐",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "fatigue",
+          "type": "choice",
+          "text": "倦怠感",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "anorexia",
+          "type": "choice",
+          "text": "食欲不振",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "constipation",
+          "type": "choice",
+          "text": "便秘",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "insomnia",
+          "type": "choice",
+          "text": "不眠",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "symptoms_note",
+          "type": "text",
+          "text": "身体症状の詳細"
+        }
+      ]
+    },
+    {
+      "linkId": "grp_mental",
+      "type": "group",
+      "text": "精神症状",
+      "item": [
+        {
+          "linkId": "anxiety",
+          "type": "choice",
+          "text": "不安",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "depression",
+          "type": "choice",
+          "text": "抑うつ",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "高度"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "delirium",
+          "type": "choice",
+          "text": "せん妄",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "suspected",
+                "display": "疑い"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "present",
+                "display": "あり"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "mental_note",
+          "type": "text",
+          "text": "精神症状の詳細"
+        }
+      ]
+    },
+    {
+      "linkId": "grp_intention",
+      "type": "group",
+      "text": "意向と家族",
+      "item": [
+        {
+          "linkId": "understanding",
+          "type": "choice",
+          "text": "病状の理解(本人)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "sufficient",
+                "display": "十分"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "partial",
+                "display": "一部"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "insufficient",
+                "display": "不十分"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "確認できない"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "wishes",
+          "type": "text",
+          "text": "本人の希望・療養の目標"
+        },
+        {
+          "linkId": "place",
+          "type": "choice",
+          "text": "希望する療養場所",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "home",
+                "display": "自宅"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "hospital",
+                "display": "病院"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "pcu",
+                "display": "緩和ケア病棟"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "facility",
+                "display": "施設"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "undecided",
+                "display": "未定"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "family",
+          "type": "text",
+          "text": "家族の状況・ケア",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "キーパーソン、家族の理解と負担、必要な支援。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp_assess",
+      "type": "group",
+      "text": "評価",
+      "item": [
+        {
+          "linkId": "assessment",
+          "type": "text",
+          "text": "評価"
+        }
+      ]
+    },
+    {
+      "linkId": "grp_proposal",
+      "type": "group",
+      "text": "提案",
+      "item": [
+        {
+          "linkId": "proposal",
+          "type": "choice",
+          "text": "提案",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "analgesic",
+                "display": "鎮痛薬の開始・調整"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "opioid_switch",
+                "display": "オピオイドスイッチング"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "symptom_drug",
+                "display": "症状緩和の薬剤の調整"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "non_drug",
+                "display": "非薬物療法"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mental",
+                "display": "精神症状への対応"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "decision",
+                "display": "意思決定の支援"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "family",
+                "display": "家族のケア"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "discharge",
+                "display": "退院・在宅移行の支援"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "consult",
+                "display": "他の職種・診療科への相談"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "proposal_detail",
+          "type": "text",
+          "text": "提案の内容"
+        },
+        {
+          "linkId": "accepted",
+          "type": "choice",
+          "text": "主治医の受け入れ",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "accepted",
+                "display": "受け入れ"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "partial",
+                "display": "一部受け入れ"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "declined",
+                "display": "受け入れず"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unconfirmed",
+                "display": "未確認"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

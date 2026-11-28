@@ -1,0 +1,710 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "513f43c9-d430-4bfa-a493-a89c53a3c8ab",
+        "display": "チーム回診"
+      }
+    }
+  ],
+  "url": "http://fhir-client.local/Questionnaire/nst-round-01",
+  "version": "1.0.0",
+  "name": "NST_ROUND_01",
+  "title": "NST 回診記録",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "栄養サポートチーム(NST)の回診・介入の記録。身体計測と栄養摂取の状況、栄養状態の評価と目標量、主治医への提案と受け入れを残す。チーム医療の回診記録の既定テンプレートに設定して使う。",
+  "item": [
+    {
+      "linkId": "grp_body",
+      "type": "group",
+      "text": "身体計測",
+      "item": [
+        {
+          "linkId": "height",
+          "type": "decimal",
+          "text": "身長",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 250
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "cm",
+                "display": "cm"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%bodyHeight"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "weight",
+          "type": "decimal",
+          "text": "体重",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 300
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg",
+                "display": "kg"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%bodyWeight"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "bmi",
+          "type": "decimal",
+          "text": "BMI",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg/m2",
+                "display": "kg/m2"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(descendants().where(linkId = 'height').answer.exists() and descendants().where(linkId = 'weight').answer.exists(), (descendants().where(linkId = 'weight').answer.value.first() / ((descendants().where(linkId = 'height').answer.value.first() / 100) * (descendants().where(linkId = 'height').answer.value.first() / 100))).round(1), {})"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "weight_change",
+          "type": "string",
+          "text": "体重の変化",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "期間と変化量(例: 1 か月で -3 kg)。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp_intake",
+      "type": "group",
+      "text": "栄養摂取",
+      "item": [
+        {
+          "linkId": "diet",
+          "type": "string",
+          "text": "現在の食事",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%mealDiet"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "intake_amount",
+          "type": "choice",
+          "text": "経口摂取量",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "full",
+                "display": "ほぼ全量"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "three_quarters",
+                "display": "3/4 程度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "half",
+                "display": "半量程度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "quarter",
+                "display": "1/4 程度"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "little",
+                "display": "ほとんど摂れない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "npo",
+                "display": "絶食"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "route",
+          "type": "choice",
+          "text": "投与経路",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "oral",
+                "display": "経口"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "ng_tube",
+                "display": "経鼻胃管"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "gastrostomy",
+                "display": "胃瘻・腸瘻"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "ppn",
+                "display": "末梢静脈栄養"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "tpn",
+                "display": "中心静脈栄養"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "current_energy",
+          "type": "integer",
+          "text": "現在の投与熱量",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 5000
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kcal",
+                "display": "kcal"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "current_protein",
+          "type": "decimal",
+          "text": "現在の投与蛋白質",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 300
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "g",
+                "display": "g"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "swallowing",
+          "type": "choice",
+          "text": "嚥下機能",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "normal",
+                "display": "問題なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mild",
+                "display": "軽度の障害"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度以上の障害"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not_evaluated",
+                "display": "未評価"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "gi_symptoms",
+          "type": "choice",
+          "text": "消化器症状",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "nausea",
+                "display": "悪心・嘔吐"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "diarrhea",
+                "display": "下痢"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "constipation",
+                "display": "便秘"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "distension",
+                "display": "腹部膨満"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "labs",
+          "type": "text",
+          "text": "検査値",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "最新の検体検査結果が入る。Alb・TP・Hb・リンパ球数・CRP・電解質など栄養評価に使う値を残して直す。"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%labResults"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp_assess",
+      "type": "group",
+      "text": "評価",
+      "item": [
+        {
+          "linkId": "nutrition_status",
+          "type": "choice",
+          "text": "栄養状態",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "normal",
+                "display": "低栄養なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "risk",
+                "display": "低栄養のリスクあり"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "moderate",
+                "display": "中等度の低栄養"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "severe",
+                "display": "重度の低栄養"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "target_energy",
+          "type": "integer",
+          "text": "目標熱量",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 5000
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kcal",
+                "display": "kcal"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%targetEnergyMin"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "target_protein",
+          "type": "integer",
+          "text": "目標蛋白質",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 300
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "g",
+                "display": "g"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%targetProteinMin"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "assessment",
+          "type": "text",
+          "text": "評価"
+        }
+      ]
+    },
+    {
+      "linkId": "grp_proposal",
+      "type": "group",
+      "text": "提案",
+      "item": [
+        {
+          "linkId": "proposal",
+          "type": "choice",
+          "text": "提案",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "continue",
+                "display": "現行の継続"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "oral_adjust",
+                "display": "食種・食形態の変更"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "supplement",
+                "display": "栄養補助食品の追加"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "enteral",
+                "display": "経腸栄養の開始・変更"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "parenteral",
+                "display": "静脈栄養の開始・変更"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "dose",
+                "display": "投与量の調整"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "swallow",
+                "display": "嚥下評価・訓練"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "test",
+                "display": "追加の検査"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "drug",
+                "display": "薬剤の調整"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "proposal_detail",
+          "type": "text",
+          "text": "提案の内容"
+        },
+        {
+          "linkId": "accepted",
+          "type": "choice",
+          "text": "主治医の受け入れ",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "accepted",
+                "display": "受け入れ"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "partial",
+                "display": "一部受け入れ"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "declined",
+                "display": "受け入れず"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unconfirmed",
+                "display": "未確認"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

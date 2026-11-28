@@ -40,6 +40,8 @@
     {"file": "pressure-ulcer-plan-01.questionnaire.json", "tlf": "pressure-ulcer-plan-01.tlf", "mapping": "pressure-ulcer-plan-01.mapping.json"},
     {"file": "ast-notify-01.questionnaire.json"},
     {"file": "ast-round-01.questionnaire.json"},
+    {"file": "nst-round-01.questionnaire.json"},
+    {"file": "palliative-round-01.questionnaire.json"},
     {"file": "idsc-notify-01.questionnaire.json"},
     {"file": "hbcr-01.questionnaire.json"},
     {"file": "ncd-case-01.questionnaire.json"},

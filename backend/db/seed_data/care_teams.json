@@ -5,7 +5,10 @@
     "category": [
       { "coding": [{ "system": "http://fhir-client.local/CodeSystem/care-team-kind", "code": "nst", "display": "栄養サポート(NST)" }] }
     ],
-    "name": "栄養サポートチーム"
+    "name": "栄養サポートチーム",
+    "extension": [
+      { "url": "http://fhir-client.local/StructureDefinition/care-team-round-template", "valueCanonical": "http://fhir-client.local/Questionnaire/nst-round-01|1.0.0" }
+    ]
   },
   {
     "resourceType": "CareTeam",

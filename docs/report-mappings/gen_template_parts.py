@@ -37,6 +37,25 @@ def field(link_id, type_, text, note=None, initial=None, expression=None):
         item["initial"] = [{"valueString": initial}]
     return item
 
+def number(link_id, type_, text, unit, expression=None, calculated=None, decimals=None, min_value=None, max_value=None):
+    """integer / decimal の項目。expression は初期値式、calculated は回答から求める計算式。"""
+    item = {"linkId": link_id, "type": type_, "text": text, "extension": []}
+    value_key = "valueInteger" if type_ == "integer" else "valueDecimal"
+    if decimals is not None:
+        item["extension"].append({"url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces", "valueInteger": decimals})
+    if min_value is not None:
+        item["extension"].append({"url": "http://hl7.org/fhir/StructureDefinition/minValue", value_key: min_value})
+    if max_value is not None:
+        item["extension"].append({"url": "http://hl7.org/fhir/StructureDefinition/maxValue", value_key: max_value})
+    if unit:
+        item["extension"].append({"url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+                                  "valueCoding": {"system": "http://unitsofmeasure.org", "code": unit, "display": unit}})
+    for url, value in [("sdc-questionnaire-initialExpression", expression), ("sdc-questionnaire-calculatedExpression", calculated)]:
+        if value:
+            item["extension"].append({"url": f"http://hl7.org/fhir/uv/sdc/StructureDefinition/{url}",
+                                      "valueExpression": {"language": "text/fhirpath", "expression": value}})
+    return item
+
 def choice(link_id, text, options, multiple=False, horizontal=True, note=None, children=None):
     """options は (code, display) の並び。multiple は check-box(JASPEHR は group 以外の repeats を弾くので itemControl だけで表す)。"""
     item = {"linkId": link_id, "type": "choice", "text": text,

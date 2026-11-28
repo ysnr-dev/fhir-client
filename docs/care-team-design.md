@@ -29,6 +29,7 @@ CareTeam
 ```
 
 - **［設計］** `db/seeds.rb` が `db/seed_data/care_teams.json` の 3 チーム(nst / pressure-ulcer / ast)を上流に POST する。
+  nst と ast には回診記録の既定テンプレート(標準テンプレートの `NST_ROUND_01`・`AST_ROUND_01`)を付けておく。
   同じ category のチームがあれば飛ばす。participant は環境ごとの Practitioner を指すので持たせず、managingOrganization は
   自院が設定済みのときだけ付ける。
 - **［設計］** マスタ画面はマスタメンテ > 共通 >「チーム医療」(`/care-teams`、`pages/CareTeamPage.tsx`)。指導医グループと
