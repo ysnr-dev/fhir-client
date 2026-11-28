@@ -241,6 +241,15 @@ export function RadPerformInputModal({
     onSubmit(values);
   }
 
+  // 初期の行が入る前に開くと、入力欄が出たあとで行のぶんだけ下へ動く。行がそろってから出す。
+  if (!initialValues && dataset.isLoading) {
+    return (
+      <Modal title="実施入力" onClose={onClose} className="modal--lab-order-item">
+        <p>読み込み中...</p>
+      </Modal>
+    );
+  }
+
   return (
     <Modal title="実施入力" onClose={onClose} className="modal--lab-order-item">
       <form onSubmit={handleSubmit}>

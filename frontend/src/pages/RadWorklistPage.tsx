@@ -341,7 +341,7 @@ export function RadWorklistPage() {
           ) : (
             <>
               <div className="rad-worklist-wrap sticky-table-wrap">
-                <table className="rad-worklist sticky-table">
+                <table className={`rad-worklist sticky-table${reading ? " rad-worklist--with-date" : ""}`}>
                   <thead>
                     <tr>
                       {/* 横に送っても「いつ・誰の撮影か」は残す(左 3 列を固定する)。 */}

@@ -84,7 +84,7 @@ const ADAPTERS: Record<ExamReportKind, OrderAdapter> = {
     itemCodesOf: (order, itemRequests) => radOrderItems(order, itemRequests).map((item) => item.code),
     useItemsByCodes: useRadItemsByCodes,
     OrderDetailPanel: RadOrderDetailPanel,
-    // 読影で造影の有無と条件を確かめるために、造影剤と被曝線量を出す。
+    // 読影で造影の有無と条件を確かめるために、造影剤と被曝線量を出す。撮影室と再撮影は記録のある実施だけ。
     performRows: (bundle, orderId) => {
       const { procedures, administrations, observations } = splitPerformBundle(bundle);
       return (radPerformsByOrderId(procedures, administrations, observations).get(orderId) ?? []).map(
@@ -92,6 +92,8 @@ const ADAPTERS: Record<ExamReportKind, OrderAdapter> = {
           id: perform.id,
           rows: [
             { label: "実施日時", value: perform.performedAt || "-" },
+            ...(perform.locationName ? [{ label: "撮影室", value: perform.locationName }] : []),
+            ...(perform.retakeReason ? [{ label: "再撮影", value: perform.retakeReason }] : []),
             { label: "造影剤", value: joined(perform.contrasts, "なし") },
             { label: "被曝線量", value: joined(perform.doses) },
             ...(perform.comment ? [{ label: "コメント", value: perform.comment }] : []),

@@ -100,7 +100,7 @@ export function KarteRadDoseTab({ patientId }: Props) {
                         value={doseValueLabel(record.doses[field.key])}
                       />
                     ))}
-                    <td className="stat-table__group-start">{record.contrasts.join("、") || "-"}</td>
+                    <td className="stat-table__group-start stat-table__text">{record.contrasts.join("、") || "-"}</td>
                   </tr>
                 ))}
                 {records.length === 0 && (

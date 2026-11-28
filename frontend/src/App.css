@@ -13015,6 +13015,11 @@ body.page-wide-md-toc .app__main {
   --sticky-fix-3-w: 240px;
 }
 
+/* 読影待ちは日をまたいで並べるので、時刻の列に撮影日も入る幅にする。 */
+.rad-worklist--with-date {
+  --sticky-fix-1-w: 164px;
+}
+
 /* 検体検査一覧・処方一覧(同じ .lab-worklist を使う)の固定列は 患者番号・患者氏名。 */
 .lab-worklist {
   --sticky-fix-1-w: 104px;
@@ -28595,6 +28600,12 @@ input.nursing-picker__search {
 
 .stat-table .stat-table__group-start {
   border-left: 1px solid var(--border);
+}
+
+/* 長い文(薬剤名の並びなど)の列。カルテの左側のように幅の狭い場所でも表がはみ出さないよう折り返す。 */
+.stat-table .stat-table__text {
+  min-width: 12em;
+  white-space: normal;
 }
 
 /* 行の見出し(病棟・薬剤・食種など)。 */
