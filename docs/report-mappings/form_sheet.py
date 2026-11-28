@@ -126,6 +126,25 @@ class Flow:
         return self
 
 
+class Row(Flow):
+    """表の 1 行(高さ rh)。文字を行の縦中央に置き、入力欄の高さを行に収める。"""
+
+    def __init__(self, sheet, y, x, right, size, rh):
+        super().__init__(sheet, y + (rh - round(size * 1.3)) / 2, x, right, size)
+        self.rh = rh
+
+    def tx(self, id, label, w, **extra):
+        extra.setdefault("h", self.rh - 3)
+        return super().tx(id, label, w, **extra)
+
+    def paren(self, id, label, w=None, **extra):
+        """（入力欄）。w が None なら閉じ括弧の分を残して右端まで。"""
+        self.t("（")
+        if w is None:
+            extra["end"] = self.size + 2
+        return self.tx(id, label, w, **extra).t("）")
+
+
 def page_html(items):
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{{margin:0;padding:0;background:#fff;width:{W}px;height:{H}px;overflow:hidden}}

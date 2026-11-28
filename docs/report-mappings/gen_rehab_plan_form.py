@@ -4,7 +4,8 @@
 # FIM・BI の得点は選択項目、「○で囲む」選択肢は□のチェックにする。
 # 使い方: python3 gen_rehab_plan_form.py [出力先ディレクトリ](既定 backend/db/seed_data/templates)
 import sys
-from form_sheet import KANJI_NAME, Flow, H, Sheet, tw, write_export
+import form_sheet
+from form_sheet import KANJI_NAME, H, Sheet, tw, write_export
 
 L, R = 60, 1180
 FS = 14
@@ -25,22 +26,8 @@ def answer_is(link_id, code):
     return f"{answer(link_id)} = '{code}'"
 
 
-class Row(Flow):
-    """表の 1 行。入力欄の高さを行に収める。"""
-
-    def __init__(self, sheet, y, x, right=None, size=FS):
-        super().__init__(sheet, y + (RH - round(size * 1.3)) / 2, x, right or R - 8, size)
-
-    def tx(self, id, label, w, **extra):
-        extra.setdefault("h", RH - 3)
-        return super().tx(id, label, w, **extra)
-
-    def paren(self, id, label, w=None, **extra):
-        """（入力欄）。w が None なら閉じ括弧の分を残して右端まで。"""
-        self.t("（")
-        if w is None:
-            extra["end"] = FS + 2
-        return self.tx(id, label, w, **extra).t("）")
+def Row(sheet, y, x, right=None, size=FS):
+    return form_sheet.Row(sheet, y, x, right or R - 8, size, RH)
 
 
 def heading(s, y, text, size=13):

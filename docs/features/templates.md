@@ -144,7 +144,8 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
     訪問看護指示書(別紙様式 16)・特別訪問看護指示書(別紙様式 18)`visiting-nurse-order-form-01.json` /
     `special-visiting-nurse-order-form-01.json`(`visiting-nurse-order-form-01.md`。傷病名と傷病名コード・投与中の薬剤・留置物が入る)、
     リハビリテーション実施計画書(別紙様式 21 の実施計画書の面、A4 2 ページ)`rehab-plan-form-01.json`(`rehab-plan-form-01.md`。
-    算定病名・発症日・開始日・療法はリハビリオーダーから入る)が標準テンプレートにあります(「標準テンプレートの取込」)。
+    算定病名・発症日・開始日・療法はリハビリオーダーから入る)とその総合実施計画書の面(A4 2 ページ)`rehab-comprehensive-form-01.json`
+    (`rehab-comprehensive-form-01.md`)が標準テンプレートにあります(「標準テンプレートの取込」)。
 
 ## テンプレートのエクスポート / インポート
 
