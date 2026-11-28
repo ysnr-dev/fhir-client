@@ -169,6 +169,9 @@ TF-3〜TF-26 のどれかがあれば TF-27(歯あり・状態不明)を落と�
 歯科疾患在宅療養管理料の管理計画書(`../report-mappings/dental-home-care-plan-form-01.md`)は、歯ごとの基本状態から上顎・下顎の
 義歯(総義歯・部分床義歯・義歯なし)も判定します。同じ分類の `%oralFunction` は、口腔機能の検査(`ORAL_FUNC_01`)の最新の回の
 検査値と低下の判定で、口腔機能低下症の管理計画書(`../report-mappings/oral-hypofunction-plan-form-01.md`)が使います。
+回復期等口腔機能管理計画書(`../report-mappings/recovery-oral-plan-form-01.md`)は義歯の顎と口腔機能の低下、
+指定居宅介護支援事業所向け診療情報提供書(歯科医師)(`../report-mappings/dental-care-manager-info-form-01.md`)はう蝕と
+口腔衛生状態不良・口腔乾燥・摂食嚥下機能の低下をこれらの変数から入れます。
 
 ## コード表(`/master/oral_exam_codes`)
 

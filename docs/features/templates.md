@@ -154,7 +154,11 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
     (`rehab-comprehensive-form-01.md`)、歯科疾患在宅療養管理料に係る管理計画書(歯科の別紙様式 3)`dental-home-care-plan-form-01.json`
     (`dental-home-care-plan-form-01.md`)、口腔機能低下症の管理計画書(日本歯科医学会の別添 3)`oral-hypofunction-plan-form-01.json`
     (`oral-hypofunction-plan-form-01.md`。検査結果と判定は「口腔機能の検査」から入る)、周術期等口腔機能管理報告書
-    `perio-report-form-01.json`(`perio-report-form-01.md`)が標準テンプレートにあります(「標準テンプレートの取込」)。
+    `perio-report-form-01.json`(`perio-report-form-01.md`)、回復期等口腔機能管理計画書 `recovery-oral-plan-form-01.json`
+    (`recovery-oral-plan-form-01.md`。入院先・食事・義歯・口腔機能の低下が入る)、指定居宅介護支援事業所向け診療情報提供書(歯科医師)
+    (歯科の別紙様式 3 の 2)`dental-care-manager-info-form-01.json`(`dental-care-manager-info-form-01.md`)、
+    歯科衛生実地指導・口腔機能実地指導の指導内容 `dental-hygiene-guidance-form-01.json`(`dental-hygiene-guidance-form-01.md`)
+    が標準テンプレートにあります(「標準テンプレートの取込」)。
 
 ## テンプレートのエクスポート / インポート
 
