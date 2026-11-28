@@ -45,6 +45,7 @@ import {
 import { usePractitioner, usePractitionerRoles } from "./practitioner";
 import { resourcesOfType, setOrderPeriod } from "./core";
 import { isMealServiceRequest, MEAL_ORDER_TYPE } from "../../fhir/mealOrderHelpers";
+import { isRehabServiceRequest, REHAB_ORDER_TYPE, REHAB_POPULATE_VARIABLES } from "../../fhir/rehabOrderHelpers";
 
 /** 項目ごとの最新値を拾うのに読むバイタルの件数(新しい順)。測定 10 回ぶん程度。 */
 const VITAL_COUNT = 50;
@@ -96,6 +97,7 @@ export function usePopulateSources(
   const mealDiet = useMemo(() => usesVariables(expressions ?? [], ["mealDiet"]), [expressions]);
   const renal = useMemo(() => usesVariables(expressions ?? [], RENAL_POPULATE_VARIABLES), [expressions]);
   const devices = useMemo(() => usesVariables(expressions ?? [], LINE_DRAIN_POPULATE_VARIABLES), [expressions]);
+  const rehab = useMemo(() => usesVariables(expressions ?? [], REHAB_POPULATE_VARIABLES), [expressions]);
   // 記入を始めた日で固定する(日付をまたいで開きっぱなしでも値がぶれないように)。
   const [today] = useState(todayString);
 
@@ -364,6 +366,19 @@ export function usePopulateSources(
     enabled: Boolean(patientId && devices),
   });
 
+  // ---- 最新のリハビリオーダー(式が参照するときだけ) ----
+  const rehabParams = new URLSearchParams();
+  rehabParams.set("subject", `Patient/${patientId}`);
+  rehabParams.set("category", `${ORDER_TYPE_SYSTEM}|${REHAB_ORDER_TYPE.code}`);
+  rehabParams.set("status", "active,completed");
+  rehabParams.set("_sort", "-authoredon");
+  rehabParams.set("_count", "5");
+  const rehabOrders = useQuery({
+    queryKey: ["ServiceRequest", "search", "populate-rehab", patientId],
+    queryFn: () => searchResource<fhir4.ServiceRequest>("ServiceRequest", rehabParams),
+    enabled: Boolean(patientId && rehab),
+  });
+
   const allConditions = useKarteConditions(patientId);
   const allergies = useActiveAllergies(patientId);
   const flags = useActiveFlags(patientId);
@@ -424,6 +439,7 @@ export function usePopulateSources(
     admissionResponses.isLoading ||
     mealOrders.isLoading ||
     lineDrains.isLoading ||
+    rehabOrders.isLoading ||
     recentLabs.isLoading;
 
   const author = practitioner.data?.data;
@@ -503,6 +519,9 @@ export function usePopulateSources(
         : undefined,
       recentLabs: renal ? resourcesOfType<fhir4.Observation>(recentLabs.data?.data, "Observation") : undefined,
       lineDrains: devices ? resourcesOfType<fhir4.Procedure>(lineDrains.data?.data, "Procedure") : undefined,
+      rehabOrders: rehab
+        ? resourcesOfType<fhir4.ServiceRequest>(rehabOrders.data?.data, "ServiceRequest").filter(isRehabServiceRequest)
+        : undefined,
     };
   }, [
     today,
@@ -551,6 +570,8 @@ export function usePopulateSources(
     mealOrders.data,
     devices,
     lineDrains.data,
+    rehab,
+    rehabOrders.data,
   ]);
 
   return {
@@ -565,6 +586,7 @@ export function usePopulateSources(
       admissionResponses.error ??
       mealOrders.error ??
       lineDrains.error ??
+      rehabOrders.error ??
       recentLabs.error ??
       null,
     sources,

@@ -56,6 +56,7 @@ import { labExpression, type PopulateLabRow } from "./populateLab";
 import { oralExamPopulateValues, type OralExamPopulateSources } from "./populateOralExam";
 import { surgeryPopulateValues, type SurgeryPopulateSources } from "./populateSurgery";
 import { lineDrainPopulateValues } from "./lineDrainHelpers";
+import { rehabOrderPopulateValue } from "./rehabOrderHelpers";
 import { codingBySystem, LOINC_SYSTEM } from "./shared";
 
 export interface PopulateSources {
@@ -114,6 +115,8 @@ export interface PopulateSources {
   recentLabs?: fhir4.Observation[];
   /** 留置中の留置物(挿入の Procedure)。式が %devices を参照するときだけ揃う。 */
   lineDrains?: fhir4.Procedure[];
+  /** リハビリオーダー(新しい順)。式が %rehabOrder を参照するときだけ揃う。 */
+  rehabOrders?: fhir4.ServiceRequest[];
 }
 
 /** 留置中の管の変数。参照するときだけ留置台帳を読む。 */
@@ -490,6 +493,17 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
     description:
       "留置中の留置物(ライン・ドレーン・カテーテル)を 1 本ずつ持ちます(code・name・kind・bodySite・insertedAt・daysInserted)。kind は vascular-central / vascular-peripheral / arterial / urinary / airway / gi / drain / other。警告の規則の条件式に使います。",
     sample: "true",
+  },
+
+  // ---- リハビリ ----
+  {
+    group: "リハビリ",
+    variable: "rehabOrder",
+    label: "リハビリオーダー(最新)",
+    expression: "%rehabOrder.targetDisease",
+    description:
+      "最新のリハビリオーダー 1 件を持ちます(category・targetDisease・onsetDate・startDate・therapies)。category は疾患別リハ区分、onsetDate は起算日(発症日・手術日)、therapies は療法種別のコード(pt・ot・st)の並びです。",
+    sample: "脳梗塞",
   },
 
   // ---- 栄養 ----
@@ -1589,6 +1603,7 @@ export function buildPopulateContext(sources: PopulateSources): Record<string, u
     admissionAnswers: admissionAnswerValues(sources.admissionResponses),
     mealDiet: sources.mealOrders?.[0] ? mealOrderOneLine(sources.mealOrders[0]) : "",
     devices: lineDrainPopulateValues(sources.lineDrains ?? [], today),
+    rehabOrder: sources.rehabOrders?.[0] ? rehabOrderPopulateValue(sources.rehabOrders[0]) : undefined,
     targetEnergyMin: target?.energy[0],
     targetEnergyMax: target?.energy[1],
     targetProteinMin: target?.protein[0],

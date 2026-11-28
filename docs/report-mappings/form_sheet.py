@@ -18,10 +18,11 @@ def tw(s, size):
 class Sheet:
     """1 ページ分の紙面(HTML の部品)と項目。"""
 
-    def __init__(self, field_pt=10):
+    def __init__(self, field_pt=10, page=1):
         self.html = []
         self.fields = []
         self.field_pt = field_pt
+        self.page = page
 
     def text(self, x, y, s, size, bold=False, align="left", w=None):
         style = f"left:{x}px;top:{y}px;font-size:{size}px;font-weight:{'bold' if bold else 'normal'};text-align:{align};"
@@ -63,7 +64,7 @@ class Sheet:
 
     def field(self, id, type, label, x, y, w, h, font_size=None, **extra):
         assert not any(f["id"] == id for f in self.fields), f"id が重複: {id}"
-        f = {"id": id, "type": type, "label": label, "page": 1, "x": round(x), "y": round(y), "w": round(w), "h": round(h),
+        f = {"id": id, "type": type, "label": label, "page": self.page, "x": round(x), "y": round(y), "w": round(w), "h": round(h),
              "font_size": font_size or self.field_pt, "align": extra.pop("align", "left"), "required": extra.pop("required", False)}
         if type in ("text", "textarea"):
             f["initial_expression"] = extra.pop("initial_expression", "")
@@ -152,9 +153,14 @@ def render(items):
             return f.read()
 
 
-def write_export(sheet, slug, name, category, out_dir=None):
-    """様式のエクスポートファイル(文書テンプレートの「様式」タブのインポートと同じ形)を書き出す。"""
-    png = render(sheet.html)
+def write_export(sheets, slug, name, category, out_dir=None):
+    """様式のエクスポートファイル(文書テンプレートの「様式」タブのインポートと同じ形)を書き出す。sheets は 1 枚か、ページ順の並び。"""
+    sheets = sheets if isinstance(sheets, list) else [sheets]
+    fields = [f for sheet in sheets for f in sheet.fields]
+    ids = [f["id"] for f in fields]
+    assert len(ids) == len(set(ids)), "ページをまたいで id が重複"
+    assert len(fields) <= 300, f"項目が多すぎる: {len(fields)}"
+    pngs = [render(sheet.html) for sheet in sheets]
     export = {
         "format": "document-form-template",
         "format_version": 1,
@@ -163,13 +169,14 @@ def write_export(sheet, slug, name, category, out_dir=None):
             "file_name": f"{slug}.png",
             "content_type": "image/png",
             "file_category": category,
-            "layout": {"schema_version": 1, "fields": sheet.fields},
+            "layout": {"schema_version": 1, "fields": fields},
         },
-        "pages": [{"page_number": 1, "content_type": "image/png", "width_px": W, "height_px": H,
-                   "width_pt": 595.28, "height_pt": 841.89, "data": base64.b64encode(png).decode()}],
+        "pages": [{"page_number": i + 1, "content_type": "image/png", "width_px": W, "height_px": H,
+                   "width_pt": 595.28, "height_pt": 841.89, "data": base64.b64encode(png).decode()}
+                  for i, png in enumerate(pngs)],
     }
     out = os.path.join(out_dir or TEMPLATES_DIR, f"{slug}.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(export, f, ensure_ascii=False, indent=2)
-    print(f"{out}: {len(sheet.fields)} fields, page {len(png)} bytes")
-    return png
+    print(f"{out}: {len(fields)} fields, pages {[len(png) for png in pngs]} bytes")
+    return pngs

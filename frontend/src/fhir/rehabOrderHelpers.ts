@@ -595,3 +595,29 @@ export function parseRehabOrderForm(sr: fhir4.ServiceRequest): RehabOrderFormVal
     problem: rehabOrderProblem(sr),
   };
 }
+
+/** 様式・テンプレートの初期値式から読む %rehabOrder の変数名。 */
+export const REHAB_POPULATE_VARIABLES = ["rehabOrder"] as const;
+
+export interface RehabOrderPopulateValue {
+  /** 疾患別リハ区分の表示(「脳血管疾患等リハビリテーション」)。 */
+  category: string;
+  targetDisease: string;
+  /** 起算日(発症日・手術日)。 */
+  onsetDate: string;
+  startDate: string;
+  /** 療法種別のコード(pt / ot / st)。 */
+  therapies: RehabTherapyType[];
+}
+
+/** %rehabOrder。最新のリハビリオーダー 1 件の要点。 */
+export function rehabOrderPopulateValue(sr: fhir4.ServiceRequest): RehabOrderPopulateValue {
+  const summary = summarizeRehabOrder(sr);
+  return {
+    category: summary.diseaseCategoryDisplay,
+    targetDisease: summary.targetDisease,
+    onsetDate: summary.onsetDate,
+    startDate: summary.startDate,
+    therapies: summary.therapyTypes,
+  };
+}

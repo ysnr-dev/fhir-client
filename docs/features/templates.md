@@ -93,6 +93,8 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
     直近のクレアチニンと年齢・性別(CCr は体重も)から求めます(処方の用量チェックと同じ値)。式が参照するときだけ検査結果を読みます。
   - 分類「傷病名」の `%conditionList` は、継続中の傷病名を 1 件ずつ(名称 `name`・レセ電算用の傷病名コード `code`・ICD-10 `icd10`・
     開始日 `startDate`)持ちます。`%conditionList[0].name` のように添字で 1 件目・2 件目を取り、様式の「傷病名（1）（2）（3）」の欄に使います。
+  - 分類「リハビリ」の `%rehabOrder` は、最新のリハビリオーダー 1 件の疾患別リハ区分 `category`・対象疾患名 `targetDisease`・
+    起算日 `onsetDate`・開始日 `startDate`・療法種別のコードの並び `therapies`(pt・ot・st)です。式が参照するときだけ読みます。
   - 分類「処方・検査」の `%activeMedicationCodes` は、投与中の処方薬の成分コード(YJ コードの上 7 桁)の並びです。「で始まる」と組み合わせて
     薬効分類や成分の有無を判定します(施設の規則の「ワルファリン内服中」など)。持参薬は含みません。
   - 分類「栄養」には、いまの食事(`%mealDiet`、今日続いている最新の食事オーダーの食種・主食・副食形態・塩分制限)と、
@@ -140,8 +142,9 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
     紹介状の返書 `referral-reply-form-01.json`(`referral-reply-form-01.md`)、栄養情報提供書(別紙様式 12 の 5)
     `nutrition-info-form-01.json`(`nutrition-info-form-01.md`。GLIM・必要栄養量は栄養スクリーニングと栄養管理計画書の回答から入る)、
     訪問看護指示書(別紙様式 16)・特別訪問看護指示書(別紙様式 18)`visiting-nurse-order-form-01.json` /
-    `special-visiting-nurse-order-form-01.json`(`visiting-nurse-order-form-01.md`。傷病名と傷病名コード・投与中の薬剤・留置物が入る)が
-    標準テンプレートにあります(「標準テンプレートの取込」)。
+    `special-visiting-nurse-order-form-01.json`(`visiting-nurse-order-form-01.md`。傷病名と傷病名コード・投与中の薬剤・留置物が入る)、
+    リハビリテーション実施計画書(別紙様式 21 の実施計画書の面、A4 2 ページ)`rehab-plan-form-01.json`(`rehab-plan-form-01.md`。
+    算定病名・発症日・開始日・療法はリハビリオーダーから入る)が標準テンプレートにあります(「標準テンプレートの取込」)。
 
 ## テンプレートのエクスポート / インポート
 
