@@ -6,15 +6,23 @@ import {
   isRadServiceRequest,
   RAD_ORDER_TYPE,
   radOrderItemRequests,
+  radOrderItems,
   radOrderResponseIds,
   radOrderTime,
 } from "../../fhir/radOrderHelpers";
 import { radPerformRecords } from "../../fhir/radDoseHelpers";
 import { buildRadPerformDeleteEntries } from "../../fhir/radResultHelpers";
-import { buildRadTaskUpdate, radTasksByOrderId, radTaskStatus, type RadTaskStatus } from "../../fhir/radTaskHelpers";
+import {
+  buildRadTaskUpdate,
+  radTasksByOrderId,
+  radTaskStatus,
+  radTaskStatusDisplay,
+  type RadTaskStatus,
+} from "../../fhir/radTaskHelpers";
+import type { RadExistingOrder } from "../../fhir/radSafetyHelpers";
 import { buildRescheduleEntries } from "../../fhir/appointmentHelpers";
 import { RAD_ROOM_TYPE_CODE, sortLocations } from "../../fhir/locationHelpers";
-import { resourcesOfType } from "../../fhir/shared";
+import { orderDay, resourcesOfType } from "../../fhir/shared";
 import { postBundle, searchResource } from "../fhirClient";
 import { fetchAppointmentSlots, invalidateAppointments } from "./appointment";
 import { assertNoExamReportForCancel, examReportDeleteGuard } from "./examReport";
@@ -28,7 +36,7 @@ import {
   worklistParams,
 } from "./worklist";
 import { invalidateOrderDependents } from "./orderDelete";
-import { SearchLimitError } from "./core";
+import { SearchLimitError, WORKLIST_PAGE } from "./core";
 import { fetchPerformExtract } from "./performExtract";
 
 // ---- 放射線検査一覧(部門ワークリスト) ----
@@ -146,6 +154,7 @@ export const useUpdateRadTaskStatus = makeUpdateTaskStatusHook<RadTaskStatus>(
   "rad-worklist",
   {
     releaseAppointments: true,
+    activityProvenance: true,
     cancelPerform: {
       cancels: cancelsPerform(radTaskStatus),
       entries: async (order) => {
@@ -170,6 +179,47 @@ export function useRegisterRadPerform() {
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] });
       queryClient.invalidateQueries({ queryKey: ["Procedure", "search"] });
     },
+  });
+}
+
+// ---- 重複撮影の照合(docs/rad-backlog.md B-3) ----
+
+/**
+ * 患者の、撮影日が from 以降の放射線検査オーダー(中止を除く)。撮影項目と進捗を同じ応答に
+ * 添えてもらう。件数が上限を超えるほど多いことは想定しない(1 患者・数十日ぶん)。
+ */
+export function useRadOrdersSince(patientId: string, from: string) {
+  return useQuery({
+    queryKey: ["ServiceRequest", "search", "rad-since", patientId, from],
+    queryFn: async (): Promise<RadExistingOrder[]> => {
+      const params = new URLSearchParams();
+      params.set("subject", `Patient/${patientId}`);
+      params.set("category", `${ORDER_TYPE_SYSTEM}|${RAD_ORDER_TYPE.code}`);
+      params.set("based-on:missing", "true");
+      params.set("occurrence", `ge${from}`);
+      params.set("_count", String(WORKLIST_PAGE));
+      params.append("_revinclude", "ServiceRequest:based-on");
+      params.append("_revinclude", "Task:focus");
+      const { data } = await searchResource<fhir4.ServiceRequest>("ServiceRequest", params, { strict: true });
+      const requests = resourcesOfType<fhir4.ServiceRequest>(data, "ServiceRequest");
+      const taskByOrderId = radTasksByOrderId(resourcesOfType<fhir4.Task>(data, "Task"));
+      return requests
+        .filter((request) => isRadServiceRequest(request) && !request.basedOn?.length)
+        .flatMap((order) => {
+          const status = radTaskStatus(taskByOrderId.get(order.id ?? ""));
+          if (status === "cancelled") return [];
+          return [
+            {
+              orderId: order.id ?? "",
+              day: orderDay(order),
+              statusLabel: radTaskStatusDisplay(status),
+              items: radOrderItems(order, radOrderItemRequests(requests, order.id ?? "")),
+            },
+          ];
+        });
+    },
+    enabled: Boolean(patientId && from),
+    staleTime: 60 * 1000,
   });
 }
 

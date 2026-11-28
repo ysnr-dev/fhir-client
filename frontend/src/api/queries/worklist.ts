@@ -12,7 +12,13 @@ import {
   resourcesOfType,
   WORKLIST_PAGE,
 } from "./core";
-import { invalidateProvenance, useWithOrderProvenance } from "./provenance";
+import { buildPerformUndoProvenanceEntry } from "../../fhir/provenanceHelpers";
+import {
+  invalidateProvenance,
+  useActivityProvenance,
+  useOrderEnterer,
+  useWithOrderProvenance,
+} from "./provenance";
 import { postOrderDeleteBundle } from "./orderDelete";
 
 // 1 日のオーダーがこの件数を超えることは想定していない。超えた場合は読むのをやめ、
@@ -152,6 +158,11 @@ interface UpdateTaskStatusOptions<S> {
    * 予約を持つ検査の種別で指定する。中止取消では予約を戻さない(枠が埋まっていることがある)。
    */
   releaseAppointments?: boolean;
+  /**
+   * 中止・中止取消・実施取消の来歴(誰がいつ行ったか)を同じ transaction で残す。
+   * オーダー詳細の来歴の行に並ぶ。受付などの日常の進捗は残さない(Task の履歴で足りる)。
+   */
+  activityProvenance?: boolean;
   /** 読み直しの指示。省略時は部門一覧・検索キャッシュ(取消があれば実施記録も)。 */
   invalidate?: (queryClient: QueryClient) => void;
 }
@@ -172,6 +183,24 @@ export function makeUpdateTaskStatusHook<S extends fhir4.Task["status"]>(
 ) {
   return function useUpdateTaskStatus() {
     const queryClient = useQueryClient();
+    const activityEntries = useActivityProvenance();
+    const enterer = useOrderEnterer();
+
+    /** この進捗の変更で残す来歴。残さない変更(受付・実施・受付の取消)は空。 */
+    function provenanceEntries(
+      order: fhir4.ServiceRequest,
+      task: fhir4.Task | undefined,
+      status: S,
+    ): fhir4.BundleEntry[] {
+      if (!options.activityProvenance) return [];
+      if (status === "cancelled") return activityEntries([order], "CANCEL");
+      if (task?.status === "cancelled") return activityEntries([order], "REACTIVATE");
+      if (task?.status === "completed" && status !== "completed" && enterer) {
+        const entry = buildPerformUndoProvenanceEntry(order, enterer);
+        return entry ? [entry] : [];
+      }
+      return [];
+    }
 
     return useMutation({
       mutationFn: async ({
@@ -201,11 +230,13 @@ export function makeUpdateTaskStatusHook<S extends fhir4.Task["status"]>(
             ...appointmentEntries,
             taskEntry,
             ...orderCancelEntries(order, status === "cancelled"),
+            ...provenanceEntries(order, task, status),
           ],
         });
       },
       onSuccess: () => {
         if (options.releaseAppointments) invalidateAppointments(queryClient);
+        if (options.activityProvenance) invalidateProvenance(queryClient);
         if (options.invalidate) {
           options.invalidate(queryClient);
           return;

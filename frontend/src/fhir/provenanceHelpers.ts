@@ -39,6 +39,9 @@ const VERIFIER = "verifier";
  * 登録・編集はオーダー本体を書く操作、それ以外は**進捗(Task)や状態だけを書き換える操作**で、
  * オーダーの内容は変わらない(中止・完了・休止・再開・中止取消)。後者も指示の一部なので、
  * 代行で行われたら指示医師の承認待ちに並べる(`buildActivityProvenanceEntry`)。
+ *
+ * NULLIFY は部門が付けた実施の記録を取り消す訂正(実施取消)。指示は変わらないので承認の対象に
+ * しない(`buildPerformUndoProvenanceEntry`)。
  */
 export type OrderActivity =
   | "CREATE"
@@ -47,7 +50,8 @@ export type OrderActivity =
   | "REACTIVATE"
   | "COMPLETE"
   | "SUSPEND"
-  | "RESUME";
+  | "RESUME"
+  | "NULLIFY";
 
 const ORDER_ACTIVITY_LABELS: Record<OrderActivity, string> = {
   CREATE: "登録",
@@ -57,6 +61,7 @@ const ORDER_ACTIVITY_LABELS: Record<OrderActivity, string> = {
   COMPLETE: "完了",
   SUSPEND: "休止",
   RESUME: "再開",
+  NULLIFY: "実施取消",
 };
 
 export function orderActivityLabel(activity: OrderActivity): string {
@@ -285,6 +290,20 @@ export function buildActivityProvenanceEntry(
   const requester = orders[0]?.requester;
   if (targets.length === 0 || !requester?.reference) return null;
   return provenanceEntry(targets, requester, activity, enterer);
+}
+
+/**
+ * 実施取消(実施済を 1 つ前へ戻し、実施記録を消す訂正)の来歴。取り消した本人を author にする。
+ * 部門が自分の記録を直す操作で、指示医師の指示は変わらないので、承認待ちにも
+ * カウンターサインの対象にもならない形で残す。
+ */
+export function buildPerformUndoProvenanceEntry(
+  order: fhir4.ServiceRequest,
+  enterer: OrderEnterer,
+): fhir4.BundleEntry | null {
+  if (!order.id) return null;
+  const who = { reference: `Practitioner/${enterer.practitionerId}`, display: enterer.display || undefined };
+  return provenanceEntry([`ServiceRequest/${order.id}`], who, "NULLIFY", { ...enterer, traineeLevel: "" });
 }
 
 /**

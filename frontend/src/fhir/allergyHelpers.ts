@@ -115,6 +115,11 @@ export function allergenFromMedicine(medicine: Medicine): JfagyAllergen | null {
   return simpleAllergen(JFAGY_YCM_PREFIX + medicine.yj_code, medicine.name);
 }
 
+/** YJ コードと名称から銘柄指定のアレルゲンを作る(実施記録の造影剤など、医薬品マスタの行を持たないとき)。 */
+export function allergenFromYjCode(yjCode: string, name: string): JfagyAllergen | null {
+  return yjCode ? simpleAllergen(JFAGY_YCM_PREFIX + yjCode, name) : null;
+}
+
 // 剤形・規格・銘柄不明コードマスタの jfagy_code は GCM プレフィックス込みで配布される。
 export function allergenFromJfagyDrug(drug: JfagyDrug): JfagyAllergen {
   return simpleAllergen(drug.jfagy_code, drug.name);

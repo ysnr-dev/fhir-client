@@ -21,6 +21,7 @@ export const ADVERSE_EVENT_ROW_MODES: { value: AdverseEventRowMode; label: strin
 export const TREATMENT_TYPE_OPTIONS: { value: TreatmentType; label: string }[] = [
   { value: "chemo-regimen", label: "化学療法" },
   { value: "radiotherapy", label: "放射線治療" },
+  { value: "rad", label: "放射線検査" },
 ];
 
 function treatmentTypeLabel(type: TreatmentType): string {

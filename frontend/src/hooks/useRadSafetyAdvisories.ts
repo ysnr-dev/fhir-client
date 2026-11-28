@@ -20,6 +20,7 @@ import {
   type RadSafetyItem,
 } from "../fhir/radSafetyHelpers";
 import { today } from "../lib/dates";
+import { useInfectionAdvisory, usePregnancyAdvisory } from "./usePatientStateAdvisories";
 
 const NONE: Advisory[] = [];
 
@@ -58,4 +59,15 @@ export function useRadSafetyAdvisories(patientId: string, items: RadSafetyItem[]
     if (!patientId || (contrast && (labResults.isPending || !patient))) return NONE;
     return radSafetyAdvisories(notes);
   }, [patientId, contrast, labResults.isPending, patient, notes]);
+}
+
+/**
+ * 撮影の直前に見る注意。造影・MRI の注意に、妊娠・授乳と感染症を合わせる。オーダーフォームが
+ * 出すものと同じ判定で、放射線検査一覧のドロワーと実施入力に出す(表示だけで、確認は求めない)。
+ */
+export function usePatientRadAdvisories(patientId: string, items: RadSafetyItem[]): Advisory[] {
+  const radSafety = useRadSafetyAdvisories(patientId, items);
+  const pregnancy = usePregnancyAdvisory(patientId);
+  const infection = useInfectionAdvisory(patientId);
+  return useMemo(() => [...radSafety, ...pregnancy, ...infection], [radSafety, pregnancy, infection]);
 }

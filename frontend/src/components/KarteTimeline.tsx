@@ -82,6 +82,7 @@ import { cycleDayLabel, regimenOrderOf } from "../fhir/regimenOrderHelpers";
 import { InjectionCancelModal } from "./InjectionCancelModal";
 import { InjectionPerformModal } from "./InjectionPerformModal";
 import { ExamReportEntryModal } from "./ExamReportEntryModal";
+import { TreatmentRecordModal } from "./TreatmentRecordModal";
 import { EXAM_REPORT_CONFIGS, EXAM_REPORT_KIND_OF_ORDER } from "../fhir/examReportHelpers";
 import { InjectionDeleteModal } from "./InjectionDeleteModal";
 import { KarteDeleteModal } from "./KarteDeleteModal";
@@ -384,6 +385,8 @@ const KarteCard = memo(function KarteCard({
   const [reactionOpen, setReactionOpen] = useState(false);
   // 検査レポート(読影・生理検査・内視鏡の所見)の登録・編集。部門一覧と同じモーダルを開く。
   const [examReportOpen, setExamReportOpen] = useState(false);
+  // 放射線検査の副作用(造影剤など)の記録。
+  const [radAdverseOpen, setRadAdverseOpen] = useState(false);
   // 病理検査の採取の記録(検体個数・容器数の修正と採取日時)。部門が受け付けるまで開ける。
   const [pathoCollectionOpen, setPathoCollectionOpen] = useState(false);
   const [microCollectionOpen, setMicroCollectionOpen] = useState(false);
@@ -721,6 +724,12 @@ const KarteCard = memo(function KarteCard({
                 {`${examReport.config.labels.report}${examReport.reportId ? "編集" : "登録"}`}
               </button>
             )}
+            {/* 副作用は撮影の後に出るので、実施済のときだけ出す。 */}
+            {item.kind === "rad-order" && item.status === "completed" && (
+              <button type="button" className="row-menu__item" onClick={() => setRadAdverseOpen(true)}>
+                副作用記録
+              </button>
+            )}
             {/* 他科依頼の回答は診療記録なので、専用の詳細ではなく診療記録として開く
                 (docs/consult-order-design.md §5)。まだ回答が無い依頼では無効化する。 */}
             {item.kind === "consult-order" && (
@@ -1039,6 +1048,13 @@ const KarteCard = memo(function KarteCard({
           orderId={examReport.order.id ?? ""}
           patientId={examReport.order.subject?.reference?.split("/").pop() ?? ""}
           onClose={() => setExamReportOpen(false)}
+        />
+      )}
+      {radAdverseOpen && item.kind === "rad-order" && (
+        <TreatmentRecordModal
+          patientId={item.serviceRequest.subject?.reference?.split("/").pop() ?? ""}
+          target={{ kind: "rad-adverse", srId: item.serviceRequest.id ?? "" }}
+          onClose={() => setRadAdverseOpen(false)}
         />
       )}
       {performOpen && item.kind === "transfusion-order" && (

@@ -35,6 +35,9 @@ import {
   dedupeDatasetDetails,
   type DatasetPickProps,
 } from "./DatasetPickList";
+import type { Advisory } from "../fhir/advisoryHelpers";
+import { usePatientRadAdvisories } from "../hooks/useRadSafetyAdvisories";
+import { AdvisoryNotice } from "./AdvisoryNotice";
 import { ErrorBanner } from "./ErrorBanner";
 import { LotColumnHeading, LotNumberCell } from "./LotNumberCell";
 import { MedicalProcedureSearchModal } from "./MedicalProcedureSearchModal";
@@ -59,6 +62,8 @@ import { duplicateLotIndexes } from "../fhir/lotNumberHelpers";
 
 type Adding = "procedure" | "medicine" | "material" | null;
 
+const NO_ADVISORIES: Advisory[] = [];
+
 interface Props {
   row: RadWorklistRow;
   onClose: () => void;
@@ -74,10 +79,13 @@ export function RadPerformModal({ row, onClose }: Props) {
     () => radOrderItems(row.order, row.itemRequests),
     [row.order, row.itemRequests],
   );
+  // 造影剤を入れる直前に、依頼時と同じ注意をもう一度見せる。
+  const advisories = usePatientRadAdvisories(row.patient?.id ?? "", items);
 
   return (
     <RadPerformInputModal
       items={items}
+      advisories={advisories}
       defaultLocationId={appointment ? appointmentActorId(appointment, "Location") : ""}
       submitLabel="実施登録"
       submitting={register.isPending}
@@ -98,6 +106,8 @@ interface InputProps {
    * なく、前に入れた内容から始める)。
    */
   initialValues?: RadPerformFormValues | null;
+  /** 撮影内容の下に出す患者の注意(造影・MRI・妊娠・感染症)。 */
+  advisories?: Advisory[];
   /** 撮影室の初期値(予約で押さえた部屋)。選び直すまでの間だけ効く。 */
   defaultLocationId?: string;
   submitLabel: string;
@@ -110,6 +120,7 @@ interface InputProps {
 export function RadPerformInputModal({
   items,
   initialValues = null,
+  advisories = NO_ADVISORIES,
   defaultLocationId = "",
   submitLabel,
   submitting = false,
@@ -282,6 +293,8 @@ export function RadPerformInputModal({
           <span className="rad-perform__items-label">撮影内容</span>
           {items.map((item) => item.name).join("、") || "撮影項目なし"}
         </p>
+
+        <AdvisoryNotice advisories={advisories} />
 
         <ErrorBanner error={dataset.error ?? rooms.error} />
 

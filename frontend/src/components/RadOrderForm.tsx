@@ -60,6 +60,7 @@ import { AdvisoryNotice } from "./AdvisoryNotice";
 import { useAdvisoryRuleAdvisories } from "../hooks/useAdvisoryRuleAdvisories";
 import { useAdvisorySession } from "../hooks/useAdvisorySession";
 import { useInfectionAdvisory, usePregnancyAdvisory } from "../hooks/usePatientStateAdvisories";
+import { useRadDuplicateAdvisories } from "../hooks/useRadDuplicateAdvisories";
 import { useRadSafetyAdvisories } from "../hooks/useRadSafetyAdvisories";
 import { ProblemSelect } from "./ProblemSelect";
 import { RadPerformInputModal } from "./RadPerformModal";
@@ -586,7 +587,15 @@ export function RadOrderForm({
   const pregnancy = usePregnancyAdvisory(setMode ? "" : patientId);
   const infection = useInfectionAdvisory(setMode ? "" : patientId);
   const radSafety = useRadSafetyAdvisories(setMode ? "" : patientId, values.items);
-  const advisoryInput = useMemo(() => [...radSafety, ...pregnancy, ...infection], [radSafety, pregnancy, infection]);
+  const duplicates = useRadDuplicateAdvisories(
+    setMode ? "" : patientId,
+    values.items,
+    values.undated ? "" : values.startDate,
+  );
+  const advisoryInput = useMemo(
+    () => [...radSafety, ...duplicates, ...pregnancy, ...infection],
+    [radSafety, duplicates, pregnancy, infection],
+  );
   const ruleAdvisories = useAdvisoryRuleAdvisories(setMode ? "" : patientId, "rad-order");
   const sessionInput = useMemo(() => [...advisoryInput, ...ruleAdvisories], [advisoryInput, ruleAdvisories]);
   const session = useAdvisorySession(sessionInput, "rad-order", !setMode);

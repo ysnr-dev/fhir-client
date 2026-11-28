@@ -192,3 +192,58 @@ function egfrNote(renal: RenalSummary): RadSafetyNote | null {
     high: renal.egfr < EGFR_HIGH,
   };
 }
+
+// ---- 重複撮影(docs/rad-backlog.md B-3) ----
+
+/** 同じ種別・同じ部位の撮影を重複とみなす期間(日)。撮影日の前後をこの日数で見る。 */
+export const RAD_DUPLICATE_DAYS = 30;
+
+/** 重複の照合に使う撮影の 1 件。 */
+export interface RadDuplicateItem {
+  /** 明細の ServiceRequest の id。編集中のオーダー自身を外すのに使う。 */
+  id: string;
+  modalityCode: string;
+  modalityName: string;
+  bodyPartCode: string;
+  bodyPartName: string;
+}
+
+/** 重複の照合の相手になる既存のオーダー。 */
+export interface RadExistingOrder {
+  orderId: string;
+  /** 撮影日(日付未定のオーダーは空)。 */
+  day: string;
+  /** 進捗の表示(依頼済・受付済・実施済)。 */
+  statusLabel: string;
+  items: RadDuplicateItem[];
+}
+
+/**
+ * 同じ種別・同じ部位の撮影が近い日にあれば、表示だけの警告にする(経過観察で続けて撮る場面が
+ * あるので登録は止めず、理由も求めない)。種別か部位が未設定の項目は照合しない。
+ * 編集中のオーダー自身(同じ明細を持つオーダー)は相手にしない。
+ */
+export function radDuplicateAdvisories(items: RadDuplicateItem[], existing: RadExistingOrder[]): Advisory[] {
+  const ownIds = new Set(items.map((item) => item.id).filter(Boolean));
+  const advisories: Advisory[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (!item.modalityCode || !item.bodyPartCode) continue;
+    for (const order of existing) {
+      if (order.items.some((other) => ownIds.has(other.id))) continue;
+      const hit = order.items.some(
+        (other) => other.modalityCode === item.modalityCode && other.bodyPartCode === item.bodyPartCode,
+      );
+      const key = advisoryKey("rad-duplicate", order.orderId, item.modalityCode, item.bodyPartCode);
+      if (!hit || seen.has(key)) continue;
+      seen.add(key);
+      advisories.push({
+        key,
+        kind: "rad-duplicate",
+        severity: severityOf("rad-duplicate", true),
+        message: `同じ部位の撮影: ${order.day || "日付未定"} ${item.modalityName} ${item.bodyPartName}(${order.statusLabel})`,
+      });
+    }
+  }
+  return advisories;
+}

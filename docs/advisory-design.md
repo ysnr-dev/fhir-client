@@ -76,6 +76,7 @@ interface Advisory {
 | `biguanide` | ビグアナイド内服 | 放射線 | info | 同上 |
 | `implant` | 体内金属 | 放射線 | warning(MRI)/ info(放射線治療) | 同上、`useRadiotherapyAdvisories` |
 | `reirradiation` | 同一部位の照射歴 | 放射線 | info | `useRadiotherapyAdvisories` |
+| `rad-duplicate` | 重複撮影(撮影日の前後 30 日の、同じ種別・同じ部位の放射線検査) | 放射線 | info | `useRadDuplicateAdvisories` |
 | `pregnancy` | 妊娠・授乳 | 患者状態 | info | `pregnancyAdvisory` |
 | `infection` | 感染症 | 患者状態 | info | `infectionAdvisory` |
 | `meal-allergy` | 食物アレルギーの反映 | 食事 | info | `useMealAllergyAdvisories`、食事オーダーの編集 |

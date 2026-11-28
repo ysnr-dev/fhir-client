@@ -32958,3 +32958,11 @@ button.dialysis-board__empty--book:hover {
 .lab-outsource-slip__table .rad-irradiation-record__sign {
   width: 22mm;
 }
+
+/* ---- 部門一覧のドロワーに出す、選んだ行のオーダー(components/RadWorklistOrderSection.tsx)。 ---- */
+.patient-drawer__order {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}

@@ -24,6 +24,8 @@ interface PatientProfileDrawerProps {
    * (.row-menu__item)を後に渡すと、ドロワーの中ではどちらもボタンとして並ぶ。
    */
   actions?: ReactNode;
+  /** 選んだ行そのものの内容(部門一覧のオーダーなど)。操作の下、患者の情報の上に出す。 */
+  children?: ReactNode;
   /** 見出しのカルテの左に置く操作。カルテを開く前後に続けて押すもの。 */
   headerActions?: ReactNode;
   onClose: () => void;
@@ -40,6 +42,7 @@ export function PatientProfileDrawer({
   patient,
   fallbackName,
   actions,
+  children,
   headerActions,
   onClose,
 }: PatientProfileDrawerProps) {
@@ -83,6 +86,7 @@ export function PatientProfileDrawer({
         </div>
       </div>
       {actions && <div className="patient-drawer__menu">{actions}</div>}
+      {children}
       <KarteProblemList
         key={`problems:${patientId}`}
         problems={problems}

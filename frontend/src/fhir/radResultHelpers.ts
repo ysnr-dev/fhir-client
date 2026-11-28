@@ -639,6 +639,28 @@ export function doseKeyOf(observation: fhir4.Observation): DoseKey | undefined {
   return code && code in DOSE_FIELDS ? (code as DoseKey) : undefined;
 }
 
+/** 実施で使った造影剤。副作用の記録からアレルギーに登録するときの材料。 */
+export interface RadContrastAgent {
+  key: string;
+  name: string;
+  /** YJ コード。持たない実施記録では空。 */
+  yjCode: string;
+  /** 「イオパミロン注300 100mL 静脈内」の形。 */
+  label: string;
+}
+
+export function radContrastAgents(administrations: fhir4.MedicationAdministration[]): RadContrastAgent[] {
+  return administrations
+    .filter((administration) => administration.status !== "entered-in-error")
+    .map((administration, index) => ({
+      key: administration.id ?? String(index),
+      name: conceptLabel(administration.medicationCodeableConcept),
+      yjCode:
+        administration.medicationCodeableConcept?.coding?.find((c) => c.system === YJ_CODE_SYSTEM)?.code ?? "",
+      label: contrastLabel(administration),
+    }));
+}
+
 function doseLabel(observation: fhir4.Observation): string {
   return [conceptLabel(observation.code), quantityLabel(observation.valueQuantity)]
     .filter(Boolean)

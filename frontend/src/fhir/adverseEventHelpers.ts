@@ -30,7 +30,9 @@ export const ADVERSE_EVENT_CATEGORY = { code: "adverse-event", display: "有害�
 export const TREATMENT_CONTEXT_EXT_URL = "http://fhir-client.local/StructureDefinition/treatment-context";
 
 /** 治療の種別。オーダー種別(`order-type`)の code をそのまま使う。 */
-export type TreatmentType = "chemo-regimen" | "radiotherapy";
+export type TreatmentType = "chemo-regimen" | "radiotherapy" | "rad";
+
+const UNCYCLED_TREATMENT_TYPES: readonly TreatmentType[] = ["radiotherapy", "rad"];
 
 export interface AdverseEventRecord {
   id: string;
@@ -92,10 +94,9 @@ export function parseAdverseEvent(observation: fhir4.Observation): AdverseEventR
   const treatmentSrId = reference.split("/").pop() ?? "";
   if (!treatmentSrId) return null;
 
+  const typeCode = context?.extension?.find((e) => e.url === "type")?.valueCode;
   const treatmentType: TreatmentType =
-    context?.extension?.find((e) => e.url === "type")?.valueCode === "radiotherapy"
-      ? "radiotherapy"
-      : "chemo-regimen";
+    UNCYCLED_TREATMENT_TYPES.find((type) => type === typeCode) ?? "chemo-regimen";
   const cycle = subInt(context, "cycle") ?? subInt(legacy, "cycle");
   // 化学療法はクールが記録の単位なので、無ければ読めない記録として落とす。
   if (treatmentType === "chemo-regimen" && cycle === undefined) return null;

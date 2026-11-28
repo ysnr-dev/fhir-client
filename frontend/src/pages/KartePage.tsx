@@ -908,7 +908,9 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
       setTreatmentRecord(
         record.treatmentType === "radiotherapy"
           ? { kind: "radiotherapy-adverse", srId: record.treatmentSrId }
-          : { kind: "regimen-adverse", regimenSrId: record.treatmentSrId, cycle: record.cycle ?? 1 },
+          : record.treatmentType === "rad"
+            ? { kind: "rad-adverse", srId: record.treatmentSrId }
+            : { kind: "regimen-adverse", regimenSrId: record.treatmentSrId, cycle: record.cycle ?? 1 },
       );
     }
     else if (item.kind === "line-drain") openForm({ kind: "line-drain-edit", procedureId: item.id });

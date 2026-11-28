@@ -25,6 +25,8 @@ import { ErrorBanner } from "../components/ErrorBanner";
 import { ExamBookingModal } from "../components/ExamBookingModal";
 import { RadDoseStats } from "../components/RadDoseStats";
 import { RadPerformModal } from "../components/RadPerformModal";
+import { RadWorklistOrderSection } from "../components/RadWorklistOrderSection";
+import { TreatmentRecordModal } from "../components/TreatmentRecordModal";
 import { ExamReportEntryModal } from "../components/ExamReportEntryModal";
 import { PatientProfileDrawer, useRowDrawer } from "../components/PatientProfileDrawer";
 import { RowMenu } from "../components/RowMenu";
@@ -101,6 +103,8 @@ export function RadWorklistPage() {
   const [reporting, setReporting] = useState<{ orderId: string; patientId: string; title: string } | null>(
     null,
   );
+  // 副作用(造影剤など)の記録を開いているオーダー。
+  const [adverse, setAdverse] = useState<{ orderId: string; patientId: string } | null>(null);
 
   // 列が多く、既定の幅では患者名や依頼科まで折り返すので、この画面だけ幅を広げる
   // (カルテと同じやり方)。
@@ -203,6 +207,7 @@ export function RadWorklistPage() {
         updateStatus.mutate({ order: row.order, task: row.task, status }),
       onPerform: () => handlePerform(row),
       onBook: () => setBooking(row),
+      onAdverse: () => setAdverse({ orderId: row.order.id ?? "", patientId: row.patient?.id ?? "" }),
       onReport: () =>
         setReporting({
           orderId: row.order.id ?? "",
@@ -360,7 +365,15 @@ export function RadWorklistPage() {
           patient={selectedRow.patient}
           actions={drawerActionsFor(selectedRow)}
           onClose={drawer.close}
-        />
+        >
+          <RadWorklistOrderSection
+            key={selectedRow.order.id}
+            order={selectedRow.order}
+            itemRequests={selectedRow.itemRequests}
+            patientId={selectedRow.patient.id}
+            performed={radTaskStatus(selectedRow.task) === "completed"}
+          />
+        </PatientProfileDrawer>
       )}
       {booking?.patient && (
         <ExamBookingModal
@@ -397,6 +410,13 @@ export function RadWorklistPage() {
           patientId={reporting.patientId}
           title={reporting.title}
           onClose={() => setReporting(null)}
+        />
+      )}
+      {adverse && (
+        <TreatmentRecordModal
+          patientId={adverse.patientId}
+          target={{ kind: "rad-adverse", srId: adverse.orderId }}
+          onClose={() => setAdverse(null)}
         />
       )}
     </div>
@@ -551,6 +571,8 @@ interface WorklistRowActions {
   onReport: () => void;
   /** 日付未定のオーダーに予約を取る。 */
   onBook: () => void;
+  /** 副作用(造影剤など)の記録を開く。 */
+  onAdverse: () => void;
 }
 
 /** ケバブに畳む操作(訂正・取りやめ)。 */
@@ -685,6 +707,7 @@ function WorklistMenuItems({
   row,
   pending,
   onChangeStatus,
+  onAdverse,
 }: { row: RadWorklistRow } & WorklistRowActions) {
   // 読影レポートがある検査の実施を取り消すと、撮っていない検査に読影が残る。
   const lockedByReport = radTaskStatus(row.task) === "completed" && Boolean(row.reportId);
@@ -705,6 +728,12 @@ function WorklistMenuItems({
           {action.label}
         </button>
       ))}
+      {/* 副作用は撮影の後に出るので、実施済の行にだけ出す。 */}
+      {radTaskStatus(row.task) === "completed" && row.patient?.id && (
+        <button type="button" className="row-menu__item" onClick={onAdverse}>
+          副作用記録
+        </button>
+      )}
     </>
   );
 }
