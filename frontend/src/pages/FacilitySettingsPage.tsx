@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   useBedWardIndex,
@@ -227,6 +227,15 @@ export function FacilitySettingsPage() {
   const { organizations, isLoading: loadingOrganizations } = useOrganizationOptions();
   const update = useUpdateFacilitySettings();
   const [section, setSection] = useState<FacilitySectionKey>("self_organization");
+  const formRef = useRef<HTMLFormElement>(null);
+  // 長い設定を下まで見た後に切り替えると、新しい設定の先頭が画面の上に隠れたままになるので戻す。
+  const selectSection = (key: FacilitySectionKey) => {
+    setSection(key);
+    const form = formRef.current;
+    if (!form) return;
+    const headerOffset = parseFloat(getComputedStyle(form).scrollMarginTop) || 0;
+    if (form.getBoundingClientRect().top < headerOffset) form.scrollIntoView({ block: "start" });
+  };
   const sectionEntry: { label: string; help?: string } | undefined = FACILITY_SECTIONS.find(
     (item) => item.key === section,
   );
@@ -809,7 +818,7 @@ export function FacilitySettingsPage() {
       {(settings.isLoading || loadingOrganizations) && <p>読み込み中...</p>}
       <ErrorBanner error={settings.error} />
 
-      <form className="facility-settings" onSubmit={handleSubmit}>
+      <form ref={formRef} className="facility-settings" onSubmit={handleSubmit}>
         <nav className="facility-settings__nav" aria-label="設定">
           {FACILITY_SECTIONS.map((item) => (
             <button
@@ -817,7 +826,7 @@ export function FacilitySettingsPage() {
               type="button"
               className={`facility-settings__nav-item${item.key === section ? " is-active" : ""}`}
               aria-current={item.key === section ? "true" : undefined}
-              onClick={() => setSection(item.key)}
+              onClick={() => selectSection(item.key)}
             >
               {item.label}
             </button>

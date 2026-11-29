@@ -20389,11 +20389,15 @@ button.nursing-worksheet__mark {
   grid-template-columns: 220px minmax(0, 1fr);
   gap: 24px;
   align-items: start;
+  scroll-margin-top: 88px;
 }
 
+/* 設定名は画面より多いので、ページではなく一覧の中でスクロールさせる。top は固定ヘッダーの下。 */
 .facility-settings__nav {
   position: sticky;
-  top: 8px;
+  top: 88px;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -20438,6 +20442,7 @@ button.nursing-worksheet__mark {
 
   .facility-settings__nav {
     position: static;
+    max-height: none;
     flex-direction: row;
     flex-wrap: wrap;
   }
