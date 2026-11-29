@@ -1,5 +1,10 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { EMERGENCY_CANCELLED_STATUS, EMERGENCY_CLASS_CODE } from "../../fhir/emergencyEncounterHelpers";
+import {
+  AMBULANCE_ARRIVAL_MODES,
+  ARRIVAL_MODE_SYSTEM,
+  EMERGENCY_CANCELLED_STATUS,
+  EMERGENCY_CLASS_CODE,
+} from "../../fhir/emergencyEncounterHelpers";
 import { ADMISSION_CLASS_CODE, ADMISSION_STATUS, DISCHARGED_STATUS } from "../../fhir/encounterHelpers";
 import { acuityRecordCodes, NURSING_ACUITY_FORMS, NURSING_ACUITY_SYSTEM } from "../../fhir/nursingAcuityHelpers";
 import { fiscalYearRange } from "../../fhir/nursingAcuityCoefficientHelpers";
@@ -7,7 +12,7 @@ import { monthRange } from "../../fhir/nursingAcuityReportHelpers";
 import { PRESCRIPTION_ORDER_TYPE } from "../../fhir/prescriptionHelpers";
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
 import { addDays } from "../../lib/dates";
-import { postBundle } from "../fhirClient";
+import { postBundle, searchResource } from "../fhirClient";
 import { searchNursingAcuityCodes, type NursingAcuityCode } from "../masterClient";
 import { ORAL_LOOKBACK_DAYS, resourcesOfType, searchAllPages } from "./core";
 
@@ -115,40 +120,46 @@ async function fetchEncountersInRange(from: string, to: string) {
 
 // ---- 救急患者応需係数(年度の件数) ----
 
-// 年度の件数は欠けると係数が狂うので complete(上限に達したら SearchLimitError)。
-const YEAR_PAGING = { page: 500, maxPages: 20, complete: true };
+// 年度の件数は欠けると係数が狂うので complete(上限に達したら SearchLimitError)。条件が読み飛ばされても
+// 件数が狂うので strict で送る(date-start・admit-source・ambulance に対応していない上流は 400)。
+const YEAR_PAGING = { page: 500, maxPages: 20, complete: true, strict: true };
 
-/** 年度(4 月〜翌 3 月)の救急外来の来院(来院方法と来院日時だけ)。 */
-export function useEmergencyArrivalsInYear(fiscalYear: number | undefined) {
+/** 年度(4 月〜翌 3 月)に始まった受診。date は期間の重なりで前年度から続く受診も当たるので date-start で絞る。 */
+function setFiscalYearStart(params: URLSearchParams, fiscalYear: number) {
+  const { from, to } = fiscalYearRange(fiscalYear);
+  params.append("date-start", `ge${from}`);
+  params.append("date-start", `le${to}`);
+}
+
+/** 年度の救急搬送受入件数(救急外来の来院のうち救急車・ドクターヘリ・ドクターカー)。本文は読まず件数だけ取る。 */
+export function useEmergencyTransportCountInYear(fiscalYear: number | undefined) {
   return useQuery({
-    queryKey: ["Encounter", "emergency-year", fiscalYear ?? 0],
+    queryKey: ["Encounter", "emergency-year", "transport-count", fiscalYear ?? 0],
     queryFn: async () => {
-      const { from, to } = fiscalYearRange(fiscalYear ?? 0);
       const params = new URLSearchParams();
       params.set("class", EMERGENCY_CLASS_CODE);
       params.set("status:not", EMERGENCY_CANCELLED_STATUS);
-      params.append("date", `ge${from}`);
-      params.append("date", `le${to}`);
-      params.set("_elements", "status,period,hospitalization");
-      const { matches } = await searchAllPages<fhir4.Encounter>("Encounter", params, YEAR_PAGING);
-      return matches;
+      params.set("admit-source", AMBULANCE_ARRIVAL_MODES.map((mode) => `${ARRIVAL_MODE_SYSTEM}|${mode}`).join(","));
+      setFiscalYearStart(params, fiscalYear ?? 0);
+      params.set("_summary", "count");
+      const { data } = await searchResource<fhir4.Encounter>("Encounter", params, { strict: true });
+      return data.total ?? 0;
     },
     enabled: fiscalYear !== undefined,
     staleTime: 10 * 60 * 1000,
   });
 }
 
-/** 年度に始まった入院(入院経路と床の履歴だけ)。 */
-export function useAdmissionsInYear(fiscalYear: number | undefined) {
+/** 年度に始まった救急搬送からの入院(床の履歴だけ。届出単位ごとに数えるので本文が要る)。 */
+export function useAmbulanceAdmissionsInYear(fiscalYear: number | undefined) {
   return useQuery({
-    queryKey: ["Encounter", "admission-year", fiscalYear ?? 0],
+    queryKey: ["Encounter", "admission-year", "ambulance", fiscalYear ?? 0],
     queryFn: async () => {
-      const { from, to } = fiscalYearRange(fiscalYear ?? 0);
       const params = new URLSearchParams();
       params.set("class", ADMISSION_CLASS_CODE);
       params.set("status", `${ADMISSION_STATUS},${DISCHARGED_STATUS}`);
-      params.append("date", `ge${from}`);
-      params.append("date", `le${to}`);
+      params.set("ambulance", "true");
+      setFiscalYearStart(params, fiscalYear ?? 0);
       params.set("_elements", "status,period,location,extension,hospitalization,subject");
       const { matches } = await searchAllPages<fhir4.Encounter>("Encounter", params, YEAR_PAGING);
       return matches;

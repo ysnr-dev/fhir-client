@@ -162,8 +162,13 @@
 - **［設計］** 施設設定 `nursing_acuity.emergency_years`(年度 → `{ transports?, admissions?: { 単位 id: 件数 } }`)は記録から
   数えた値より優先する上書き。救急外来を経ない救急車直接入院は (4) に入って (1) に入らないので、実績が正しくないときは
   ここで補う。導入前の年度も同じ。
-- **［設計］** 年度の件数は `_elements` で絞って `complete: true` で読む(欠けると係数が狂うので上限に達したらエラー)。
-  上流の `date` は期間の重なりなので年度の跨ぎは手元で `period.start` で絞る。
+- **［設計］** (1) は本文を読まず、上流の件数だけを取る(`useEmergencyTransportCountInYear`):
+  `Encounter?class=EMER&status:not=entered-in-error&admit-source=<来院方法 3 種の OR>&date-start=ge<年度初日>&date-start=le<年度末日>&_summary=count`。
+  (2)(4) は届出単位ごとに数えるのに床の履歴が要るので、救急搬送の入院だけを `_elements` で絞って `complete: true` で読む
+  (`useAmbulanceAdmissionsInYear`。`class=IMP&ambulance=true&date-start=…`。欠けると係数が狂うので上限に達したらエラー)。
+  上流の `date` は期間の重なりで前年度から続く受診も当たるので、開始だけを比べる `date-start` で年度を絞る。
+  `admit-source`・`ambulance`・`date-start` は上流の独自の検索パラメータで、条件が読み飛ばされると件数が狂うので
+  strict で送る(対応していない上流は 400)。
 
 ## 10. 届出様式(`/nursing-acuity`「届出」)
 

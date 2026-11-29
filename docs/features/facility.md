@@ -192,7 +192,7 @@ valueCode     : name | institutionNumber | addressFull | address | postalCode | 
 - 医籍登録番号は JP Core が指定する置き場所どおり `qualification` にのみ書きます。上流の `identifier`
   検索は `qualification[].identifier` も索引するため、番号での検索はそのまま効きます（読み出しは
   `qualification` を優先し、他システム由来のデータのためにトップレベル `identifier` もフォールバックで見ます）。
-- 検索は氏名（漢字・カナの部分一致）と医籍登録番号。更新は他画面と同じく `If-Match` による楽観ロックです。
+- 検索は氏名（漢字・カナの前方一致。ひらがな・半角カナ・姓名を続けた入力は上流が揃えて比べる）と医籍登録番号。更新は他画面と同じく `If-Match` による楽観ロックです。
 - 上流 FHIR サーバーを直接操作するため、backend の管理API（`ADMIN_TOKEN`）の対象外です。
 
 ### 職種・所属医療機関（PractitionerRole）

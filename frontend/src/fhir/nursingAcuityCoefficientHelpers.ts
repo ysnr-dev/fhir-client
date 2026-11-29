@@ -1,6 +1,5 @@
 import { encounterAdmissionRoute } from "./admissionRouteHelpers";
 import { encounterBedSegments } from "./bedScheduleHelpers";
-import { AMBULANCE_ARRIVAL_MODES, emergencyArrivalMode } from "./emergencyEncounterHelpers";
 import type { AcuityEmergencyYearSetting } from "./nursingAcuityHelpers";
 import { unitBedIndex, type AcuityUnit } from "./nursingAcuityUnitHelpers";
 
@@ -28,16 +27,6 @@ export function fiscalYearRange(fiscalYear: number): { from: string; to: string 
 
 function inFiscalYear(date: string | undefined, fiscalYear: number): boolean {
   return Boolean(date) && fiscalYearOf(date as string) === fiscalYear;
-}
-
-/** (1) 年度の救急搬送受入件数(救急外来の来院のうち救急車・ドクターヘリ・ドクターカー)。 */
-export function countEmergencyTransports(emergencies: fhir4.Encounter[], fiscalYear: number): number {
-  return emergencies.filter(
-    (encounter) =>
-      encounter.status !== "entered-in-error" &&
-      AMBULANCE_ARRIVAL_MODES.includes(emergencyArrivalMode(encounter) ?? "") &&
-      inFiscalYear(encounter.period?.start?.slice(0, 10), fiscalYear),
-  ).length;
 }
 
 /** (4) 年度の救急搬送からの入院件数を、入院日の床の届出単位ごとに数える。 */
@@ -81,12 +70,16 @@ export interface UnitCoefficient {
 export function emergencyCoefficients(args: {
   fiscalYear: number;
   units: AcuityUnit[];
-  emergencies: fhir4.Encounter[];
+  /**
+   * (1) 年度の救急搬送受入件数(救急外来の来院のうち救急車・ドクターヘリ・ドクターカー)。上流が数えた件数
+   * (useEmergencyTransportCountInYear)。
+   */
+  transports: number;
   admissions: fhir4.Encounter[];
   override: AcuityEmergencyYearSetting | undefined;
 }): Map<string, UnitCoefficient> {
-  const { fiscalYear, units, emergencies, admissions, override } = args;
-  const transports = override?.transports ?? countEmergencyTransports(emergencies, fiscalYear);
+  const { fiscalYear, units, admissions, override } = args;
+  const transports = override?.transports ?? args.transports;
   const counted = countAmbulanceAdmissionsByUnit(admissions, fiscalYear, units);
   const admissionsOf = (unit: AcuityUnit) => override?.admissions?.[unit.id] ?? counted.get(unit.id) ?? 0;
   const admissionsTotal = units.filter((unit) => unit.coefficientApplies).reduce((sum, unit) => sum + admissionsOf(unit), 0);

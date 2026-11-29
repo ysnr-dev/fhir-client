@@ -406,6 +406,26 @@ Observation・Composition・Encounter など)を足した(migration 無し。`fo
 | C-29 | `Observation?device=` / `focus=` と `_revinclude` | 未使用 |
 | C-30 | `Provenance:target` の対象に Device | 未使用 |
 
+### 氏名検索のかな正規化(旧・C-12)
+
+Patient / Practitioner / RelatedPerson の `name` は、上流が索引する値と検索値の両方を NFKC(半角カナ → 全角、全角英数 →
+半角)とひらがな → カタカナで揃えて比べる。姓名を続けた形(「ヤマダタロウ」「山田太郎」)も索引する(既存データを作り直す
+migration 付き)。`:exact` もかなの種類を区別しなくなる。
+
+- **追随済み**: 患者検索の `patientNameSearchValue`(ひらがなをカタカナに直した値とのカンマ OR)をやめ、入力をそのまま送る。
+  **上流が旧版だと、ひらがなの入力でカナ氏名に当たらなくなる**(エラーにはならない)。
+- 医療従事者の検索(医療従事者マスタ・選択モーダル・`practitioner.name:contains=` のチェーン)は変更なしでひらがなが効く。
+
+### Encounter の救急搬送の検索(旧・C-20)
+
+上流に独自の検索パラメータ 3 つ: `admit-source`(`hospitalization.admitSource` の token。R4 に定義は無かった)、
+`ambulance`(`encounter-ambulance` 拡張の boolean)、`date-start`(`period.start` だけを比べる。R5 の `date-start` と同じ)。
+既存データを索引し直す migration 付き。
+
+- **追随済み**: 看護必要度の救急患者応需係数(`docs/nursing-acuity-design.md` §9)。救急搬送受入件数は `_summary=count` の
+  1 往復、救急搬送からの入院は `ambulance=true` で絞って読む(届出単位ごとに数えるのに床の履歴が要るので本文は読む)。
+  年度に重なる救急外来・入院の Encounter を全件読むのをやめた。**上流が旧版だと 400**(strict で送るため)。
+
 ### token の `:below`(コードの前方一致。旧・C-24 と C-10 の一部)
 
 `code:below=system|E11` のように、`resource_tokens` で引く token 型すべてでコードの前方一致が使える
@@ -452,13 +472,6 @@ lenient の検索(感染症)は条件が黙殺されて検体検査の結果が�
 - **現状**: 上流は `onset-date` と `recorded-date` だけ。医事送信の「その日に有効な保険病名」は
   onset / abatement を Ruby で判定している（`diagnosis_collector.rb`）。
 - **望ましいサーバー機能**: `abatement-date` の索引。abatement 無し（継続中）との OR は 1 検索で書けないので、効果は部分的。
-
-### C-12. 氏名検索のかな正規化をサーバー側で
-
-- **現状**: 患者検索はクライアントがひらがなをカタカナに変換し、`name=入力,カタカナ` のカンマ OR で送る
-  （`patientNameSearchValue`）。医療従事者検索には変換が無い。
-- **望ましいサーバー機能**: `name_text` の索引時にひらがな→カタカナ・半角→全角に正規化し、検索値も同じ正規化を通す。
-  空白の有無（「ヤマダタロウ」）も吸収できる。
 
 ### C-14. MedicationStatement の `dateAsserted` の索引と `_sort`
 
@@ -529,18 +542,6 @@ lenient の検索(感染症)は条件が黙殺されて検体検査の結果が�
   `_include=Observation:based-on` / `_revinclude=Observation:based-on`。
 - **影響範囲**: カルテのパスタブ（2 往復 → 1）と看護の実施記録。詳細は `refactoring-plan.md` 第 2 段。
 
-
-### C-20. 救急搬送の件数を年度で数える検索(Encounter の来院方法・`encounter-ambulance`・入院日)
-
-- **現状**: 看護必要度の救急患者応需係数(`docs/nursing-acuity-design.md` §9)は、年度(4 月〜翌 3 月)の
-  救急搬送受入件数(救急外来の Encounter のうち来院方法が救急車など)と救急搬送からの入院件数(入院 Encounter の
-  `encounter-ambulance` 拡張が立つもの)を数える。来院方法(`hospitalization.admitSource` の独自 system)と拡張は
-  索引されず、`date` は期間の重なりなので、年度に重なる Encounter を `_elements` で絞って全件読み、手元で
-  `period.start` と来院方法・拡張で絞っている(年度で数千件。`complete: true` で欠けを隠さない)。
-- **望ましいサーバー機能**: `Encounter?admit-source=<system>|ambulance`(R4 標準の `admit-source`)、
-  `encounter-ambulance` 拡張の検索パラメータ、入院日(`period.start`)だけで引く検索。あれば `_summary=count` で
-  年度の件数を 2 往復で取れる。
-- **影響範囲**: 看護必要度の集計・届出タブ(係数を算入する区分があるとき)。件数の上書きは施設設定で補える。
 
 ## 長期（アーキテクチャ）
 

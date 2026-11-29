@@ -1,5 +1,4 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toKatakana } from "../../lib/kana";
 import { DEFAULT_IDENTIFIER_SYSTEM, patientNumberOf } from "../../fhir/patientHelpers";
 import {
   createResource,
@@ -25,16 +24,10 @@ export interface PatientSearchParams {
 
 const PATIENT_COUNT = 20;
 
-// カナ氏名はカタカナで持つので、ひらがなで入力されたらカタカナに直した値でも探す。
-// 漢字氏名にひらがなが含まれることもあるため、入力どおりの値はそのまま残して OR にする。
-function patientNameSearchValue(name: string): string {
-  const katakana = toKatakana(name);
-  return katakana === name ? name : `${name},${katakana}`;
-}
-
 function buildSearchParams(search: PatientSearchParams, offset: number): URLSearchParams {
   const params = new URLSearchParams();
-  if (search.name) params.set("name", patientNameSearchValue(search.name));
+  // ひらがな・カタカナ、半角・全角、姓名の間の空白の有無は上流が揃えて比べる(医療従事者の検索も同じ)。
+  if (search.name) params.set("name", search.name);
   if (search.gender) params.set("gender", search.gender);
   if (search.identifier) params.set("identifier", search.identifier);
   // 住所は区切りなしで続けて書かれ、電話番号は末尾だけで探すこともあるので部分一致にする。

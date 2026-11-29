@@ -3,10 +3,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import {
   useAcuityObservations,
   useAcuityReportMonths,
-  useAdmissionsInYear,
+  useAmbulanceAdmissionsInYear,
   useBedWardIndex,
   useDepartmentsOf,
-  useEmergencyArrivalsInYear,
+  useEmergencyTransportCountInYear,
   useEncountersInRange,
   useFacilitySettings,
   useSelfOrganization,
@@ -270,29 +270,29 @@ function EntryTab({ date, unit }: { date: string; unit: AcuityUnit }) {
 
 /**
  * 年度の救急患者応需係数(届出単位ごと)。係数を算入する単位が 1 つも無ければ読まない。
- * 年度の件数は欠けると係数が狂うので complete で読む(上限に達したらエラー)。
+ * 救急搬送受入件数は上流の件数、救急搬送からの入院は床の履歴が要るので complete で読む(上限に達したらエラー)。
  */
 function useUnitCoefficients(fiscalYear: number, units: AcuityUnit[], settings: NursingAcuitySettings) {
   const needed = units.some((unit) => unit.coefficientApplies);
-  const emergencies = useEmergencyArrivalsInYear(needed ? fiscalYear : undefined);
-  const admissions = useAdmissionsInYear(needed ? fiscalYear : undefined);
+  const transports = useEmergencyTransportCountInYear(needed ? fiscalYear : undefined);
+  const admissions = useAmbulanceAdmissionsInYear(needed ? fiscalYear : undefined);
   const coefficients = useMemo(
     () =>
       needed
         ? emergencyCoefficients({
             fiscalYear,
             units,
-            emergencies: emergencies.data ?? [],
+            transports: transports.data ?? 0,
             admissions: admissions.data ?? [],
             override: settings.emergency_years[String(fiscalYear)],
           })
         : new Map<string, UnitCoefficient>(),
-    [needed, fiscalYear, units, emergencies.data, admissions.data, settings.emergency_years],
+    [needed, fiscalYear, units, transports.data, admissions.data, settings.emergency_years],
   );
   return {
     coefficients,
-    isLoading: needed && (emergencies.isLoading || admissions.isLoading),
-    error: emergencies.error ?? admissions.error,
+    isLoading: needed && (transports.isLoading || admissions.isLoading),
+    error: transports.error ?? admissions.error,
   };
 }
 
