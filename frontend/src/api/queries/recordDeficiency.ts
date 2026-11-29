@@ -4,6 +4,9 @@ import { splitNotificationBundle } from "../../fhir/notificationHelpers";
 import { parseDepartmentRoles, practitionerIdOfRole } from "../../fhir/practitionerRoleHelpers";
 import { practitionerDisplayName } from "../../fhir/practitionerHelpers";
 import {
+  COVERING_TASK_CODES,
+  COVERING_TASK_ELEMENTS,
+  type DeficiencyCounts,
   type DeficiencyItem,
   documentDueCovers,
   DRAFT_NOTE_ELEMENTS,
@@ -14,43 +17,55 @@ import {
   draftResponseKey,
   NO_OWNER,
   RECORD_DEFICIENCY_CODES,
-  RECORD_DEFICIENCY_ELEMENTS,
+  RECORD_DEFICIENCY_OPEN_CODES,
   returnedNoteIdOf,
-  taskDeficiencyItem,
+  taskCoveredKeys,
+  taskDeficiencyTallies,
 } from "../../fhir/recordDeficiencyHelpers";
+import { today } from "../../lib/dates";
 import { NOTE_RETURNED_TASK_CODE } from "../../fhir/countersignHelpers";
 import { DOCUMENT_DUE_TASK_CODE } from "../../fhir/documentDueHelpers";
 import { TASK_CODE_SYSTEM } from "../../fhir/taskHelpers";
 import { searchResource } from "../fhirClient";
-import { NOTIFICATION_TASK_KEY, resourcesOfType, searchAllPages } from "./core";
+import { fetchCountBy, NOTIFICATION_TASK_KEY, resourcesOfType, searchAllPages } from "./core";
 
-// 未完了記録一覧(docs/features/notifications.md「未完了記録一覧」)。上流に「担当者ごとの件数」を返す検索が無いので、
-// 未対応の Task と下書きの診療記録・テンプレートの回答を集計に要る要素だけで全件読んで画面で数える
+// 未完了記録一覧(docs/features/notifications.md「未完了記録一覧」)。未対応の Task は上流の $count-by で
+// 担当者 × 種別の件数だけを取る。下書きの診療記録・テンプレートの回答は、記載者が 0..* の参照で上流では
+// 切り口にできず、Task が数えている記録を外す突き合わせも要るので、集計に要る要素だけで全件読んで画面で数える
 // (合計に使うので欠けたら失敗にする)。
 
 /** 全件読む上限(500 件 × 20 ページ)。超えたら SearchLimitError。 */
 const MAX_PAGES = 20;
 
 /**
- * 数える 1 件ずつ(未対応の Task と下書きの診療記録・テンプレートの回答)。ownerId を渡すとその人あて・その人が
- * 記載者(回答は下書きを保存した人)のものだけ。通知の書き込みで読み直すよう Task は通知と同じキーの下に、
+ * 集計のもと(未対応の Task の件数と、下書きの診療記録・テンプレートの回答 1 件ずつ)。ownerId を渡すとその人あて・
+ * その人が記載者(回答は下書きを保存した人)のものだけ。通知の書き込みで読み直すよう Task は通知と同じキーの下に、
  * 診療記録・回答はそれぞれの検索のキーの下に置く。
  */
 export function useRecordDeficiencyItems(ownerId?: string | null, enabled = true) {
+  const todayValue = today();
   const tasks = useQuery({
-    queryKey: [...NOTIFICATION_TASK_KEY, "record-deficiency", ownerId ?? "all"],
+    queryKey: [...NOTIFICATION_TASK_KEY, "record-deficiency", ownerId ?? "all", todayValue],
     queryFn: async () => {
-      const params = new URLSearchParams();
-      params.set("code", RECORD_DEFICIENCY_CODES);
-      params.set("status", "requested");
-      if (ownerId) params.set("owner", `Practitioner/${ownerId}`);
-      params.set("_elements", RECORD_DEFICIENCY_ELEMENTS);
-      const { matches } = await searchAllPages<fhir4.Task>("Task", params, {
-        page: 500,
-        maxPages: MAX_PAGES,
-        complete: true,
-      });
-      return matches.map(taskDeficiencyItem).filter((item): item is DeficiencyItem => item !== null);
+      const openTasks = (codes: string) => {
+        const params = new URLSearchParams();
+        params.set("code", codes);
+        params.set("status", "requested");
+        if (ownerId) params.set("owner", `Practitioner/${ownerId}`);
+        return params;
+      };
+      // 件数と最も古い発生日は上流が担当者 × 種別で数える。期限超過は期限(due)で絞ってもう一度数える
+      // (日付だけの値は上流が施設のタイムゾーンで解釈する。今日が期限のものは超過に入らない)。
+      const overdueParams = openTasks(RECORD_DEFICIENCY_CODES);
+      overdueParams.set("due", `lt${todayValue}`);
+      const coveringParams = openTasks(COVERING_TASK_CODES);
+      coveringParams.set("_elements", COVERING_TASK_ELEMENTS);
+      const [open, overdue, covering] = await Promise.all([
+        fetchCountBy("Task", openTasks(RECORD_DEFICIENCY_OPEN_CODES), ["owner", "code"], { min: "authored-on" }),
+        fetchCountBy("Task", overdueParams, ["owner", "code"], { min: "authored-on" }),
+        searchAllPages<fhir4.Task>("Task", coveringParams, { page: 500, maxPages: MAX_PAGES, complete: true }),
+      ]);
+      return { tallies: taskDeficiencyTallies(open, overdue), covered: taskCoveredKeys(covering.matches) };
     },
     enabled,
     staleTime: 60_000,
@@ -81,15 +96,15 @@ export function useRecordDeficiencyItems(ownerId?: string | null, enabled = true
     enabled,
     staleTime: 60_000,
   });
-  const items = useMemo(
-    () =>
+  const counts = useMemo(
+    (): DeficiencyCounts | undefined =>
       tasks.data && drafts.data && draftResponses.data
-        ? [...drafts.data, ...draftResponses.data, ...tasks.data]
+        ? { drafts: [...drafts.data, ...draftResponses.data], ...tasks.data }
         : undefined,
     [tasks.data, drafts.data, draftResponses.data],
   );
   return {
-    items,
+    counts,
     isPending: tasks.isPending || drafts.isPending || draftResponses.isPending,
     error: tasks.error ?? drafts.error ?? draftResponses.error,
   };
@@ -164,15 +179,18 @@ export function useDeficiencyOwners(ownerIds: readonly string[]) {
 
 /**
  * 1 セルぶん(担当者 × 種別)の未対応の Task と患者。表のセルを押したときだけ引く。
- * 宛先なしは owner:missing で引く。古い順(滞留の長いものから)。
+ * 宛先なしは owner:missing で引く。古い順(滞留の長いものから)。overdueOnly なら期限を過ぎたものだけ
+ * (上流で絞る。絞らないと、古い順の 200 件に期限前のものが混ざって期限超過が押し出される)。
  */
-export function useDeficiencyCellTasks(code: string | null, ownerId: string) {
+export function useDeficiencyCellTasks(code: string | null, ownerId: string, overdueOnly = false) {
+  const todayValue = today();
   return useQuery({
-    queryKey: [...NOTIFICATION_TASK_KEY, "record-deficiency", "cell", code, ownerId],
+    queryKey: [...NOTIFICATION_TASK_KEY, "record-deficiency", "cell", code, ownerId, overdueOnly ? todayValue : ""],
     queryFn: async () => {
       const params = new URLSearchParams();
       params.set("code", `${TASK_CODE_SYSTEM}|${code}`);
       params.set("status", "requested");
+      if (overdueOnly) params.set("due", `lt${todayValue}`);
       if (ownerId === NO_OWNER) params.set("owner:missing", "true");
       else params.set("owner", `Practitioner/${ownerId}`);
       params.set("_include", "Task:subject");

@@ -13,8 +13,8 @@ export function RecordDeficiencyCard({ practitionerId }: HomeCardProps<"recordDe
   const deficiencies = useRecordDeficiencyItems(practitionerId, Boolean(practitionerId));
   const todayValue = today();
   const row = useMemo(
-    () => aggregateRecordDeficiencies(deficiencies.items ?? [], todayValue)[0],
-    [deficiencies.items, todayValue],
+    () => aggregateRecordDeficiencies(deficiencies.counts, todayValue)[0],
+    [deficiencies.counts, todayValue],
   );
   const kinds = RECORD_DEFICIENCY_KINDS.filter((kind) => row?.cells.has(kind.code));
 

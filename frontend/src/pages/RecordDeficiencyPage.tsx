@@ -53,8 +53,8 @@ export function RecordDeficiencyPage() {
   }, []);
 
   const allRows = useMemo(
-    () => aggregateRecordDeficiencies(deficiencies.items ?? [], todayValue),
-    [deficiencies.items, todayValue],
+    () => aggregateRecordDeficiencies(deficiencies.counts, todayValue),
+    [deficiencies.counts, todayValue],
   );
   const owners = useDeficiencyOwners(allRows.map((row) => row.ownerId));
   const ownerMap = owners.data;
@@ -348,7 +348,7 @@ function DeficiencyCellModal({
   onClose: () => void;
 }) {
   const isDraft = kind.source !== "task";
-  const taskList = useDeficiencyCellTasks(isDraft ? null : kind.code, ownerId);
+  const taskList = useDeficiencyCellTasks(isDraft ? null : kind.code, ownerId, Boolean(kind.overdueOnly));
   const draftList = useDeficiencyDraftNotes(ownerId, kind.source === "draft-note");
   const draftResponseList = useDeficiencyDraftResponses(ownerId, kind.source === "draft-response");
   const list = kind.source === "draft-note" ? draftList : kind.source === "draft-response" ? draftResponseList : taskList;

@@ -96,13 +96,23 @@ export const RECORD_DEFICIENCY_KINDS: RecordDeficiencyKind[] = [
   },
 ];
 
-/** Task の検索の `code`。Task の種別を全部並べて 1 回で引く(カンマ区切りは OR)。 */
-export const RECORD_DEFICIENCY_CODES = RECORD_DEFICIENCY_KINDS.filter((kind) => kind.source === "task")
-  .map((kind) => `${TASK_CODE_SYSTEM}|${kind.code}`)
-  .join(",");
+const taskCodeSearch = (kinds: readonly RecordDeficiencyKind[]) =>
+  kinds.map((kind) => `${TASK_CODE_SYSTEM}|${kind.code}`).join(",");
+const TASK_KINDS = RECORD_DEFICIENCY_KINDS.filter((kind) => kind.source === "task");
 
-/** 集計に要る要素だけを読む(_elements は JSON キー完全一致)。 */
-export const RECORD_DEFICIENCY_ELEMENTS = "code,owner,authoredOn,restriction,input,focus,for";
+/** Task の検索の `code`。Task の種別を全部並べて 1 回で引く(カンマ区切りは OR)。期限超過の件数に使う。 */
+export const RECORD_DEFICIENCY_CODES = taskCodeSearch(TASK_KINDS);
+/** 期限に関わらず数える種別だけの `code`(期限を過ぎたものだけを数える種別は期限超過の件数で数える)。 */
+export const RECORD_DEFICIENCY_OPEN_CODES = taskCodeSearch(TASK_KINDS.filter((kind) => !kind.overdueOnly));
+
+/**
+ * 下書きを数えから外す Task(カルテ差戻しと文書作成の督促)。件数は上流が数えるが、どの記録・様式文書を
+ * 指すかは本文に要るので、この 2 種別だけ要る要素で読む(_elements は JSON キー完全一致)。
+ */
+export const COVERING_TASK_CODES = taskCodeSearch(
+  TASK_KINDS.filter((kind) => [NOTE_RETURNED_TASK_CODE.code, DOCUMENT_DUE_TASK_CODE.code].includes(kind.code)),
+);
+export const COVERING_TASK_ELEMENTS = "code,owner,for,input,focus";
 
 /**
  * 下書きを数える診療記録の種別(経過記録と他科依頼の回答。看護記録・チーム回診記録も経過記録の type)。
@@ -128,21 +138,89 @@ export function taskDueDateOf(task: fhir4.Task): string {
 /** 宛先の決まっていない Task(記載者の無い記録)の担当者キー。 */
 export const NO_OWNER = "";
 
-/** 数える 1 件。Task と下書きの診療記録をこの形にそろえてから数える。 */
+/** 数える下書き 1 件(診療記録・テンプレートの回答)。 */
 export interface DeficiencyItem {
   kindCode: string;
   ownerId: string;
-  /** 発生日(YYYY-MM-DD)。Task は authoredOn、診療記録は記録日。 */
+  /** 発生日(YYYY-MM-DD)。診療記録は記録日、回答は最後に保存した日。 */
   since: string;
-  /** 期限(YYYY-MM-DD)。無ければ空。 */
-  due: string;
-  /** 下書きが表す記録のキー(draftKeyOf)。Task は空。 */
+  /** 下書きが表す記録のキー。Task が数えている記録(DeficiencyCounts.covered)と同じなら数えない。 */
   recordKey: string;
+}
+
+/** 担当者 × 種別の Task の件数(上流の $count-by で数えたもの)。 */
+export interface DeficiencyTally {
+  kindCode: string;
+  ownerId: string;
+  count: number;
+  /** 期限を過ぎた件数。 */
+  overdue: number;
+  /** 最も古いものの発生日(YYYY-MM-DD)。分からなければ空。 */
+  since: string;
+}
+
+/** 未完了記録一覧の集計のもと。下書きは 1 件ずつ、Task は上流が数えた件数。 */
+export interface DeficiencyCounts {
+  drafts: DeficiencyItem[];
+  tallies: DeficiencyTally[];
   /**
-   * この Task が数えている記録のキー。同じキーの下書きは数えない(同じ記録を 2 度数えない)。
+   * Task が数えている記録のキー。同じキーの下書きは数えない(同じ記録を 2 度数えない)。
    * カルテ差戻しは差し戻した記録、文書作成の督促は待っている様式文書。
    */
-  covers: string[];
+  covered: string[];
+}
+
+/** $count-by の 1 群(api/queries/core の CountByGroup)。切り口は owner と code。 */
+interface TaskCountGroup {
+  values: Record<string, string>;
+  count: number;
+  min?: string;
+}
+
+/**
+ * 担当者 × 種別の Task の件数を組み立てる。open は期限に関わらず数える種別の未対応、overdue は全種別の
+ * 期限を過ぎた未対応(どちらも by=owner,code、min=authored-on)。期限を過ぎたものだけを数える種別は
+ * overdue の件数がそのまま件数になる。
+ */
+export function taskDeficiencyTallies(
+  open: readonly TaskCountGroup[],
+  overdue: readonly TaskCountGroup[],
+): DeficiencyTally[] {
+  const tallies = new Map<string, DeficiencyTally>();
+  const read = (group: TaskCountGroup) => {
+    const [system, code] = (group.values.code ?? "").split("|");
+    const kind = system === TASK_CODE_SYSTEM ? recordDeficiencyKindOf(code ?? "") : undefined;
+    if (!kind || kind.source !== "task") return null;
+    const ownerId = referenceId(group.values.owner) ?? NO_OWNER;
+    return { kind, ownerId, key: `${ownerId}|${kind.code}`, since: group.min ? localDay(group.min) : "" };
+  };
+  for (const group of open) {
+    const cell = read(group);
+    if (!cell || cell.kind.overdueOnly) continue;
+    tallies.set(cell.key, {
+      kindCode: cell.kind.code,
+      ownerId: cell.ownerId,
+      count: group.count,
+      overdue: 0,
+      since: cell.since,
+    });
+  }
+  for (const group of overdue) {
+    const cell = read(group);
+    if (!cell) continue;
+    const current = tallies.get(cell.key);
+    if (current && !cell.kind.overdueOnly) current.overdue = group.count;
+    else {
+      tallies.set(cell.key, {
+        kindCode: cell.kind.code,
+        ownerId: cell.ownerId,
+        count: group.count,
+        overdue: group.count,
+        since: cell.since,
+      });
+    }
+  }
+  return [...tallies.values()];
 }
 
 /**
@@ -153,18 +231,9 @@ const noteKey = (compositionId: string) => `Composition/${compositionId}`;
 const documentKey = (ownerId: string, patientId: string, templateCode: string) =>
   `document:${ownerId}|${patientId}|${templateCode}`;
 
-/** Task を数える形にする。数える種別でなければ null。 */
-export function taskDeficiencyItem(task: fhir4.Task): DeficiencyItem | null {
-  const kind = recordDeficiencyKindOf(notificationCodeOf(task) ?? "");
-  if (!kind || kind.source !== "task") return null;
-  return {
-    kindCode: kind.code,
-    ownerId: referenceId(task.owner?.reference) ?? NO_OWNER,
-    since: task.authoredOn ? localDay(task.authoredOn) : "",
-    due: taskDueDateOf(task),
-    recordKey: "",
-    covers: taskCovers(task, kind.code),
-  };
+/** 未対応の Task が数えている記録のキー(下書きを数えから外すのに使う)。 */
+export function taskCoveredKeys(tasks: readonly fhir4.Task[]): string[] {
+  return tasks.flatMap((task) => taskCovers(task, notificationCodeOf(task) ?? ""));
 }
 
 function taskCovers(task: fhir4.Task, kindCode: string): string[] {
@@ -198,9 +267,7 @@ export function draftNoteDeficiencyItem(composition: fhir4.Composition): Deficie
     kindCode: DRAFT_NOTE_KIND_CODE,
     ownerId: draftNoteOwnerId(composition),
     since: composition.date ? localDay(composition.date) : "",
-    due: "",
     recordKey: noteKey(composition.id ?? ""),
-    covers: [],
   };
 }
 
@@ -227,15 +294,13 @@ export function draftResponseDeficiencyItem(response: fhir4.QuestionnaireRespons
     kindCode: DRAFT_RESPONSE_KIND_CODE,
     ownerId,
     since: response.authored ? localDay(response.authored) : "",
-    due: "",
     recordKey: draftResponseKey(response, ownerId),
-    covers: [],
   };
 }
 
 /** 文書作成の督促が待っている様式文書のキー。下書きの一覧から督促で数えるものを除くのに使う。 */
 export function documentDueCovers(tasks: readonly fhir4.Task[]): Set<string> {
-  return new Set(tasks.flatMap((task) => taskCovers(task, DOCUMENT_DUE_TASK_CODE.code)));
+  return new Set(taskCoveredKeys(tasks));
 }
 
 export interface DeficiencyCell {
@@ -256,40 +321,44 @@ export interface DeficiencyOwnerRow {
   oldestDays: number;
 }
 
-function addTo(cell: DeficiencyCell | undefined, overdue: boolean, days: number): DeficiencyCell {
-  return {
-    count: (cell?.count ?? 0) + 1,
-    overdue: (cell?.overdue ?? 0) + (overdue ? 1 : 0),
-    oldestDays: Math.max(cell?.oldestDays ?? 0, days),
-  };
-}
-
 /**
- * 担当者ごとに数える。期限を過ぎたものだけを数える種別は、期限前と期限なしを落とす。
- * 並びは合計の多い順(同数なら滞留の長い順)。
+ * 担当者ごとに数える。期限を過ぎたものだけを数える種別は、Task の件数を作る時点で期限前と期限なしを
+ * 落としてある(taskDeficiencyTallies)。並びは合計の多い順(同数なら滞留の長い順)。
  */
 export function aggregateRecordDeficiencies(
-  items: readonly DeficiencyItem[],
+  counts: DeficiencyCounts | undefined,
   today: string = todayString(),
 ): DeficiencyOwnerRow[] {
   const rows = new Map<string, DeficiencyOwnerRow>();
+  const add = (tally: DeficiencyTally) => {
+    if (tally.count <= 0 || !recordDeficiencyKindOf(tally.kindCode)) return;
+    const days = tally.since ? Math.max(0, diffDays(tally.since, today)) : 0;
+    const row = rows.get(tally.ownerId) ?? {
+      ownerId: tally.ownerId,
+      cells: new Map<string, DeficiencyCell>(),
+      total: 0,
+      overdue: 0,
+      oldestDays: 0,
+    };
+    const cell = row.cells.get(tally.kindCode);
+    row.cells.set(tally.kindCode, {
+      count: (cell?.count ?? 0) + tally.count,
+      overdue: (cell?.overdue ?? 0) + tally.overdue,
+      oldestDays: Math.max(cell?.oldestDays ?? 0, days),
+    });
+    row.total += tally.count;
+    row.overdue += tally.overdue;
+    row.oldestDays = Math.max(row.oldestDays, days);
+    rows.set(tally.ownerId, row);
+  };
   // 差し戻された記録は下書きに戻っているが「カルテ差戻し」で、督促の出ている様式文書の下書きは「文書作成」で数えるので、
   // 下書きでは数えない(同じ記録を 2 度数えない)。
-  const covered = new Set(items.flatMap((item) => item.covers));
-  for (const item of items) {
-    if (item.recordKey && covered.has(item.recordKey)) continue;
-    const kind = recordDeficiencyKindOf(item.kindCode);
-    if (!kind) continue;
-    const overdue = Boolean(item.due) && item.due < today;
-    if (kind.overdueOnly && !overdue) continue;
-    const days = item.since ? Math.max(0, diffDays(item.since, today)) : 0;
-    const row = rows.get(item.ownerId) ?? { ownerId: item.ownerId, cells: new Map(), total: 0, overdue: 0, oldestDays: 0 };
-    row.cells.set(kind.code, addTo(row.cells.get(kind.code), overdue, days));
-    row.total += 1;
-    row.overdue += overdue ? 1 : 0;
-    row.oldestDays = Math.max(row.oldestDays, days);
-    rows.set(item.ownerId, row);
+  const covered = new Set(counts?.covered ?? []);
+  for (const draft of counts?.drafts ?? []) {
+    if (draft.recordKey && covered.has(draft.recordKey)) continue;
+    add({ kindCode: draft.kindCode, ownerId: draft.ownerId, count: 1, overdue: 0, since: draft.since });
   }
+  for (const tally of counts?.tallies ?? []) add(tally);
   return [...rows.values()].sort((a, b) => b.total - a.total || b.oldestDays - a.oldestDays);
 }
 

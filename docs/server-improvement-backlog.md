@@ -398,8 +398,8 @@ Observation・Composition・Encounter など)を足した(migration 無し。`fo
 | C-18 | 同上(版を省いた `questionnaire=` で版違いをまとめて引ける) | 未追随。カルテの種別絞り込みは手元で絞ったまま |
 | C-22 | boolean の `:not`(`active:not=false`) | 変更不要。データ抽出の患者属性の条件がそのまま通る |
 | C-23 | 0..* 参照のチェーン・`_has` を SQL の結合で解く(参照先が 50 件を超えるとき) | 変更不要。`MedicationRequest?based-on.category=` がそのまま速くなる |
-| C-26 | Task の `due`(`restriction.period.end`)。`due=lt<今日>&_summary=count`、`_sort=due` | 未追随。検査結果フォローと文書作成の督促は手元で並べ・数えたまま |
-| C-25 | `GET /{Type}/$count-by?by=<検索パラメータ>[,<もう 1 つ>]&<検索条件>`。token・列を持つ reference・日付(月 / 日 / 年)・boolean ごとの件数 | 未追随。未完了記録一覧の担当者 × 種別の件数(`Task/$count-by?by=owner,code`)が候補。データ抽出の内訳は患者の集合を手元で作ってから数えるので、そのままでは置き換わらない。プロキシは型レベルの operation をそのまま通す |
+| C-26 | Task の `due`(`restriction.period.end`)。`due=lt<今日>&_summary=count`、`_sort=due` | **追随済み**。検査結果フォローの未対応の一覧は `_sort=due,authored-on`(全件を読んで並べるのをやめ、上限で欠けたら「一部のみ」)、ホームのカードは `due` で絞った件数だけ(`useFollowUpCounts`)。未完了記録一覧の期限超過も `due=lt<今日>` で数える。文書作成の督促は、ホームのカードが通知一覧と同じ読み込みを使い回すので変えていない。**上流が旧版だと 400** |
+| C-25 | `GET /{Type}/$count-by?by=<検索パラメータ>[,<もう 1 つ>]&<検索条件>`。token・列を持つ reference・日付(月 / 日 / 年)・boolean ごとの件数。`min` / `max` に日付の検索パラメータを渡すと群ごとの最小・最大も返す | **追随済み**。未完了記録一覧とホームのカードが、Task を `Task/$count-by?by=owner,code&min=authored-on` で数える(`fetchCountBy`)。下書き(Composition / QuestionnaireResponse)は記載者が 0..* の参照で切り口にできないので全件読みのまま。データ抽出の内訳は患者の集合を手元で作ってから数えるので、そのままでは置き換わらない。**上流が旧版だと 400** |
 | C-19 | `Observation?performer=` と `_include` / `_revinclude` | 未追随(パス評価の「個人」絞り込み) |
 | C-21 | `Composition?event-detail=ServiceRequest/{id}` と `_revinclude=Composition:event-detail` | 未追随(回診記録モーダルの一覧) |
 | C-28 | `Procedure?focal-device=` と `_include` / `_revinclude=Procedure:focal-device` | 未追随。留置物台帳は `display` の写しで足りている |
@@ -565,10 +565,8 @@ lenient の検索(感染症)は条件が黙殺されて検体検査の結果が�
   （`backend/app/services/questionnaire_response_report.rb`）。
 - **バリデーションエラーの日本語化**: OperationOutcome の diagnostics が英語のため、
   クライアントが issue.code から日本語文言を組み立てている（`frontend/src/fhir/outcome.ts`）。
-- **Task の担当者ごとの件数**: 未完了記録一覧(`docs/features/notifications.md`「未完了記録一覧」)は、担当者 × 種別の件数を出すために
-  未対応の Task と下書きの診療記録(Composition)を `_elements` で全件読んで画面で数えている(500 件 × 20 ページまで)。`owner` と `code` で群ごとの件数を返す
-  集計(例: `$count-by` のような操作)があれば読み込みが件数ぶんで済む。フォロー推奨の「期限を過ぎたものだけ」も
-  `restriction.period` が検索できないので画面で落としている(`Task` に `restriction-period` の検索パラメータがあれば上流で絞れる)。
+- **Task の担当者ごとの件数** — **対応済み(2026-11-29)**。未完了記録一覧の Task は `$count-by` と `due` で数える(上の C-25 / C-26)。
+  下書きの診療記録・テンプレートの回答は全件読みのまま(記載者 `author` が 0..* の参照で、`$count-by` の切り口にできない)。
 
 ### L-3. 海外 EHR との照合で出た上流の要望(2026-10-18)
 

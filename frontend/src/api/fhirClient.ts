@@ -78,10 +78,12 @@ export function typeOperation<T extends fhir4.Resource>(
   resourceType: string,
   operation: string,
   params: URLSearchParams,
+  options: SearchOptions = {},
 ): Promise<FhirResult<T>> {
-  return fhirFetch(`${BASE}/${resourceType}/$${operation}?${params.toString()}`).then((r) =>
-    handle(r),
-  );
+  return fhirFetch(`${BASE}/${resourceType}/$${operation}?${params.toString()}`, {
+    signal: options.signal,
+    headers: options.strict ? { Prefer: "handling=strict" } : undefined,
+  }).then((r) => handle(r));
 }
 
 export function readResource<T extends fhir4.Resource>(

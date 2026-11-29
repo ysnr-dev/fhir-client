@@ -124,9 +124,17 @@
   (様式文書は文書作成、ほかはテンプレートの編集)。見出しの「一覧」で種別ごとの一覧画面へ移ります(下書きには一覧画面がないので出しません)。
   期限を過ぎたものだけを数える種別は、モーダルでも期限前のものを出しません。
 - 期限は文書作成が `input`「期限」、ほかは `restriction.period.end` です。期限を過ぎたものは赤で出します。
-- 読み込み: 上流に「担当者ごとの件数」を返す検索が無いので、全件を集計に要る要素だけで読んで画面で数えます(どちらも 500 件 × 20 ページまで。
-  合計に使うので、超えたら欠けたまま出さずにエラーにします)。
-  - `Task?code=<Task の 12 種別の OR>&status=requested&_elements=code,owner,authoredOn,restriction,input,focus,for`
+- 読み込み: Task は上流の `$count-by`(独自 operation)で担当者 × 種別の件数と最も古い発生日だけを取ります。下書きは記載者が
+  0..* の参照で上流の切り口にできず、Task が数えている記録を外す突き合わせも要るので、集計に要る要素だけで全件読んで
+  画面で数えます(500 件 × 20 ページまで)。どれも合計に使うので、上限を超えたら欠けたまま出さずにエラーにします
+  (`$count-by` は 5,000 群まで)。
+  - `Task/$count-by?by=owner,code&min=authored-on&code=<期限に関わらず数える 11 種別の OR>&status=requested`(件数と最長日数)
+  - `Task/$count-by?by=owner,code&min=authored-on&code=<12 種別の OR>&status=requested&due=lt<今日>`(期限超過の件数。
+    フォロー推奨はこの件数がそのまま件数になります。今日が期限のものは超過に入りません)
+  - `Task?code=<カルテ差戻し,文書作成>&status=requested&_elements=code,owner,for,input,focus`(下書きを数えから外すための
+    突き合わせ。この 2 種別だけ本文を読みます)
+  - 期限を過ぎたものだけを数える種別のモーダルは `due=lt<今日>` を付けて引きます。
+  - `$count-by` の `min` と `due` に対応していない上流では 400 になります(strict で送るため)。
   - `Composition?status=preliminary&type=<経過記録,他科依頼回答>&_elements=author,date`
   - `QuestionnaireResponse?status=in-progress&source:missing=false&_elements=source,authored,subject,questionnaire,extension`
     (「自分あてのみ」では `source=Practitioner/<自分>`)

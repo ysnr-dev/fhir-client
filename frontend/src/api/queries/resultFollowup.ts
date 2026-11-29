@@ -43,7 +43,7 @@ const STALE_KEY = [...NOTIFICATION_TASK_KEY, "stale"];
 const EXPLANATION_KEY = [...NOTIFICATION_TASK_KEY, "explanation"];
 
 const FOLLOW_UP_PAGE = 500;
-/** 未対応は件数と期限順の並べ替えに全件が要る(医師 1 人あたり数十件の想定)。 */
+/** 未対応は上流が期限の近い順に返すので、上限で欠けても期限の近いものは残る(欠けたら知らせる)。 */
 const FOLLOW_UP_OPEN_MAX_PAGES = 4;
 /** 対応済みは新しい順に並べるだけなので、上限で欠けたら知らせる。 */
 const FOLLOW_UP_DONE_MAX_PAGES = 1;
@@ -59,8 +59,8 @@ function followUpParams(status: FollowUpStatusFilter, ownerId: string | null | u
 }
 
 /**
- * フォロー推奨の一覧。未対応は期限の近い順(上流に期限の検索・並べ替えが無いので全件を読んで並べる)、
- * 対応済みは対応の新しい順。
+ * フォロー推奨の一覧。未対応は期限の近い順(上流の `_sort=due`。期限なしは最後。同じ期限の中の検査日順は
+ * 手元で整える)、対応済みは対応の新しい順。
  */
 export function useFollowUpRows(status: FollowUpStatusFilter, ownerId: string | null | undefined) {
   return useQuery({
@@ -68,11 +68,10 @@ export function useFollowUpRows(status: FollowUpStatusFilter, ownerId: string | 
     queryFn: async () => {
       const params = followUpParams(status, ownerId);
       params.set("_include", "Task:subject");
-      params.set("_sort", status === "requested" ? "authored-on" : "-modified");
+      params.set("_sort", status === "requested" ? "due,authored-on" : "-modified");
       const result = await searchAllPages<fhir4.Task>("Task", params, {
         page: FOLLOW_UP_PAGE,
         maxPages: status === "requested" ? FOLLOW_UP_OPEN_MAX_PAGES : FOLLOW_UP_DONE_MAX_PAGES,
-        complete: status === "requested",
       });
       const patients = new Map<string, fhir4.Patient>();
       for (const bundle of result.bundles) {
@@ -83,6 +82,43 @@ export function useFollowUpRows(status: FollowUpStatusFilter, ownerId: string | 
       );
       if (status === "requested") rows.sort(compareFollowUpRows);
       return { rows, truncated: result.truncated };
+    },
+    staleTime: 60_000,
+  });
+}
+
+export interface FollowUpCounts {
+  /** 未対応の件数。 */
+  open: number;
+  /** 期限を過ぎた件数。 */
+  overdue: number;
+  /** 期限が今日から soonDays 日以内の件数。 */
+  soon: number;
+}
+
+/**
+ * 未対応のフォロー推奨の件数(ホームのカード)。本文を読まず、期限(due)で絞った件数だけを取る。
+ * 日付だけの値は上流が施設のタイムゾーンで解釈する。期限の条件が読み飛ばされると全件が期限超過に
+ * 見えるので strict で送る(対応していない上流は 400)。
+ */
+export function useFollowUpCounts(ownerId: string | null | undefined, soonDays: number) {
+  const todayValue = today();
+  return useQuery({
+    queryKey: [...FOLLOW_UP_KEY, "counts", ownerId ?? "all", soonDays, todayValue],
+    queryFn: async (): Promise<FollowUpCounts> => {
+      const count = async (due: string[]) => {
+        const params = followUpParams("requested", ownerId);
+        for (const value of due) params.append("due", value);
+        params.set("_summary", "count");
+        const { data } = await searchResource<fhir4.Task>("Task", params, { strict: true });
+        return data.total ?? 0;
+      };
+      const [open, overdue, soon] = await Promise.all([
+        count([]),
+        count([`lt${todayValue}`]),
+        count([`ge${todayValue}`, `le${addDays(todayValue, soonDays)}`]),
+      ]);
+      return { open, overdue, soon };
     },
     staleTime: 60_000,
   });

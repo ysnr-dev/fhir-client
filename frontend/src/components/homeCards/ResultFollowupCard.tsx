@@ -1,4 +1,4 @@
-import { useExplanationRows, useFollowUpRows, useStaleResultCount } from "../../api/queries";
+import { useExplanationRows, useFollowUpCounts, useStaleResultCount } from "../../api/queries";
 import { EXPLANATION_OVERDUE_DAYS } from "../../fhir/resultExplanationHelpers";
 import {
   DEFAULT_STALE_RESULT_DAYS,
@@ -13,13 +13,9 @@ import { HomeCardFrame, HomeCardLoading, type HomeCardProps } from "./shared";
 // 内訳は一覧(/result-followup)で見る。
 
 export function ResultFollowupCard({ practitionerId }: HomeCardProps<"resultFollowup">) {
-  const followUps = useFollowUpRows("requested", practitionerId);
+  const followUps = useFollowUpCounts(practitionerId, FOLLOW_UP_SOON_DAYS);
   const stale = useStaleResultCount(STALE_RESULT_TASK_CODES, DEFAULT_STALE_RESULT_DAYS, practitionerId);
-  const rows = followUps.data?.rows ?? [];
-  const overdue = rows.filter((row) => row.daysLeft !== null && row.daysLeft < 0).length;
-  const soon = rows.filter(
-    (row) => row.daysLeft !== null && row.daysLeft >= 0 && row.daysLeft <= FOLLOW_UP_SOON_DAYS,
-  ).length;
+  const { open = 0, overdue = 0, soon = 0 } = followUps.data ?? {};
   const staleCount = stale.data ?? 0;
   const explanations = useExplanationRows("requested", practitionerId);
   const unexplained = explanations.data?.rows ?? [];
@@ -37,7 +33,7 @@ export function ResultFollowupCard({ practitionerId }: HomeCardProps<"resultFoll
         <>
           <p className="home__counts">
             <span className={`home__count home__count--big${overdue > 0 ? " home__count--alert" : ""}`}>
-              フォロー推奨 <strong>{rows.length}</strong>
+              フォロー推奨 <strong>{open}</strong>
             </span>
             {overdue > 0 && (
               <span className="home__count">

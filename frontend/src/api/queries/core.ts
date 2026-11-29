@@ -232,6 +232,54 @@ export async function fetchAllByPartOf<T extends fhir4.Resource>(resourceType: s
   return [...first.resources, ...rest.flat()];
 }
 
+export interface CountByGroup {
+  /**
+   * 切り口(検索パラメータ名)ごとの値。token は `system|code`、reference は `型/id`、日付は丸めた文字列、
+   * boolean は "true" / "false"。値を持たないリソースの群はそのキーが無い。
+   */
+  values: Record<string, string>;
+  count: number;
+  /** min に指定した日付の、群の中で最も古い値(どのリソースも値を持たなければ undefined)。 */
+  min?: string;
+}
+
+/** $count-by が 1 回で返す群の上限(上流の最大)。達したら欠けているとみなす。 */
+const COUNT_BY_LIMIT = 5000;
+
+/**
+ * GET /<型>/$count-by。検索に当たったリソースを、検索パラメータの値ごとに数える(上流の独自 operation)。
+ * 本文を読まずに内訳の件数だけを取る。合計に使うので、群が上限に達したら SearchLimitError にする。
+ * 未知の条件を黙って読み飛ばされると件数が嘘になるので strict で送る(対応していない上流は 400)。
+ */
+export async function fetchCountBy(
+  resourceType: string,
+  params: URLSearchParams,
+  by: readonly string[],
+  options: { min?: string } = {},
+): Promise<CountByGroup[]> {
+  params.set("by", by.join(","));
+  params.set("limit", String(COUNT_BY_LIMIT));
+  if (options.min) params.set("min", options.min);
+  const { data } = await typeOperation<fhir4.Parameters>(resourceType, "count-by", params, { strict: true });
+  const groups = (data.parameter ?? [])
+    .filter((parameter) => parameter.name === "group")
+    .map((parameter): CountByGroup => {
+      const group: CountByGroup = { values: {}, count: 0 };
+      for (const part of parameter.part ?? []) {
+        if (part.name === "count") group.count = part.valueInteger ?? 0;
+        else if (part.name === "min") group.min = part.valueDateTime ?? part.valueDate;
+        else if (part.valueCoding) {
+          group.values[part.name] = `${part.valueCoding.system ?? ""}|${part.valueCoding.code ?? ""}`;
+        } else if (part.valueReference?.reference) group.values[part.name] = part.valueReference.reference;
+        else if (part.valueString !== undefined) group.values[part.name] = part.valueString;
+        else if (part.valueBoolean !== undefined) group.values[part.name] = String(part.valueBoolean);
+      }
+      return group;
+    });
+  if (groups.length >= COUNT_BY_LIMIT) throw new SearchLimitError();
+  return groups;
+}
+
 export class SearchLimitError extends Error {
   constructor() {
     super("件数が多すぎて全件を読み込めませんでした。条件を絞ってやり直してください。");
