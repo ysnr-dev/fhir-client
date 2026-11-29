@@ -53,6 +53,17 @@ RSpec.describe "Master::ExtractQueries", type: :request do
       expect(body["code"]).to be_present
     end
 
+    it "コードの前方一致(below)は真偽値で持てる" do
+      prefix = [dm.first.merge("below" => true)]
+      create_query({ "op" => "and", "children" => [{ "key" => "a", "kind" => "condition", "codes" => prefix }] })
+      expect(response).to have_http_status(:created), response.body
+      expect(body.dig("definition", "root", "children", 0, "codes", 0, "below")).to be(true)
+
+      text = [dm.first.merge("below" => "yes")]
+      create_query({ "op" => "and", "children" => [{ "key" => "a", "kind" => "condition", "codes" => text }] }, name: "抽出2")
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
     it "OR の下に除外の条件は置けない" do
       root = { "op" => "or", "children" => [
         { "key" => "a", "kind" => "condition", "codes" => dm },

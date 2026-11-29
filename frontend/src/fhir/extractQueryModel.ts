@@ -21,6 +21,8 @@ export interface ExtractCode {
   system: string;
   code: string;
   display?: string;
+  /** コードの前方一致で探す(ICD10 の「E11」で E11 から始まる細分類まで)。 */
+  below?: boolean;
 }
 
 /** 期間。absolute は日付(どちらか片方でもよい)、relative は今日から days 日前〜今日。 */
@@ -183,16 +185,33 @@ export interface LeafSearch {
   paramsList: URLSearchParams[];
 }
 
-function codeParam(codes: ExtractCode[]): string {
-  return codes.map((c) => `${c.system}|${c.code}`).join(",");
+export interface CodeSearch {
+  /** 完全一致は `code`、前方一致は `code:below`。 */
+  modifier: "" | ":below";
+  /** カンマ区切りの `system|code`。 */
+  value: string;
 }
 
-export function withCodes(codes: ExtractCode[], build: (codeValue: string) => URLSearchParams): URLSearchParams[] {
-  const chunks: URLSearchParams[] = [];
-  for (let i = 0; i < codes.length; i += EXTRACT_CODE_CHUNK) {
-    chunks.push(build(codeParam(codes.slice(i, i + EXTRACT_CODE_CHUNK))));
+/** コードを検索 1 回分ずつに分ける。完全一致と前方一致は 1 つのパラメータに混ぜられないので別の検索にする。 */
+export function codeSearches(codes: ExtractCode[], chunk = EXTRACT_CODE_CHUNK): CodeSearch[] {
+  const searches: CodeSearch[] = [];
+  for (const modifier of ["", ":below"] as const) {
+    const tokens = [
+      ...new Set(codes.filter((c) => Boolean(c.below) === (modifier === ":below")).map((c) => `${c.system}|${c.code}`)),
+    ];
+    for (let i = 0; i < tokens.length; i += chunk) {
+      searches.push({ modifier, value: tokens.slice(i, i + chunk).join(",") });
+    }
   }
-  return chunks;
+  return searches;
+}
+
+/** `modifier` を付ける先は検索パラメータ名(`code` + modifier)。前方一致を使わない種類は見なくてよい。 */
+export function withCodes(
+  codes: ExtractCode[],
+  build: (codeValue: string, modifier: CodeSearch["modifier"]) => URLSearchParams,
+): URLSearchParams[] {
+  return codeSearches(codes).map((search) => build(search.value, search.modifier));
 }
 
 export function appendRange(params: URLSearchParams, name: string, range: ResolvedPeriod | null) {

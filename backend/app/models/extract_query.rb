@@ -22,6 +22,7 @@
 # 否定(not)は AND グループの直下で、否定でない兄弟が 1 つ以上あるときだけ(兄弟の積集合から
 # 差を取るため。OR の下や否定だけの AND は全患者の集合が要る)。
 # codes の中身(どのコード体系のどのコードか)は解釈しない(ChartDefinition と同じ考え)。
+# codes の "below": true は、そのコードを前方一致で探す指定(ICD10 の「E11」で細分類まで)。
 #
 # tab は条件を保存したタブ。「患者」タブ(patient)は上の形で、記録を表にするタブ(テンプレート・検査結果など)は
 # タブごとの入力欄の値を持つ(ExtractRecordDefinition)。
@@ -83,7 +84,7 @@ class ExtractQuery < ApplicationRecord
   }.freeze
 
   CODE_SHAPE = {
-    fields: { "system" => :text, "code" => :text, "display" => :any },
+    fields: { "system" => :text, "code" => :text, "display" => :any, "below" => :boolean },
     required: %w[system code]
   }.freeze
 

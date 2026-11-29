@@ -213,6 +213,9 @@ export interface InfectionRow {
 
 const JLAC11_SYSTEM = "http://fhir-client.local/CodeSystem/jlac11";
 
+/** 感染症の判定に使う検査結果を引く `code:below=`(分析物コードの前方一致)の値。 */
+export const INFECTION_LAB_CODE_BELOW = [...ANALYTE_TO_TYPE.keys()].map((analyte) => `${JLAC11_SYSTEM}|${analyte}`).join(",");
+
 const POSITIVE_PATTERN = /陽性|\(\+\)|positive|reactive/i;
 const NEGATIVE_PATTERN = /陰性|\(-\)|negative|non-?reactive/i;
 

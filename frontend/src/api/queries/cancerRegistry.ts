@@ -22,7 +22,7 @@ export interface ConditionCandidates {
 }
 
 /**
- * ICD-10 のトークン(system|code)に当たる病名(開始日が from〜to)。疑い・否定・誤記と看護問題は除く。
+ * ICD-10 のトークン(system|code の前方一致)に当たる病名(開始日が from〜to)。疑い・否定・誤記と看護問題は除く。
  * 院内がん登録・感染症の発生届が共用する。
  */
 export async function fetchConditionCandidates(
@@ -44,7 +44,7 @@ export async function fetchConditionCandidates(
   let truncated = false;
   for (let i = 0; i < tokens.length; i += CODE_CHUNK) {
     const params = new URLSearchParams(base);
-    params.set("code", tokens.slice(i, i + CODE_CHUNK).join(","));
+    params.set("code:below", tokens.slice(i, i + CODE_CHUNK).join(","));
     const page = await searchAllPages<fhir4.Condition>("Condition", params, { ...CONDITION_PAGING, strict: true, signal });
     for (const match of page.matches) if (match.id) conditions.set(match.id, match);
     truncated ||= page.truncated;

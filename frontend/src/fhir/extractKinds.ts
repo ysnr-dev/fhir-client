@@ -225,9 +225,9 @@ export const EXTRACT_KIND_DEFS: { [K in ExtractKind]: ExtractKindDef<RecordOf[K]
       const range = resolvePeriod(leaf.period, today);
       return {
         resourceType: "Condition",
-        paramsList: withCodes(leaf.codes ?? [], (code) => {
+        paramsList: withCodes(leaf.codes ?? [], (code, modifier) => {
           const params = new URLSearchParams();
-          params.set("code", code);
+          params.set(`code${modifier}`, code);
           if ((leaf.clinical_status ?? []).length) params.set("clinical-status", (leaf.clinical_status ?? []).join(","));
           params.set("verification-status:not", "entered-in-error,refuted");
           excludeNursingProblems(params);

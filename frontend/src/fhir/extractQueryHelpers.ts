@@ -668,16 +668,13 @@ function detailCells(leaf: ExtractLeaf, record: ExtractRecord): (string | number
 export const ICD10_SYSTEM = "http://jpfhir.jp/fhir/core/mhlw/CodeSystem/ICD10-2013-full";
 
 /**
- * ICD10 の入力を検索に使うコードに広げる。上流の token は完全一致なので、3 桁(E11)は
- * 4 桁の細分類(E110〜E119)も足す。病名マスタの ICD10 はピリオド無しで持つ。
+ * ICD10 の入力を検索に使うコードにする。前方一致で探すので、3 桁(E11)は細分類(E110〜E119)にも当たる。
+ * 病名マスタの ICD10 はピリオド無しで持つ。
  */
-export function expandIcd10(input: string): ExtractCode[] {
+export function icd10Codes(input: string): ExtractCode[] {
   return input
     .split(/[\s,、]+/)
     .map((code) => code.trim().toUpperCase().replace(".", ""))
     .filter((code) => /^[A-Z]\d{2}\d?$/.test(code))
-    .flatMap((code) =>
-      code.length === 3 ? [code, ...Array.from({ length: 10 }, (_, i) => `${code}${i}`)] : [code],
-    )
-    .map((code) => ({ system: ICD10_SYSTEM, code, display: `ICD10 ${code}` }));
+    .map((code) => ({ system: ICD10_SYSTEM, code, display: `ICD10 ${code}`, below: true }));
 }

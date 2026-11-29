@@ -28,7 +28,7 @@ import {
   EXTRACT_ORDER_STAGES,
   EXTRACT_ORDER_TYPES,
   EXTRACT_VALUE_OPS,
-  expandIcd10,
+  icd10Codes,
   type AdmissionDateMode,
   type ExtractCode,
   type ExtractDrugClass,
@@ -262,7 +262,7 @@ export function ConditionCodes({ leaf, patch }: { leaf: ExtractLeaf; patch: Patc
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault();
-            patch({ codes: addCodes(codes, expandIcd10(icd10)) });
+            patch({ codes: addCodes(codes, icd10Codes(icd10)) });
             setIcd10("");
           }}
         />
@@ -270,9 +270,9 @@ export function ConditionCodes({ leaf, patch }: { leaf: ExtractLeaf; patch: Patc
       <button
         type="button"
         className="rp-card__compact-button"
-        disabled={expandIcd10(icd10).length === 0}
+        disabled={icd10Codes(icd10).length === 0}
         onClick={() => {
-          patch({ codes: addCodes(codes, expandIcd10(icd10)) });
+          patch({ codes: addCodes(codes, icd10Codes(icd10)) });
           setIcd10("");
         }}
       >

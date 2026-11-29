@@ -20,6 +20,7 @@ fhir-client のワークアラウンド調査で見つかった「fhir-server �
   期間で持つ有害事象(発現日〜回復日)を発現日で検索できるようにした。既存の記録を backfill する migration
   `20261008000001_backfill_observation_effective_period_start.rb` 付き）。
   2026-11-07（留置物管理の実装で C-28〜C-30 を追加。`docs/line-drain-design.md`）。
+  2026-11-29（上流が token の `:below` を実装し、ICD10 と感染症の検査結果の検索を寄せた）。
 - 実装済みの項目（日付のみ dateTime の受理、qualification[].identifier の索引化、
   Questionnaire canonical の一意制約、canonical `_include`、チェーン検索・`_sort`×`_include` の
   回帰 spec、プロブレム単位の絞り込み検索と `Observation.derived-from`、
@@ -108,10 +109,6 @@ fhir-client のパフォーマンス監査で「上流を直した方が効率�
   引いている件）: 投与日数は明細（`MedicationRequest.dispenseRequest.expectedSupplyDuration`）にあり、
   検索の主軸はヘッダ（`ServiceRequest`）なので、ヘッダ側に終端を持たせるには書き込み時に明細の
   最大値を写す必要がある。サーバーだけでは閉じないため、クライアントのデータ設計と合わせて別途判断する。
-- **検査結果コードの前方一致**（感染症判定の JLAC11 分析物コード 5 桁）: `code:below` の実装か
-  派生 token の索引が要る。患者あたりの検査結果は直近 N 件で足りており優先度が低い。
-  ただし病棟マップの感染症パネルは患者 5 人ずつ `_count=500` で引いており、画面でいちばん重い検索になっている
-  （2026-09-15 の再調査。`refactoring-plan.md` 第 2 段）。
 
 ---
 
@@ -385,6 +382,21 @@ Observation・Composition・Encounter など)を足した(migration 無し。`fo
 来歴・記録を指す Task が Bundle に入らないだけ(必須依存ではない)。通知一覧はまだ対象を id だけ持って
 カルテへ渡しており、`_include=Task:focus` で対象を添える形には寄せていない。
 
+## 2026-11-29 に対応済み
+
+### token の `:below`(コードの前方一致。旧・C-24 と C-10 の一部)
+
+`code:below=system|E11` のように、`resource_tokens` で引く token 型すべてでコードの前方一致が使える
+(system は完全一致。FHIR 仕様の階層の包含ではなく文字列の前方一致。前方一致用の索引を足す migration 付き)。
+**クライアントの次の検索が依存**: 上流が旧版だと、strict の検索(データ抽出・がん登録・発生届)は 400 になり、
+lenient の検索(感染症)は条件が黙殺されて検体検査の結果が全件返る。本番は fhir-server を先にデプロイ。
+
+- データ抽出の病名の ICD10(`icd10Codes`)。条件のコードに `below: true` を持たせ、`code:below=` で引く。
+  3 桁を 4 桁に広げた完全一致のコードを持つ保存済みの条件は、そのまま完全一致で動く。
+- 院内がん登録と感染症の発生届の候補(`fetchConditionCandidates`)。
+- 感染症の判定に使う検査結果(`useLabInfectionResults`・`useInfectionsForPatients`)。分析物コード 5 桁の
+  前方一致で引くので、患者の検体検査の結果を 500 件ずつ読むのをやめ、一覧の塊も 5 人から 50 人にした。
+
 ## 2026-09-27 に対応済み
 
 ### `Encounter.appointment` 検索と `_include` / `_revinclude`
@@ -443,11 +455,6 @@ Observation・Composition・Encounter など)を足した(migration 無し。`fo
 - **望ましいサーバー機能**: MedicationRequest に order-type の派生列(ヘッダの category を書き込み時に写す)か、
   `based-on` のチェーンを SQL のサブクエリで解く。
 
-### C-24. token の前方一致(ICD10 の `:below` 相当)
-
-- **現状**: データ抽出の病名の ICD10 は完全一致なので、3 桁を 4 桁の細分類まで画面で広げて送っている(`expandIcd10`)。
-- **望ましいサーバー機能**: token の `:below`(前方一致)。C-10 と同じ機能で解ける。
-
 ### C-25. 件数の内訳の operation(group-by)
 
 - **現状**: データ抽出の内訳(性別 × 年齢階級、診療科別・月別)は患者を読んでから手元で数える。上流が返せる集計は
@@ -480,11 +487,12 @@ Observation・Composition・Encounter など)を足した(migration 無し。`fo
 ### C-10. token の前方一致（`code:below`）か、成分 YJ 7 桁の派生 token
 
 - **現状**: マルチチャートの「追う薬剤」の行は、期間内の処方・注射を全部読んでから YJ コードの先頭 7 桁
-  （成分）で手元照合している（`chartDefinitionHelpers.ts` の `codingsMatchDrug`）。感染症パネルの
-  JLAC11 分析物コード 5 桁の前方一致（上の「見送り」）も同じ機能で解ける。
-- **望ましいサーバー機能**: token の `:below`（前方一致）か、MedicationRequest / ServiceRequest の
-  `medication` に成分 7 桁の派生 token を索引する。
-- **影響範囲**: チャートの薬剤の行（処方帯を出していないときの転送量）、感染症パネル。優先度は中。
+  （成分）で手元照合している（`chartDefinitionHelpers.ts` の `codingsMatchDrug`）。
+- **上流**: token の `:below`（前方一致）は 2026-11-29 に実装済み。ヘッダ（ServiceRequest）を
+  `_has:MedicationRequest:based-on:code:below=` で絞れる。
+- **クライアントで使っていない理由**: 薬剤の行は処方帯・薬歴タブと同じ検索にしてキャッシュを分け合っている
+  （`usePatientChartPrescriptions`）。薬剤で絞ると別の検索になり、帯や薬歴も開いているときは読み込みが増える。
+  処方帯を出していないときだけ絞る形にするかは未判断。優先度は低。
 
 ### C-11. `Condition.abatement-date`（R4 標準）
 

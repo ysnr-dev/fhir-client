@@ -24,6 +24,7 @@ import { excludeHealthMaintenanceFlags } from "../../fhir/healthMaintenanceHelpe
 import { referenceId } from "../../fhir/shared";
 import {
   HAS_LAB_MAPPED_TYPES,
+  INFECTION_LAB_CODE_BELOW,
   INFECTION_TYPE_SYSTEM,
   type InfectionRow,
   summarizeInfections,
@@ -171,8 +172,6 @@ const PATIENT_CHUNK = 50;
 
 /** 手入力の感染症だけが持つ種類コード(system だけ指定して引く)。 */
 const MANUAL_INFECTION_CODE = `${INFECTION_TYPE_SYSTEM}|`;
-/** 検査結果は 1 人あたりの件数が多いので、塊を小さくして _count の上限に当たりにくくする。 */
-const LAB_PATIENT_CHUNK = 5;
 
 /** 複数患者の有効な注意(Flag)。患者 id → Flag[]。 */
 export function useFlagsForPatients(patientIds: string[]) {
@@ -219,7 +218,7 @@ export function useAllergiesForPatients(patientIds: string[]) {
 
 /**
  * 複数患者の感染症(手入力 + 検査由来)。患者 id → 陽性の行。
- * 検査由来は患者ごとに新しい順で上限までしか見ないので、古い陽性は落ちることがある
+ * 検査由来は感染症の検査結果だけを塊ごとに新しい順で上限まで見る
  * (患者帯と同じ INFECTION_LAB_COUNT の考え方を塊単位にしたもの)。
  */
 export function useInfectionsForPatients(patientIds: string[]) {
@@ -247,10 +246,11 @@ export function useInfectionsForPatients(patientIds: string[]) {
       fetchByPatientChunks<fhir4.Observation>(
         "Observation",
         key.split(","),
-        LAB_PATIENT_CHUNK,
+        PATIENT_CHUNK,
         "subject",
         (params) => {
           params.set("category", "laboratory");
+          params.set("code:below", INFECTION_LAB_CODE_BELOW);
           params.set("_sort", "-date");
         },
         (observation) => referenceId(observation.subject?.reference),
@@ -533,21 +533,20 @@ export function useManualInfections(patientId: string | undefined) {
   return { ...query, observations };
 }
 
-/** 感染症の判定に読む検体検査の結果の件数。新しい順にこの件数まで見る。 */
+/** 感染症の判定に読む検査結果の件数。新しい順にこの件数まで見る。 */
 const INFECTION_LAB_COUNT = 500;
 
 /**
  * 感染症の判定に使う検体検査の結果。
  *
- * 感染症かどうかは JLAC11 の分析物コード(先頭 5 桁)で決まるが、上流の
- * コード検索は完全一致なので前方一致で引けない。材料・測定法の違いを展開すると
- * 1 種類で数百コードになり URL に入らないため、患者の検体検査の結果を新しい順に
- * まとめて引き、分析物コードの突き合わせは画面側で行う(summarizeInfections)。
+ * 感染症かどうかは JLAC11 の分析物コード(先頭 5 桁)で決まるので、分析物コードの
+ * 前方一致(`code:below`)で引く。どの種類の結果かは画面側で決める(summarizeInfections)。
  */
 export function useLabInfectionResults(patientId: string | undefined, enabled: boolean) {
   const params = new URLSearchParams();
   if (patientId) params.set("subject", `Patient/${patientId}`);
   params.set("category", "laboratory");
+  params.set("code:below", INFECTION_LAB_CODE_BELOW);
   params.set("_count", String(INFECTION_LAB_COUNT));
   params.set("_sort", "-date");
 

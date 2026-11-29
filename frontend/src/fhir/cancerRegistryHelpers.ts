@@ -70,14 +70,9 @@ export function isCancerRegistryCondition(condition: fhir4.Condition): boolean {
   return isCancerRegistryIcd10(conditionIcd10(condition));
 }
 
-/**
- * 登録対象の病名を引く `code=` のトークン。上流の token 検索は完全一致なので、3 桁は 4 桁の細分類
- * (末尾 0〜9)まで広げる(データ抽出の expandIcd10 と同じ手)。
- */
+/** 登録対象の病名を引く `code:below=`(前方一致)のトークン。 */
 export function cancerRegistryIcd10Tokens(): string[] {
-  return CANCER_REGISTRY_ICD10_PREFIXES.flatMap((prefix) =>
-    prefix.length === 3 ? [prefix, ...Array.from({ length: 10 }, (_, i) => `${prefix}${i}`)] : [prefix],
-  ).map((code) => `${ICD10_SYSTEM}|${code}`);
+  return CANCER_REGISTRY_ICD10_PREFIXES.map((prefix) => `${ICD10_SYSTEM}|${prefix}`);
 }
 
 /** 「C187」→「C18.7」。3 桁はそのまま。 */

@@ -1,9 +1,9 @@
 import { NURSING_PROBLEM_CODE } from "../../fhir/conditionHelpers";
-import type { ExtractCode } from "../../fhir/extractQueryHelpers";
+import { codeSearches, type ExtractCode } from "../../fhir/extractQueryHelpers";
 import { fetchMissingPatients, searchExtractRecords, subjectIdOf, useRecordExtract } from "./extractRecords";
 
 // 病名の抽出(docs/data-extract-design.md §20)。病名(Condition。看護問題は除く)を開始日か登録日の期間で引く。
-// 病名・ICD10 を選んだら 100 件ずつ code= で引いて合わせる。区分(保険病名 / プロブレム / 既往歴)と疑いは上流が絞る。
+// 病名・ICD10 を選んだら 100 件ずつ code=(ICD10 は前方一致の code:below=)で引いて合わせる。区分(保険病名 / プロブレム / 既往歴)と疑いは上流が絞る。
 
 const CODE_CHUNK = 100;
 const CATEGORY_SYSTEM = "http://terminology.hl7.org/CodeSystem/condition-category";
@@ -73,12 +73,11 @@ export async function fetchConditionExtract(
   if (criteria.to) base.append(dateParam, `le${criteria.to}`);
   base.set("_sort", criteria.dateField === "recorded" ? "-recorded-date" : "-onset-date");
 
-  const tokens = [...new Set(criteria.codes.map((c) => `${c.system}|${c.code}`))];
   const searches: URLSearchParams[] = [];
-  if (tokens.length === 0) searches.push(base);
-  for (let i = 0; i < tokens.length; i += CODE_CHUNK) {
+  if (criteria.codes.length === 0) searches.push(base);
+  for (const search of codeSearches(criteria.codes, CODE_CHUNK)) {
     const params = new URLSearchParams(base);
-    params.set("code", tokens.slice(i, i + CODE_CHUNK).join(","));
+    params.set(`code${search.modifier}`, search.value);
     searches.push(params);
   }
 

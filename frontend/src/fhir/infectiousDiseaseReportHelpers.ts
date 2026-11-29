@@ -154,16 +154,10 @@ export function notifiableDiseaseOf(condition: fhir4.Condition): NotifiableDisea
   return notifiableDiseaseOfIcd10(conditionIcd10(condition));
 }
 
-/** 届出対象の病名を引く `code=` のトークン(3 桁は 4 桁の細分類まで広げる)。 */
+/** 届出対象の病名を引く `code:below=`(前方一致)のトークン。 */
 export function notifiableIcd10Tokens(): string[] {
-  const codes = new Set<string>();
-  for (const disease of NOTIFIABLE_DISEASES) {
-    for (const prefix of disease.icd10) {
-      codes.add(prefix);
-      if (prefix.length === 3) for (let i = 0; i < 10; i += 1) codes.add(`${prefix}${i}`);
-    }
-  }
-  return [...codes].map((code) => `${ICD10_SYSTEM}|${code}`);
+  const prefixes = new Set(NOTIFIABLE_DISEASES.flatMap((disease) => disease.icd10));
+  return [...prefixes].map((prefix) => `${ICD10_SYSTEM}|${prefix}`);
 }
 
 export function deadlineLabel(disease: NotifiableDisease): string {
