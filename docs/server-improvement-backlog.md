@@ -21,6 +21,8 @@ fhir-client のワークアラウンド調査で見つかった「fhir-server �
   `20261008000001_backfill_observation_effective_period_start.rb` 付き）。
   2026-11-07（留置物管理の実装で C-28〜C-30 を追加。`docs/line-drain-design.md`）。
   2026-11-29（上流が token の `:below` を実装し、ICD10 と感染症の検査結果の検索を寄せた）。
+  同日、C-10(canonical)・C-17〜C-19・C-21〜C-23・C-25〜C-30 を上流に実装し、カルテ印刷の削除履歴・退院時診断・
+  入退院文書の検索を寄せた。
 - 実装済みの項目（日付のみ dateTime の受理、qualification[].identifier の索引化、
   Questionnaire canonical の一意制約、canonical `_include`、チェーン検索・`_sort`×`_include` の
   回帰 spec、プロブレム単位の絞り込み検索と `Observation.derived-from`、
@@ -384,6 +386,26 @@ Observation・Composition・Encounter など)を足した(migration 無し。`fo
 
 ## 2026-11-29 に対応済み
 
+### 検索・履歴・集計の追加(旧・C-10(canonical)・C-17〜C-19・C-21〜C-23・C-25〜C-30)
+
+上流に次を足した(migration は Task の期限の列と、canonical の前方一致用の索引)。**本番は fhir-server を先にデプロイ**。
+
+| 旧番号 | 上流の機能 | クライアント |
+|---|---|---|
+| C-27 | 型レベル `_history` の `_deleted=true`(いま削除されているリソースの版だけ) | **追随済み**。カルテ印刷の「履歴を印刷」(`readKartePrintDeleted`)が、回答・バイタル・有害事象を `_deleted=true` で読む。バイタルは、消えた値の測定に残りがあるかを `identifier` で確かめる(`readSurvivingVitalEntries`)。記録とオーダーは、編集で外した回答を拾うため従来どおり全版を読む。**上流が旧版だと 400** |
+| C-17 | `_include=Composition:entry` | **追随済み**。`fetchDischargeDiagnoses` が 1 往復になった。上流が旧版なら病名を別に読む(従来の 2 往復) |
+| C-10 | canonical の検索は、版を省いた値がすべての版に当たる(`questionnaire=<url>`) | **追随済み**。入退院文書の作成状況(`bedManagement.ts`)の、版ごとの canonical を並べる回避をやめた。**上流が旧版だと版付きの回答が黙って落ちる** |
+| C-18 | 同上(版を省いた `questionnaire=` で版違いをまとめて引ける) | 未追随。カルテの種別絞り込みは手元で絞ったまま |
+| C-22 | boolean の `:not`(`active:not=false`) | 変更不要。データ抽出の患者属性の条件がそのまま通る |
+| C-23 | 0..* 参照のチェーン・`_has` を SQL の結合で解く(参照先が 50 件を超えるとき) | 変更不要。`MedicationRequest?based-on.category=` がそのまま速くなる |
+| C-26 | Task の `due`(`restriction.period.end`)。`due=lt<今日>&_summary=count`、`_sort=due` | 未追随。検査結果フォローと文書作成の督促は手元で並べ・数えたまま |
+| C-25 | `GET /{Type}/$count-by?by=<検索パラメータ>[,<もう 1 つ>]&<検索条件>`。token・列を持つ reference・日付(月 / 日 / 年)・boolean ごとの件数 | 未追随。未完了記録一覧の担当者 × 種別の件数(`Task/$count-by?by=owner,code`)が候補。データ抽出の内訳は患者の集合を手元で作ってから数えるので、そのままでは置き換わらない。プロキシは型レベルの operation をそのまま通す |
+| C-19 | `Observation?performer=` と `_include` / `_revinclude` | 未追随(パス評価の「個人」絞り込み) |
+| C-21 | `Composition?event-detail=ServiceRequest/{id}` と `_revinclude=Composition:event-detail` | 未追随(回診記録モーダルの一覧) |
+| C-28 | `Procedure?focal-device=` と `_include` / `_revinclude=Procedure:focal-device` | 未追随。留置物台帳は `display` の写しで足りている |
+| C-29 | `Observation?device=` / `focus=` と `_revinclude` | 未使用 |
+| C-30 | `Provenance:target` の対象に Device | 未使用 |
+
 ### token の `:below`(コードの前方一致。旧・C-24 と C-10 の一部)
 
 `code:below=system|E11` のように、`resource_tokens` で引く token 型すべてでコードの前方一致が使える
@@ -414,75 +436,6 @@ lenient の検索(感染症)は条件が黙殺されて検体検査の結果が�
   で予約を同時に読む。
 
 ## 優先度 C: 個別の検索パラメータ・仕様適合（残り）
-
-### C-27. 型レベル `_history` を「いま削除されているもの」に絞る
-
-- **現状**: カルテ印刷の「履歴を印刷」は、期間内に削除した記録を探すため、タイムラインと同じ条件の型レベル
-  `_history` を全ページ読み、最後の版が削除のものを画面で拾っている(`api/queries/kartePrint.ts` の
-  `readKartePrintDeleted`)。残っているリソースの版もすべて返るので、バイタルの多い入院患者で期間を長く取ると
-  500 件 × 10 ページの上限に当たる(当たったら欠けていることを出す)。
-- **望ましいサーバー機能**: 条件付きの型レベル `_history` に、削除済みのリソースだけを対象にするパラメータ
-  (例: `_deleted=true`)。最後の版だけを返す指定(`_list=last` のようなもの)があればさらに軽い。
-
-### C-28. Procedure の `focal-device` 検索と `_include=Procedure:focal-device`
-
-- **現状**: 留置物台帳(`docs/line-drain-design.md`)は挿入の Procedure が `focalDevice.manipulated` で
-  Device(管の種別・製品・サイズ・ロット)を指すが、上流は `focalDevice` を索引していない。一覧・カード・経過表が Device を
-  引き直さずに済むよう、Device の内容を `manipulated.display` に写している(編集フォームだけ `Device/{id}` を read)。
-- **望ましいサーバー機能**: `Procedure?focal-device=Device/{id}`(ローカル名でよい)と `_include=Procedure:focal-device`。
-  `Device?_revinclude=Procedure:focal-device` も効くとロット・製品からの逆引き(回収時)ができる。
-- **影響範囲**: 写しの `display` は表示のために残す。
-
-### C-29. Observation の `device` / `focus` 検索
-
-- **現状**: 刺入部観察の Observation は留置の Procedure を `partOf` で指している(上流に `part-of` の検索と `_revinclude` があるため)。
-  R4 標準の `device`(Observation.device)と `focus` は索引が無い。
-- **望ましいサーバー機能**: `Observation?device=` / `Observation?focus=` と対応する `_revinclude`。
-- **影響範囲**: 今の `partOf` で足りているので急がない。Device を直接指す記録(デバイスの点検など)を持つときに要る。
-
-### C-30. `Provenance:target` の対象に Device
-
-- **現状**: `_revinclude=Provenance:target` の対象型に Device が無い(`search_references.rb`)。Device を target にした来歴は
-  書けるが、Device 側から 0 件になる。留置台帳は来歴を付けていない(記録者は `performer`)ので今は影響しない。
-- **望ましいサーバー機能**: 対象型に Device を足す。
-- **影響範囲**: 将来 Device を単独で更新する操作(UDI 台帳)に来歴を付けるとき。
-
-### C-23. MedicationRequest のオーダー種別(処方 / 注射)の索引
-
-- **現状**: データ抽出の「処方・注射」の区分は `MedicationRequest?based-on.category=order-type|prescription` の
-  チェーンで引いている(区別はヘッダ ServiceRequest の category にしか無い)。0..* 参照のチェーンは内側の id を
-  Ruby に取り出す作りなので、オーダーの多い施設では遅くなりうる(開発データでは 0.1〜0.2 秒)。
-- **望ましいサーバー機能**: MedicationRequest に order-type の派生列(ヘッダの category を書き込み時に写す)か、
-  `based-on` のチェーンを SQL のサブクエリで解く。
-
-### C-25. 件数の内訳の operation(group-by)
-
-- **現状**: データ抽出の内訳(性別 × 年齢階級、診療科別・月別)は患者を読んでから手元で数える。上流が返せる集計は
-  `_summary=count` の総数と `$distinct-dates?count=true` の日付ごとの件数だけ。
-- **望ましいサーバー機能**: 検索条件 + 集計キー(code / 性別 / 月など)で件数を返す operation。該当が多い統計
-  (部門の月報など)を患者を読まずに出せる。
-
-### C-26. Task の期限(`restriction.period`)の検索と並べ替え
-
-- **現状**: 検査結果フォロー(`docs/result-followup-design.md`)は、フォロー推奨の未対応を全件読んでから画面で期限順に並べ、
-  ホームのカードの期限超過の件数も手元で数える。文書作成の督促(`document-due`)の期限超過も表示時に判定している。
-- **望ましいサーバー機能**: `restriction.period.end` の索引と、それを引く検索パラメータ(ローカルの `due` など)。
-  `due=lt<今日>&_summary=count` で期限超過を数え、`_sort=due` で並べられる。
-
-### C-17. `Composition:entry` の `_include`
-
-- **現状**: `dpcForm1.ts` の `fetchDischargeDiagnoses` が退院時サマリーを引いてから病名を別に読む(2 往復)。
-- **望ましいサーバー機能**: `search_references.rb` に Composition の `entry`(`nested_path` は既にある)。
-
-### C-18. QuestionnaireResponse の `questionnaire` を版を問わず突き合わせる
-
-- **現状**: カルテの種別絞り込み(テンプレート単位)は版違いを同じテンプレートとして扱うため、手元で絞る。
-- **望ましいサーバー機能**: uri の `:below`、または版を落とした `questionnaire-url` の派生列。
-
-### C-19. `Observation.performer` の検索
-
-- **現状**: パス評価の「個人」絞り込みは記録者で手元で絞る(評価は全件読んでいるので実害は小さい)。
-  ほかの記録の「個人」は 2026-10-04 に上流の検索へ寄せた。
 
 ### C-10. token の前方一致（`code:below`）か、成分 YJ 7 桁の派生 token
 
@@ -577,17 +530,6 @@ lenient の検索(感染症)は条件が黙殺されて検体検査の結果が�
 - **影響範囲**: カルテのパスタブ（2 往復 → 1）と看護の実施記録。詳細は `refactoring-plan.md` 第 2 段。
 
 
-### C-10. canonical 検索で版を省いた url が版付きの値に当たらない
-
-- **現状**: `QuestionnaireResponse?questionnaire=<url>`(版なし)が、`questionnaire` に `<url>|1.0.0` を持つ回答に
-  当たらない(2026-10-10 に開発環境で確認。`<url>|1.0.0` で引くと当たる)。R4 の canonical 検索は、版を省いた値で
-  すべての版に当たる決まり(Search §3.1.1.5.6 "Canonical References")。
-- **望ましいサーバー機能**: canonical 型の検索パラメータで、版を省いた値は `url` 部分の一致にする
-  (`|` 以降を比較しない)。
-- **影響範囲**: 入退院文書の作成状況(施設設定の入院診療計画書のテンプレートは版を持たない url)。いまは
-  `Questionnaire?url=` で版を引き、版ごとの canonical をカンマで並べて回避している
-  (`api/queries/bedManagement.ts` の `templateCanonicals`)。テンプレートの版を上げるたびに件数が増えるだけで壊れはしない。
-
 ### C-20. 救急搬送の件数を年度で数える検索(Encounter の来院方法・`encounter-ambulance`・入院日)
 
 - **現状**: 看護必要度の救急患者応需係数(`docs/nursing-acuity-design.md` §9)は、年度(4 月〜翌 3 月)の
@@ -599,24 +541,6 @@ lenient の検索(感染症)は条件が黙殺されて検体検査の結果が�
   `encounter-ambulance` 拡張の検索パラメータ、入院日(`period.start`)だけで引く検索。あれば `_summary=count` で
   年度の件数を 2 往復で取れる。
 - **影響範囲**: 看護必要度の集計・届出タブ(係数を算入する区分があるとき)。件数の上書きは施設設定で補える。
-
-### C-21. `Composition.event.detail` の検索(チーム依頼の回診記録)
-
-- **現状**: チーム依頼の回診記録(`docs/care-team-design.md` §3)は経過記録の Composition で、`event[0].detail` に
-  依頼の ServiceRequest を持つ。上流は `event` を索引していないので、依頼の回診記録の一覧は患者の回診記録
-  (`category=…|team-round`)を引いて手元で `event.detail` を見ている。他科依頼の回答も同じ事情で、依頼側に
-  ローカル拡張のキャッシュを持っている。
-- **望ましいサーバー機能**: `Composition?event-detail=ServiceRequest/{id}`(ローカル名でよい)と
-  `_revinclude=Composition:event-detail`。
-- **影響範囲**: 回診記録モーダルの一覧(患者 1 人ぶんなので件数は有限)。依頼側のキャッシュ拡張は表示のために残す。
-
-### C-22. `Patient?active:not=false` が strict で弾かれる
-
-- **現状**: データ抽出の患者属性の条件(年齢・性別)は `Patient?birthdate=…&active:not=false` を strict で引くが、
-  上流が `Unsupported search parameter 'active'` を返す(2026-10-10 に開発環境で確認。`active` は boolean の
-  検索パラメータとして定義されているので、`:not` 修飾子が boolean に効いていない)。
-- **望ましいサーバー機能**: boolean 型の検索パラメータに `:not` を許す(`active:not=false` = active が true か未設定)。
-- **影響範囲**: データ抽出の患者属性の条件(スクリーニングで年齢を条件にできない)。
 
 ## 長期（アーキテクチャ）
 

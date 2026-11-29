@@ -177,6 +177,8 @@ async function fetchDischargeDiagnoses(encounterId: string): Promise<fhir4.Condi
   params.set("type", DISCHARGE_SUMMARY_TYPE_SEARCH);
   params.set("_count", "5");
   params.set("_sort", "-date");
+  // サマリーの section が挙げる病名を同じ応答で受け取る。
+  params.set("_include", "Composition:entry");
   const { data: bundle } = await searchResource<fhir4.Composition>("Composition", params);
   const summary = resourcesOfType<fhir4.Composition>(bundle, "Composition")[0];
   const ids = (
@@ -187,6 +189,10 @@ async function fetchDischargeDiagnoses(encounterId: string): Promise<fhir4.Condi
     .filter((id): id is string => Boolean(id));
   if (!ids.length) return [];
 
+  const included = resourcesOfType<fhir4.Condition>(bundle, "Condition").filter((c) => ids.includes(c.id ?? ""));
+  if (included.length === ids.length) return included;
+
+  // 上流が _include=Composition:entry を返さないとき(旧版)は病名を別に読む。
   const conditionParams = new URLSearchParams();
   conditionParams.set("_id", ids.join(","));
   const { data: conditions } = await searchResource<fhir4.Condition>("Condition", conditionParams);

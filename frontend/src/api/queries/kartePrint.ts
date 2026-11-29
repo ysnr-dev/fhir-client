@@ -27,6 +27,7 @@ import {
 } from "../../fhir/karteTimeline";
 import { DEFAULT_KARTE_CARD_ORDER, sortKarteDayItems } from "../../fhir/karteCardOrderHelpers";
 import { deleteRecordsByTarget, type DeleteRecord } from "../../fhir/provenanceHelpers";
+import { VITAL_ENTRY_SYSTEM, vitalEntryId } from "../../fhir/vitalHelpers";
 import { readTypeHistory } from "../fhirClient";
 import { hasNextPage, searchAllPages } from "./core";
 import {
@@ -192,15 +193,45 @@ async function readDeleteRecords(references: string[]): Promise<Map<string, Dele
   return deleteRecordsByTarget(provenances);
 }
 
+/** 型レベルの履歴を、いま削除されているリソースの版だけに絞る条件(上流の `_deleted=true`)。 */
+function deletedOnly(params: URLSearchParams): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.set("_deleted", "true");
+  return next;
+}
+
+/**
+ * 削除されたバイタルが属する測定のうち、まだ残っている値がある測定の id。測定の一部だけを消した
+ * (編集で項目を外した)ものは削除した測定として出さないので、残りがあるかを確かめる。
+ */
+async function readSurvivingVitalEntries(patientId: string, entryIds: string[]): Promise<Set<string>> {
+  const surviving = new Set<string>();
+  for (const chunk of chunks([...new Set(entryIds.filter(Boolean))], HISTORY_ID_CHUNK)) {
+    const params = new URLSearchParams();
+    params.set("patient", `Patient/${patientId}`);
+    params.set("identifier", chunk.map((id) => `${VITAL_ENTRY_SYSTEM}|${id}`).join(","));
+    params.set("_elements", "identifier");
+    const result = await searchAllPages<fhir4.Observation>("Observation", params, {
+      page: PRINT_HISTORY_PAGE,
+      maxPages: PRINT_HISTORY_MAX_PAGES,
+      complete: true,
+    });
+    for (const observation of result.matches) surviving.add(vitalEntryId(observation));
+  }
+  return surviving;
+}
+
 async function readKartePrintDeleted(patientId: string, from: string, to: string): Promise<KartePrintDeleted> {
   const criteria = kartePrintCriteria(patientId, from, to);
+  // 記録とオーダーは、残っているものの版も見る(編集で外した回答を拾うため)。回答・バイタル・有害事象は
+  // 削除したものだけで足りるので、上流で絞って読む。
   const [notes, orders, undatedOrders, responses, vitals, adverseEvents] = await Promise.all([
     readTypeHistoryPages("Composition", criteria.notes),
     readTypeHistoryPages("ServiceRequest", criteria.orders),
     readTypeHistoryPages("ServiceRequest", criteria.undatedOrders),
-    readTypeHistoryPages("QuestionnaireResponse", criteria.responses),
-    readTypeHistoryPages("Observation", criteria.vitals),
-    readTypeHistoryPages("Observation", criteria.adverseEvents),
+    readTypeHistoryPages("QuestionnaireResponse", deletedOnly(criteria.responses)),
+    readTypeHistoryPages("Observation", deletedOnly(criteria.vitals)),
+    readTypeHistoryPages("Observation", deletedOnly(criteria.adverseEvents)),
   ]);
 
   // 確定前の下書きは記録になる前のものなので出さない。
@@ -229,7 +260,15 @@ async function readKartePrintDeleted(patientId: string, from: string, to: string
   const questionnaires = await readQuestionnaires(
     deletedResponses.map((state) => state.resource as fhir4.QuestionnaireResponse),
   );
-  const deletedVitals = deletedVitalObservations(finalStates(vitals.versions));
+  const vitalStates = finalStates(vitals.versions);
+  const survivingEntries = await readSurvivingVitalEntries(
+    patientId,
+    [...vitalStates.values()].map((state) => vitalEntryId(state.resource as fhir4.Observation)),
+  );
+  for (const [reference, state] of vitalStates) {
+    if (survivingEntries.has(vitalEntryId(state.resource as fhir4.Observation))) vitalStates.delete(reference);
+  }
+  const deletedVitals = deletedVitalObservations(vitalStates);
   const deletedAdverseEvents = deletedStates(finalStates(adverseEvents.versions));
 
   const deleted = [...deletedNotes, ...deletedHeaders, ...deletedResponses, ...deletedVitals, ...deletedAdverseEvents];

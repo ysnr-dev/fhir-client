@@ -44,16 +44,6 @@ export function useEncountersInRange(from: string, to: string) {
   });
 }
 
-/** テンプレートの url に対する canonical(版を省いたものと、登録されている版ごとのもの)。 */
-async function templateCanonicals(url: string): Promise<string[]> {
-  const params = new URLSearchParams();
-  params.set("url", url);
-  params.set("_elements", "url,version");
-  const { matches } = await searchAllPages<fhir4.Questionnaire>("Questionnaire", params, { page: 100, maxPages: 1 });
-  const versioned = matches.filter((q) => q.version).map((q) => `${url}|${q.version}`);
-  return [url, ...new Set(versioned)];
-}
-
 // 1 回の検索に載せる入院・患者の数(URL が長くなりすぎないように分ける)。
 const DOCUMENT_CHUNK = 40;
 
@@ -95,9 +85,8 @@ export function useAdmissionDocumentResources(
         params.set("_elements", "id,status,type,category,encounter,attester,date,subject");
         return searchAllPages<fhir4.Composition>("Composition", params, paging);
       });
-      // 回答は版付きの canonical を持ち、上流の questionnaire 検索は版を省いた url で版付きに当たらない
-      // (server-improvement-backlog.md)。テンプレートの版を引いて、版ごとの canonical を並べて引く。
-      const canonicals = (await Promise.all(templates.map(templateCanonicals))).flat();
+      // 回答は版付きの canonical を持つ。版を省いた url で引くと、上流がすべての版に当てる。
+      const canonicals = templates;
       const responseSearches = canonicals.length
         ? chunks(patients, DOCUMENT_CHUNK).map((chunk) => {
             const params = new URLSearchParams();
