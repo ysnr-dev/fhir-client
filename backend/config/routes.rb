@@ -357,6 +357,8 @@ Rails.application.routes.draw do
     resources :advisory_override_reasons, only: %i[index show create update destroy]
     resources :advisory_events, only: :create
     resources :advisory_rules, only: %i[index show create update destroy]
+    # 施設が定義する初期値式の変数(docs/features/templates.md)。
+    resources :populate_variables, only: %i[index show create update destroy]
     # 処方監査の介入種別(docs/rx-verification-design.md §4.1)。
     resources :pharmacist_intervention_types, only: %i[index show create update destroy]
     resources :line_drain_types, only: %i[index show create update destroy]

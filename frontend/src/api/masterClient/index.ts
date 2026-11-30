@@ -53,6 +53,7 @@ export * from "./nursingAssignment";
 export * from "./nursingAcuity";
 export * from "./oralExam";
 export * from "./advisory";
+export * from "./populateVariable";
 export * from "./pharmacy";
 export * from "./lineDrain";
 export * from "./itemLayout";

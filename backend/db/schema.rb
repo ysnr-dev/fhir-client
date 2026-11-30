@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -2419,6 +2419,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_000002) do
     t.datetime "updated_at", null: false
     t.index ["member_item_code"], name: "index_master_physio_set_items_on_member_item_code"
     t.index ["set_item_code", "member_item_code"], name: "index_physio_set_items_on_set_and_member", unique: true
+  end
+
+  create_table "master_populate_variables", force: :cascade do |t|
+    t.string "code", null: false
+    t.string "name", null: false
+    t.boolean "enabled", default: true, null: false
+    t.integer "display_order"
+    t.string "kind", null: false
+    t.string "questionnaire_url"
+    t.string "link_id"
+    t.string "scope"
+    t.string "attr"
+    t.text "expression"
+    t.text "description"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["code"], name: "index_master_populate_variables_on_code", unique: true
   end
 
   create_table "master_postal_codes", force: :cascade do |t|

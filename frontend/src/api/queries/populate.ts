@@ -4,7 +4,8 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { RESULT_ITEM_SYSTEM } from "../../fhir/labResultHelpers";
 import { collectLabCodes, populateLabRow } from "../../fhir/populateLab";
 import type { PatientCaution } from "../masterClient";
-import { usePatientCautions } from "../masterQueries";
+import { usePatientCautions, usePopulateVariables } from "../masterQueries";
+import { answerTargetKey, resolveCustomReferences } from "../../fhir/populateCustomVariables";
 import { HAS_LAB_MAPPED_TYPES, summarizeInfections } from "../../fhir/infectionHelpers";
 import {
   LINE_DRAIN_POPULATE_VARIABLES,
@@ -73,6 +74,8 @@ const VITAL_COUNT = 50;
  * 初期回答はフォームのマウント時に一度だけ確定するので、呼び出し側は isLoading が
  * 落ちてから buildPopulateContext に渡す。
  */
+const NO_EXPRESSIONS: readonly string[] = [];
+
 export function usePopulateSources(
   patientId: string | undefined,
   options: {
@@ -90,7 +93,14 @@ export function usePopulateSources(
     encounterId?: string;
   } = {},
 ) {
-  const expressions = options.expressions;
+  // 施設の変数。式の変数は中の式が読む元データも要るので、参照の判定には中の式を足したものを使う。
+  const customVariables = usePopulateVariables();
+  const customVariableItems = customVariables.items;
+  const custom = useMemo(
+    () => resolveCustomReferences(options.expressions ?? NO_EXPRESSIONS, customVariableItems),
+    [options.expressions, customVariableItems],
+  );
+  const expressions = custom.expressions;
   const labCodes = useMemo(() => collectLabCodes(expressions ?? []), [expressions]);
   const cancer = useMemo(() => usesVariables(expressions ?? [], CANCER_POPULATE_VARIABLES), [expressions]);
   const surgery = useMemo(() => usesVariables(expressions ?? [], SURGERY_POPULATE_VARIABLES), [expressions]);
@@ -420,6 +430,47 @@ export function usePopulateSources(
     enabled: admissionAnswers && Boolean(answersEncounterId),
   });
 
+  // ---- 施設の変数が読む回答(式が参照するときだけ。テンプレートと範囲ごとに最新の 1 件) ----
+  const answerTargets = useMemo(() => {
+    const targets = new Map<string, { url: string; scope: string }>();
+    for (const variable of custom.referenced) {
+      if (variable.kind !== "answer" || !variable.questionnaire_url) continue;
+      targets.set(answerTargetKey(variable), { url: variable.questionnaire_url, scope: variable.scope ?? "patient" });
+    }
+    return [...targets].map(([key, target]) => ({ key, ...target }));
+  }, [custom.referenced]);
+  const answerQueries = useQueries({
+    queries: answerTargets.map(({ url, scope }) => {
+      const params = new URLSearchParams();
+      params.set("patient", `Patient/${patientId}`);
+      // 版なしの url はどの版の回答にも一致する。
+      params.set("questionnaire", url);
+      params.set("status", "completed,amended");
+      if (scope === "encounter") params.set("encounter", `Encounter/${answersEncounterId}`);
+      params.set("_sort", "-authored");
+      params.set("_count", "1");
+      return {
+        queryKey: ["QuestionnaireResponse", "search", "populate-variable", patientId, url, scope, answersEncounterId],
+        queryFn: async () => {
+          const result = await searchResource<fhir4.QuestionnaireResponse>("QuestionnaireResponse", params, {
+            strict: true,
+          });
+          return resourcesOfType<fhir4.QuestionnaireResponse>(result.data, "QuestionnaireResponse")[0] ?? null;
+        },
+        enabled: Boolean(patientId) && (scope !== "encounter" || (Boolean(answersEncounterId) && !admission.isLoading)),
+      };
+    }),
+  });
+  const answerUpdatedKey = answerQueries.map((q) => q.dataUpdatedAt).join(",");
+  const customVariableSources = useMemo(
+    () => ({
+      variables: customVariableItems,
+      responses: Object.fromEntries(answerTargets.map(({ key }, index) => [key, answerQueries[index]?.data ?? null])),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [customVariableItems, answerTargets, answerUpdatedKey],
+  );
+
   const facility = useSelfOrganization();
   const session = useAuthSession();
   const practitionerId = session.data?.user?.practitioner_id ?? undefined;
@@ -450,6 +501,8 @@ export function usePopulateSources(
     queries.some((q) => q.isLoading) ||
     facility.isLoading ||
     labQueries.some((q) => q.isLoading) ||
+    customVariables.isLoading ||
+    answerQueries.some((q) => q.isLoading) ||
     cancerQueries.some((q) => q.isLoading) ||
     surgeryQueries.some((q) => q.isLoading) ||
     oralQueries.some((q) => q.isLoading) ||
@@ -544,6 +597,7 @@ export function usePopulateSources(
       oralFunctionObservations: oralFunction
         ? resourcesOfType<fhir4.Observation>(oralFunctionObservations.data?.data, "Observation")
         : undefined,
+      customVariables: customVariableSources,
     };
   }, [
     today,
@@ -596,6 +650,7 @@ export function usePopulateSources(
     rehabOrders.data,
     oralFunction,
     oralFunctionObservations.data,
+    customVariableSources,
   ]);
 
   return {
@@ -603,6 +658,8 @@ export function usePopulateSources(
     error:
       queries.find((q) => q.error)?.error ??
       labQueries.find((q) => q.error)?.error ??
+      customVariables.error ??
+      answerQueries.find((q) => q.error)?.error ??
       cancerQueries.find((q) => q.error)?.error ??
       surgeryQueries.find((q) => q.error)?.error ??
       oralQueries.find((q) => q.error)?.error ??

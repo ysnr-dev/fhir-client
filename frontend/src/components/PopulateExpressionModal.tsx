@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { LabResultItem } from "../api/masterClient";
-import { useLabResultItem } from "../api/masterQueries";
+import { useLabResultItem, usePopulateVariables } from "../api/masterQueries";
 import { POPULATE_EXPRESSION_OPTIONS, type PopulateExpressionOption } from "../fhir/populateContext";
 import {
   CONDITION_OPERATOR_LABELS,
@@ -16,6 +16,7 @@ import {
   parseLabExpression,
   type LabAttr,
 } from "../fhir/populateLab";
+import { CUSTOM_VARIABLE_GROUP, customVariableOptions } from "../fhir/populateCustomVariables";
 import { LabResultItemSearchModal } from "./LabResultItemSearchModal";
 import { Modal } from "./Modal";
 
@@ -23,6 +24,7 @@ import { Modal } from "./Modal";
 // テンプレート項目の初期値式を選ぶとき(onSelect)と、文書テンプレートに書く
 // プレースホルダーを調べるとき(placeholder)に使う。
 // 「検査項目の最新値」だけは結果項目と取り出す値を選んで式を組み立てる。
+// 施設が定義した変数(populateCustomVariables.ts)は一覧の末尾の分類に並べる。
 // 様式のチェック項目の条件(condition)では、選んだ変数に比較を足した条件式にする(populateCondition.ts)。
 
 interface PopulateExpressionModalProps {
@@ -83,9 +85,14 @@ export function PopulateExpressionModal({
   title,
   onClose,
 }: PopulateExpressionModalProps) {
+  const customVariables = usePopulateVariables().items;
   const options = useMemo(
-    () => (extraOptions?.length ? [...POPULATE_EXPRESSION_OPTIONS, ...extraOptions] : POPULATE_EXPRESSION_OPTIONS),
-    [extraOptions],
+    (): PopulateExpressionOption[] => [
+      ...POPULATE_EXPRESSION_OPTIONS,
+      ...(extraOptions ?? []),
+      ...customVariableOptions(customVariables),
+    ],
+    [extraOptions, customVariables],
   );
   const optionGroups = useMemo(() => optionGroupsOf(options), [options]);
   const currentCondition = condition ? parseConditionExpression(currentExpression) : null;
@@ -115,7 +122,9 @@ export function PopulateExpressionModal({
   const baseExpression = isLab ? (labCode ? labExpression(labCode, labAttr) : "") : selected.expression;
   const expression = condition ? conditionExpression({ base: baseExpression, operator, operand }) : baseExpression;
   const sample = isLab ? labSample(selectedLabItem, labAttr) : selected.sample;
-  const selectedPlaceholder = isLab ? `{{${expression}}}` : `{{${selected.label}}}`;
+  // 名前から式を引けるのは組み込みの変数だけなので、検査項目と施設の変数は式のまま書く。
+  const selectedPlaceholder =
+    isLab || selected.group === CUSTOM_VARIABLE_GROUP ? `{{${expression}}}` : `{{${selected.label}}}`;
 
   async function handleCopy() {
     await navigator.clipboard.writeText(selectedPlaceholder);
@@ -255,10 +264,14 @@ export function PopulateExpressionModal({
             </dd>
             <dt>説明</dt>
             <dd>{selected.description}</dd>
-            <dt>サンプル</dt>
-            <dd>
-              <pre className="populate-expression__sample">{sample}</pre>
-            </dd>
+            {sample && (
+              <>
+                <dt>サンプル</dt>
+                <dd>
+                  <pre className="populate-expression__sample">{sample}</pre>
+                </dd>
+              </>
+            )}
           </dl>
           <div className="populate-expression__actions">
             {placeholder && (

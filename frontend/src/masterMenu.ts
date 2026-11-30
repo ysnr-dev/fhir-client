@@ -40,6 +40,7 @@ export const MASTER_MENU: MasterMenuGroup[] = [
     label: "テンプレート",
     items: [
       { label: "テンプレート", to: "/questionnaires" },
+      { label: "変数", to: "/populate-variables" },
       { label: "帳票レイアウト", to: "/report-layouts" },
       { label: "文書テンプレート", to: "/document-templates" },
       { label: "シェーマ", to: "/schemas" },

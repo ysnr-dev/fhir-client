@@ -20,6 +20,7 @@ import { SmartAppsPage } from "./pages/SmartAppsPage";
 import { CdsServicesPage } from "./pages/CdsServicesPage";
 import { AdvisoryOverrideReasonPage } from "./pages/AdvisoryMasterPages";
 import { AdvisoryRulePage } from "./pages/AdvisoryRulePage";
+import { PopulateVariablePage } from "./pages/PopulateVariablePage";
 import { PharmacistInterventionTypePage } from "./pages/PharmacistInterventionTypePage";
 import { LineDrainTypePage } from "./pages/LineDrainTypePage";
 import { HolidayPage } from "./pages/HolidayPage";
@@ -433,6 +434,7 @@ function App() {
           <Route path="/radiotherapy-stop-reasons" element={<RadiotherapyStopReasonPage />} />
           <Route path="/advisory-override-reasons" element={<AdvisoryOverrideReasonPage />} />
           <Route path="/advisory-rules" element={<AdvisoryRulePage />} />
+          <Route path="/populate-variables" element={<PopulateVariablePage />} />
           <Route path="/pharmacist-intervention-types" element={<PharmacistInterventionTypePage />} />
           <Route path="/line-drain-types" element={<LineDrainTypePage />} />
           <Route path="/holidays" element={<HolidayPage />} />

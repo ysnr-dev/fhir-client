@@ -58,6 +58,7 @@ import { surgeryPopulateValues, type SurgeryPopulateSources } from "./populateSu
 import { lineDrainPopulateValues } from "./lineDrainHelpers";
 import { rehabOrderPopulateValue } from "./rehabOrderHelpers";
 import { oralFunctionPopulateValue } from "./populateOralFunction";
+import { withCustomVariables, type CustomVariableSources } from "./populateCustomVariables";
 import { codingBySystem, LOINC_SYSTEM } from "./shared";
 
 export interface PopulateSources {
@@ -120,6 +121,8 @@ export interface PopulateSources {
   rehabOrders?: fhir4.ServiceRequest[];
   /** 口腔機能の検査の Observation(新しい順)。式が %oralFunction を参照するときだけ揃う。 */
   oralFunctionObservations?: fhir4.Observation[];
+  /** 施設が定義した変数と、式が参照する変数の回答(populateCustomVariables.ts)。 */
+  customVariables?: CustomVariableSources;
 }
 
 /** 留置中の管の変数。参照するときだけ留置台帳を読む。 */
@@ -1574,7 +1577,7 @@ export function buildPopulateContext(sources: PopulateSources): Record<string, u
     ? summarizeRenal(sources.recentLabs, { age, gender: patient.gender, weight: body.weight?.value ?? null })
     : null;
 
-  return {
+  const context = {
     patient,
     patientNumber: patientNumberOf(patient) ?? "",
     age,
@@ -1628,4 +1631,5 @@ export function buildPopulateContext(sources: PopulateSources): Record<string, u
     ...surgeryPopulateValues(patient, sources.surgery),
     ...oralExamPopulateValues(sources.oralExam),
   };
+  return withCustomVariables(patient, context, sources.customVariables);
 }
