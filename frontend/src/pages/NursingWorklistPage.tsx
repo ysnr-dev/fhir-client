@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useEffect,
   useMemo,
   useRef,
@@ -120,6 +121,9 @@ export function NursingWorklistPage() {
 
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // 既定の開閉から切り替えた患者(ビューごと)。全指示は病棟で数百行になるので畳んだ状態を既定にし、
+  // 件数が絞られる未指示受け・実施予定は開いた状態を既定にする。
+  const [toggled, setToggled] = useState<Set<string>>(new Set());
   // 開いている対象は行そのものではなく id で覚え、読み直しのたびに引き直す。
   const [detailId, setDetailId] = useState<string | null>(null);
   // 実施入力を開いている患者。id で覚えて読み直しのたびに引き直す(detailId と同じ)。
@@ -304,9 +308,39 @@ export function NursingWorklistPage() {
   const groupName = (group: NursingOrderGroup): string => {
     if (group.kind === "observation") return "観察";
     if (group.kind === "free") return "その他";
+    // 第 1 階層は大半が「日常生活ケア」に入って区分けにならないので、第 2 階層(清潔ケア・排泄ケアなど)で出す。
     const l1 = levels.data?.levels.find((l) => l.code === group.level1Code);
-    return l1?.name ?? group.level1Code;
+    const l2 = l1?.children.find((c) => c.code === group.level2Code);
+    return l2?.name ?? l1?.name ?? group.level1Code;
   };
+
+  const isOpen = (patientId: string) =>
+    view === "all" ? toggled.has(openKey(view, patientId)) : !toggled.has(openKey(view, patientId));
+  const allOpen = groups.length > 0 && groups.every((group) => isOpen(group.patientId));
+
+  function toggleOpen(patientId: string) {
+    setToggled((prev) => {
+      const next = new Set(prev);
+      const key = openKey(view, patientId);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  /** 表に出ている患者をまとめて開く・畳む。 */
+  function toggleOpenAll() {
+    setToggled((prev) => {
+      const next = new Set(prev);
+      for (const group of groups) {
+        const key = openKey(view, group.patientId);
+        // 全指示は「入っていれば開く」、ほかのビューは「入っていれば畳む」。
+        if ((view === "all") === !allOpen) next.add(key);
+        else next.delete(key);
+      }
+      return next;
+    });
+  }
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -438,7 +472,7 @@ export function NursingWorklistPage() {
         <p>読み込み中...</p>
       ) : (
         <>
-          {pendingRows.length > 0 && (
+          {view !== "due" && pendingRows.length > 0 && (
             <div className="nursing-tab__accept">
               <span>指示受け待ち {pendingRows.length} 件</span>
               <button
@@ -460,17 +494,27 @@ export function NursingWorklistPage() {
           )}
 
           <div className="lab-worklist-wrap sticky-table-wrap">
-            <table className="lab-worklist sticky-table">
+            <table className="lab-worklist sticky-table nursing-worklist">
               <thead>
                 <tr>
-                  <th className="nursing-worklist__check"></th>
-                  <th className="lab-worklist__compact">区分</th>
+                  <th className="nursing-worklist__check">
+                    {groups.length > 0 && (
+                      <button
+                        type="button"
+                        className="nursing-worklist__toggle"
+                        aria-label={allOpen ? "すべて畳む" : "すべて開く"}
+                        title={allOpen ? "すべて畳む" : "すべて開く"}
+                        onClick={toggleOpenAll}
+                      >
+                        <span aria-hidden="true">{allOpen ? "▾" : "▸"}</span>
+                      </button>
+                    )}
+                  </th>
                   <th>指示内容</th>
                   <th className="lab-worklist__compact">頻度・条件</th>
-                  <th className="lab-worklist__compact">期間</th>
-                  <th className="lab-worklist__compact">指示医</th>
-                  <th className="lab-worklist__compact">指示受け</th>
                   <th className="lab-worklist__compact">本日</th>
+                  <th className="lab-worklist__compact">指示受け</th>
+                  <th className="nursing-worklist__origin">指示</th>
                   <th className="lab-worklist__actions sticky-table__fix-actions"></th>
                 </tr>
               </thead>
@@ -481,6 +525,8 @@ export function NursingWorklistPage() {
                     group={group}
                     view={view}
                     date={date}
+                    open={isOpen(group.patientId)}
+                    onToggleOpen={() => toggleOpen(group.patientId)}
                     groupName={groupName}
                     selected={selected}
                     pending={accept.isPending || revoke.isPending}
@@ -498,7 +544,7 @@ export function NursingWorklistPage() {
                 ))}
                 {groups.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="master-search__empty">
+                    <td colSpan={COLUMN_COUNT} className="master-search__empty">
                       {allRows.length === 0
                         ? "この日に効いている看護指示はありません。"
                         : view === "pending"
@@ -584,6 +630,42 @@ export function NursingWorklistPage() {
  */
 function roomOf(bedLabel: string): string {
   return bedLabel.split(" ")[0] ?? "";
+}
+
+/** 表の列数(チェック・指示内容・頻度条件・本日・指示受け・指示・操作)。 */
+const COLUMN_COUNT = 7;
+
+/** 開閉を覚えるキー。ビューごとに既定の開閉が違うので、ビューを含める。 */
+function openKey(view: View, patientId: string): string {
+  return `${view}:${patientId}`;
+}
+
+/** 区分の並び順。医師の自由記載(安静度・条件付きの指示)→ 観察 → 行為(コード順)。 */
+function groupOrderKey(group: NursingOrderGroup): string {
+  if (group.kind === "free") return "0";
+  if (group.kind === "observation") return "1";
+  return `2${group.level1Code}${group.level2Code}`;
+}
+
+/** 区分ごとにまとめる。区分の中は開始日順(カルテの指示簿タブと同じ)。 */
+function sectionsOf(rows: NursingWorklistRow[]): { key: string; rows: NursingWorklistRow[] }[] {
+  const byKey = new Map<string, NursingWorklistRow[]>();
+  for (const row of rows) {
+    const key = groupOrderKey(summarizeNursingOrder(row.order).group);
+    const list = byKey.get(key) ?? [];
+    list.push(row);
+    byKey.set(key, list);
+  }
+  return [...byKey.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, list]) => ({
+      key,
+      rows: list.sort((a, b) =>
+        summarizeNursingOrder(a.order).startDate.localeCompare(
+          summarizeNursingOrder(b.order).startDate,
+        ),
+      ),
+    }));
 }
 
 /** 患者の見出し行の選択キー。指示の行(指示の id)と重ならないようにする。 */
@@ -685,6 +767,8 @@ interface PatientGroupProps {
   group: PatientGroupData;
   view: View;
   date: string;
+  open: boolean;
+  onToggleOpen: () => void;
   groupName: (group: NursingOrderGroup) => string;
   selected: Set<string>;
   pending: boolean;
@@ -701,11 +785,14 @@ interface PatientGroupProps {
   rowProps: (key: string | undefined, className?: string) => ComponentProps<"tr">;
 }
 
-// 患者 1 人ぶん。見出し行に病室・氏名・未指示受け件数と「指示受け」を置く。
+// 患者 1 人ぶん。見出し行に病室・氏名を置き、右端に件数の要約と「実施入力」をそろえる。
+// 見出し行は表を送っても上に残る(1 人の指示が 10 件を超えると、誰の行か分からなくなるため)。
 function PatientGroup({
   group,
   view,
   date,
+  open,
+  onToggleOpen,
   groupName,
   selected,
   pending,
@@ -720,12 +807,38 @@ function PatientGroup({
   onRevoke,
   rowProps,
 }: PatientGroupProps) {
-  const rows = view === "pending" ? group.pendingRows : view === "due" ? group.dueRows : group.rows;
+  // 実施予定のビューでは指示受けをしない(チェックも帯も出さない)。
+  const selectable = view !== "due";
   const checkedCount = group.pendingRows.filter((row) =>
     selected.has(row.order.id ?? ""),
   ).length;
   const allChecked = group.pendingRows.length > 0 && checkedCount === group.pendingRows.length;
   const someChecked = checkedCount > 0;
+  const lateCount = group.rows.filter(
+    (row) => scheduleByOrderId.get(row.order.id ?? "")?.late,
+  ).length;
+  const name = group.patient ? displayName(group.patient) : "この患者";
+
+  const renderRow = (row: NursingWorklistRow, groupLabel?: string, nested = false) => (
+    <OrderRow
+      key={row.order.id}
+      row={row}
+      date={date}
+      groupLabel={groupLabel}
+      nested={nested}
+      selectable={selectable}
+      todayPerforms={performsByOrderId.get(row.order.id ?? "") ?? []}
+      schedule={scheduleByOrderId.get(row.order.id ?? "")}
+      nowMinutes={nowMinutes}
+      checked={selected.has(row.order.id ?? "")}
+      pending={pending}
+      onToggle={() => onToggle(row.order.id ?? "")}
+      onView={() => onView(row.order.id ?? "")}
+      onRevoke={() => onRevoke(row)}
+      rowProps={rowProps(group.patientId ? row.order.id : undefined)}
+    />
+  );
+  const labelOf = (row: NursingWorklistRow) => groupName(summarizeNursingOrder(row.order).group);
 
   return (
     <>
@@ -737,7 +850,7 @@ function PatientGroup({
       >
         {/* 患者ぶんをまとめて選ぶチェック。指示行のチェックと縦に揃える。 */}
         <th className="nursing-worklist__check">
-          {group.pendingRows.length > 0 && (
+          {selectable && group.pendingRows.length > 0 && (
             <input
               type="checkbox"
               checked={allChecked}
@@ -746,52 +859,70 @@ function PatientGroup({
                 if (el) el.indeterminate = !allChecked && someChecked;
               }}
               onChange={() => onTogglePatient(group.pendingRows, !allChecked)}
-              aria-label={`${group.patient ? displayName(group.patient) : "この患者"} の指示をまとめて選ぶ`}
+              aria-label={`${name} の指示をまとめて選ぶ`}
             />
           )}
         </th>
-        <th colSpan={8}>
-          <span className="nursing-worklist__room">{group.roomLabel || "-"}</span>
-          {group.patient ? (
-            <>
-              {/* カルテの指示簿タブを直接開く。 */}
-              <Link
-                className="nursing-worklist__name"
-                to={`/patients/${group.patient.id}/karte?tab=nursing`}
-                state={returnLinkState}
-              >
-                {displayName(group.patient)}
-              </Link>
-              <PatientKana patient={group.patient} />
-            </>
-          ) : (
-            <span className="nursing-worklist__name">{group.patientId || "-"}</span>
-          )}
-          {group.pendingRows.length > 0 && (
-            <span className="nursing-worklist__pending">
-              未指示受け {group.pendingRows.length} 件
+        <th colSpan={COLUMN_COUNT - 1}>
+          <div className="nursing-worklist__head">
+            <button
+              type="button"
+              className="nursing-worklist__toggle"
+              aria-expanded={open}
+              aria-label={`${name} の指示を${open ? "畳む" : "開く"}`}
+              onClick={onToggleOpen}
+            >
+              <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+            </button>
+            <span className="nursing-worklist__room">{group.roomLabel || "-"}</span>
+            {group.patient ? (
+              <>
+                {/* カルテの指示簿タブを直接開く。 */}
+                <Link
+                  className="nursing-worklist__name"
+                  to={`/patients/${group.patient.id}/karte?tab=nursing`}
+                  state={returnLinkState}
+                >
+                  {displayName(group.patient)}
+                </Link>
+                <PatientKana patient={group.patient} />
+              </>
+            ) : (
+              <span className="nursing-worklist__name">{group.patientId || "-"}</span>
+            )}
+            {/* 件数は患者ごとに同じ位置へ置く(0 のときも枠は残し、縦に追えるようにする)。 */}
+            <span className="nursing-worklist__summary">
+              <span className="nursing-worklist__total">全 {group.rows.length} 件</span>
+              <span className="nursing-worklist__pending">
+                {group.pendingRows.length > 0 && `未指示受け ${group.pendingRows.length}`}
+              </span>
+              <span className="nursing-worklist__late">{lateCount > 0 && `遅れ ${lateCount}`}</span>
+              <PatientRowButtons className="nursing-worklist__perform" onPerform={onPerform} />
             </span>
-          )}
-          <PatientRowButtons className="nursing-worklist__perform" onPerform={onPerform} />
+          </div>
         </th>
       </tr>
-      {rows.map((row) => (
-        <OrderRow
-          key={row.order.id}
-          row={row}
-          date={date}
-          groupName={groupName}
-          todayPerforms={performsByOrderId.get(row.order.id ?? "") ?? []}
-          schedule={scheduleByOrderId.get(row.order.id ?? "")}
-          nowMinutes={nowMinutes}
-          checked={selected.has(row.order.id ?? "")}
-          pending={pending}
-          onToggle={() => onToggle(row.order.id ?? "")}
-          onView={() => onView(row.order.id ?? "")}
-          onRevoke={() => onRevoke(row)}
-          rowProps={rowProps(group.patientId ? row.order.id : undefined)}
-        />
-      ))}
+      {open &&
+        (view === "due"
+          ? // 実施予定は遅れ → 次の予定が早い順のまま並べ、区分は行に添える。
+            group.dueRows.map((row) => renderRow(row, labelOf(row)))
+          : view === "pending"
+            ? // 件数が少ないので小見出しは置かず、区分の順に並べて区分を行に添える。
+              sectionsOf(group.pendingRows).flatMap((section) =>
+                section.rows.map((row) => renderRow(row, labelOf(row))),
+              )
+            : sectionsOf(group.rows).map((section) => (
+                <Fragment key={section.key}>
+                  <tr className="nursing-worklist__group">
+                    <th className="nursing-worklist__check" />
+                    <th colSpan={COLUMN_COUNT - 1} className="nursing-worklist__branch">
+                      {labelOf(section.rows[0])}
+                      <span className="nursing-worklist__group-count">{section.rows.length}</span>
+                    </th>
+                  </tr>
+                  {section.rows.map((row) => renderRow(row, undefined, true))}
+                </Fragment>
+              )))}
     </>
   );
 }
@@ -799,7 +930,9 @@ function PatientGroup({
 function OrderRow({
   row,
   date,
-  groupName,
+  groupLabel,
+  nested,
+  selectable,
   todayPerforms,
   schedule,
   nowMinutes,
@@ -812,7 +945,12 @@ function OrderRow({
 }: {
   row: NursingWorklistRow;
   date: string;
-  groupName: (group: NursingOrderGroup) => string;
+  /** 区分名。区分の小見出しを置かないビューで、指示内容に添える。 */
+  groupLabel?: string;
+  /** 区分の小見出しの下に置く行か(一段深く字下げする)。 */
+  nested: boolean;
+  /** 指示受けのチェックを出すか。 */
+  selectable: boolean;
   /** その日の実施記録(新しい順)。 */
   todayPerforms: NursingPerformDisplay[];
   /** 予定との突き合わせ。予定を持たない指示は slots が空。 */
@@ -828,7 +966,9 @@ function OrderRow({
 }) {
   const summary = summarizeNursingOrder(row.order);
   const taskStatus = nursingTaskStatus(row.task);
-  const acceptable = isPending(row);
+  const acceptable = selectable && isPending(row);
+  // 指示医は姓だけ出す(氏名は吹き出し)。毎行読む情報ではないので幅を取らせない。
+  const requesterFamily = summary.requesterName.split(/\s+/)[0] ?? "";
 
   return (
     <tr {...rowProps}>
@@ -842,25 +982,12 @@ function OrderRow({
           />
         )}
       </td>
-      <td className="lab-worklist__compact">{groupName(summary.group)}</td>
-      <td>
+      <td className={`nursing-worklist__branch${nested ? " nursing-worklist__branch--nested" : ""}`}>
         {summary.text}
+        {groupLabel && <span className="nursing-worklist__group-tag">{groupLabel}</span>}
         {summary.comment && <div className="nursing-tab__comment">{summary.comment}</div>}
       </td>
       <td className="lab-worklist__compact">{summary.frequency}</td>
-      <td className="lab-worklist__compact nursing-tab__period">
-        {nursingOrderPeriodLabel(summary, date)}
-      </td>
-      <td className="lab-worklist__compact">{summary.requesterName}</td>
-      <td className="lab-worklist__compact">
-        <span
-          className={`lab-worklist__status lab-worklist__status--${taskStatus}`}
-          // 受けた人は詳細で見る。列幅を取らないよう吹き出しに留める。
-          title={nursingTaskOwnerName(row.task) || undefined}
-        >
-          {nursingTaskStatusDisplay(taskStatus)}
-        </span>
-      </td>
       {/* その日にもう記録したか。期間型なので「実施済かどうか」は日ごとに見る。
           予定を持つ指示は「実施済/予定」の回数と、遅れていれば強調。予定の無い指示は
           最新の値を出し、複数回なら吹き出しに全部並べる。 */}
@@ -900,10 +1027,30 @@ function OrderRow({
               )}
             </>
           ) : (
-            <span className="order-select__muted">未</span>
+            // 予定を持たない指示(安静度・条件付きの指示)は、記録が無くてもやり残しではない。
+            <span className="nursing-worklist__none">-</span>
           )}
         </td>
       )}
+      <td className="lab-worklist__compact">
+        <span
+          className={
+            taskStatus === "cancelled"
+              ? "lab-worklist__status lab-worklist__status--cancelled"
+              : `lab-worklist__status nursing-worklist__status--${taskStatus}`
+          }
+          // 受けた人は詳細で見る。列幅を取らないよう吹き出しに留める。
+          title={nursingTaskOwnerName(row.task) || undefined}
+        >
+          {nursingTaskStatusDisplay(taskStatus)}
+        </span>
+      </td>
+      <td className="nursing-worklist__origin" title={summary.requesterName}>
+        {requesterFamily}{" "}
+        <span className={summary.endDate ? "nursing-worklist__ending" : undefined}>
+          {nursingOrderPeriodLabel(summary, date)}
+        </span>
+      </td>
       <td className="lab-worklist__actions sticky-table__fix-actions">
         <OrderRowButtons onView={onView} />
         {/* 中止は押し間違えると指示が消えるので一段畳む。内容の編集はカルテの右ペイン。 */}

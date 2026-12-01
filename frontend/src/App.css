@@ -19957,6 +19957,182 @@ button.meal-calendar__cell:hover {
   margin-left: 16px;
 }
 
+/* 病棟の指示簿の表。指示内容・頻度・本日・指示受けは中身の幅で左に詰め、余った幅は
+   右端の指示(指示医・期間)の列が受け取る(行を横に追う距離を短くする)。 */
+.nursing-worklist {
+  --nursing-worklist-head-h: 43px;
+}
+
+.lab-worklist .nursing-worklist__origin {
+  width: 100%;
+}
+
+/* 患者見出し行は列見出しのすぐ下に貼り付ける。1 人の指示が画面より長く続いても、
+   誰の指示を読んでいるかが残る。 */
+.nursing-worklist .nursing-worklist__patient th {
+  position: sticky;
+  top: var(--nursing-worklist-head-h);
+  z-index: 2;
+  font-weight: normal;
+}
+
+.nursing-worklist__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nursing-worklist__head .nursing-worklist__room {
+  min-width: 4.5em;
+  margin-right: 0;
+}
+
+/* 開閉の印。ボタンの枠を付けると見出し行が操作だらけに見えるので、印だけにする。 */
+.nursing-worklist__toggle {
+  --control-height: 20px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--text-h);
+  font-size: 16px;
+  line-height: 20px;
+}
+
+/* 件数の要約と実施入力は右端にそろえ、患者ごとに同じ位置へ置く。 */
+.nursing-worklist__summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+}
+
+.nursing-worklist__summary > span {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.nursing-worklist__total {
+  min-width: 4.5em;
+  color: var(--text);
+}
+
+.nursing-worklist__summary .nursing-worklist__pending {
+  min-width: 7em;
+  margin-left: 0;
+}
+
+.nursing-worklist__late {
+  min-width: 4em;
+  color: var(--lab-high);
+  font-weight: bold;
+}
+
+/* 指示の行の「表示」と同じ寸法にして、見出し行の高さを指示の行にそろえる。 */
+.nursing-worklist__summary .nursing-worklist__perform {
+  --control-height: 26px;
+  margin-left: 0;
+  padding: 2px 10px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* 区分の小見出し。患者見出しより一段控えめにし、行の罫線は引かない。 */
+.lab-worklist .nursing-worklist__group th {
+  padding: 8px 12px 2px;
+  border-bottom: none;
+  color: var(--text-h);
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.nursing-worklist__group-count {
+  margin-left: 6px;
+  color: var(--text);
+  font-weight: normal;
+}
+
+/* 患者 → 区分 → 指示の階層。患者の下は病室の位置まで字下げし、開閉の印から下ろした
+   縦線でその患者の範囲を示す。区分の下の指示はもう一段下げ、区分から縦線を下ろす。 */
+.nursing-worklist {
+  --nursing-worklist-guide-1: 15px;
+  --nursing-worklist-indent-1: 28px;
+  --nursing-worklist-guide-2: 31px;
+  --nursing-worklist-indent-2: 46px;
+}
+
+.lab-worklist .nursing-worklist__branch,
+.lab-worklist .nursing-worklist__group th.nursing-worklist__branch {
+  position: relative;
+  padding-left: var(--nursing-worklist-indent-1);
+}
+
+.lab-worklist .nursing-worklist__branch--nested {
+  padding-left: var(--nursing-worklist-indent-2);
+}
+
+/* チェックは行の 1 行目の文字と縦の中心をそろえる。指示の行のチェックは患者のチェックより
+   右へ下げ、患者ぶんをまとめて選ぶチェックの配下にあることを示す。 */
+.nursing-worklist .nursing-worklist__check input {
+  display: block;
+  height: 13px;
+  line-height: inherit;
+  margin-block: calc((1lh - 13px) / 2);
+}
+
+.lab-worklist.nursing-worklist td.nursing-worklist__check {
+  padding-left: 24px;
+  padding-right: 0;
+}
+
+.nursing-worklist__branch::before,
+.nursing-worklist__branch--nested::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  left: var(--nursing-worklist-guide-1);
+  border-left: 1px solid var(--border);
+}
+
+.nursing-worklist__branch--nested::after {
+  left: var(--nursing-worklist-guide-2);
+}
+
+/* 小見出しを置かないビューで指示内容に添える区分名。 */
+.nursing-worklist__group-tag {
+  margin-left: 8px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+/* 指示受け。対応が要る「待ち」を塗りつぶし、済んだものは枠も外して沈める。 */
+.nursing-worklist__status--requested {
+  color: var(--bg);
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.nursing-worklist__status--accepted {
+  padding-left: 0;
+  border-color: transparent;
+  color: var(--text);
+}
+
+.nursing-worklist__none {
+  color: var(--text);
+  opacity: 0.6;
+}
+
+/* 指示医と期間。毎行読む情報ではないので控えめに出し、終了日のある期間だけ本文の濃さにする。 */
+.lab-worklist td.nursing-worklist__origin {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.nursing-worklist__ending {
+  color: var(--text-h);
+}
+
 .nursing-worklist__pending {
   margin-left: 16px;
   color: var(--accent);
