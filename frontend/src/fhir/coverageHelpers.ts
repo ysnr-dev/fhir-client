@@ -1,36 +1,27 @@
 // 保険・公費(Coverage)の読み取り。
 //
-// 保険はレセコンが正本で、カルテからは登録しない。読む側だけを用意する。
+// 保険にはレセコンから取り込んだものと、カルテで登録したものがある。取り込んだものは
+// レセコンが正本で、カルテが書き換えるのは資格確認の項目(coverageFormHelpers.ts)だけ。
 // JP Core は 1 リソース 1 保険なので、「同時に使う保険の組」は class に入っている。
 
 /** カルテがレセコン連携で発行する識別子の名前空間。レセコンの製品名は入れない。 */
 const NAMESPACE = "http://fhir-client.local/integrations/receipt-computer";
 export const COVERAGE_CLASS_SYSTEM = `${NAMESPACE}/coverage-class`;
+/** レセコンから取り込んだ Coverage に付く identifier の体系。 */
+const COVERAGE_IDENTIFIER_SYSTEM = `${NAMESPACE}/coverage`;
 export const RECEPTION_COVERAGE_SET_URL = `${NAMESPACE}/StructureDefinition/reception-coverage-set`;
 /** 請求セット(同時に適用する保険の組)を表す class のコード。 */
 const BILLING_SET_CODE = "billing-set";
 
-const INSURED_SYMBOL_EXT =
-  "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_Coverage_InsuredPersonSymbol";
-const INSURED_NUMBER_EXT =
-  "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_Coverage_InsuredPersonNumber";
-const INSURED_SUBNUMBER_EXT =
-  "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_Coverage_InsuredPersonSubNumber";
+/** 保険者番号(公費では公費負担者番号)の体系。 */
+export const INSURER_NUMBER_SYSTEM = "urn:oid:1.2.392.100495.20.3.61";
 
-/** 画面に出す保険 1 件。 */
-export interface CoverageRow {
-  id: string;
-  name: string;
-  insurerNumber: string | null;
-  /** 記号・番号・枝番。公費では受給者番号を number に入れる。 */
-  symbol: string | null;
-  number: string | null;
-  branch: string | null;
-  copayPercent: number | null;
-  start: string | null;
-  end: string | null;
-  active: boolean;
-}
+export const INSURED_SYMBOL_EXT =
+  "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_Coverage_InsuredPersonSymbol";
+export const INSURED_NUMBER_EXT =
+  "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_Coverage_InsuredPersonNumber";
+export const INSURED_SUBNUMBER_EXT =
+  "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_Coverage_InsuredPersonSubNumber";
 
 /** 会計で選ぶ「請求セット」。キーはレセコンが採番した不透明な値。 */
 export interface CoverageSet {
@@ -39,7 +30,12 @@ export interface CoverageSet {
   memberIds: string[];
 }
 
-function extensionValue(coverage: fhir4.Coverage, url: string): string | null {
+/** レセコンから取り込んだ保険か。標準の項目はレセコンが上書きするので、カルテでは直さない。 */
+export function isImportedCoverage(coverage: fhir4.Coverage): boolean {
+  return (coverage.identifier ?? []).some((i) => i.system === COVERAGE_IDENTIFIER_SYSTEM);
+}
+
+export function extensionValue(coverage: fhir4.Coverage, url: string): string | null {
   const found = coverage.extension?.find((e) => e.url === url);
   return found?.valueString ?? null;
 }
@@ -62,22 +58,6 @@ export function coverageDisplayName(coverage: fhir4.Coverage): string {
 export function coverageCopayPercent(coverage: fhir4.Coverage): number | null {
   const quantity = coverage.costToBeneficiary?.find((c) => c.valueQuantity)?.valueQuantity;
   return typeof quantity?.value === "number" ? quantity.value : null;
-}
-
-export function coverageRow(coverage: fhir4.Coverage): CoverageRow {
-  return {
-    id: coverage.id ?? "",
-    name: coverageDisplayName(coverage),
-    insurerNumber: coverage.payor?.[0]?.identifier?.value ?? null,
-    symbol: extensionValue(coverage, INSURED_SYMBOL_EXT),
-    // 公費は記号・番号を持たず受給者番号(subscriberId)で表す。
-    number: extensionValue(coverage, INSURED_NUMBER_EXT) ?? coverage.subscriberId ?? null,
-    branch: extensionValue(coverage, INSURED_SUBNUMBER_EXT),
-    copayPercent: coverageCopayPercent(coverage),
-    start: coverage.period?.start ?? null,
-    end: coverage.period?.end ?? null,
-    active: coverage.status === "active",
-  };
 }
 
 /**

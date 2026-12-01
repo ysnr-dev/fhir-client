@@ -232,7 +232,8 @@ Flag
 | 同意 | 輸血同意/拒否・ACP/DNAR・臓器提供・病名告知の範囲・個人情報の第三者提供(eCS 同意) |
 
 ［導出］保険はレセプトと不可分で、資格確認(オンライン資格確認)の要件も絡むため、
-プロファイル画面では **登録済み保険の要約表示**に留め、登録・編集は別の設計書に切り出す。
+登録・編集の項目はオンライン資格確認の資格確認結果(OQS-IF-002)に合わせる
+(実装済み。`docs/features/patient-profile.md`「保険・公費」)。
 JP Core には `JP_Coverage` があるので表現はそれに合わせる。同意も同様に第 3 段階とし、
 それまでは Flag と診療記録で代替する。
 
@@ -257,7 +258,7 @@ Patient                     基本情報 + contact(連絡先) + communication + 
 `subject`(別名 `patient`)/ `encounter` / `author` / `date`(period)。`subject` が
 Patient を指す単一列参照なので、患者コンパートメント(`Patient/$everything`)にも自動で入る。
 
-［要確認］`Coverage` / `Consent` の扱いは未確認(それぞれ第 2 / 第 3 段階で確認する)。
+［要確認］`Consent` の扱いは未確認(第 3 段階で確認する)。
 
 ---
 

@@ -910,6 +910,241 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 出所の札(医事会計から取り込んだ保険)。 */
+.profile-list__origin {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+/* 保険・公費の区画。保険 1 件ごとに、保険証のカードとその保険の証の置き場を並べる。 */
+.coverage-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 使えなくなった保険の展開。見出しの行を押すと開く。 */
+.coverage-groups__past {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.coverage-groups__past summary {
+  cursor: pointer;
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.coverage-groups__past[open] summary {
+  margin-bottom: 8px;
+}
+
+.coverage-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.coverage-group__title {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* 証の置き場は種類ごとに 1 列。狭い幅(患者ドロワー)では縦に積む。 */
+.coverage-group__slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-rows: auto auto auto;
+  gap: 6px 8px;
+}
+
+/* 置き場は 使える証 / 操作 / 履歴 の 3 段。段を置き場どうしで共有して、
+   カードの高さと操作の位置をそろえる(履歴を開いても隣のカードは伸びない)。 */
+.coverage-slot {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+}
+
+.coverage-slot__current,
+.coverage-slot__past {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.coverage-slot__current > .coverage-card:last-child {
+  flex: 1;
+}
+
+.coverage-slot__actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* カードまわりの操作(編集・追加・履歴)。数が多いので、アイコンだけの小さいボタンにする。 */
+.rp-card__icon-button.coverage-icon-button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+
+/* 件数を添えるもの(履歴)。 */
+.rp-card__icon-button.coverage-icon-button--count {
+  width: auto;
+  gap: 4px;
+  padding: 0 7px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.coverage-icon-button[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* 証 1 枚。 */
+.coverage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.coverage-card p,
+.coverage-card dl,
+.coverage-card dd {
+  margin: 0;
+}
+
+/* 使えない証(期限切れ・失効、保険が使えないもの)。 */
+.coverage-card--muted {
+  opacity: 0.6;
+}
+
+.coverage-card__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.coverage-card__kind {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.coverage-card__state {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.coverage-card__action {
+  margin-left: auto;
+}
+
+/* まず読む値(保険の名称・負担割合・適用区分など)。 */
+.coverage-card__headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.coverage-card__headline-label {
+  margin-right: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+.coverage-card__empty {
+  opacity: 0.6;
+}
+
+/* 項目名と値の対。項目名の列は、そのカードで一番長い項目名の幅にそろえる。 */
+.coverage-card__items {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 8px;
+  font-size: 13px;
+}
+
+.coverage-card__item {
+  display: contents;
+}
+
+/* 横いっぱいのカードは項目を複数の列に並べる。 */
+.coverage-card--wide .coverage-card__items {
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 4px 24px;
+}
+
+.coverage-card--wide .coverage-card__item {
+  display: grid;
+  grid-template-columns: 8.5em 1fr;
+  gap: 8px;
+}
+
+.coverage-card--wide .coverage-card__item--full {
+  grid-column: 1 / -1;
+}
+
+.coverage-card__item dt {
+  opacity: 0.7;
+}
+
+.coverage-card__item dd {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* 保険・公費の登録フォーム。区画に分けない項目の並び(証の登録)。 */
+.coverage-form__fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+/* 医療券・調剤券の 1 件。 */
+.coverage-form__entry {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.coverage-form__entry-remove {
+  margin-left: auto;
+}
+
+.coverage-form__entry-add {
+  align-self: flex-start;
+}
+
+.prescription-form input.coverage-form__short {
+  width: 6em;
+}
+
 .profile-list__note {
   flex-basis: 100%;
   font-size: 12px;

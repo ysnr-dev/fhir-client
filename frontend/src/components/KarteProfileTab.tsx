@@ -4,6 +4,8 @@ import { useCurrentPractitioner } from "../api/authQueries";
 import { usePatientCautions } from "../api/masterQueries";
 import {
   useBloodType,
+  useCoverage,
+  useCreateCoverage,
   useCreateFlag,
   useDeleteInfection,
   useFlag,
@@ -14,6 +16,7 @@ import {
   useSaveBloodType,
   useSaveInfection,
   useSavePregnancy,
+  useUpdateCoverage,
   useUpdateFlag,
   useUpdatePatient,
 } from "../api/queries";
@@ -53,6 +56,15 @@ import {
   type PatientFormValues,
 } from "../fhir/patientHelpers";
 import { PatientForm } from "./PatientForm";
+import {
+  buildCoverage,
+  coverageKindOf,
+  parseCoverageForm,
+  type CoverageFormValues,
+  type CoverageKind,
+} from "../fhir/coverageFormHelpers";
+import { isImportedCoverage } from "../fhir/coverageHelpers";
+import { CoverageForm } from "./CoverageForm";
 import { ErrorBanner } from "./ErrorBanner";
 import { KarteCoverageSection } from "./KarteCoverageSection";
 import { FlagDetailPanel } from "./FlagDetailPanel";
@@ -99,7 +111,9 @@ type Mode =
   | { kind: "edit-antibody" }
   | { kind: "edit-transplant" }
   | { kind: "create-infection" }
-  | { kind: "edit-infection"; observationId: string };
+  | { kind: "edit-infection"; observationId: string }
+  | { kind: "create-coverage"; coverageKind: CoverageKind; parentId?: string }
+  | { kind: "edit-coverage"; coverageId: string };
 
 // 入力途中のフォームは URL に載せない(復元しても入力内容は戻らないため)ので、
 // 登録・編集はこのコンポーネントの状態で持つ(karteUrl.ts 冒頭の方針)。
@@ -115,6 +129,8 @@ type FormMode =
       | { kind: "edit-transplant" }
       | { kind: "create-infection" }
       | { kind: "edit-infection" }
+      | { kind: "create-coverage" }
+      | { kind: "edit-coverage" }
     >
   | null;
 
@@ -130,6 +146,8 @@ const MODE_TITLES: Record<Mode["kind"], string> = {
   "edit-transplant": "造血幹細胞移植後の血液型",
   "create-infection": "感染症の登録",
   "edit-infection": "感染症の編集",
+  "create-coverage": "保険・公費の登録",
+  "edit-coverage": "保険・公費の編集",
 };
 
 interface KarteProfileTabProps {
@@ -149,6 +167,9 @@ export function KarteProfileTab({ patientId, view, onViewChange, onOpenDay, onEd
   const [section, setSection] = useState<SectionKey>(() =>
     view.startsWith(CAUTION_VIEW_PREFIX) ? "caution" : "basic",
   );
+
+  // 保険・公費の区画で開いているタブ(保険 / 医療扶助)。登録・編集から戻っても同じタブを開く。
+  const [coverageKind, setCoverageKind] = useState<CoverageKind>("insurance");
 
   // 戻る・進むで表示対象が変わったら、開いていたフォームは畳む。
   useEffect(() => setForm(null), [view]);
@@ -201,6 +222,15 @@ export function KarteProfileTab({ patientId, view, onViewChange, onOpenDay, onEd
             observationId={mode.observationId}
             onSaved={backToList}
           />
+        ) : mode.kind === "create-coverage" ? (
+          <CoverageCreateForm
+            patientId={patientId}
+            coverageKind={mode.coverageKind}
+            parentId={mode.parentId}
+            onSaved={backToList}
+          />
+        ) : mode.kind === "edit-coverage" ? (
+          <CoverageEditForm patientId={patientId} coverageId={mode.coverageId} onSaved={backToList} />
         ) : (
           <EditForm patientId={patientId} flagId={mode.flagId} onSaved={backToList} />
         )}
@@ -231,8 +261,13 @@ export function KarteProfileTab({ patientId, view, onViewChange, onOpenDay, onEd
           onEdit={() => setForm({ kind: "edit-patient" })}
         />
       ) : section === "coverage" ? (
-        // 保険は医事会計が正本なので参照だけ。取り込み済みの Coverage を見せる。
-        <KarteCoverageSection patientId={patientId} />
+        <KarteCoverageSection
+          patientId={patientId}
+          kind={coverageKind}
+          onKindChange={setCoverageKind}
+          onCreate={(kind, parentId) => setForm({ kind: "create-coverage", coverageKind: kind, parentId })}
+          onEdit={(coverageId) => setForm({ kind: "edit-coverage", coverageId })}
+        />
       ) : section === "encounters" ? (
         <EncounterHistorySection patientId={patientId} onOpenDay={onOpenDay} />
       ) : section === "referrals" ? (
@@ -611,6 +646,106 @@ function InfectionEditForm({
           onDelete={observationId ? handleDelete : undefined}
           deleting={deleteInfection.isPending}
         />
+      )}
+    </>
+  );
+}
+
+function CoverageCreateForm({
+  patientId,
+  coverageKind,
+  parentId,
+  onSaved,
+}: {
+  patientId: string;
+  coverageKind: CoverageKind;
+  /** 証を足す先の保険。 */
+  parentId?: string;
+  onSaved: () => void;
+}) {
+  const createCoverage = useCreateCoverage();
+
+  function handleSubmit(values: CoverageFormValues) {
+    createCoverage.mutate(buildCoverage(values, patientId, coverageKind, undefined, parentId), {
+      onSuccess: onSaved,
+    });
+  }
+
+  return (
+    <CoverageForm
+      kind={coverageKind}
+      onSubmit={handleSubmit}
+      submitting={createCoverage.isPending}
+      submitError={createCoverage.error}
+    />
+  );
+}
+
+/**
+ * 保険・公費の編集。レセコンから取り込んだ保険は、資格確認の項目だけを書き換える
+ * (ほかの項目はレセコンが正本で、再取込のたびに上書きされる)。
+ */
+function CoverageEditForm({
+  patientId,
+  coverageId,
+  onSaved,
+}: {
+  patientId: string;
+  coverageId: string;
+  onSaved: () => void;
+}) {
+  const { data: result, isLoading, error: loadError } = useEditSnapshot(useCoverage(coverageId), coverageId);
+  const updateCoverage = useUpdateCoverage();
+  const [conflict, setConflict] = useState(false);
+
+  const coverage = result?.data;
+  // 別患者の保険を更新すると beneficiary が書き換わり、付け替わってしまう。
+  const patientMismatch = isPatientMismatch(patientId, coverage?.beneficiary);
+  const error =
+    loadError ?? (patientMismatch ? new Error("指定された保険は別の患者のものです。") : undefined);
+
+  function handleSubmit(values: CoverageFormValues) {
+    if (!coverage || !result?.etag || patientMismatch) return;
+    setConflict(false);
+    updateCoverage.mutate(
+      { coverage: buildCoverage(values, patientId, coverageKindOf(coverage), coverage), etag: result.etag },
+      {
+        onSuccess: onSaved,
+        onError: (err) => {
+          if (err instanceof FhirError && err.status === 412) setConflict(true);
+        },
+      },
+    );
+  }
+
+  return (
+    <>
+      <ErrorBanner error={error} />
+
+      {conflict && (
+        <div className="error-banner" role="alert">
+          <p className="error-banner__line error-banner__line--error">
+            この保険は他の操作によって更新されています。画面を再読込してから再度編集してください。
+          </p>
+        </div>
+      )}
+
+      {isLoading ? (
+        <p>読み込み中...</p>
+      ) : (
+        coverage &&
+        !patientMismatch && (
+          <CoverageForm
+            kind={coverageKindOf(coverage)}
+            initialValues={parseCoverageForm(coverage)}
+            onSubmit={handleSubmit}
+            submitting={updateCoverage.isPending}
+            submitError={conflict ? undefined : updateCoverage.error}
+            submitLabel="更新"
+            editing
+            imported={isImportedCoverage(coverage)}
+          />
+        )
       )}
     </>
   );

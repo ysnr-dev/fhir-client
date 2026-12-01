@@ -22,6 +22,7 @@ export * from "./notification";
 export * from "./resultFollowup";
 export * from "./referral";
 export * from "./micro";
+export * from "./coverage";
 export * from "./dischargeSummary";
 export * from "./broughtMedication";
 export * from "./patientProfile";

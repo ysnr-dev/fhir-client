@@ -78,6 +78,30 @@ RSpec.describe Integrations::ReceiptComputer::CoverageImporter do
                                                  "status:not" => "cancelled", "_count" => "100" }]])
   end
 
+  # 資格確認の項目はカルテの持ち物。レセコンの内容で上書きしても消さない。
+  it "keeps the 資格確認 extension the カルテ wrote on the 保険 it overwrites" do
+    qualification = { "url" => described_class::QUALIFICATION_EXT_URL,
+                      "extension" => [{ "url" => "cardClassification", "valueCode" => "01" }] }
+    stale = { "url" => "http://example.test/other", "valueString" => "x" }
+    store.existing = [existing("ins-1").merge("extension" => [stale, qualification]), existing("pub-1")]
+
+    import(coverage(key: "ins-1"), coverage(key: "pub-1", kind: :public))
+
+    written, untouched = store.transactions.first.map { |e| e["resource"] }
+    expect(written["extension"]).to include(qualification)
+    expect(written["extension"]).not_to include(stale)
+    expect(Array(untouched["extension"]).map { |e| e["url"] }).not_to include(described_class::QUALIFICATION_EXT_URL)
+  end
+
+  # カルテで登録した保険は連携の identifier を持たない。取り消しの対象にしない。
+  it "leaves the 保険 registered in the カルテ alone" do
+    manual = { "resourceType" => "Coverage", "id" => "cov-manual", "status" => "active" }
+    store.existing = [manual]
+
+    expect(import(coverage(key: "ins-1"))).to eq(imported: 1, cancelled: 0)
+    expect(store.transactions.first.map { |e| e["request"]["url"] }).not_to include("Coverage/cov-manual")
+  end
+
   it "sends nothing when there is nothing to write" do
     expect(import).to eq(imported: 0, cancelled: 0)
     expect(store.transactions).to be_empty

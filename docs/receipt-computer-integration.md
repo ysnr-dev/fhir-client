@@ -29,6 +29,9 @@
 | 病名 | カルテ → レセコン | レセコン側 |
 | 診療行為(会計) | カルテ → レセコン | レセコン側 |
 
+保険・各種の証・医療扶助はカルテからも登録できる(資格確認の結果を手で写す用途)。カルテで登録した Coverage は
+連携の identifier を持たないので、取り込みは上書きも失効もしない。請求セットにも入らない。
+
 カルテ側の患者登録・受付は塞がない。時間外・レセコン停止時・入院など、レセコンを
 通らない受付の経路を潰さないため。同じ患者番号ならレセコン取り込み時に合流する。
 
@@ -125,6 +128,10 @@ send_diagnoses(patient_number:, date:, department_code:, coverage_set_key:, diag
 | `payor` | 保険者番号の論理参照。Organization は作らない |
 | `period` | `Certificate_StartDate` / `_ExpiredDate` |
 | `costToBeneficiary` | 外来負担割合(百分率) |
+
+取り込みは Coverage を丸ごと書き直すが、カルテが書き足した資格確認の項目
+(extension `http://fhir-client.local/StructureDefinition/coverage-qualification`)だけは、
+今ある Coverage から引き継ぐ。項目の中身は `docs/features/patient-profile.md`「保険・公費」。
 
 `external_key` は保険の内容から作るハッシュ。日レセは保険・公費に外部から引ける ID を
 持たないため。証の内容が変われば別の保険として登録し直される(実際に別の資格なので正しい)。
