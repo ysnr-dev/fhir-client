@@ -34,8 +34,10 @@ export function LabOrderCardBody({
           <ul className="karte-rp__medicines">
             {group.entries.map((entry) => (
               <li key={entry.item.code}>
-                <span className="karte-rp__medicine-name">{entry.item.name}</span>
-                <LabOutsourceBadge organizations={entryOutsourceOrganizations(entry)} />
+                <span className="karte-rp__medicine-name">
+                  {entry.item.name}
+                  <LabOutsourceBadge organizations={entryOutsourceOrganizations(entry)} />
+                </span>
                 {entry.members.length > 0 && (
                   <span className="karte-rp__comment">{`（${memberSummary(entry.members)}）`}</span>
                 )}
