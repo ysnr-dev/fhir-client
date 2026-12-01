@@ -122,8 +122,6 @@ function DocumentCreateBody({
   // null の間は、開くときに指定されたテンプレート(あれば)を選んでおく。
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  // null の間はテンプレートから決まる既定の表示名を使う。
-  const [title, setTitle] = useState<string | null>(null);
   const [date, setDate] = useState(today());
   const [message, setMessage] = useState<string | null>(null);
   const [building, setBuilding] = useState(false);
@@ -159,7 +157,7 @@ function DocumentCreateBody({
   const isForm = template?.kind === "form";
   const file = useDocumentTemplateFile(isForm ? undefined : template);
   const extension = template ? (isForm ? ".pdf" : extensionOf(template.file_name)) : "";
-  const fileTitle = title ?? (template ? `${template.name}${extension}` : "");
+  const fileTitle = template ? `${template.name}${extension}` : "";
 
   const kind = useMemo(
     () => (template && !isForm && file.data ? officeTemplateKindOf(template.file_name, file.data) : null),
@@ -211,16 +209,13 @@ function DocumentCreateBody({
         setMessage(`${formatFileSize(PATIENT_FILE_MAX_BYTES)}を超える文書は保存できません。`);
         return;
       }
-      // 表示名はダウンロード時のファイル名になるので、拡張子が無ければ補う。
-      const name = fileTitle.trim() || template.name;
-      const fileName = extensionOf(name) === extension ? name : `${name}${extension}`;
       const contentType = OFFICE_CONTENT_TYPES[kind];
       const blob = new Blob([bytes as BlobPart], { type: contentType });
-      const dataUrl = await readFileAsDataUrl(new File([blob], fileName, { type: contentType }));
+      const dataUrl = await readFileAsDataUrl(new File([blob], fileTitle, { type: contentType }));
 
       const result = await createFiles.mutateAsync({
         drafts: [
-          { key: crypto.randomUUID(), title: fileName, contentType, size: bytes.length, dataUrl },
+          { key: crypto.randomUUID(), title: fileTitle, contentType, size: bytes.length, dataUrl },
         ],
         patientId,
         date,
@@ -231,14 +226,14 @@ function DocumentCreateBody({
         practitionerId: practitionerId ?? undefined,
         practitionerName: practitioner ? practitionerDisplayName(practitioner) : undefined,
         documentType: { code: template.code, name: template.name },
-        extraEntries: fee.extraEntries({ items: feeItems, date, title: fileName }),
+        extraEntries: fee.extraEntries({ items: feeItems, date, title: fileTitle }),
       });
       if (result.errors.length > 0) {
         setMessage(result.errors.join(" "));
         return;
       }
       // 保存できてから渡す(カルテに無い文書が手元にだけ残らないように)。
-      downloadBlob(blob, fileName);
+      downloadBlob(blob, fileTitle);
       onSaved();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "文書を作成できませんでした。");
@@ -272,25 +267,15 @@ function DocumentCreateBody({
           value={templateId}
           onChange={(id) => {
             setPickedId(id);
-            setTitle(null);
             setMessage(null);
           }}
           label="テンプレート"
         />
+        <label>
+          診療日
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </label>
       </div>
-
-      {template && (
-        <div className="karte-file-form__fields">
-          <label className="document-create__title">
-            表示名
-            <input type="text" value={fileTitle} onChange={(e) => setTitle(e.target.value)} />
-          </label>
-          <label>
-            診療日
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
-        </div>
-      )}
 
       {template && isForm && patient && (
         <DocumentFormEntry
@@ -335,7 +320,7 @@ function DocumentCreateBody({
         </table>
       )}
 
-      {!isForm && (
+      {template && !isForm && (
         <div className="karte-file-form__actions">
           <button
             type="button"
@@ -601,7 +586,6 @@ function DocumentFormDraftPanel({
   const response = responseQuery.data?.data;
   const saved = response ? documentDraftOfResponse(response) : null;
   const template = templates.data?.find((item) => item.code === saved?.templateCode);
-  const [title, setTitle] = useState<string | null>(null);
   const [date, setDate] = useState<string | null>(null);
 
   const loading = responseQuery.isLoading || templates.isLoading;
@@ -615,7 +599,6 @@ function DocumentFormDraftPanel({
     else if (saved && !template) notice = "この文書のテンプレートが見つかりません。";
     else if (template && template.kind !== "form") notice = "このテンプレートは様式ではありません。";
   }
-  const currentTitle = title ?? saved?.title ?? "";
   const currentDate = date ?? (saved?.date || today());
 
   return (
@@ -628,10 +611,6 @@ function DocumentFormDraftPanel({
       {!notice && saved && template && draft && patientResult?.data && (
         <>
           <div className="karte-file-form__fields">
-            <label className="document-create__title">
-              表示名
-              <input type="text" value={currentTitle} onChange={(e) => setTitle(e.target.value)} />
-            </label>
             <label>
               診療日
               <input type="date" value={currentDate} onChange={(e) => setDate(e.target.value)} />
@@ -641,7 +620,7 @@ function DocumentFormDraftPanel({
             patientId={patientId}
             patient={patientResult.data}
             template={template}
-            title={currentTitle}
+            title={saved.title}
             date={currentDate}
             draft={draft}
             onSaved={onSaved}
@@ -671,7 +650,6 @@ function DocumentFormEditPanel({
   const { data: patientResult, error: patientError } = usePatient(patientId);
 
   const template = templates.data?.find((item) => item.code === file?.documentTypeCode);
-  const [title, setTitle] = useState<string | null>(null);
   const [date, setDate] = useState<string | null>(null);
 
   const loading = docQuery.isLoading || responseQuery.isLoading || templates.isLoading;
@@ -700,14 +678,6 @@ function DocumentFormEditPanel({
       {!notice && file && template && existing && patientResult?.data && (
         <>
           <div className="karte-file-form__fields">
-            <label className="document-create__title">
-              表示名
-              <input
-                type="text"
-                value={title ?? file.title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </label>
             <label>
               診療日
               <input type="date" value={date ?? file.date} onChange={(e) => setDate(e.target.value)} />
@@ -717,7 +687,7 @@ function DocumentFormEditPanel({
             patientId={patientId}
             patient={patientResult.data}
             template={template}
-            title={title ?? file.title}
+            title={file.title}
             date={date ?? file.date}
             existing={existing}
             onSaved={onSaved}

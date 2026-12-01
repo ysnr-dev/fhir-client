@@ -27622,13 +27622,14 @@ body.page-home .app__main {
 }
 
 .document-create .template-select {
-  width: 100%;
+  flex: 1;
+  min-width: 200px;
   max-width: 420px;
 }
 
-.document-create__title {
-  flex: 1;
-  min-width: 200px;
+/* 様式の入力欄のボタン行と同じ右寄せにする。 */
+.document-create .karte-file-form__actions {
+  justify-content: flex-end;
 }
 
 .document-create__values th,

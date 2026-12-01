@@ -149,7 +149,7 @@ API は `/admin/document_templates`(認証はアプリ本体のログイン。�
 「ファイル」タブにそのまま並ぶ。
 
 - カテゴリ: テンプレートのファイルカテゴリ
-- 表示名: 既定は「テンプレート名 + 拡張子」。ダウンロード時のファイル名になるので拡張子を必ず付ける
+- 表示名: 「テンプレート名 + 拡張子」(ダウンロード時のファイル名になる。画面からは変えない)
 - 登録者: ログイン中の医療従事者(`author`)
 - どのテンプレートから作ったか: `DocumentReference.type` に
   `http://fhir-client.local/CodeSystem/document-template` の code(テンプレートの `code`)を書く。
