@@ -5,6 +5,7 @@ import { usePatientCautions } from "../api/masterQueries";
 import {
   useBloodType,
   useCoverage,
+  useCoverages,
   useCreateCoverage,
   useCreateFlag,
   useDeleteInfection,
@@ -25,6 +26,7 @@ import {
   parseInfectionForm,
   type InfectionFormValues,
 } from "../fhir/infectionHelpers";
+import { today } from "../lib/dates";
 import { InfectionForm } from "./InfectionForm";
 import { PatientInfectionSection } from "./PatientInfectionSection";
 import { PatientAdverseEventSection } from "./PatientAdverseEventSection";
@@ -60,6 +62,8 @@ import {
   buildCoverage,
   coverageKindOf,
   coverageKindTitle,
+  emptyCoverageForm,
+  insuranceChoices,
   parseCoverageForm,
   type CoverageFormValues,
   type CoverageKind,
@@ -673,18 +677,22 @@ function CoverageCreateForm({
   onSaved: () => void;
 }) {
   const createCoverage = useCreateCoverage();
-  const { data: patient } = usePatient(patientId);
+  // 生年月日は医療費助成の制度を年齢で絞るのに使うので、読み終えてからフォームを出す。
+  const { data: patient, isLoading } = usePatient(patientId);
+  const { coverages } = useCoverages(patientId);
 
   function handleSubmit(values: CoverageFormValues) {
-    createCoverage.mutate(buildCoverage(values, patientId, coverageKind, undefined, parentId), {
-      onSuccess: onSaved,
-    });
+    createCoverage.mutate(buildCoverage(values, patientId, coverageKind), { onSuccess: onSaved });
   }
+
+  if (isLoading) return <p>読み込み中...</p>;
 
   return (
     <CoverageForm
       kind={coverageKind}
+      initialValues={{ ...emptyCoverageForm, parentId: parentId ?? "" }}
       birthDate={patient?.data.birthDate}
+      insuranceOptions={insuranceChoices(coverages, today())}
       onSubmit={handleSubmit}
       submitting={createCoverage.isPending}
       submitError={createCoverage.error}
@@ -707,7 +715,8 @@ function CoverageEditForm({
 }) {
   const { data: result, isLoading, error: loadError } = useEditSnapshot(useCoverage(coverageId), coverageId);
   const updateCoverage = useUpdateCoverage();
-  const { data: patient } = usePatient(patientId);
+  const { data: patient, isLoading: patientLoading } = usePatient(patientId);
+  const { coverages } = useCoverages(patientId);
   const [conflict, setConflict] = useState(false);
 
   const coverage = result?.data;
@@ -742,7 +751,7 @@ function CoverageEditForm({
         </div>
       )}
 
-      {isLoading ? (
+      {isLoading || patientLoading ? (
         <p>読み込み中...</p>
       ) : (
         coverage &&
@@ -757,6 +766,7 @@ function CoverageEditForm({
             editing
             imported={isImportedCoverage(coverage)}
             birthDate={patient?.data.birthDate}
+            insuranceOptions={insuranceChoices(coverages, today())}
           />
         )
       )}

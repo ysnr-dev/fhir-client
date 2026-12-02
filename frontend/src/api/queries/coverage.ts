@@ -1,29 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { resourcesOfType } from "../../fhir/shared";
-import {
-  createResource,
-  type FhirResult,
-  readResource,
-  searchResource,
-  updateResource,
-} from "../fhirClient";
+import { createResource, type FhirResult, readResource, updateResource } from "../fhirClient";
+import { searchAllPages } from "./core";
+
+const EMPTY: fhir4.Coverage[] = [];
 
 // 患者の保険・公費。レセコンから取り込んだものと、カルテで登録したものの両方を返す。
 // 使えなくなった保険も status=cancelled として残るため、期間や履歴を見せられる。
+// 切り替わるたびに 1 件足すので件数が積み上がる。上限で欠けたら truncated を画面に出す。
 export function useCoverages(patientId: string | undefined) {
-  const params = new URLSearchParams();
-  if (patientId) params.set("beneficiary", `Patient/${patientId}`);
-  params.set("_count", "50");
-
   const query = useQuery({
     queryKey: ["coverages", patientId],
-    queryFn: () => searchResource<fhir4.Coverage>("Coverage", params),
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({ beneficiary: `Patient/${patientId}` });
+      const { matches, truncated } = await searchAllPages<fhir4.Coverage>("Coverage", params, {
+        page: 200,
+        maxPages: 5,
+        signal,
+      });
+      return { coverages: matches, truncated };
+    },
     enabled: Boolean(patientId),
   });
 
-  const coverages = resourcesOfType<fhir4.Coverage>(query.data?.data, "Coverage");
-
-  return { ...query, coverages };
+  return { ...query, coverages: query.data?.coverages ?? EMPTY, truncated: query.data?.truncated ?? false };
 }
 
 export function useCoverage(id: string | undefined) {

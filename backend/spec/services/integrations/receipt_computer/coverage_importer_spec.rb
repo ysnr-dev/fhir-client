@@ -102,6 +102,22 @@ RSpec.describe Integrations::ReceiptComputer::CoverageImporter do
     expect(store.transactions.first.map { |e| e["request"]["url"] }).not_to include("Coverage/cov-manual")
   end
 
+  # 公費は公費負担者番号で画面のタブ(種類)を分ける。法別番号だけでは国と自治体を分けられない。
+  it "tells 公費・医療費助成・医療扶助 apart by the 公費負担者番号" do
+    Master::RegionalPublicExpense.create!(payer_number: "15136011", valid_from: "19000101", valid_to: "99991231")
+    public_record = lambda do |key, number|
+      records::CoverageRecord.new(external_key: key, kind: :public, insurer_number: number, recipient_number: "1")
+    end
+
+    import(coverage(key: "ins-1"), public_record.call("pub-nat", "15130019"),
+           public_record.call("pub-reg", "15136011"), public_record.call("pub-ast", "12131015"))
+
+    kinds = store.transactions.first.map do |entry|
+      entry["resource"]["type"]["coding"].find { |c| c["system"].end_with?("/coverage-kind") }["code"]
+    end
+    expect(kinds).to eq(%w[insurance public-expense medical-subsidy medical-assistance])
+  end
+
   it "sends nothing when there is nothing to write" do
     expect(import).to eq(imported: 0, cancelled: 0)
     expect(store.transactions).to be_empty

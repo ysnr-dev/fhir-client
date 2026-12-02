@@ -15,6 +15,8 @@ module Integrations
       # カルテが資格確認(オンライン資格確認)の項目を入れる extension。
       # frontend の coverageFormHelpers.ts と同じ値。
       QUALIFICATION_EXT_URL = "http://fhir-client.local/StructureDefinition/coverage-qualification".freeze
+      # 生活保護の法別番号(公費負担者番号の先頭 2 桁)。
+      MEDICAL_ASSISTANCE_LAW_NUMBER = "12".freeze
 
       def initialize(store: FhirStore.new)
         @store = store
@@ -25,6 +27,7 @@ module Integrations
         patient_number = snapshot.patient.number
         sets_by_key = sets_for(snapshot.coverage_sets)
         existing = existing_coverages(patient_fhir_id)
+        kinds = kinds_of(snapshot.coverages)
 
         imports = snapshot.coverages.each_with_index.map do |record, index|
           built = CoverageResource.build(
@@ -32,6 +35,7 @@ module Integrations
             patient_number: patient_number,
             patient_fhir_id: patient_fhir_id,
             sets: sets_by_key[record.external_key] || [],
+            kind: kinds.fetch(record.external_key),
             # 主保険を先に、公費をあとに並べる。
             order: record.kind == :insurance ? 1 : index + 2
           )
@@ -65,6 +69,25 @@ module Integrations
         Array(sets).each_with_object(Hash.new { |h, k| h[k] = [] }) do |set, acc|
           Array(set.member_keys).each { |key| acc[key] << set }
         end
+      end
+
+      # external_key → 保険・公費の種類(カルテの画面のタブ)。公費は公費負担者番号で分ける。
+      # 生活保護(法別番号 12)は医療扶助、地単公費マスタにある番号は自治体の医療費助成、
+      # それ以外は国の公費負担医療。法別番号だけでは決まらない(自治体の事業も 15・21・40〜79 などを使う)。
+      def kinds_of(records)
+        public_records = records.reject { |r| r.kind == :insurance }
+        regional = Master::RegionalPublicExpense
+                   .where(payer_number: public_records.map(&:insurer_number).compact)
+                   .distinct.pluck(:payer_number).to_set
+
+        records.to_h { |record| [record.external_key, kind_of(record, regional)] }
+      end
+
+      def kind_of(record, regional)
+        return "insurance" if record.kind == :insurance
+        return "medical-assistance" if record.insurer_number.to_s.start_with?(MEDICAL_ASSISTANCE_LAW_NUMBER)
+
+        regional.include?(record.insurer_number) ? "medical-subsidy" : "public-expense"
       end
 
       # レセコンから消えた保険は、カルテ側でも使えないようにする。

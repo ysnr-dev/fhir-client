@@ -7,6 +7,7 @@ import {
   type PublicExpenseCandidateParams,
 } from "../api/masterQueries";
 import {
+  CERTIFICATE_KINDS,
   COVERAGE_STATUS_OPTIONS,
   emptyCoverageForm,
   INSURANCE_CARD_CLASSIFICATIONS,
@@ -28,6 +29,7 @@ import {
   clearMasterValues,
   type PublicExpenseCandidate,
 } from "../fhir/publicExpenseMaster";
+import type { CodeOption } from "../fhir/shared";
 import { today } from "../lib/dates";
 import { makeFieldUpdater } from "../lib/form";
 import { ErrorBanner } from "./ErrorBanner";
@@ -48,6 +50,8 @@ interface CoverageFormProps {
   imported?: boolean;
   /** 患者の生年月日。医療費助成の制度を年齢の条件で絞るのに使う。 */
   birthDate?: string;
+  /** 証をぶら下げる保険の選択肢(証だけ)。 */
+  insuranceOptions?: readonly CodeOption[];
 }
 
 export function CoverageForm({
@@ -60,6 +64,7 @@ export function CoverageForm({
   editing = false,
   imported = false,
   birthDate,
+  insuranceOptions = [],
 }: CoverageFormProps) {
   const [values, setValues] = useState<CoverageFormValues>(initialValues ?? emptyCoverageForm);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -68,6 +73,7 @@ export function CoverageForm({
   const insurance = kind === "insurance";
   const assistance = kind === "medical-assistance";
   const subsidy = isSubsidyKind(kind);
+  const certificate = CERTIFICATE_KINDS.includes(kind);
   const allFields = kindFieldsOf(kind, values.insurerNumber);
   const kindFields = allFields.filter((field) => field.kind !== "textarea");
   // 長い文章の欄(備考)は、ほかの項目と並べずに末尾に 1 つずつ置く。
@@ -76,41 +82,54 @@ export function CoverageForm({
 
   // 公費は国公費マスタ、医療費助成は地単公費マスタから、公費負担者番号に当たる制度を引く。
   const queryClient = useQueryClient();
-  const candidateParams = (payerNumber: string): PublicExpenseCandidateParams => ({
+  const candidateParams = (payerNumber: string, periodStart: string): PublicExpenseCandidateParams => ({
     master: kind === "public-expense" ? "national" : "regional",
     payerNumber,
-    on: values.periodStart || today(),
+    on: periodStart || today(),
     birthDate,
   });
   const { data: candidates = [] } = usePublicExpenseCandidates(
-    subsidy ? candidateParams(values.insurerNumber) : null,
+    subsidy && !imported ? candidateParams(values.insurerNumber, values.periodStart) : null,
   );
   const [choosing, setChoosing] = useState(false);
-  const latestPayerNumber = useRef(values.insurerNumber);
-  // この画面でマスタから入れた範囲。番号を打ち直したときに、前の制度の値を消すのに使う。
-  const masterApplied = useRef<"none" | "common" | "candidate">("none");
+  const latestLookup = useRef("");
+  // マスタから入れた範囲。番号や開始日を変えたときに、前の制度の値を消すのに使う。
+  // 登録済みのものの値は、どこまでがマスタ由来か分からないので、候補を選んで入れたものとみなす。
+  const masterApplied = useRef<"none" | "common" | "candidate">(editing && subsidy ? "candidate" : "none");
+  // この画面で番号から制度を引いたか。引いたあとに有効開始日を変えたら、その日で引き直す。
+  const lookedUp = useRef(false);
 
-  // 番号を入れ終えた時点で制度を引いて反映する。候補が 1 つならその内容を、複数ならどの候補でも
-  // 同じ値だけを入れ、残りは「制度選択」で開く候補の表から選んでもらう。
-  function handlePayerNumberChange(payerNumber: string) {
+  // 制度を引いて反映する。候補が 1 つならその内容を、複数ならどの候補でも同じ値だけを入れ、
+  // 残りは「制度選択」で開く候補の表から選んでもらう。前に入れた制度の値は先に消す。
+  function lookUpMaster(payerNumber: string, periodStart: string) {
     const applied = masterApplied.current;
-    setValues((prev) => ({
-      ...(applied === "none" ? prev : clearMasterValues(prev, applied === "candidate")),
-      insurerNumber: payerNumber,
-    }));
+    if (applied !== "none") setValues((prev) => clearMasterValues(prev, applied === "candidate"));
     masterApplied.current = "none";
-    latestPayerNumber.current = payerNumber;
+    const params = candidateParams(payerNumber, periodStart);
+    const lookup = `${payerNumber}|${params.on}`;
+    latestLookup.current = lookup;
     if (!isPayerNumber(payerNumber)) return;
 
+    lookedUp.current = true;
     queryClient
-      .fetchQuery(publicExpenseCandidatesQuery(candidateParams(payerNumber)))
+      .fetchQuery(publicExpenseCandidatesQuery(params))
       .then((found) => {
-        if (latestPayerNumber.current !== payerNumber || found.length === 0) return;
+        if (latestLookup.current !== lookup || found.length === 0) return;
         const only = found.length === 1 ? found[0] : undefined;
         setValues((prev) => (only ? applyCandidate(prev, only) : applyCommonValues(prev, found)));
         masterApplied.current = only ? "candidate" : "common";
       })
       .catch(() => undefined);
+  }
+
+  function handlePayerNumberChange(payerNumber: string) {
+    update("insurerNumber", payerNumber);
+    lookUpMaster(payerNumber, values.periodStart);
+  }
+
+  function handlePeriodStartChange(periodStart: string) {
+    update("periodStart", periodStart);
+    if (subsidy && lookedUp.current) lookUpMaster(values.insurerNumber, periodStart);
   }
 
   function handleCandidateSelect(candidate: PublicExpenseCandidate) {
@@ -170,7 +189,7 @@ export function CoverageForm({
         <input
           type="date"
           value={values.periodStart}
-          onChange={(e) => update("periodStart", e.target.value)}
+          onChange={(e) => handlePeriodStartChange(e.target.value)}
         />
       </label>
       <label>
@@ -270,7 +289,7 @@ export function CoverageForm({
       )}
 
       {assistance && (
-        <fieldset>
+        <fieldset disabled={imported}>
           <legend>公費</legend>
           <label>
             公費負担者番号
@@ -305,7 +324,7 @@ export function CoverageForm({
       )}
 
       {subsidy && (
-        <fieldset>
+        <fieldset disabled={imported}>
           <legend>受給者証</legend>
           <label>
             公費負担者番号
@@ -328,11 +347,14 @@ export function CoverageForm({
           </label>
           {periodInputs}
           {statusField && statusSelect}
-          {/* 番号から引いた名称は、引く前から場所を取っておく(入った瞬間にほかの欄が動かないように)。 */}
-          <div className="coverage-form__name">
-            <span>受給者証名</span>
-            <strong>{values.certificationName || "\u00a0"}</strong>
-          </div>
+          <label className="coverage-form__name">
+            受給者証名
+            <input
+              type="text"
+              value={values.certificationName}
+              onChange={(e) => update("certificationName", e.target.value)}
+            />
+          </label>
         </fieldset>
       )}
 
@@ -353,6 +375,19 @@ export function CoverageForm({
         </fieldset>
       ) : (
         <div className="coverage-form__fields">
+          {certificate && (
+            <label>
+              保険
+              <select value={values.parentId} onChange={(e) => update("parentId", e.target.value)}>
+                <option value="" />
+                {insuranceOptions.map((option) => (
+                  <option key={option.code} value={option.code}>
+                    {option.display}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <QualificationInputs fields={kindFields} values={values.fields} onChange={updateField} />
           {periodInputs}
           {statusField && statusSelect}

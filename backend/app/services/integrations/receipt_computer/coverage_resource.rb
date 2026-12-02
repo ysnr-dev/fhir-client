@@ -12,6 +12,8 @@ module Integrations
       INSURED_SUBNUMBER_EXT = "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_Coverage_InsuredPersonSubNumber".freeze
       COPAY_TYPE_SYSTEM = "http://terminology.hl7.org/CodeSystem/coverage-copay-type".freeze
       RELATIONSHIP_SYSTEM = "http://terminology.hl7.org/CodeSystem/subscriber-relationship".freeze
+      # 保険・公費の種類(カルテの画面のタブ)。frontend の coverageFormHelpers.ts と同じ値。
+      COVERAGE_KIND_SYSTEM = "http://fhir-client.local/CodeSystem/coverage-kind".freeze
 
       module_function
 
@@ -22,7 +24,8 @@ module Integrations
       end
 
       # record を 1 つの Coverage にする。sets はその保険が属する請求セット。
-      def build(record, patient_number:, patient_fhir_id:, sets:, order: nil)
+      # kind は保険・公費の種類(insurance / public-expense / medical-subsidy / medical-assistance)。
+      def build(record, patient_number:, patient_fhir_id:, sets:, kind:, order: nil)
         {
           "resourceType" => "Coverage",
           "identifier" => [{
@@ -30,7 +33,7 @@ module Integrations
             "value" => identifier_value(patient_number, record.external_key)
           }],
           "status" => "active",
-          "type" => type_of(record),
+          "type" => type_of(record, kind),
           "beneficiary" => { "reference" => "Patient/#{patient_fhir_id}" },
           "relationship" => relationship_of(record),
           "subscriberId" => record.recipient_number.presence,
@@ -45,14 +48,14 @@ module Integrations
         }.compact_blank
       end
 
-      def type_of(record)
-        return nil if record.type_code.blank? && record.type_name.blank?
-
-        coding = if record.type_code.present?
-                   [{ "system" => ReceiptComputer::COVERAGE_TYPE_SYSTEM,
+      def type_of(record, kind)
+        coding = []
+        if record.type_code.present?
+          coding << { "system" => ReceiptComputer::COVERAGE_TYPE_SYSTEM,
                       "code" => record.type_code,
-                      "display" => record.type_name.presence }.compact]
-                 end
+                      "display" => record.type_name.presence }.compact
+        end
+        coding << { "system" => COVERAGE_KIND_SYSTEM, "code" => kind }
         { "coding" => coding, "text" => record.type_name.presence }.compact
       end
 

@@ -17,8 +17,21 @@ RSpec.describe Integrations::ReceiptComputer::CoverageResource do
   end
 
   def build(sets: [set], **record_overrides)
+    kind = record_overrides[:kind] == :public ? "public-expense" : "insurance"
     described_class.build(record(**record_overrides), patient_number: "00002",
-                                                      patient_fhir_id: "pat-1", sets: sets, order: 1)
+                                                      patient_fhir_id: "pat-1", sets: sets, order: 1, kind: kind)
+  end
+
+  # 画面のタブは種類の coding で決まる。レセコンの保険種別の coding と名称はそのまま残す。
+  it "states the 種類 next to the レセコン's 保険種別" do
+    type = build["type"]
+
+    expect(type["coding"]).to eq([
+      { "system" => "http://fhir-client.local/integrations/receipt-computer/coverage-type", "code" => "060",
+        "display" => "国保" },
+      { "system" => "http://fhir-client.local/CodeSystem/coverage-kind", "code" => "insurance" }
+    ])
+    expect(type["text"]).to eq("国保")
   end
 
   it "identifies the Coverage by 患者番号 と レセコン側のキー so it can be updated in place" do

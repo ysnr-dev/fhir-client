@@ -17,6 +17,7 @@ import { ErrorBanner } from "./ErrorBanner";
 import { EditIcon } from "./icons/EditIcon";
 import { HistoryIcon } from "./icons/HistoryIcon";
 import { PlusIcon } from "./icons/PlusIcon";
+import { TruncatedNotice } from "./TruncatedNotice";
 
 interface KarteCoverageSectionProps {
   patientId: string;
@@ -34,9 +35,10 @@ interface KarteCoverageSectionProps {
  * 保険のタブでは、保険 1 件ごとに保険証のカードを横いっぱいに置き、その下にその保険の証
  * (高齢受給者証・限度額適用認定証・特定疾病療養受療証)のカードを決まった位置に並べる。
  * 証は保険者がその保険の加入者に出すもので、期限だけが別に切られる。いま使える証を表に出し、
- * 期限切れ・失効は証ごとの「履歴」に、使えなくなった保険は「過去の保険」の展開に畳む。
+ * 開始前・期限切れ・失効は証ごとの「履歴」に畳む。開始前の保険はいま使える保険のあとに薄く出し、
+ * 使えなくなった保険は「過去の保険」の展開に畳む。
  * 公費・医療費助成・医療扶助は別の制度なのでタブを分け、1 件を横いっぱいのカード 1 枚で出す
- * (いま使えるものを先に、期限切れ・失効は薄く)。
+ * (いま使えるものを先に、開始前・期限切れ・失効は薄く)。
  *
  * レセコンから取り込んだ保険はレセコンが正本で、編集で直せるのは資格確認の項目だけ。
  */
@@ -48,7 +50,7 @@ export function KarteCoverageSection({
   onEdit,
 }: KarteCoverageSectionProps) {
   const status = useReceiptStatus();
-  const { coverages, isLoading, error } = useCoverages(patientId);
+  const { coverages, truncated, isLoading, error } = useCoverages(patientId);
   const refresh = useRefreshReceiptPatient();
 
   const overview = coverageOverview(coverages, today());
@@ -96,6 +98,7 @@ export function KarteCoverageSection({
       </div>
 
       <ErrorBanner error={refresh.error ?? error} />
+      <TruncatedNotice show={truncated} />
 
       {refresh.data && (
         <p className="connection-settings-form__success" role="status">

@@ -314,6 +314,8 @@ export interface CoverageFormValues {
   fields: FieldValues;
   /** 何件でも持てる項目の組(KIND_ENTRY_GROUPS)。キーは組の key。 */
   entries: Record<string, CoverageEntry[]>;
+  /** 証がぶら下がる保険の id。証だけが持つ。 */
+  parentId: string;
 }
 
 export const emptyCoverageForm: CoverageFormValues = {
@@ -331,6 +333,7 @@ export const emptyCoverageForm: CoverageFormValues = {
   certificationName: "",
   fields: {},
   entries: {},
+  parentId: "",
 };
 
 export function newCoverageEntry(values: FieldValues = {}): CoverageEntry {
@@ -382,12 +385,16 @@ function classificationOf(values: CoverageFormValues, kind: CoverageKind): strin
   return kind === "insurance" ? values.classification : "";
 }
 
-/** 資格確認の extension。入力が 1 つも無ければ作らない。 */
-function qualificationExtension(values: CoverageFormValues, kind: CoverageKind): fhir4.Extension[] {
+/**
+ * 資格確認の extension。入力が 1 つも無ければ作らない。レセコンから取り込んだものは
+ * 受給者証名をレセコンの名称(type.text)で持つので、ここには入れない。
+ */
+function qualificationExtension(values: CoverageFormValues, kind: CoverageKind, imported: boolean): fhir4.Extension[] {
   const classification = classificationOf(values, kind);
+  const named = isSubsidyKind(kind) && !imported;
   const extension: fhir4.Extension[] = [
     ...(classification ? [{ url: CLASSIFICATION_KEY, valueCode: classification }] : []),
-    ...(isSubsidyKind(kind) ? stringExtension(CERTIFICATION_NAME_KEY, values.certificationName) : []),
+    ...(named ? stringExtension(CERTIFICATION_NAME_KEY, values.certificationName) : []),
     ...fieldExtensions(KIND_FIELDS[kind], values.fields),
   ];
 
@@ -450,20 +457,19 @@ function typeOf(values: CoverageFormValues, kind: CoverageKind): fhir4.CodeableC
 /**
  * フォームの値から Coverage を作る。`base` は編集元。
  *
- * レセコンから取り込んだ保険は、資格確認の extension だけを差し替えて残りを元のまま返す。
- * カルテで登録したものは全体を組み直す。`parentId` は証を足す先の保険で、登録のときだけ渡す
- * (編集では元の参照をそのまま残す)。
+ * レセコンから取り込んだものは、資格確認の extension だけを差し替えて残りを元のまま返す。
+ * カルテで登録したものは全体を組み直す。証はフォームで選んだ保険にぶら下げる。
  */
 export function buildCoverage(
   values: CoverageFormValues,
   patientId: string,
   kind: CoverageKind,
   base?: fhir4.Coverage,
-  parentId?: string,
 ): fhir4.Coverage {
-  const qualification = qualificationExtension(values, kind);
+  const imported = Boolean(base && isImportedCoverage(base));
+  const qualification = qualificationExtension(values, kind, imported);
 
-  if (base && isImportedCoverage(base)) {
+  if (base && imported) {
     const extension = [...withoutUrls(base.extension, [QUALIFICATION_EXT_URL]), ...qualification];
     return { ...base, extension: extension.length > 0 ? extension : undefined };
   }
@@ -473,10 +479,12 @@ export function buildCoverage(
   // 記号・番号を持たず、受給者番号で表す種類。
   const recipient = assistance || isSubsidyKind(kind);
   const number = values.number.trim();
+  const parentId = CERTIFICATE_KINDS.includes(kind) ? values.parentId : "";
   const period = { start: values.periodStart || undefined, end: values.periodEnd || undefined };
   const extension = [
     ...withoutUrls(base?.extension, [
       QUALIFICATION_EXT_URL,
+      PARENT_COVERAGE_EXT_URL,
       INSURED_SYMBOL_EXT,
       INSURED_NUMBER_EXT,
       INSURED_SUBNUMBER_EXT,
@@ -531,14 +539,18 @@ export function parseCoverageForm(coverage: fhir4.Coverage): CoverageFormValues 
   const qualification = qualificationOf(coverage);
   const copay = coverageCopayPercent(coverage);
   const identified = Boolean(coverage.payor?.[0]?.identifier);
+  const imported = isImportedCoverage(coverage);
 
   return {
     status: coverage.status === "active" ? "active" : "cancelled",
     classification: qualification.find((e) => e.url === CLASSIFICATION_KEY)?.valueCode ?? "",
     insurerNumber: coverage.payor?.[0]?.identifier?.value ?? "",
     // カルテで登録したものの、番号の無い payor の名称は必須を満たすための埋め草。入力欄には戻さない。
-    insurerName: identified || isImportedCoverage(coverage) ? (coverage.payor?.[0]?.display ?? "") : "",
-    certificationName: qualification.find((e) => e.url === CERTIFICATION_NAME_KEY)?.valueString ?? "",
+    insurerName: identified || imported ? (coverage.payor?.[0]?.display ?? "") : "",
+    // レセコンから取り込んだ公費は、レセコンの名称を受給者証名とする。
+    certificationName: imported
+      ? (coverage.type?.text ?? "")
+      : (qualification.find((e) => e.url === CERTIFICATION_NAME_KEY)?.valueString ?? ""),
     symbol: extensionValue(coverage, INSURED_SYMBOL_EXT) ?? "",
     number: extensionValue(coverage, INSURED_NUMBER_EXT) ?? coverage.subscriberId ?? "",
     branch: extensionValue(coverage, INSURED_SUBNUMBER_EXT) ?? "",
@@ -556,13 +568,22 @@ export function parseCoverageForm(coverage: fhir4.Coverage): CoverageFormValues 
           .map((e) => newCoverageEntry(fieldValues(group.fields, e.extension))),
       ]),
     ),
+    parentId: parentCoverageId(coverage),
   };
 }
 
-/** 履歴の中での状態。期限切れは status が有効のまま有効期間を過ぎたもの。 */
-export type CoverageState = "current" | "expired" | "cancelled";
+/**
+ * 履歴の中での状態。開始前・期限切れは、status が有効のまま有効期間の前・後にあるもの。
+ * いま使えるのは current だけ。
+ */
+export type CoverageState = "current" | "upcoming" | "expired" | "cancelled";
 
-const STATE_LABELS: Record<CoverageState, string> = { current: "", expired: "期限切れ", cancelled: "失効" };
+const STATE_LABELS: Record<CoverageState, string> = {
+  current: "",
+  upcoming: "開始前",
+  expired: "期限切れ",
+  cancelled: "失効",
+};
 
 export function coverageStateLabel(state: CoverageState): string {
   return STATE_LABELS[state];
@@ -675,9 +696,10 @@ export function coverageCardRow(coverage: fhir4.Coverage, today: string): Covera
   const fields = KIND_FIELDS[kind];
   const f = values.fields;
   const assistance = kind === "medical-assistance";
-  // 医療扶助は証の有効期間を持たないので、資格の期間で並べる。
-  const start = assistance ? (f.qualificationDate ?? "") : values.periodStart;
-  const end = assistance ? (f.disqualificationDate ?? "") : values.periodEnd;
+  const imported = isImportedCoverage(coverage);
+  // 医療扶助は証の有効期間を持たないので、資格の期間で並べる。レセコンから取り込んだものは有効期間を持つ。
+  const start = assistance ? f.qualificationDate || values.periodStart : values.periodStart;
+  const end = assistance ? f.disqualificationDate || values.periodEnd : values.periodEnd;
   const period: CoverageItem = { label: "有効期間", value: range(values.periodStart, values.periodEnd) };
   const qualification: CoverageItem[] = [
     { label: "資格取得日", value: f.qualificationDate ?? "" },
@@ -691,6 +713,7 @@ export function coverageCardRow(coverage: fhir4.Coverage, today: string): Covera
       items = [
         { label: "負担割合", value: suffixed(values.copayPercent, "%"), primary: true },
         period,
+        { label: "被保険者証区分", value: displayOf(INSURED_CARD_CLASSIFICATIONS, values.classification) },
         { label: "保険者番号", value: values.insurerNumber },
         {
           label: "記号・番号・枝番",
@@ -735,7 +758,9 @@ export function coverageCardRow(coverage: fhir4.Coverage, today: string): Covera
       items = [
         { label: "公費負担者番号", value: values.insurerNumber },
         { label: "受給者番号", value: values.number },
-        { label: "福祉事務所", value: values.insurerName },
+        // 取り込んだものの payor の名称はレセコンの公費の名称で、福祉事務所ではない。
+        { label: "福祉事務所", value: imported ? "" : values.insurerName },
+        ...(imported ? [period] : []),
         ...qualification,
         ...(values.entries[MEDICAL_TICKET_GROUP.key] ?? []).map((ticket) => ticketItem(ticket.values)),
       ];
@@ -743,18 +768,31 @@ export function coverageCardRow(coverage: fhir4.Coverage, today: string): Covera
   }
 
   const state: CoverageState =
-    coverage.status !== "active" ? "cancelled" : end && end < today ? "expired" : "current";
+    coverage.status !== "active"
+      ? "cancelled"
+      : end && end < today
+        ? "expired"
+        : start && start > today
+          ? "upcoming"
+          : "current";
 
   return {
     id: coverage.id ?? "",
     kind,
-    name: kind === "insurance" ? coverageDisplayName(coverage) : values.certificationName,
+    name: cardName(kind, coverage, values, imported),
     items: items.filter((item) => item.value),
     start,
     end,
     state,
-    imported: isImportedCoverage(coverage),
+    imported,
   };
+}
+
+/** カードの見出しの下に大きく出す名称。保険は保険者の名称、公費・医療費助成は受給者証名。 */
+function cardName(kind: CoverageKind, coverage: fhir4.Coverage, values: CoverageFormValues, imported: boolean) {
+  if (kind === "insurance") return values.insurerName || coverageDisplayName(coverage);
+  if (isSubsidyKind(kind)) return values.certificationName;
+  return kind === "medical-assistance" && imported ? coverageDisplayName(coverage) : "";
 }
 
 function byCurrentThenNewest(a: CoverageCardRow, b: CoverageCardRow): number {
@@ -766,7 +804,7 @@ export interface CertificateSlot {
   kind: CoverageKind;
   /** いま使える証。無ければ未登録として出す。 */
   current: CoverageCardRow[];
-  /** 期限切れ・失効の証。新しい順。 */
+  /** 開始前・期限切れ・失効の証。新しい順。 */
   past: CoverageCardRow[];
 }
 
@@ -778,7 +816,7 @@ export interface InsuranceGroup {
 }
 
 export interface CoverageOverview {
-  /** いま使える保険。開始日の新しい順。 */
+  /** いま使える保険と開始前の保険。いま使えるものを先に、開始日の新しい順。 */
   insurances: InsuranceGroup[];
   /** 期限切れ・失効の保険。新しい順。 */
   pastInsurances: InsuranceGroup[];
@@ -818,9 +856,10 @@ export function coverageOverview(coverages: fhir4.Coverage[], today: string): Co
     };
   });
 
+  const usable = (group: InsuranceGroup) => isUsableOrUpcoming(group.insurance.state);
   return {
-    insurances: groups.filter((group) => group.insurance.state === "current"),
-    pastInsurances: groups.filter((group) => group.insurance.state !== "current"),
+    insurances: groups.filter(usable),
+    pastInsurances: groups.filter((group) => !usable(group)),
     orphanCertificates: certificates
       .filter((c) => !insuranceIds.has(c.parentId))
       .sort((a, b) => CERTIFICATE_KINDS.indexOf(a.row.kind) - CERTIFICATE_KINDS.indexOf(b.row.kind))
@@ -829,4 +868,19 @@ export function coverageOverview(coverages: fhir4.Coverage[], today: string): Co
       COVERAGE_TABS.filter((kind) => kind !== "insurance").map((kind) => [kind, rowsOf(kind)]),
     ),
   };
+}
+
+function isUsableOrUpcoming(state: CoverageState): boolean {
+  return state === "current" || state === "upcoming";
+}
+
+/** 証をぶら下げる保険の選択肢。いま使える・開始前の保険を先に、過去の保険をあとに並べる。 */
+export function insuranceChoices(coverages: fhir4.Coverage[], today: string): CodeOption[] {
+  const { insurances, pastInsurances } = coverageOverview(coverages, today);
+  return [...insurances, ...pastInsurances].map(({ insurance }) => ({
+    code: insurance.id,
+    display: [insurance.name, range(insurance.start, insurance.end), coverageStateLabel(insurance.state)]
+      .filter(Boolean)
+      .join(" "),
+  }));
 }

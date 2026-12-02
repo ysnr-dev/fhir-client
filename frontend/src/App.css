@@ -1171,19 +1171,13 @@
   background: var(--accent-bg);
 }
 
-/* マスタから入った受給者証名。入力欄と同じ並び(上に項目名)で、文字だけを出す。 */
+/* 受給者証名(マスタから入り、直せる)。制度の名称は長いので行を 1 つ使う。 */
 .coverage-form__name {
   flex: 1 1 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 13px;
-  color: var(--text);
 }
 
-.coverage-form__name strong {
-  font-size: 15px;
-  color: var(--text-h);
+.prescription-form .coverage-form__name input {
+  width: 100%;
 }
 
 .profile-list__note {
