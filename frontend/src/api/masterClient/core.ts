@@ -28,6 +28,8 @@ export type MasterType =
   | "nursing_observation_results"
   | "nursing_units"
   | "postal_codes"
+  | "national_public_expenses"
+  | "regional_public_expenses"
   | "ctcae_terms"
   | "bom_outcomes"
   | "bom_assessments"

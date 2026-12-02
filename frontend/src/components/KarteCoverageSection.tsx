@@ -4,6 +4,7 @@ import { useReceiptStatus, useRefreshReceiptPatient } from "../api/receiptQuerie
 import {
   COVERAGE_TABS,
   coverageKindLabel,
+  coverageKindTitle,
   coverageOverview,
   coverageStateLabel,
   type CertificateSlot,
@@ -19,12 +20,12 @@ import { PlusIcon } from "./icons/PlusIcon";
 
 interface KarteCoverageSectionProps {
   patientId: string;
-  /** 開いているタブ(保険 / 医療扶助)。登録・編集から戻っても同じタブを開くため、親が持つ。 */
+  /** 開いているタブ(保険 / 公費 / 医療費助成 / 医療扶助)。登録・編集から戻っても同じタブを開くため、親が持つ。 */
   kind: CoverageKind;
   onKindChange: (kind: CoverageKind) => void;
-  /** `parentId` は証を足す先の保険。保険・医療扶助の登録では渡さない。 */
+  /** `parentId` は証を足す先の保険。証でないものの登録では渡さない。 */
   onCreate: (kind: CoverageKind, parentId?: string) => void;
-  onEdit: (coverageId: string) => void;
+  onEdit: (coverageId: string, kind: CoverageKind) => void;
 }
 
 /**
@@ -34,7 +35,8 @@ interface KarteCoverageSectionProps {
  * (高齢受給者証・限度額適用認定証・特定疾病療養受療証)のカードを決まった位置に並べる。
  * 証は保険者がその保険の加入者に出すもので、期限だけが別に切られる。いま使える証を表に出し、
  * 期限切れ・失効は証ごとの「履歴」に、使えなくなった保険は「過去の保険」の展開に畳む。
- * 医療扶助は別の制度なのでタブを分ける。
+ * 公費・医療費助成・医療扶助は別の制度なのでタブを分け、1 件を横いっぱいのカード 1 枚で出す
+ * (いま使えるものを先に、期限切れ・失効は薄く)。
  *
  * レセコンから取り込んだ保険はレセコンが正本で、編集で直せるのは資格確認の項目だけ。
  */
@@ -50,12 +52,13 @@ export function KarteCoverageSection({
   const refresh = useRefreshReceiptPatient();
 
   const overview = coverageOverview(coverages, today());
+  const standalone = overview.standalone[kind] ?? [];
   const empty =
     kind === "insurance"
       ? overview.insurances.length === 0 &&
         overview.pastInsurances.length === 0 &&
         overview.orphanCertificates.length === 0
-      : overview.medicalAssistances.length === 0;
+      : standalone.length === 0;
 
   return (
     <section className="karte-profile__section">
@@ -68,7 +71,7 @@ export function KarteCoverageSection({
               disabled={refresh.isPending}
               onClick={() => refresh.mutate(patientId)}
             >
-              {refresh.isPending ? "取込中..." : "医事会計から再取込"}
+              {refresh.isPending ? "取込中..." : "医事から取込"}
             </button>
           )}
           <button type="button" onClick={() => onCreate(kind)}>
@@ -135,7 +138,7 @@ export function KarteCoverageSection({
         </div>
       ) : (
         <div className="coverage-groups">
-          {overview.medicalAssistances.map((row) => (
+          {standalone.map((row) => (
             <CoverageCard key={row.id} row={row} onEdit={onEdit} wide />
           ))}
         </div>
@@ -144,14 +147,10 @@ export function KarteCoverageSection({
   );
 }
 
-function kindTitle(kind: CoverageKind): string {
-  return kind === "insurance" ? "保険証" : coverageKindLabel(kind);
-}
-
 interface CoverageCardProps {
   row: CoverageCardRow;
-  onEdit: (coverageId: string) => void;
-  /** 横いっぱいに置くカード(保険証・医療扶助)。項目を複数の列に並べる。 */
+  onEdit: (coverageId: string, kind: CoverageKind) => void;
+  /** 横いっぱいに置くカード(保険証・公費・医療費助成・医療扶助)。項目を複数の列に並べる。 */
   wide?: boolean;
   /** 保険が使えないときに、配下の証も薄く出す。 */
   muted?: boolean;
@@ -169,17 +168,17 @@ function CoverageCard({ row, onEdit, wide = false, muted = false }: CoverageCard
   ];
 
   return (
-    <article className={classes.filter(Boolean).join(" ")} aria-label={kindTitle(row.kind)}>
+    <article className={classes.filter(Boolean).join(" ")} aria-label={coverageKindTitle(row.kind)}>
       <header className="coverage-card__header">
-        <h5 className="coverage-card__kind">{kindTitle(row.kind)}</h5>
+        <h5 className="coverage-card__kind">{coverageKindTitle(row.kind)}</h5>
         {stateLabel && <span className="coverage-card__state">{stateLabel}</span>}
         {row.imported && <span className="profile-list__origin">医事会計</span>}
         <button
           type="button"
           className="rp-card__icon-button coverage-icon-button coverage-card__action"
-          onClick={() => onEdit(row.id)}
-          title={`${kindTitle(row.kind)}を編集`}
-          aria-label={`${kindTitle(row.kind)}を編集`}
+          onClick={() => onEdit(row.id, row.kind)}
+          title={`${coverageKindTitle(row.kind)}を編集`}
+          aria-label={`${coverageKindTitle(row.kind)}を編集`}
         >
           <EditIcon />
         </button>
@@ -215,7 +214,7 @@ function CoverageCard({ row, onEdit, wide = false, muted = false }: CoverageCard
 interface InsuranceGroupCardsProps {
   group: InsuranceGroup;
   onCreate: (kind: CoverageKind, parentId?: string) => void;
-  onEdit: (coverageId: string) => void;
+  onEdit: (coverageId: string, kind: CoverageKind) => void;
 }
 
 /** 保険 1 件のまとまり。保険証のカードの下に、証の置き場を種類ごとに並べる。 */
@@ -245,7 +244,7 @@ interface CertificateSlotCardsProps {
   slot: CertificateSlot;
   muted: boolean;
   onCreate: () => void;
-  onEdit: (coverageId: string) => void;
+  onEdit: (coverageId: string, kind: CoverageKind) => void;
 }
 
 /**
@@ -261,10 +260,10 @@ function CertificateSlotCards({ slot, muted, onCreate, onEdit }: CertificateSlot
         {slot.current.length === 0 ? (
           <article
             className={muted ? "coverage-card coverage-card--muted" : "coverage-card"}
-            aria-label={kindTitle(slot.kind)}
+            aria-label={coverageKindTitle(slot.kind)}
           >
             <header className="coverage-card__header">
-              <h5 className="coverage-card__kind">{kindTitle(slot.kind)}</h5>
+              <h5 className="coverage-card__kind">{coverageKindTitle(slot.kind)}</h5>
             </header>
             <p className="coverage-card__empty">未登録</p>
           </article>
@@ -278,8 +277,8 @@ function CertificateSlotCards({ slot, muted, onCreate, onEdit }: CertificateSlot
           type="button"
           className="rp-card__icon-button coverage-icon-button"
           onClick={onCreate}
-          title={`${kindTitle(slot.kind)}を追加`}
-          aria-label={`${kindTitle(slot.kind)}を追加`}
+          title={`${coverageKindTitle(slot.kind)}を追加`}
+          aria-label={`${coverageKindTitle(slot.kind)}を追加`}
         >
           <PlusIcon />
         </button>
@@ -289,8 +288,8 @@ function CertificateSlotCards({ slot, muted, onCreate, onEdit }: CertificateSlot
             className="rp-card__icon-button coverage-icon-button coverage-icon-button--count"
             aria-expanded={showPast}
             onClick={() => setShowPast((v) => !v)}
-            title={`${kindTitle(slot.kind)}の履歴`}
-            aria-label={`${kindTitle(slot.kind)}の履歴（${slot.past.length}件）`}
+            title={`${coverageKindTitle(slot.kind)}の履歴`}
+            aria-label={`${coverageKindTitle(slot.kind)}の履歴（${slot.past.length}件）`}
           >
             <HistoryIcon />
             {slot.past.length}

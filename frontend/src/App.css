@@ -1111,6 +1111,7 @@
 .coverage-card__item dd {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 /* 保険・公費の登録フォーム。区画に分けない項目の並び(証の登録)。 */
@@ -1121,7 +1122,7 @@
   gap: 16px;
 }
 
-/* 医療券・調剤券の 1 件。 */
+/* 何件でも持てる項目の組(医療券・調剤券、自己負担上限額など)の 1 件。 */
 .coverage-form__entry {
   flex: 1 1 100%;
   display: flex;
@@ -1143,6 +1144,46 @@
 
 .prescription-form input.coverage-form__short {
   width: 6em;
+}
+
+/* 負担の区画の先頭の「制度選択」。入力欄と下端をそろえる。 */
+.coverage-form__choose {
+  align-self: flex-end;
+}
+
+/* 制度の候補の表。行が多い制度(30 行前後)はモーダルの中で縦に送る。 */
+.public-expense-candidates {
+  max-height: 70vh;
+  overflow: auto;
+}
+
+/* 負担の列まで横に送らずに見えるよう、長い制度名は折り返す。 */
+.public-expense-candidates .lab-worklist td {
+  white-space: normal;
+}
+
+.public-expense-candidates__row {
+  cursor: pointer;
+}
+
+.public-expense-candidates__row:hover > td,
+.public-expense-candidates__row:focus-visible > td {
+  background: var(--accent-bg);
+}
+
+/* マスタから入った受給者証名。入力欄と同じ並び(上に項目名)で、文字だけを出す。 */
+.coverage-form__name {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.coverage-form__name strong {
+  font-size: 15px;
+  color: var(--text-h);
 }
 
 .profile-list__note {

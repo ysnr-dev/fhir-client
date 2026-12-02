@@ -493,6 +493,14 @@ Rails.application.routes.draw do
     resources :postal_codes, only: %i[index] do
       collection { post :import }
     end
+    # 国公費マスタ・地単公費マスタ。公費・医療費助成の登録で公費負担者番号から引くだけなので
+    # 検索専用(取込で全件洗い替え)。
+    resources :national_public_expenses, only: %i[index] do
+      collection { post :import }
+    end
+    resources :regional_public_expenses, only: %i[index] do
+      collection { post :import }
+    end
     # DPC 電子点数表。取込は全シートを 1 ファイルから版ごとに入れ替える(dpc_tables)。
     # ICD-10 → 診断群分類上6桁の対応表は様式1 の必須判定で引く。
     resources :dpc_tables, only: %i[index] do

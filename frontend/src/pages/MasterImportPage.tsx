@@ -197,6 +197,18 @@ const MASTER_OPTIONS: MasterOption[] = [
     accept: ".csv",
   },
   {
+    type: "national_public_expenses",
+    label: "国公費マスタ",
+    formatHint: "厚生労働省 国公費マスタ Kunikohi_km_all_*.csv（UTF-8、ヘッダなし・70列）",
+    accept: ".csv",
+  },
+  {
+    type: "regional_public_expenses",
+    label: "地単公費マスタ",
+    formatHint: "厚生労働省 地単公費マスタ m_regional_publicly_funded_all_*.csv（UTF-8、ヘッダなし・94列）",
+    accept: ".csv",
+  },
+  {
     type: "holidays",
     label: "祝日マスタ",
     formatHint:

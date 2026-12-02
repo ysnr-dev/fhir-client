@@ -1,8 +1,9 @@
 // 保険・公費の登録・編集(Coverage の組み立てと、フォーム・一覧への読み戻し)。
 //
-// 項目はオンライン資格確認の資格確認結果(OQS-IF-002)の資格情報に合わせる。
-// 保険・高齢受給者証・限度額適用認定証・特定疾病療養受療証・医療扶助は、それぞれ 1 件を
-// 1 つの Coverage にする(種類は type の coding)。切り替わるたびに新しい 1 件を足し、
+// 保険・各種の証・医療扶助の項目はオンライン資格確認の資格確認結果(OQS-IF-002)の資格情報に、
+// 公費・医療費助成の項目は PMH の医療費助成情報結果(PMH-IF-002)に合わせる。
+// 公費(国の公費負担医療)と医療費助成(自治体の助成)は制度が違うだけで、受給者証の項目は同じ。
+// どの種類も 1 件を 1 つの Coverage にする(種類は type の coding)。切り替わるたびに新しい 1 件を足し、
 // 古いものを残すことで履歴になる。
 //
 // 3 つの証は保険者がその保険の加入者に出すもので、有効期間だけが保険と別に切られる。
@@ -37,6 +38,16 @@ import {
   SPECIFIC_DISEASE_CATEGORIES,
   TICKET_TYPES,
 } from "./oqsCodes";
+import {
+  ALWAYS_REIMBURSEMENT_FLAGS,
+  BURDEN_DEFINITIONS,
+  DESIGNATED_INSTITUTION_STATUSES,
+  DIETARY_COST_BURDENS,
+  FIRST_VISIT_ONLY_FLAGS,
+  incomeSegmentsOf,
+  MAX_COPAYMENT_TYPES,
+  PRESENCE_FLAGS,
+} from "./pmhCodes";
 import { displayOf, type CodeOption } from "./shared";
 
 /** 資格確認の項目を入れる extension。backend の CoverageImporter が再取込で引き継ぐ。 */
@@ -52,13 +63,17 @@ const COPAY_TYPE_SYSTEM = "http://terminology.hl7.org/CodeSystem/coverage-copay-
 const RELATIONSHIP_SYSTEM = "http://terminology.hl7.org/CodeSystem/subscriber-relationship";
 
 const CLASSIFICATION_KEY = "cardClassification";
-const MEDICAL_TICKET_KEY = "medicalTicket";
+const CERTIFICATION_NAME_KEY = "certificationName";
+const INCOME_SEGMENT_KEY = "incomeSegment";
+const REMARKS_KEY = "remarks";
 
 export type CoverageKind =
   | "insurance"
   | "elderly-recipient"
   | "limit-application"
   | "specific-disease"
+  | "public-expense"
+  | "medical-subsidy"
   | "medical-assistance";
 
 const COVERAGE_KINDS: readonly { code: CoverageKind; display: string }[] = [
@@ -66,6 +81,8 @@ const COVERAGE_KINDS: readonly { code: CoverageKind; display: string }[] = [
   { code: "elderly-recipient", display: "高齢受給者証" },
   { code: "limit-application", display: "限度額適用認定証" },
   { code: "specific-disease", display: "特定疾病療養受療証" },
+  { code: "public-expense", display: "公費" },
+  { code: "medical-subsidy", display: "医療費助成" },
   { code: "medical-assistance", display: "医療扶助" },
 ];
 
@@ -77,13 +94,30 @@ export const CERTIFICATE_KINDS: readonly CoverageKind[] = [
 ];
 
 /** 区画のタブ。証は保険のタブの中で、保険ごとに出す。 */
-export const COVERAGE_TABS: readonly CoverageKind[] = ["insurance", "medical-assistance"];
+export const COVERAGE_TABS: readonly CoverageKind[] = [
+  "insurance",
+  "public-expense",
+  "medical-subsidy",
+  "medical-assistance",
+];
+
+/** 受給者証(PMH の医療費助成資格)で登録する種類。 */
+const SUBSIDY_KINDS: readonly CoverageKind[] = ["public-expense", "medical-subsidy"];
+
+export function isSubsidyKind(kind: CoverageKind): boolean {
+  return SUBSIDY_KINDS.includes(kind);
+}
 
 export function coverageKindLabel(kind: CoverageKind): string {
   return displayOf(COVERAGE_KINDS, kind);
 }
 
-export type QualificationFieldKind = "text" | "date" | "month" | "code" | "integer";
+/** カードや画面の見出しに出す名称。保険は証の名前で呼ぶ。 */
+export function coverageKindTitle(kind: CoverageKind): string {
+  return kind === "insurance" ? "保険証" : coverageKindLabel(kind);
+}
+
+export type QualificationFieldKind = "text" | "textarea" | "date" | "month" | "code" | "integer";
 
 /** 資格確認の項目 1 つ。key は extension の url を兼ねる。 */
 export interface QualificationField {
@@ -91,12 +125,34 @@ export interface QualificationField {
   label: string;
   kind: QualificationFieldKind;
   options?: readonly CodeOption[];
+  maxLength?: number;
 }
 
 const QUALIFICATION_DATE_FIELDS: readonly QualificationField[] = [
   { key: "qualificationDate", label: "資格取得日", kind: "date" },
   { key: "disqualificationDate", label: "資格喪失日", kind: "date" },
   { key: "reasonOfLoss", label: "喪失事由", kind: "code", options: REASONS_OF_LOSS },
+];
+
+/**
+ * 受給者証の項目。受給者証名・公費負担者番号・公費受給者番号・有効期間は Coverage の標準の要素と
+ * フォームの固定の欄に置くので、ここには入れない。所得区分の選択肢は公費負担者番号で決まる
+ * (kindFieldsOf)。
+ */
+const SUBSIDY_FIELDS: readonly QualificationField[] = [
+  { key: "issuerLocalGovCode", label: "証発行地方公共団体コード", kind: "text", maxLength: 6 },
+  { key: "segment", label: "区分", kind: "text", maxLength: 20 },
+  { key: INCOME_SEGMENT_KEY, label: "所得区分", kind: "code", options: incomeSegmentsOf("") },
+  {
+    key: "designatedInstitution",
+    label: "指定医療機関",
+    kind: "code",
+    options: DESIGNATED_INSTITUTION_STATUSES,
+  },
+  { key: "alwaysReimbursement", label: "常に償還払い", kind: "code", options: ALWAYS_REIMBURSEMENT_FLAGS },
+  { key: "maxCopaymentAggregated", label: "上限額種別またぎの合算", kind: "code", options: PRESENCE_FLAGS },
+  { key: "maxCopaymentUnlisted", label: "上限額の未記載の条件", kind: "code", options: PRESENCE_FLAGS },
+  { key: REMARKS_KEY, label: "備考", kind: "textarea" },
 ];
 
 /** 種類ごとの項目。有効期間は Coverage.period に置くので、ここには入れない。 */
@@ -122,10 +178,12 @@ export const KIND_FIELDS: Record<CoverageKind, readonly QualificationField[]> = 
     { key: "specificDiseaseIssuanceDate", label: "交付日", kind: "date" },
     { key: "specificDiseaseSelfPay", label: "自己負担限度額(円)", kind: "integer" },
   ],
+  "public-expense": SUBSIDY_FIELDS,
+  "medical-subsidy": SUBSIDY_FIELDS,
   "medical-assistance": QUALIFICATION_DATE_FIELDS,
 };
 
-export const MEDICAL_TICKET_FIELDS: readonly QualificationField[] = [
+const MEDICAL_TICKET_FIELDS: readonly QualificationField[] = [
   { key: "ticketType", label: "券種別", kind: "code", options: TICKET_TYPES },
   { key: "treatmentMonth", label: "診療年月", kind: "month" },
   { key: "validDate", label: "有効開始日", kind: "date" },
@@ -152,6 +210,62 @@ export const MEDICAL_TICKET_FIELDS: readonly QualificationField[] = [
   { key: "remarks3", label: "備考3", kind: "text" },
 ];
 
+const MAX_COPAYMENT_FIELDS: readonly QualificationField[] = [
+  { key: "type", label: "種別", kind: "code", options: MAX_COPAYMENT_TYPES },
+  { key: "burdenDefinition", label: "負担定義", kind: "code", options: BURDEN_DEFINITIONS },
+  { key: "firstVisitOnly", label: "初診のみ適用", kind: "code", options: FIRST_VISIT_ONLY_FLAGS },
+  { key: "burdenRatioPerDay", label: "負担率・日(%)", kind: "integer" },
+  { key: "burdenRatioPerMonth", label: "負担率・月(%)", kind: "integer" },
+  { key: "burdenRatioPerTimes", label: "負担率・回(%)", kind: "integer" },
+  { key: "amountPerDay", label: "金額・日(円)", kind: "integer" },
+  { key: "amountPerMonth", label: "金額・月(円)", kind: "integer" },
+  { key: "amountPerTimes", label: "金額・回(円)", kind: "integer" },
+  { key: "maxTimesPerDay", label: "上限回数・日", kind: "integer" },
+  { key: "maxTimesPerMonth", label: "上限回数・月", kind: "integer" },
+  { key: "dietaryCostBurden", label: "食事療養費負担", kind: "code", options: DIETARY_COST_BURDENS },
+  { key: "dietaryAmountPerDay", label: "食事療養助成額・日(円)", kind: "integer" },
+];
+
+/** 1 件の中に何件でも持てる項目の組。key は extension の url を兼ねる。 */
+export interface EntryGroup {
+  key: string;
+  label: string;
+  fields: readonly QualificationField[];
+}
+
+const MEDICAL_TICKET_GROUP: EntryGroup = {
+  key: "medicalTicket",
+  label: "医療券・調剤券",
+  fields: MEDICAL_TICKET_FIELDS,
+};
+/** 自己負担上限額の組の key。 */
+export const MAX_COPAYMENT_KEY = "maxCopayment";
+const MAX_COPAYMENT_GROUP: EntryGroup = {
+  key: MAX_COPAYMENT_KEY,
+  label: "自己負担上限額",
+  fields: MAX_COPAYMENT_FIELDS,
+};
+const SUBSIDY_ENTRY_GROUPS = [MAX_COPAYMENT_GROUP];
+
+/** 種類ごとの、何件でも持てる項目の組。 */
+export const KIND_ENTRY_GROUPS: Record<CoverageKind, readonly EntryGroup[]> = {
+  insurance: [],
+  "elderly-recipient": [],
+  "limit-application": [],
+  "specific-disease": [],
+  "public-expense": SUBSIDY_ENTRY_GROUPS,
+  "medical-subsidy": SUBSIDY_ENTRY_GROUPS,
+  "medical-assistance": [MEDICAL_TICKET_GROUP],
+};
+
+/** フォームに出す種類ごとの項目。所得区分の選択肢を公費負担者番号から決める。 */
+export function kindFieldsOf(kind: CoverageKind, insurerNumber: string): readonly QualificationField[] {
+  if (!isSubsidyKind(kind)) return KIND_FIELDS[kind];
+  return KIND_FIELDS[kind].map((field) =>
+    field.key === INCOME_SEGMENT_KEY ? { ...field, options: incomeSegmentsOf(insurerNumber) } : field,
+  );
+}
+
 /** 保険で選ぶ被保険者証区分。医療扶助は種類として別に持つので外す。 */
 export const INSURANCE_CARD_CLASSIFICATIONS = INSURED_CARD_CLASSIFICATIONS.filter(
   (c) => c.code !== MEDICAL_ASSISTANCE_CLASSIFICATION,
@@ -172,7 +286,7 @@ export const RELATIONSHIP_OPTIONS: readonly CodeOption[] = [
 /** 項目の key → 入力欄の文字列。 */
 export type FieldValues = Record<string, string>;
 
-/** 医療券・調剤券の 1 件。key は React の key。 */
+/** 何件でも持てる項目の組の 1 件。key は React の key。 */
 export interface CoverageEntry {
   key: number;
   values: FieldValues;
@@ -182,11 +296,11 @@ export interface CoverageFormValues {
   status: CoverageStatus;
   /** 被保険者証区分(OQSCD010)。保険だけが持つ。 */
   classification: string;
-  /** 保険者番号。医療扶助では公費負担者番号。 */
+  /** 保険者番号。公費・医療費助成・医療扶助では公費負担者番号。 */
   insurerNumber: string;
   insurerName: string;
   symbol: string;
-  /** 被保険者証番号。医療扶助では受給者番号。 */
+  /** 被保険者証番号。公費・医療費助成・医療扶助では受給者番号。 */
   number: string;
   branch: string;
   relationship: string;
@@ -194,9 +308,12 @@ export interface CoverageFormValues {
   periodStart: string;
   periodEnd: string;
   copayPercent: string;
+  /** 受給者証名。公費・医療費助成だけが持つ。 */
+  certificationName: string;
   /** 種類ごとの項目(KIND_FIELDS)。 */
   fields: FieldValues;
-  medicalTickets: CoverageEntry[];
+  /** 何件でも持てる項目の組(KIND_ENTRY_GROUPS)。キーは組の key。 */
+  entries: Record<string, CoverageEntry[]>;
 }
 
 export const emptyCoverageForm: CoverageFormValues = {
@@ -211,8 +328,9 @@ export const emptyCoverageForm: CoverageFormValues = {
   periodStart: "",
   periodEnd: "",
   copayPercent: "",
+  certificationName: "",
   fields: {},
-  medicalTickets: [],
+  entries: {},
 };
 
 export function newCoverageEntry(values: FieldValues = {}): CoverageEntry {
@@ -223,7 +341,7 @@ function qualificationOf(coverage: fhir4.Coverage): fhir4.Extension[] {
   return coverage.extension?.find((e) => e.url === QUALIFICATION_EXT_URL)?.extension ?? [];
 }
 
-/** 証がぶら下がる保険の id。保険・医療扶助と、保険に結び付いていない証は空文字。 */
+/** 証がぶら下がる保険の id。証でないものと、保険に結び付いていない証は空文字。 */
 export function parentCoverageId(coverage: fhir4.Coverage): string {
   const reference = coverage.extension?.find((e) => e.url === PARENT_COVERAGE_EXT_URL)?.valueReference
     ?.reference;
@@ -269,13 +387,14 @@ function qualificationExtension(values: CoverageFormValues, kind: CoverageKind):
   const classification = classificationOf(values, kind);
   const extension: fhir4.Extension[] = [
     ...(classification ? [{ url: CLASSIFICATION_KEY, valueCode: classification }] : []),
+    ...(isSubsidyKind(kind) ? stringExtension(CERTIFICATION_NAME_KEY, values.certificationName) : []),
     ...fieldExtensions(KIND_FIELDS[kind], values.fields),
   ];
 
-  if (kind === "medical-assistance") {
-    for (const ticket of values.medicalTickets) {
-      const fields = fieldExtensions(MEDICAL_TICKET_FIELDS, ticket.values);
-      if (fields.length > 0) extension.push({ url: MEDICAL_TICKET_KEY, extension: fields });
+  for (const group of KIND_ENTRY_GROUPS[kind]) {
+    for (const entry of values.entries[group.key] ?? []) {
+      const fields = fieldExtensions(group.fields, entry.values);
+      if (fields.length > 0) extension.push({ url: group.key, extension: fields });
     }
   }
 
@@ -316,9 +435,15 @@ function costOf(values: CoverageFormValues): fhir4.CoverageCostToBeneficiary[] |
 
 function typeOf(values: CoverageFormValues, kind: CoverageKind): fhir4.CodeableConcept {
   const display = displayOf(COVERAGE_KINDS, kind);
+  const name =
+    kind === "insurance"
+      ? displayOf(INSURED_CARD_CLASSIFICATIONS, values.classification)
+      : isSubsidyKind(kind)
+        ? values.certificationName.trim()
+        : "";
   return {
     coding: [{ system: COVERAGE_KIND_SYSTEM, code: kind, display }],
-    text: kind === "insurance" ? displayOf(INSURED_CARD_CLASSIFICATIONS, values.classification) : display,
+    text: name || display,
   };
 }
 
@@ -345,6 +470,8 @@ export function buildCoverage(
 
   const insurance = kind === "insurance";
   const assistance = kind === "medical-assistance";
+  // 記号・番号を持たず、受給者番号で表す種類。
+  const recipient = assistance || isSubsidyKind(kind);
   const number = values.number.trim();
   const period = { start: values.periodStart || undefined, end: values.periodEnd || undefined };
   const extension = [
@@ -377,8 +504,7 @@ export function buildCoverage(
       insurance && values.relationship
         ? { coding: [{ system: RELATIONSHIP_SYSTEM, code: values.relationship }] }
         : undefined,
-    // 医療扶助は記号・番号を持たず、受給者番号で表す。
-    subscriberId: assistance && number ? number : undefined,
+    subscriberId: recipient && number ? number : undefined,
     period: !assistance && (period.start || period.end) ? period : undefined,
     payor: [payorOf(values)],
     costToBeneficiary: insurance ? costOf(values) : undefined,
@@ -401,6 +527,7 @@ function fieldValues(fields: readonly QualificationField[], extensions: fhir4.Ex
 }
 
 export function parseCoverageForm(coverage: fhir4.Coverage): CoverageFormValues {
+  const kind = coverageKindOf(coverage);
   const qualification = qualificationOf(coverage);
   const copay = coverageCopayPercent(coverage);
   const identified = Boolean(coverage.payor?.[0]?.identifier);
@@ -411,6 +538,7 @@ export function parseCoverageForm(coverage: fhir4.Coverage): CoverageFormValues 
     insurerNumber: coverage.payor?.[0]?.identifier?.value ?? "",
     // カルテで登録したものの、番号の無い payor の名称は必須を満たすための埋め草。入力欄には戻さない。
     insurerName: identified || isImportedCoverage(coverage) ? (coverage.payor?.[0]?.display ?? "") : "",
+    certificationName: qualification.find((e) => e.url === CERTIFICATION_NAME_KEY)?.valueString ?? "",
     symbol: extensionValue(coverage, INSURED_SYMBOL_EXT) ?? "",
     number: extensionValue(coverage, INSURED_NUMBER_EXT) ?? coverage.subscriberId ?? "",
     branch: extensionValue(coverage, INSURED_SUBNUMBER_EXT) ?? "",
@@ -419,10 +547,15 @@ export function parseCoverageForm(coverage: fhir4.Coverage): CoverageFormValues 
     periodStart: coverage.period?.start ?? "",
     periodEnd: coverage.period?.end ?? "",
     copayPercent: copay === null ? "" : String(copay),
-    fields: fieldValues(KIND_FIELDS[coverageKindOf(coverage)], qualification),
-    medicalTickets: qualification
-      .filter((e) => e.url === MEDICAL_TICKET_KEY)
-      .map((e) => newCoverageEntry(fieldValues(MEDICAL_TICKET_FIELDS, e.extension))),
+    fields: fieldValues(KIND_FIELDS[kind], qualification),
+    entries: Object.fromEntries(
+      KIND_ENTRY_GROUPS[kind].map((group) => [
+        group.key,
+        qualification
+          .filter((e) => e.url === group.key)
+          .map((e) => newCoverageEntry(fieldValues(group.fields, e.extension))),
+      ]),
+    ),
   };
 }
 
@@ -441,7 +574,7 @@ export interface CoverageItem {
   value: string;
   /** その証でまず読む値(負担割合・適用区分など)。大きく出す。 */
   primary?: boolean;
-  /** 値が長い項目(医療券・調剤券)。カードの幅いっぱいを 1 行で使う。 */
+  /** 値が長い項目(医療券・調剤券、自己負担上限額、備考など)。カードの幅いっぱいを 1 行で使う。 */
   full?: boolean;
 }
 
@@ -449,7 +582,7 @@ export interface CoverageItem {
 export interface CoverageCardRow {
   id: string;
   kind: CoverageKind;
-  /** 保険の名称(国保など)。証は種類の名前が見出しになるので空。 */
+  /** 保険の名称(国保など)、受給者証名。証は種類の名前が見出しになるので空。 */
   name: string;
   items: CoverageItem[];
   start: string;
@@ -485,6 +618,54 @@ function ticketItem(values: FieldValues): CoverageItem {
       .filter(Boolean)
       .join(" / ") || "(内容未入力)",
   };
+}
+
+function labeled(label: string, value: string | undefined, unit: string): string {
+  return value ? `${label} ${value}${unit}` : "";
+}
+
+function maxCopaymentItem(values: FieldValues): CoverageItem {
+  return {
+    label: optionLabel(MAX_COPAYMENT_FIELDS, "type", values) || "自己負担上限額",
+    full: true,
+    value: [
+      optionLabel(MAX_COPAYMENT_FIELDS, "burdenDefinition", values),
+      values.firstVisitOnly === "1" ? optionLabel(MAX_COPAYMENT_FIELDS, "firstVisitOnly", values) : "",
+      labeled("負担率", values.burdenRatioPerDay, "%/日"),
+      labeled("負担率", values.burdenRatioPerMonth, "%/月"),
+      labeled("負担率", values.burdenRatioPerTimes, "%/回"),
+      suffixed(values.amountPerDay, "円/日"),
+      suffixed(values.amountPerMonth, "円/月"),
+      suffixed(values.amountPerTimes, "円/回"),
+      labeled("上限", values.maxTimesPerDay, "回/日"),
+      labeled("上限", values.maxTimesPerMonth, "回/月"),
+      values.dietaryCostBurden
+        ? `食事療養費 ${optionLabel(MAX_COPAYMENT_FIELDS, "dietaryCostBurden", values)}`
+        : "",
+      labeled("食事療養助成額", values.dietaryAmountPerDay, "円/日"),
+    ]
+      .filter(Boolean)
+      .join(" / ") || "(内容未入力)",
+  };
+}
+
+function subsidyItems(values: CoverageFormValues, fields: readonly QualificationField[]): CoverageItem[] {
+  const f = values.fields;
+  const entriesOf = (group: EntryGroup) => values.entries[group.key] ?? [];
+  return [
+    { label: "公費負担者番号", value: values.insurerNumber },
+    { label: "受給者番号", value: values.number },
+    { label: "有効期間", value: range(values.periodStart, values.periodEnd) },
+    { label: "発行自治体コード", value: f.issuerLocalGovCode ?? "" },
+    { label: "区分", value: f.segment ?? "" },
+    { label: "所得区分", value: displayOf(incomeSegmentsOf(values.insurerNumber), f[INCOME_SEGMENT_KEY]) },
+    { label: "指定医療機関", value: optionLabel(fields, "designatedInstitution", f) },
+    { label: "常に償還払い", value: optionLabel(fields, "alwaysReimbursement", f) },
+    { label: "種別またぎの合算", value: optionLabel(fields, "maxCopaymentAggregated", f) },
+    { label: "未記載の条件", value: optionLabel(fields, "maxCopaymentUnlisted", f) },
+    ...entriesOf(MAX_COPAYMENT_GROUP).map((entry) => maxCopaymentItem(entry.values)),
+    { label: "備考", value: f[REMARKS_KEY] ?? "", full: true },
+  ];
 }
 
 /** Coverage をカード 1 枚にする。`today` は期限切れの判定に使う日付(YYYY-MM-DD)。 */
@@ -546,13 +727,17 @@ export function coverageCardRow(coverage: fhir4.Coverage, today: string): Covera
         { label: "交付日", value: f.specificDiseaseIssuanceDate ?? "" },
       ];
       break;
+    case "public-expense":
+    case "medical-subsidy":
+      items = subsidyItems(values, fields);
+      break;
     case "medical-assistance":
       items = [
         { label: "公費負担者番号", value: values.insurerNumber },
         { label: "受給者番号", value: values.number },
         { label: "福祉事務所", value: values.insurerName },
         ...qualification,
-        ...values.medicalTickets.map((ticket) => ticketItem(ticket.values)),
+        ...(values.entries[MEDICAL_TICKET_GROUP.key] ?? []).map((ticket) => ticketItem(ticket.values)),
       ];
       break;
   }
@@ -563,7 +748,7 @@ export function coverageCardRow(coverage: fhir4.Coverage, today: string): Covera
   return {
     id: coverage.id ?? "",
     kind,
-    name: kind === "insurance" ? coverageDisplayName(coverage) : "",
+    name: kind === "insurance" ? coverageDisplayName(coverage) : values.certificationName,
     items: items.filter((item) => item.value),
     start,
     end,
@@ -599,10 +784,11 @@ export interface CoverageOverview {
   pastInsurances: InsuranceGroup[];
   /** 保険に結び付いていない証(指す先の保険が見つからないものを含む)。 */
   orphanCertificates: CoverageCardRow[];
-  medicalAssistances: CoverageCardRow[];
+  /** 保険のタブ以外の、タブの種類ごとのカード。いま使えるものを先に、新しい順。 */
+  standalone: Partial<Record<CoverageKind, CoverageCardRow[]>>;
 }
 
-/** 患者の Coverage を、保険とその証・医療扶助に組み直す。 */
+/** 患者の Coverage を、保険とその証・タブごとのカードに組み直す。 */
 export function coverageOverview(coverages: fhir4.Coverage[], today: string): CoverageOverview {
   const rowsOf = (kind: CoverageKind) =>
     coverages
@@ -639,6 +825,8 @@ export function coverageOverview(coverages: fhir4.Coverage[], today: string): Co
       .filter((c) => !insuranceIds.has(c.parentId))
       .sort((a, b) => CERTIFICATE_KINDS.indexOf(a.row.kind) - CERTIFICATE_KINDS.indexOf(b.row.kind))
       .map((c) => c.row),
-    medicalAssistances: rowsOf("medical-assistance"),
+    standalone: Object.fromEntries(
+      COVERAGE_TABS.filter((kind) => kind !== "insurance").map((kind) => [kind, rowsOf(kind)]),
+    ),
   };
 }

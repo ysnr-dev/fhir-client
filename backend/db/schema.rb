@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -1929,6 +1929,82 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000001) do
     t.index ["management_number"], name: "index_master_modifiers_on_management_number", unique: true
   end
 
+  create_table "master_national_public_expenses", force: :cascade do |t|
+    t.text "priority", default: "", null: false
+    t.text "law_number", default: "", null: false
+    t.text "agency_unit", default: "", null: false
+    t.text "agency_numbers", default: "", null: false
+    t.text "department", default: "", null: false
+    t.text "system_started_on", default: "", null: false
+    t.text "program_started_on", default: "", null: false
+    t.text "ends_on", default: "", null: false
+    t.text "basis_law", default: "", null: false
+    t.text "name", default: "", null: false
+    t.text "disease_limited", default: "", null: false
+    t.text "inpatient", default: "", null: false
+    t.text "outpatient", default: "", null: false
+    t.text "scope_note", default: "", null: false
+    t.text "dietary_range", default: "", null: false
+    t.text "living_range", default: "", null: false
+    t.text "dietary_note", default: "", null: false
+    t.text "other_law_priority", default: "", null: false
+    t.text "regional_priority", default: "", null: false
+    t.text "priority_note", default: "", null: false
+    t.text "insurance_priority", default: "", null: false
+    t.text "copayment_summary", default: "", null: false
+    t.text "subsidy_method", default: "", null: false
+    t.text "insurance_ratio_30", default: "", null: false
+    t.text "public_ratio_30", default: "", null: false
+    t.text "patient_ratio_30", default: "", null: false
+    t.text "insurance_ratio_20", default: "", null: false
+    t.text "public_ratio_20", default: "", null: false
+    t.text "patient_ratio_20", default: "", null: false
+    t.text "insurance_ratio_10", default: "", null: false
+    t.text "public_ratio_10", default: "", null: false
+    t.text "patient_ratio_10", default: "", null: false
+    t.text "welfare_applicable", default: "", null: false
+    t.text "welfare_combined", default: "", null: false
+    t.text "welfare_public_ratio", default: "", null: false
+    t.text "welfare_assistance_ratio", default: "", null: false
+    t.text "uninsured_public_ratio", default: "", null: false
+    t.text "uninsured_patient_ratio", default: "", null: false
+    t.text "income_segment", default: "", null: false
+    t.text "high_cost_long_term", default: "", null: false
+    t.text "severe_patient", default: "", null: false
+    t.text "severe_continuous", default: "", null: false
+    t.text "ventilator", default: "", null: false
+    t.text "borderline", default: "", null: false
+    t.text "income_limit", default: "", null: false
+    t.text "limit_amount", default: "", null: false
+    t.text "per_diem", default: "", null: false
+    t.text "per_diem_method", default: "", null: false
+    t.text "limit_note", default: "", null: false
+    t.text "other_limit_note", default: "", null: false
+    t.text "limit_sheet", default: "", null: false
+    t.text "limit_sheet_medium", default: "", null: false
+    t.text "limit_sheet_note", default: "", null: false
+    t.text "count_sheet", default: "", null: false
+    t.text "count_sheet_medium", default: "", null: false
+    t.text "count_sheet_note", default: "", null: false
+    t.text "in_kind", default: "", null: false
+    t.text "in_kind_partial", default: "", null: false
+    t.text "in_kind_partial_note", default: "", null: false
+    t.text "high_cost_public_priority", default: "", null: false
+    t.text "high_cost_specified_benefit", default: "", null: false
+    t.text "high_cost_specified_disease", default: "", null: false
+    t.text "high_cost_ordinary", default: "", null: false
+    t.text "special_calc", default: "", null: false
+    t.text "special_reduction", default: "", null: false
+    t.text "special_condition", default: "", null: false
+    t.text "special_limit_by_ratio", default: "", null: false
+    t.text "special_limit_30", default: "", null: false
+    t.text "special_limit_20", default: "", null: false
+    t.text "special_limit_10", default: "", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["law_number"], name: "index_master_national_public_expenses_on_law_number"
+  end
+
   create_table "master_nursing_acts", force: :cascade do |t|
     t.string "change_category", default: "0", null: false
     t.string "manage_no", null: false
@@ -2842,6 +2918,106 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000001) do
     t.index ["search_name"], name: "idx_master_regimens_search_name_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["search_short_name"], name: "idx_master_regimens_search_short_name_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["status"], name: "index_master_regimens_on_status"
+  end
+
+  create_table "master_regional_public_expenses", force: :cascade do |t|
+    t.text "name", default: "", null: false
+    t.text "short_name", default: "", null: false
+    t.text "prefecture_code", default: "", null: false
+    t.text "city_code", default: "", null: false
+    t.text "category1", default: "", null: false
+    t.text "category2", default: "", null: false
+    t.text "category3", default: "", null: false
+    t.text "payer_number", default: "", null: false
+    t.text "subdivision_code", default: "", null: false
+    t.text "valid_from", default: "", null: false
+    t.text "valid_to", default: "", null: false
+    t.text "age_from_basis", default: "", null: false
+    t.text "age_from", default: "", null: false
+    t.text "age_until_basis", default: "", null: false
+    t.text "age_until", default: "", null: false
+    t.text "inpatient", default: "", null: false
+    t.text "outpatient", default: "", null: false
+    t.text "social_insurance", default: "", null: false
+    t.text "national_insurance", default: "", null: false
+    t.text "late_elderly", default: "", null: false
+    t.text "single_parent_target", default: "", null: false
+    t.text "income_segment", default: "", null: false
+    t.text "income_segment_name", default: "", null: false
+    t.text "high_cost_long_term", default: "", null: false
+    t.text "severe_patient", default: "", null: false
+    t.text "severe_continuous", default: "", null: false
+    t.text "ventilator", default: "", null: false
+    t.text "schooling", default: "", null: false
+    t.text "multi_child", default: "", null: false
+    t.text "multi_child_count", default: "", null: false
+    t.text "multi_child_order", default: "", null: false
+    t.text "scope_combination", default: "", null: false
+    t.text "scope_and_items", default: "", null: false
+    t.text "scope_or_items", default: "", null: false
+    t.text "subsidy_method", default: "", null: false
+    t.text "condition_kind", default: "", null: false
+    t.text "first_visit_only", default: "", null: false
+    t.text "first_admission_only", default: "", null: false
+    t.text "continuous_admission", default: "", null: false
+    t.text "admission_month_from", default: "", null: false
+    t.text "admission_month_to", default: "", null: false
+    t.text "visit_count_from", default: "", null: false
+    t.text "visit_count_to", default: "", null: false
+    t.text "accumulate_before_insurance_change", default: "", null: false
+    t.text "inpatient_range", default: "", null: false
+    t.text "inpatient_fixed_amount", default: "", null: false
+    t.text "inpatient_ratio", default: "", null: false
+    t.text "inpatient_fraction_numerator", default: "", null: false
+    t.text "inpatient_fraction_denominator", default: "", null: false
+    t.text "outpatient_range", default: "", null: false
+    t.text "outpatient_fixed_amount", default: "", null: false
+    t.text "outpatient_ratio", default: "", null: false
+    t.text "outpatient_fraction_numerator", default: "", null: false
+    t.text "outpatient_fraction_denominator", default: "", null: false
+    t.text "dietary_range", default: "", null: false
+    t.text "living_range", default: "", null: false
+    t.text "limit_kind", default: "", null: false
+    t.text "limit_combined", default: "", null: false
+    t.text "inpatient_multiple_reduction", default: "", null: false
+    t.text "outpatient_multiple_reduction", default: "", null: false
+    t.text "rounding_unit", default: "", null: false
+    t.text "rounding_method", default: "", null: false
+    t.text "inpatient_limit_per_day", default: "", null: false
+    t.text "inpatient_day_from", default: "", null: false
+    t.text "inpatient_day_to", default: "", null: false
+    t.text "inpatient_limit_per_month", default: "", null: false
+    t.text "inpatient_limit_per_month_multiple", default: "", null: false
+    t.text "outpatient_limit_per_visit", default: "", null: false
+    t.text "outpatient_visit_limit_count", default: "", null: false
+    t.text "outpatient_limit_per_day", default: "", null: false
+    t.text "outpatient_day_limit_count", default: "", null: false
+    t.text "outpatient_limit_per_month", default: "", null: false
+    t.text "outpatient_limit_per_month_multiple", default: "", null: false
+    t.text "dietary_limit_per_day", default: "", null: false
+    t.text "dietary_limit_per_month", default: "", null: false
+    t.text "living_limit_per_day", default: "", null: false
+    t.text "living_limit_per_month", default: "", null: false
+    t.text "other_subsidy", default: "", null: false
+    t.text "other_program1", default: "", null: false
+    t.text "other_program2", default: "", null: false
+    t.text "other_program3", default: "", null: false
+    t.text "priority", default: "", null: false
+    t.text "living_split", default: "", null: false
+    t.text "living_dietary_range", default: "", null: false
+    t.text "living_environment_range", default: "", null: false
+    t.text "living_dietary_limit_per_day", default: "", null: false
+    t.text "living_dietary_limit_per_month", default: "", null: false
+    t.text "living_environment_limit_per_day", default: "", null: false
+    t.text "living_environment_limit_per_month", default: "", null: false
+    t.text "accumulate_before_payer_change", default: "", null: false
+    t.text "accumulate_law_number1", default: "", null: false
+    t.text "accumulate_law_number2", default: "", null: false
+    t.text "accumulate_law_number3", default: "", null: false
+    t.text "accumulate_law_number4", default: "", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["payer_number"], name: "index_master_regional_public_expenses_on_payer_number"
   end
 
   create_table "master_schema_categories", force: :cascade do |t|

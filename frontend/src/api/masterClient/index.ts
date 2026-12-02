@@ -19,6 +19,7 @@ export * from "./examMaster";
 export * from "./physio";
 export * from "./endoscopy";
 export * from "./postalCode";
+export * from "./publicExpense";
 export * from "./schema";
 export * from "./micro";
 export * from "./treatment";

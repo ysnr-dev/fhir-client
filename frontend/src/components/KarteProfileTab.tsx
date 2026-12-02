@@ -59,6 +59,7 @@ import { PatientForm } from "./PatientForm";
 import {
   buildCoverage,
   coverageKindOf,
+  coverageKindTitle,
   parseCoverageForm,
   type CoverageFormValues,
   type CoverageKind,
@@ -113,7 +114,7 @@ type Mode =
   | { kind: "create-infection" }
   | { kind: "edit-infection"; observationId: string }
   | { kind: "create-coverage"; coverageKind: CoverageKind; parentId?: string }
-  | { kind: "edit-coverage"; coverageId: string };
+  | { kind: "edit-coverage"; coverageId: string; coverageKind: CoverageKind };
 
 // 入力途中のフォームは URL に載せない(復元しても入力内容は戻らないため)ので、
 // 登録・編集はこのコンポーネントの状態で持つ(karteUrl.ts 冒頭の方針)。
@@ -146,9 +147,17 @@ const MODE_TITLES: Record<Mode["kind"], string> = {
   "edit-transplant": "造血幹細胞移植後の血液型",
   "create-infection": "感染症の登録",
   "edit-infection": "感染症の編集",
-  "create-coverage": "保険・公費の登録",
-  "edit-coverage": "保険・公費の編集",
+  "create-coverage": "の登録",
+  "edit-coverage": "の編集",
 };
+
+/** 保険・公費は何の証を扱っているかを見出しに出す。 */
+function modeTitle(mode: Mode): string {
+  const title = MODE_TITLES[mode.kind];
+  return mode.kind === "create-coverage" || mode.kind === "edit-coverage"
+    ? `${coverageKindTitle(mode.coverageKind)}${title}`
+    : title;
+}
 
 interface KarteProfileTabProps {
   patientId: string;
@@ -188,7 +197,7 @@ export function KarteProfileTab({ patientId, view, onViewChange, onOpenDay, onEd
     return (
       <div className="karte-tabpanel">
         <div className="karte-tabpanel__header">
-          <h3>{MODE_TITLES[mode.kind]}</h3>
+          <h3>{modeTitle(mode)}</h3>
           <div className="karte-tabpanel__actions">
             {mode.kind === "detail" && (
               <button type="button" onClick={() => setForm({ kind: "edit", flagId: mode.flagId })}>
@@ -266,7 +275,7 @@ export function KarteProfileTab({ patientId, view, onViewChange, onOpenDay, onEd
           kind={coverageKind}
           onKindChange={setCoverageKind}
           onCreate={(kind, parentId) => setForm({ kind: "create-coverage", coverageKind: kind, parentId })}
-          onEdit={(coverageId) => setForm({ kind: "edit-coverage", coverageId })}
+          onEdit={(coverageId, kind) => setForm({ kind: "edit-coverage", coverageId, coverageKind: kind })}
         />
       ) : section === "encounters" ? (
         <EncounterHistorySection patientId={patientId} onOpenDay={onOpenDay} />
@@ -664,6 +673,7 @@ function CoverageCreateForm({
   onSaved: () => void;
 }) {
   const createCoverage = useCreateCoverage();
+  const { data: patient } = usePatient(patientId);
 
   function handleSubmit(values: CoverageFormValues) {
     createCoverage.mutate(buildCoverage(values, patientId, coverageKind, undefined, parentId), {
@@ -674,6 +684,7 @@ function CoverageCreateForm({
   return (
     <CoverageForm
       kind={coverageKind}
+      birthDate={patient?.data.birthDate}
       onSubmit={handleSubmit}
       submitting={createCoverage.isPending}
       submitError={createCoverage.error}
@@ -696,6 +707,7 @@ function CoverageEditForm({
 }) {
   const { data: result, isLoading, error: loadError } = useEditSnapshot(useCoverage(coverageId), coverageId);
   const updateCoverage = useUpdateCoverage();
+  const { data: patient } = usePatient(patientId);
   const [conflict, setConflict] = useState(false);
 
   const coverage = result?.data;
@@ -744,6 +756,7 @@ function CoverageEditForm({
             submitLabel="更新"
             editing
             imported={isImportedCoverage(coverage)}
+            birthDate={patient?.data.birthDate}
           />
         )
       )}
