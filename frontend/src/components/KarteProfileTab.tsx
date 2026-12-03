@@ -695,6 +695,7 @@ function CoverageCreateForm({
       birthDate={patient?.data.birthDate}
       insuranceOptions={insuranceChoices(coverages, today())}
       insuranceCopay={currentCopayPercent(coverages, today())}
+      otherCoverages={coverages}
       onSubmit={handleSubmit}
       submitting={createCoverage.isPending}
       submitError={createCoverage.error}
@@ -770,6 +771,7 @@ function CoverageEditForm({
             birthDate={patient?.data.birthDate}
             insuranceOptions={insuranceChoices(coverages, today())}
             insuranceCopay={currentCopayPercent(coverages, today())}
+            otherCoverages={coverages.filter((other) => other.id !== coverageId)}
           />
         )
       )}

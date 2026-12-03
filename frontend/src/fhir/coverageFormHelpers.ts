@@ -128,6 +128,9 @@ export interface QualificationField {
   kind: QualificationFieldKind;
   options?: readonly CodeOption[];
   maxLength?: number;
+  /** 整数の項目の下限・上限。下限が無ければ 0。 */
+  min?: number;
+  max?: number;
 }
 
 const QUALIFICATION_DATE_FIELDS: readonly QualificationField[] = [
@@ -167,7 +170,7 @@ export const KIND_FIELDS: Record<CoverageKind, readonly QualificationField[]> = 
   ],
   "elderly-recipient": [
     { key: "elderlyIssuanceDate", label: "交付日", kind: "date" },
-    { key: "elderlyContributionRatio", label: "負担割合(%)", kind: "integer" },
+    { key: "elderlyContributionRatio", label: "負担割合(%)", kind: "integer", min: 1, max: 100 },
   ],
   "limit-application": [
     { key: "limitClassification", label: "証区分", kind: "code", options: LIMIT_CERTIFICATE_CLASSIFICATIONS },
@@ -194,9 +197,9 @@ const MEDICAL_TICKET_FIELDS: readonly QualificationField[] = [
   { key: "treatmentType", label: "診療別", kind: "code", options: MEDICAL_TREATMENT_TYPES },
   { key: "singleOrCombinedUse", label: "単独・併用別", kind: "code", options: SINGLE_OR_COMBINED_USES },
   { key: "selfPayAmount", label: "本人支払額(円)", kind: "integer" },
-  { key: "designatedInstitutionCode", label: "指定医療機関コード", kind: "text" },
+  { key: "designatedInstitutionCode", label: "指定医療機関コード", kind: "text", maxLength: 10 },
   { key: "designatedInstitutionName", label: "指定医療機関名", kind: "text" },
-  { key: "prescriptionIssuerCode", label: "処方箋発行元医療機関コード", kind: "text" },
+  { key: "prescriptionIssuerCode", label: "処方箋発行元医療機関コード", kind: "text", maxLength: 10 },
   { key: "prescriptionIssuerName", label: "処方箋発行元医療機関名", kind: "text" },
   { key: "injuryName1", label: "傷病名1", kind: "text" },
   { key: "injuryName2", label: "傷病名2", kind: "text" },
@@ -216,14 +219,14 @@ const MAX_COPAYMENT_FIELDS: readonly QualificationField[] = [
   { key: "type", label: "種別", kind: "code", options: MAX_COPAYMENT_TYPES },
   { key: "burdenDefinition", label: "負担定義", kind: "code", options: BURDEN_DEFINITIONS },
   { key: "firstVisitOnly", label: "初診のみ適用", kind: "code", options: FIRST_VISIT_ONLY_FLAGS },
-  { key: "burdenRatioPerDay", label: "負担率・日(%)", kind: "integer" },
-  { key: "burdenRatioPerMonth", label: "負担率・月(%)", kind: "integer" },
-  { key: "burdenRatioPerTimes", label: "負担率・回(%)", kind: "integer" },
+  { key: "burdenRatioPerDay", label: "負担率・日(%)", kind: "integer", min: 1, max: 100 },
+  { key: "burdenRatioPerMonth", label: "負担率・月(%)", kind: "integer", min: 1, max: 100 },
+  { key: "burdenRatioPerTimes", label: "負担率・回(%)", kind: "integer", min: 1, max: 100 },
   { key: "amountPerDay", label: "金額・日(円)", kind: "integer" },
   { key: "amountPerMonth", label: "金額・月(円)", kind: "integer" },
   { key: "amountPerTimes", label: "金額・回(円)", kind: "integer" },
-  { key: "maxTimesPerDay", label: "上限回数・日", kind: "integer" },
-  { key: "maxTimesPerMonth", label: "上限回数・月", kind: "integer" },
+  { key: "maxTimesPerDay", label: "上限回数・日", kind: "integer", min: 1, max: 99 },
+  { key: "maxTimesPerMonth", label: "上限回数・月", kind: "integer", min: 1, max: 99 },
   { key: "dietaryCostBurden", label: "食事療養費負担", kind: "code", options: DIETARY_COST_BURDENS },
   { key: "dietaryAmountPerDay", label: "食事療養助成額・日(円)", kind: "integer" },
 ];
@@ -737,6 +740,16 @@ function lastUsableDay(periodEnd: string, disqualificationDate: string | undefin
   return periodEnd < beforeLoss ? periodEnd : beforeLoss;
 }
 
+/**
+ * 使える期間(開始日と最後の日。どちらも空なら限りが無い)。医療扶助は証の有効期間を持たないので資格の期間で見る
+ * (レセコンから取り込んだものは有効期間を持つ)。
+ */
+export function coveragePeriodOf(kind: CoverageKind, values: CoverageFormValues): { start: string; end: string } {
+  const f = values.fields;
+  const start = kind === "medical-assistance" ? f.qualificationDate || values.periodStart : values.periodStart;
+  return { start, end: lastUsableDay(values.periodEnd, f.disqualificationDate) };
+}
+
 /** Coverage をカード 1 枚にする。`today` は期限切れの判定に使う日付(YYYY-MM-DD)。 */
 export function coverageCardRow(coverage: fhir4.Coverage, today: string): CoverageCardRow {
   const kind = coverageKindOf(coverage);
@@ -745,9 +758,7 @@ export function coverageCardRow(coverage: fhir4.Coverage, today: string): Covera
   const f = values.fields;
   const assistance = kind === "medical-assistance";
   const imported = isImportedCoverage(coverage);
-  // 医療扶助は証の有効期間を持たないので、資格の期間で並べる。レセコンから取り込んだものは有効期間を持つ。
-  const start = assistance ? f.qualificationDate || values.periodStart : values.periodStart;
-  const end = lastUsableDay(values.periodEnd, f.disqualificationDate);
+  const { start, end } = coveragePeriodOf(kind, values);
   const tickets = assistance ? (values.entries[MEDICAL_TICKET_GROUP.key] ?? []) : [];
   const period: CoverageItem = { label: "有効期間", value: range(values.periodStart, values.periodEnd) };
   const qualification: CoverageItem[] = [

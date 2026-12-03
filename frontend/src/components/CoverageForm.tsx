@@ -29,6 +29,7 @@ import {
   clearMasterValues,
   type PublicExpenseCandidate,
 } from "../fhir/publicExpenseMaster";
+import { validateCoverageForm } from "../fhir/coverageValidation";
 import type { CodeOption } from "../fhir/shared";
 import { today } from "../lib/dates";
 import { makeFieldUpdater } from "../lib/form";
@@ -54,6 +55,8 @@ interface CoverageFormProps {
   insuranceOptions?: readonly CodeOption[];
   /** 患者のいま使える保険の負担割合(%)。国公費の本人負担割合を選ぶのに使う。 */
   insuranceCopay?: number;
+  /** 患者のほかの保険・公費(編集中のものを除く)。二重登録や期間の重なりを見るのに使う。 */
+  otherCoverages?: fhir4.Coverage[];
 }
 
 export function CoverageForm({
@@ -68,9 +71,10 @@ export function CoverageForm({
   birthDate,
   insuranceOptions = [],
   insuranceCopay,
+  otherCoverages = [],
 }: CoverageFormProps) {
   const [values, setValues] = useState<CoverageFormValues>(initialValues ?? emptyCoverageForm);
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   const update = makeFieldUpdater(setValues);
   const insurance = kind === "insurance";
@@ -175,12 +179,18 @@ export function CoverageForm({
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
 
-    if (!assistance && values.periodStart && values.periodEnd && values.periodEnd < values.periodStart) {
-      setValidationError("有効終了日は有効開始日以降にしてください。");
-      return;
-    }
-
-    setValidationError(null);
+    const { errors, warnings } = validateCoverageForm({
+      kind,
+      values,
+      imported,
+      otherCoverages,
+      birthDate,
+      payerNumberInMaster: candidates.length > 0,
+      today: today(),
+    });
+    setValidationErrors(errors);
+    if (errors.length > 0) return;
+    if (warnings.length > 0 && !window.confirm(`${warnings.join("\n")}\n\nこのまま${submitLabel}しますか?`)) return;
     onSubmit(values);
   }
 
@@ -260,11 +270,21 @@ export function CoverageForm({
           </label>
           <label>
             記号
-            <input type="text" value={values.symbol} onChange={(e) => update("symbol", e.target.value)} />
+            <input
+              type="text"
+              maxLength={20}
+              value={values.symbol}
+              onChange={(e) => update("symbol", e.target.value)}
+            />
           </label>
           <label>
             番号
-            <input type="text" value={values.number} onChange={(e) => update("number", e.target.value)} />
+            <input
+              type="text"
+              maxLength={20}
+              value={values.number}
+              onChange={(e) => update("number", e.target.value)}
+            />
           </label>
           <label>
             枝番
@@ -355,6 +375,7 @@ export function CoverageForm({
             公費受給者番号
             <input
               type="text"
+              inputMode="numeric"
               maxLength={30}
               value={values.number}
               onChange={(e) => update("number", e.target.value)}
@@ -366,6 +387,7 @@ export function CoverageForm({
             受給者証名
             <input
               type="text"
+              maxLength={100}
               value={values.certificationName}
               onChange={(e) => update("certificationName", e.target.value)}
             />
@@ -459,9 +481,13 @@ export function CoverageForm({
         />
       )}
 
-      {validationError && (
+      {validationErrors.length > 0 && (
         <div className="error-banner" role="alert">
-          <p className="error-banner__line error-banner__line--error">{validationError}</p>
+          {validationErrors.map((error) => (
+            <p key={error} className="error-banner__line error-banner__line--error">
+              {error}
+            </p>
+          ))}
         </div>
       )}
 
@@ -507,7 +533,8 @@ function QualificationInputs({ fields, values, onChange }: QualificationInputsPr
             ) : field.kind === "integer" ? (
               <input
                 type="number"
-                min={0}
+                min={field.min ?? 0}
+                max={field.max}
                 step={1}
                 className="coverage-form__short"
                 value={value}
