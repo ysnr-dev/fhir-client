@@ -884,3 +884,19 @@ export function insuranceChoices(coverages: fhir4.Coverage[], today: string): Co
       .join(" "),
   }));
 }
+
+/**
+ * 患者のいま使える保険の負担割合(%)。高齢受給者証があればその割合。分からなければ undefined。
+ * 国公費の本人負担割合を選ぶのに使う。
+ */
+export function currentCopayPercent(coverages: fhir4.Coverage[], today: string): number | undefined {
+  const group = coverageOverview(coverages, today).insurances.find(({ insurance }) => insurance.state === "current");
+  if (!group) return undefined;
+  const byId = new Map(coverages.map((coverage) => [coverage.id ?? "", coverage]));
+  const elderly = group.slots.find((slot) => slot.kind === "elderly-recipient")?.current[0];
+  const elderlyCoverage = elderly && byId.get(elderly.id);
+  const elderlyRatio = elderlyCoverage && parseCoverageForm(elderlyCoverage).fields.elderlyContributionRatio;
+  if (elderlyRatio) return Number(elderlyRatio);
+  const insurance = byId.get(group.insurance.id);
+  return (insurance && coverageCopayPercent(insurance)) ?? undefined;
+}

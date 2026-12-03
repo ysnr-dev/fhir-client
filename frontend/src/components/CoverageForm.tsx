@@ -52,6 +52,8 @@ interface CoverageFormProps {
   birthDate?: string;
   /** 証をぶら下げる保険の選択肢(証だけ)。 */
   insuranceOptions?: readonly CodeOption[];
+  /** 患者のいま使える保険の負担割合(%)。国公費の本人負担割合を選ぶのに使う。 */
+  insuranceCopay?: number;
 }
 
 export function CoverageForm({
@@ -65,6 +67,7 @@ export function CoverageForm({
   imported = false,
   birthDate,
   insuranceOptions = [],
+  insuranceCopay,
 }: CoverageFormProps) {
   const [values, setValues] = useState<CoverageFormValues>(initialValues ?? emptyCoverageForm);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -87,6 +90,7 @@ export function CoverageForm({
     payerNumber,
     on: periodStart || today(),
     birthDate,
+    insuranceCopay,
   });
   const { data: candidates = [] } = usePublicExpenseCandidates(
     subsidy && !imported ? candidateParams(values.insurerNumber, values.periodStart) : null,

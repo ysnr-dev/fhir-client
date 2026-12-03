@@ -19,11 +19,19 @@ module Master
       digits = payer_number.to_s.gsub(/\D/, "")
       return [] unless digits.length == 8
 
-      rows = active_on(on).where(payer_number: digits).order(:id).to_a
+      rows = latest_versions(active_on(on).where(payer_number: digits).order(:id).to_a)
       rows = rows.select { |row| row.age_eligible?(birth_date, on) } if birth_date
       # 1 つの番号を複数の事業が使うことがあるので、事業ごとにまとめて事業内区分コードの順に並べる。
       first_ids = rows.group_by(&:name).transform_values { |group| group.first.id }
       rows.sort_by { |row| [first_ids[row.name], row.subdivision_code.to_i, row.id] }
+    end
+
+    # 同じ事業・事業内区分コードの行で有効期間が重なるものは、有効開始日の新しい版だけを残す。
+    def self.latest_versions(rows)
+      rows.group_by { |row| [row.name, row.subdivision_code] }.values.flat_map do |group|
+        newest = group.map(&:valid_from).max
+        group.select { |row| row.valid_from == newest }
+      end
     end
 
     # 対象者の年齢の条件(項番 12〜15)に合うか。年齢そのものではなく、その年齢の誕生日から

@@ -62,6 +62,7 @@ import {
   buildCoverage,
   coverageKindOf,
   coverageKindTitle,
+  currentCopayPercent,
   emptyCoverageForm,
   insuranceChoices,
   parseCoverageForm,
@@ -693,6 +694,7 @@ function CoverageCreateForm({
       initialValues={{ ...emptyCoverageForm, parentId: parentId ?? "" }}
       birthDate={patient?.data.birthDate}
       insuranceOptions={insuranceChoices(coverages, today())}
+      insuranceCopay={currentCopayPercent(coverages, today())}
       onSubmit={handleSubmit}
       submitting={createCoverage.isPending}
       submitError={createCoverage.error}
@@ -767,6 +769,7 @@ function CoverageEditForm({
             imported={isImportedCoverage(coverage)}
             birthDate={patient?.data.birthDate}
             insuranceOptions={insuranceChoices(coverages, today())}
+            insuranceCopay={currentCopayPercent(coverages, today())}
           />
         )
       )}

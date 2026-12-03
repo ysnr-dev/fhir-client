@@ -58,6 +58,9 @@ const HIERARCHY_SEGMENT_OF: Record<string, string> = { "5": "1", "3": "2", "4": 
 /** 1 月当たりの上限額のうち、総医療費で額が変わる(高額療養費と同じ式に読み替える)もの。 */
 const VARIABLE_MONTH_LIMITS = ["80100", "167400", "252600"];
 
+/** 上限額の欄に入る、額として読めない値。項目定義に意味の記載が無い。 */
+const UNBOUNDED_AMOUNT = "99999999";
+
 const SCHOOLING_LABELS: Record<string, string> = {
   "1": "未就学",
   "2": "小学校まで",
@@ -68,6 +71,9 @@ const SCHOOLING_LABELS: Record<string, string> = {
 
 /** 候補の表に出す、自己負担上限額の種別の短い名前。 */
 const COPAYMENT_TYPE_LABELS: Record<string, string> = { "01": "入院・外来", "02": "入院", "03": "外来" };
+
+/** 候補の表に出す、食事療養費負担の短い名前。 */
+const DIETARY_LABELS: Record<string, string> = { "1": "食事負担なし", "2": "食事半額", "3": "食事全額" };
 
 /** マスタから入れる負担の項目。制度を入れ直すときに、前の制度の値を残さないよう消す。 */
 const MASTER_FIELD_KEYS = [
@@ -87,8 +93,12 @@ const COPAYMENT_CONTENT_KEYS = [
   "amountPerDay",
   "amountPerMonth",
   "amountPerTimes",
+  "dietaryCostBurden",
   "dietaryAmountPerDay",
 ];
+
+/** 金額の項目。 */
+const AMOUNT_KEYS = ["amountPerTimes", "amountPerDay", "amountPerMonth"];
 
 function incomeSegmentName(code: string, customName = ""): string {
   if (!code || code === NO_INCOME_SEGMENT) return "";
@@ -134,6 +144,8 @@ function maxCopaymentLabel(values: FieldValues): string {
     suffixed(values.amountPerDay, "円/日"),
     suffixed(values.amountPerMonth, "円/月"),
     values.maxTimesPerMonth ? `月${values.maxTimesPerMonth}回まで` : "",
+    DIETARY_LABELS[values.dietaryCostBurden] ?? "",
+    suffixed(values.dietaryAmountPerDay, "円/日(食事)"),
   ]
     .filter(Boolean)
     .join(" ");
@@ -149,31 +161,62 @@ function withValues(fields: FieldValues): FieldValues {
 
 // ---- 国公費マスタ ----
 
-function nationalMaxCopayment(row: NationalPublicExpense): FieldValues | null {
+/**
+ * 本人負担割合(%)。マスタは医療保険の負担割合(3 割・2 割・1 割)ごとに値を持つので、患者の保険の
+ * 負担割合で選ぶ。保険の負担割合が分からず、値が負担割合ごとに違うときは null(決められない)。
+ */
+function nationalPatientRatio(row: NationalPublicExpense, insuranceCopay: number | undefined): string | null {
+  const byCopay: Record<number, string> = {
+    30: row.patient_ratio_30,
+    20: row.patient_ratio_20,
+    10: row.patient_ratio_10,
+  };
+  if (insuranceCopay !== undefined && insuranceCopay in byCopay) return byCopay[insuranceCopay];
+  const values = new Set(Object.values(byCopay));
+  return values.size === 1 ? row.patient_ratio_30 : null;
+}
+
+interface NationalMaxCopayment {
+  values: FieldValues | null;
+  /** 本人負担割合を決められなかった。 */
+  undetermined: boolean;
+}
+
+function nationalMaxCopayment(row: NationalPublicExpense, insuranceCopay: number | undefined): NationalMaxCopayment {
   const inpatient = row.inpatient === "1";
   const outpatient = row.outpatient === "1";
   const type = inpatient && outpatient ? "01" : inpatient ? "02" : outpatient ? "03" : "";
-  if (!type) return null;
+  if (!type) return { values: null, undetermined: false };
 
-  const ratio = Number(row.patient_ratio_30) || 0;
+  const ratioText = nationalPatientRatio(row, insuranceCopay);
+  const ratio = Number(ratioText) || 0;
   const limited = row.income_limit === "1" && row.limit_amount !== "";
-  return withValues({
+  const values = withValues({
     type,
     // 国の公費の負担割合は総医療費に対する割合で決まっている。
     burdenDefinition: "1",
     firstVisitOnly: "0",
-    burdenRatioPerMonth: ratio > 0 ? String(ratio) : "",
+    burdenRatioPerMonth: ratioText !== null && ratio > 0 ? String(ratio) : "",
     // 本人負担が無く上限も無い制度は、自己負担なし(0 円)。
-    amountPerMonth: limited ? row.limit_amount : ratio === 0 ? "0" : "",
+    amountPerMonth: limited ? row.limit_amount : ratioText !== null && ratio === 0 ? "0" : "",
     dietaryCostBurden: inpatient ? row.dietary_range : "",
   });
+  return { values, undetermined: ratioText === null };
 }
 
-/** 国公費マスタの 1 行を読み替える。 */
-export function nationalCandidate(row: NationalPublicExpense, payerNumber: string): PublicExpenseCandidate {
-  const maxCopayment = nationalMaxCopayment(row);
-  const maxCopayments = maxCopayment ? [maxCopayment] : [];
+/**
+ * 国公費マスタの 1 行を読み替える。`insuranceCopay` は患者の医療保険の負担割合(%)で、
+ * 本人負担割合の列を選ぶのに使う。
+ */
+export function nationalCandidate(
+  row: NationalPublicExpense,
+  payerNumber: string,
+  insuranceCopay?: number,
+): PublicExpenseCandidate {
+  const result = nationalMaxCopayment(row, insuranceCopay);
+  const maxCopayments = result.values ? [result.values] : [];
   const unlisted =
+    result.undetermined ||
     Boolean(row.limit_note || row.other_limit_note) ||
     row.count_sheet === "1" ||
     row.special_calc === "1" ||
@@ -210,9 +253,11 @@ interface RegionalSide {
   limitPerVisit: string;
   limitPerDay: string;
   limitPerMonth: string;
-  /** 1 回・1 日当たりの上限額を適用する、月の上限回数・日数。 */
-  limitCounts: string[];
-  /** PMH の項目で表せない条件が付いている。 */
+  /** 1 回当たりの上限額を適用する、月の上限回数。 */
+  visitLimitCount: string;
+  /** 1 日当たりの上限額を適用する、月の上限日数(PMH に日数の項目は無い)。 */
+  dayLimitCount: string;
+  /** PMH の項目で表せない条件(入院月数・入院日数・受診回数・多数回該当など)が付いている。 */
   conditional: boolean;
 }
 
@@ -229,7 +274,8 @@ function inpatientSide(row: RegionalPublicExpense): RegionalSide {
     limitPerVisit: "",
     limitPerDay: row.inpatient_limit_per_day,
     limitPerMonth: row.inpatient_limit_per_month,
-    limitCounts: [],
+    visitLimitCount: "",
+    dayLimitCount: "",
     conditional:
       row.first_admission_only === "1" ||
       row.inpatient_limit_per_month_multiple !== "" ||
@@ -246,24 +292,41 @@ function outpatientSide(row: RegionalPublicExpense): RegionalSide {
     limitPerVisit: row.outpatient_limit_per_visit,
     limitPerDay: row.outpatient_limit_per_day,
     limitPerMonth: row.outpatient_limit_per_month,
-    limitCounts: [row.outpatient_visit_limit_count, row.outpatient_day_limit_count].filter(Boolean),
+    visitLimitCount: row.outpatient_visit_limit_count,
+    dayLimitCount: row.outpatient_day_limit_count,
     conditional:
       row.outpatient_limit_per_month_multiple !== "" ||
       isPartialRange(row.visit_count_from, row.visit_count_to),
   };
 }
 
-/** 入院分と外来分を合算する行。上限額は外来分の欄に入っている。 */
+/** 額のある欄か(空と 0 は額を持たない)。 */
+function hasAmount(value: string): boolean {
+  return value !== "" && value !== "0";
+}
+
+/**
+ * 入院分と外来分を合算する行。上限額は外来分の欄に入る決まりだが、入院分の欄にも額を持つ行がある。
+ * 外来分が空なら入院分を使い、両方に違う額があれば PMH の項目では表せない。
+ */
 function combinedSide(row: RegionalPublicExpense): RegionalSide {
   const inpatient = inpatientSide(row);
   const outpatient = outpatientSide(row);
+  const merged = (outpatientValue: string, inpatientValue: string) =>
+    hasAmount(outpatientValue) || !hasAmount(inpatientValue) ? outpatientValue : inpatientValue;
+  const conflicts = (outpatientValue: string, inpatientValue: string) =>
+    hasAmount(outpatientValue) && hasAmount(inpatientValue) && outpatientValue !== inpatientValue;
   return {
     ...outpatient,
     range: outpatient.range || inpatient.range,
+    limitPerDay: merged(outpatient.limitPerDay, inpatient.limitPerDay),
+    limitPerMonth: merged(outpatient.limitPerMonth, inpatient.limitPerMonth),
     conditional:
       inpatient.conditional ||
       outpatient.conditional ||
-      (inpatient.range !== "" && outpatient.range !== "" && inpatient.range !== outpatient.range),
+      (inpatient.range !== "" && outpatient.range !== "" && inpatient.range !== outpatient.range) ||
+      conflicts(outpatient.limitPerDay, inpatient.limitPerDay) ||
+      conflicts(outpatient.limitPerMonth, inpatient.limitPerMonth),
   };
 }
 
@@ -276,13 +339,27 @@ function regionalMaxCopayment(row: RegionalPublicExpense, type: string, side: Re
   // 自己負担条件の行は患者が負担する分を、助成条件の行は公費が負担する分を決めている。
   const patientSide = row.condition_kind === "1";
   const selfLimit = row.limit_kind === "1";
-  const limits: FieldValues = withValues({
-    amountPerTimes: side.limitPerVisit,
-    amountPerDay: side.limitPerDay,
-    amountPerMonth: side.limitPerMonth,
-  });
-  const hasLimits = Object.keys(limits).length > 0;
+  // 患者が定額・割合を負担する側。上限額の 0 は「負担なし」と矛盾するので額として読まない。
+  const charged = patientSide && ["1", "2", "3"].includes(side.range);
+  // 助成が初診時に限られる(それ以外は助成しない)。
+  const subsidyFirstVisitOnly = !patientSide && row.first_visit_only === "1";
   let unlisted = side.conditional;
+
+  const limits: FieldValues = {};
+  const limitColumns: [string, string][] = [
+    ["amountPerTimes", side.limitPerVisit],
+    ["amountPerDay", side.limitPerDay],
+    ["amountPerMonth", side.limitPerMonth],
+  ];
+  for (const [key, value] of limitColumns) {
+    if (value === "") continue;
+    if (value === UNBOUNDED_AMOUNT || (value === "0" && charged)) {
+      unlisted = true;
+      continue;
+    }
+    limits[key] = value;
+  }
+  const hasLimits = Object.keys(limits).length > 0;
   // 自治体の助成は医療保険の一部負担金を対象にする。
   const values: FieldValues = { type, burdenDefinition: "2", firstVisitOnly: "0" };
 
@@ -297,8 +374,9 @@ function regionalMaxCopayment(row: RegionalPublicExpense, type: string, side: Re
       unlisted = true;
     }
     Object.assign(values, limits);
-    if (side.limitCounts.length > 0) values.maxTimesPerMonth = side.limitCounts[0];
-    if (side.limitCounts.length > 1) unlisted = true;
+    if (side.visitLimitCount && limits.amountPerTimes) values.maxTimesPerMonth = side.visitLimitCount;
+    else if (side.visitLimitCount) unlisted = true;
+    if (side.dayLimitCount) unlisted = true;
   } else if (hasLimits) {
     unlisted = true;
   }
@@ -308,14 +386,22 @@ function regionalMaxCopayment(row: RegionalPublicExpense, type: string, side: Re
     case "9":
       break;
     case "0":
-      // 全額を助成し、上限額の定めも無ければ自己負担なし(0 円)。
-      if (!patientSide && !hasLimits) values.amountPerMonth = "0";
+      // 全額を助成し、上限額の定めも条件も無ければ自己負担なし(0 円)。
+      if (!patientSide && !hasLimits && !side.conditional && !subsidyFirstVisitOnly) values.amountPerMonth = "0";
       break;
-    case "1":
-      if (!patientSide || !side.fixedAmount) unlisted = true;
-      else if (values.amountPerTimes && values.amountPerTimes !== side.fixedAmount) unlisted = true;
-      else values.amountPerTimes = side.fixedAmount;
+    case "1": {
+      const fixed = side.fixedAmount;
+      if (!patientSide || !fixed || fixed === UNBOUNDED_AMOUNT) {
+        unlisted = true;
+        break;
+      }
+      // 定額と同じ額の上限額があれば、その単位(回・日・月)で表せている。
+      if (AMOUNT_KEYS.some((key) => values[key] === fixed)) break;
+      // 1 回当たりの額と読めるのは外来だけ。入院の定額は単位が決まっていない。
+      if (values.amountPerTimes || type === "02") unlisted = true;
+      else values.amountPerTimes = fixed;
       break;
+    }
     case "2":
     case "3":
       if (!patientSide || !side.ratio) {
@@ -334,9 +420,15 @@ function regionalMaxCopayment(row: RegionalPublicExpense, type: string, side: Re
       unlisted = true;
   }
 
+  // 条件付きの行の 0 円は、条件に当たらない受診まで「負担なし」に見せるので入れない。
+  if (side.conditional || subsidyFirstVisitOnly) {
+    for (const key of AMOUNT_KEYS) if (values[key] === "0") delete values[key];
+  }
+
   if (INPATIENT_TYPES.includes(type)) {
     if (row.dietary_range) values.dietaryCostBurden = row.dietary_range;
     if (selfLimit && row.dietary_limit_per_day) values.dietaryAmountPerDay = row.dietary_limit_per_day;
+    if (row.dietary_limit_per_month) unlisted = true;
   }
 
   const hasContent = COPAYMENT_CONTENT_KEYS.some((key) => values[key]);
@@ -363,24 +455,70 @@ function prefectureGovCode(prefectureCode: string): string {
   return `${body}${(11 - (sum % 11)) % 10}`;
 }
 
+/** 年齢の条件。「未満」の基準ごとに、対象である最後の日の言い方を変える。 */
 function ageRangeLabel(row: RegionalPublicExpense): string {
   const from = row.age_from_basis !== "0" && row.age_from !== "" ? `${row.age_from}歳以上` : "";
-  const until = row.age_until_basis !== "0" && row.age_until !== "" ? `${row.age_until}歳未満` : "";
+  if (row.age_until_basis === "0" || row.age_until === "") return from;
+  const age = row.age_until;
+  const until =
+    row.age_until_basis === "2" || row.age_until_basis === "3"
+      ? `${age}歳の月末まで`
+      : row.age_until_basis === "4" || row.age_until_basis === "7"
+        ? `${age}歳の年度末まで`
+        : `${age}歳未満`;
   return from + until;
 }
 
-/** 地単公費マスタの 1 行を読み替える。 */
-export function regionalCandidate(row: RegionalPublicExpense): PublicExpenseCandidate {
-  const results = regionalMaxCopayments(row);
-  const maxCopayments = results.flatMap((result) => (result.values ? [result.values] : []));
+/**
+ * 対象者の条件(項番 12〜27 のうち入院・外来の別と対象の保険を除くもの)。この条件が同じで対象の保険が
+ * 重なる行は同じ人に同時に当てはまり、初診とそれ以外・入院の月数・受診回数・入院と外来などの場面ごとに
+ * 負担を分けている。
+ */
+const SUBJECT_KEYS = [
+  "name",
+  "age_from_basis",
+  "age_from",
+  "age_until_basis",
+  "age_until",
+  "single_parent_target",
+  "income_segment",
+  "income_segment_name",
+  "high_cost_long_term",
+  "severe_patient",
+  "severe_continuous",
+  "ventilator",
+  "schooling",
+  "multi_child",
+  "multi_child_count",
+  "multi_child_order",
+  "scope_combination",
+  "scope_and_items",
+  "scope_or_items",
+] as const satisfies readonly (keyof RegionalPublicExpense)[];
+
+function uniqueEntries(entries: FieldValues[]): FieldValues[] {
+  const seen = new Set<string>();
+  return entries.filter((entry) => {
+    const key = JSON.stringify(Object.entries(entry).sort(([a], [b]) => a.localeCompare(b)));
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** 対象者の条件が同じ地単公費マスタの行(1 行以上)を、受給者証 1 枚の候補にまとめる。 */
+function regionalCandidate(rows: RegionalPublicExpense[]): PublicExpenseCandidate {
+  const [row] = rows;
+  const results = rows.flatMap(regionalMaxCopayments);
+  const maxCopayments = uniqueEntries(results.flatMap((result) => (result.values ? [result.values] : [])));
   const singleParent =
     row.single_parent_target === "0" ? "児童" : row.single_parent_target === "1" ? "監護者" : "";
 
   return {
-    key: String(row.id),
+    key: rows.map((r) => r.id).join("-"),
     name: row.name,
     cells: [
-      { label: "区分", value: row.subdivision_code },
+      { label: "区分", value: [...new Set(rows.map((r) => r.subdivision_code))].join("・") },
       { label: "所得区分", value: incomeSegmentName(row.income_segment, row.income_segment_name) },
       { label: "年齢", value: ageRangeLabel(row) },
       { label: "対象", value: singleParent },
@@ -397,6 +535,37 @@ export function regionalCandidate(row: RegionalPublicExpense): PublicExpenseCand
     }),
     maxCopayments,
   };
+}
+
+/**
+ * 地単公費マスタの行を候補にする。対象者の条件が同じ行は場面ごとに負担を分けたもので、
+ * どれか 1 つを選ぶものではないので、1 つの候補にまとめる。
+ */
+export function regionalCandidates(rows: RegionalPublicExpense[]): PublicExpenseCandidate[] {
+  const groups = new Map<string, RegionalPublicExpense[][]>();
+  for (const row of rows) {
+    const key = JSON.stringify(SUBJECT_KEYS.map((k) => row[k]));
+    const sameSubject = groups.get(key) ?? [];
+    // 対象の保険が重なる組をすべて 1 つにまとめ、この行を加える。
+    const [overlapping, rest] = partition(sameSubject, (group) => group.some((other) => sharesInsurance(row, other)));
+    groups.set(key, [...rest, [...overlapping.flat(), row]]);
+  }
+  return [...groups.values()].flat().map((group) => regionalCandidate(sortById(group)));
+}
+
+/** 対象の保険(社保・国保・後期高齢。項番 16〜18)。 */
+const INSURANCE_KEYS = ["social_insurance", "national_insurance", "late_elderly"] as const;
+
+function sharesInsurance(a: RegionalPublicExpense, b: RegionalPublicExpense): boolean {
+  return INSURANCE_KEYS.some((key) => a[key] === "1" && b[key] === "1");
+}
+
+function partition<T>(items: T[], test: (item: T) => boolean): [T[], T[]] {
+  return [items.filter(test), items.filter((item) => !test(item))];
+}
+
+function sortById(rows: RegionalPublicExpense[]): RegionalPublicExpense[] {
+  return [...rows].sort((a, b) => a.id - b.id);
 }
 
 // ---- フォームへの反映 ----

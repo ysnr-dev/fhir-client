@@ -16,8 +16,10 @@ export interface NationalPublicExpense {
   dietary_range: string;
   /** 助成方法(1: 現物給付、2: 償還払い)。 */
   subsidy_method: string;
-  /** 本人負担が 3 割のときの本人負担割合(%)。 */
+  /** 医療保険の負担割合が 3 割・2 割・1 割のときの本人負担割合(%)。 */
   patient_ratio_30: string;
+  patient_ratio_20: string;
+  patient_ratio_10: string;
   income_segment: string;
   high_cost_long_term: string;
   severe_patient: string;
@@ -50,6 +52,9 @@ export interface RegionalPublicExpense {
   age_until: string;
   inpatient: string;
   outpatient: string;
+  social_insurance: string;
+  national_insurance: string;
+  late_elderly: string;
   single_parent_target: string;
   income_segment: string;
   income_segment_name: string;
@@ -58,6 +63,12 @@ export interface RegionalPublicExpense {
   severe_continuous: string;
   ventilator: string;
   schooling: string;
+  multi_child: string;
+  multi_child_count: string;
+  multi_child_order: string;
+  scope_combination: string;
+  scope_and_items: string;
+  scope_or_items: string;
   /** 0: 助成条件(公費が負担する分)、1: 自己負担条件(患者が負担する分)。 */
   condition_kind: string;
   first_visit_only: string;
@@ -89,6 +100,7 @@ export interface RegionalPublicExpense {
   outpatient_limit_per_month: string;
   outpatient_limit_per_month_multiple: string;
   dietary_limit_per_day: string;
+  dietary_limit_per_month: string;
 }
 
 export interface PublicExpenseLookupParams {
