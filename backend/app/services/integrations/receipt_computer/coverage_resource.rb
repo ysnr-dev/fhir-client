@@ -7,6 +7,8 @@ module Integrations
     # レセコンが採番した不透明な値として扱い、カルテは解釈しない。
     module CoverageResource
       INSURER_NUMBER_SYSTEM = "urn:oid:1.2.392.100495.20.3.61".freeze
+      # 公費負担者番号の体系(電子処方箋の記述仕様と同じ)。公費受給者番号は subscriberId に文字列で置く。
+      PUBLIC_PAYER_NUMBER_SYSTEM = "urn:oid:1.2.392.100495.20.3.71".freeze
       INSURED_SYMBOL_EXT = "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_Coverage_InsuredPersonSymbol".freeze
       INSURED_NUMBER_EXT = "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_Coverage_InsuredPersonNumber".freeze
       INSURED_SUBNUMBER_EXT = "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_Coverage_InsuredPersonSubNumber".freeze
@@ -40,7 +42,7 @@ module Integrations
           "period" => period_of(record),
           # 保険者は Organization を作らずに論理参照で指す。連携のたびに
           # 保険者マスタを起こすと、カルテ側に誰も使わない施設が積み上がる。
-          "payor" => [payor_of(record)],
+          "payor" => [payor_of(record, kind)],
           "class" => class_entries(sets),
           "costToBeneficiary" => cost_of(record),
           "order" => order,
@@ -71,10 +73,12 @@ module Integrations
       end
 
       # payor は 1..* が必須。保険者番号が無いもの(自費など)でも名称だけで満たす。
-      def payor_of(record)
+      # 番号の体系は、保険は保険者番号、公費(医療扶助を含む)は公費負担者番号。
+      def payor_of(record, kind)
         if record.insurer_number.present?
+          system = kind == "insurance" ? INSURER_NUMBER_SYSTEM : PUBLIC_PAYER_NUMBER_SYSTEM
           {
-            "identifier" => { "system" => INSURER_NUMBER_SYSTEM, "value" => record.insurer_number },
+            "identifier" => { "system" => system, "value" => record.insurer_number },
             "display" => record.insurer_name.presence
           }.compact
         else

@@ -13,8 +13,10 @@ export const RECEPTION_COVERAGE_SET_URL = `${NAMESPACE}/StructureDefinition/rece
 /** 請求セット(同時に適用する保険の組)を表す class のコード。 */
 const BILLING_SET_CODE = "billing-set";
 
-/** 保険者番号(公費では公費負担者番号)の体系。 */
+/** 保険者番号の体系。 */
 export const INSURER_NUMBER_SYSTEM = "urn:oid:1.2.392.100495.20.3.61";
+/** 公費負担者番号の体系(電子処方箋の記述仕様と同じ)。公費受給者番号は subscriberId に文字列で置く。 */
+export const PUBLIC_PAYER_NUMBER_SYSTEM = "urn:oid:1.2.392.100495.20.3.71";
 
 export const INSURED_SYMBOL_EXT =
   "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_Coverage_InsuredPersonSymbol";

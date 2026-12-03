@@ -14,6 +14,7 @@
 // レセコンから取り込んだ保険は標準の要素をレセコンが上書きするので、カルテが書くのは
 // この extension だけ(再取込でも引き継がれる)。
 
+import { addDays } from "../lib/dates";
 import { newDraftKey } from "../lib/form";
 import {
   coverageCopayPercent,
@@ -23,6 +24,7 @@ import {
   INSURED_SUBNUMBER_EXT,
   INSURED_SYMBOL_EXT,
   INSURER_NUMBER_SYSTEM,
+  PUBLIC_PAYER_NUMBER_SYSTEM,
   isImportedCoverage,
 } from "./coverageHelpers";
 import {
@@ -417,13 +419,14 @@ function stringExtension(url: string, text: string): fhir4.Extension[] {
   return value ? [{ url, valueString: value }] : [];
 }
 
-function payorOf(values: CoverageFormValues): fhir4.Reference {
+/** `publicPayer` は公費(医療扶助を含む)。番号の体系が保険者番号ではなく公費負担者番号になる。 */
+function payorOf(values: CoverageFormValues, publicPayer: boolean): fhir4.Reference {
   const number = values.insurerNumber.trim();
   const name = values.insurerName.trim();
   // payor は 1..* が必須。番号が無いとき(証は保険者を持たない)も名称だけで満たす。
   if (!number) return { display: name || "保険者不明" };
   return {
-    identifier: { system: INSURER_NUMBER_SYSTEM, value: number },
+    identifier: { system: publicPayer ? PUBLIC_PAYER_NUMBER_SYSTEM : INSURER_NUMBER_SYSTEM, value: number },
     ...(name ? { display: name } : {}),
   };
 }
@@ -514,7 +517,7 @@ export function buildCoverage(
         : undefined,
     subscriberId: recipient && number ? number : undefined,
     period: !assistance && (period.start || period.end) ? period : undefined,
-    payor: [payorOf(values)],
+    payor: [payorOf(values, recipient)],
     costToBeneficiary: insurance ? costOf(values) : undefined,
     extension: extension.length > 0 ? extension : undefined,
   };
@@ -597,6 +600,8 @@ export interface CoverageItem {
   primary?: boolean;
   /** 値が長い項目(医療券・調剤券、自己負担上限額、備考など)。カードの幅いっぱいを 1 行で使う。 */
   full?: boolean;
+  /** 有効期間の過ぎた医療券・調剤券。カードの履歴に畳む。 */
+  past?: boolean;
 }
 
 /** カード 1 枚(証 1 件)。 */
@@ -624,11 +629,44 @@ function suffixed(value: string | undefined, unit: string): string {
   return value ? `${value}${unit}` : "";
 }
 
-function ticketItem(values: FieldValues): CoverageItem {
+type TicketTiming = "current" | "upcoming" | "past";
+
+const TICKET_TIMING_ORDER: Record<TicketTiming, number> = { current: 0, upcoming: 1, past: 2 };
+
+/**
+ * 医療券・調剤券が今日使えるか。有効開始日・終了日が無ければ診療年月の月初から月末までとみなす
+ * (月末は「YYYY-MM-31」として文字列で比べる。31 日の無い月でも翌月 1 日より前になる)。
+ * どちらも無いものは判断できないので使えるものとして出す。
+ */
+function ticketTiming(values: FieldValues, today: string): TicketTiming {
+  const month = values.treatmentMonth ?? "";
+  const start = values.validDate || (month ? `${month}-01` : "");
+  const end = values.expirationDate || (month ? `${month}-31` : "");
+  if (end && end < today) return "past";
+  if (start && start > today) return "upcoming";
+  return "current";
+}
+
+/** 医療券・調剤券を、使えるもの・開始前・期限切れの順に、それぞれ新しい順に並べる。 */
+function ticketItems(entries: CoverageEntry[], today: string): CoverageItem[] {
+  const newest = (values: FieldValues) => values.validDate || values.treatmentMonth || "";
+  return entries
+    .map((entry) => ({ values: entry.values, timing: ticketTiming(entry.values, today) }))
+    .sort(
+      (a, b) =>
+        TICKET_TIMING_ORDER[a.timing] - TICKET_TIMING_ORDER[b.timing] ||
+        newest(b.values).localeCompare(newest(a.values)),
+    )
+    .map(({ values, timing }) => ticketItem(values, timing));
+}
+
+function ticketItem(values: FieldValues, timing: TicketTiming): CoverageItem {
   return {
     label: optionLabel(MEDICAL_TICKET_FIELDS, "ticketType", values) || "医療券・調剤券",
     full: true,
+    past: timing === "past",
     value: [
+      timing === "upcoming" ? "開始前" : "",
       values.treatmentMonth ? `${values.treatmentMonth} 診療分` : "",
       range(values.validDate, values.expirationDate),
       optionLabel(MEDICAL_TICKET_FIELDS, "treatmentType", values),
@@ -689,6 +727,16 @@ function subsidyItems(values: CoverageFormValues, fields: readonly Qualification
   ];
 }
 
+/**
+ * 使える最後の日。有効終了日と、資格喪失日の前日の早い方。資格喪失日はその日から資格が無い日
+ * (健康保険の喪失日・生活保護の廃止日)なので、当日はもう使えない。
+ */
+function lastUsableDay(periodEnd: string, disqualificationDate: string | undefined): string {
+  const beforeLoss = disqualificationDate ? addDays(disqualificationDate, -1) : "";
+  if (!periodEnd || !beforeLoss) return periodEnd || beforeLoss;
+  return periodEnd < beforeLoss ? periodEnd : beforeLoss;
+}
+
 /** Coverage をカード 1 枚にする。`today` は期限切れの判定に使う日付(YYYY-MM-DD)。 */
 export function coverageCardRow(coverage: fhir4.Coverage, today: string): CoverageCardRow {
   const kind = coverageKindOf(coverage);
@@ -699,7 +747,8 @@ export function coverageCardRow(coverage: fhir4.Coverage, today: string): Covera
   const imported = isImportedCoverage(coverage);
   // 医療扶助は証の有効期間を持たないので、資格の期間で並べる。レセコンから取り込んだものは有効期間を持つ。
   const start = assistance ? f.qualificationDate || values.periodStart : values.periodStart;
-  const end = assistance ? f.disqualificationDate || values.periodEnd : values.periodEnd;
+  const end = lastUsableDay(values.periodEnd, f.disqualificationDate);
+  const tickets = assistance ? (values.entries[MEDICAL_TICKET_GROUP.key] ?? []) : [];
   const period: CoverageItem = { label: "有効期間", value: range(values.periodStart, values.periodEnd) };
   const qualification: CoverageItem[] = [
     { label: "資格取得日", value: f.qualificationDate ?? "" },
@@ -762,7 +811,7 @@ export function coverageCardRow(coverage: fhir4.Coverage, today: string): Covera
         { label: "福祉事務所", value: imported ? "" : values.insurerName },
         ...(imported ? [period] : []),
         ...qualification,
-        ...(values.entries[MEDICAL_TICKET_GROUP.key] ?? []).map((ticket) => ticketItem(ticket.values)),
+        ...ticketItems(tickets, today),
       ];
       break;
   }
@@ -775,6 +824,11 @@ export function coverageCardRow(coverage: fhir4.Coverage, today: string): Covera
         : start && start > today
           ? "upcoming"
           : "current";
+
+  // 医療扶助は、今日使える医療券・調剤券が無いことを見出しに出す。
+  if (assistance && state === "current" && !tickets.some((ticket) => ticketTiming(ticket.values, today) === "current")) {
+    items.unshift({ label: "医療券・調剤券", value: "有効なものなし", primary: true });
+  }
 
   return {
     id: coverage.id ?? "",

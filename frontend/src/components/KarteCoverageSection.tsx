@@ -161,9 +161,11 @@ interface CoverageCardProps {
 
 /** 証 1 枚のカード。見出しに種類、その下に項目名と値の対を並べる。 */
 function CoverageCard({ row, onEdit, wide = false, muted = false }: CoverageCardProps) {
+  const [showPast, setShowPast] = useState(false);
   const stateLabel = coverageStateLabel(row.state);
   const primary = row.items.filter((item) => item.primary);
-  const details = row.items.filter((item) => !item.primary);
+  const details = row.items.filter((item) => !item.primary && !item.past);
+  const past = row.items.filter((item) => item.past);
   const classes = [
     "coverage-card",
     wide ? "coverage-card--wide" : "",
@@ -200,16 +202,38 @@ function CoverageCard({ row, onEdit, wide = false, muted = false }: CoverageCard
       )}
 
       <dl className="coverage-card__items">
-        {details.map((item, index) => (
+        {[...details, ...(showPast ? past : [])].map((item, index) => (
           <div
             key={index}
-            className={item.full ? "coverage-card__item coverage-card__item--full" : "coverage-card__item"}
+            className={[
+              "coverage-card__item",
+              item.full ? "coverage-card__item--full" : "",
+              item.past ? "coverage-card__item--past" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
           >
             <dt>{item.label}</dt>
             <dd>{item.value}</dd>
           </div>
         ))}
       </dl>
+
+      {past.length > 0 && (
+        <div className="coverage-card__footer">
+          <button
+            type="button"
+            className="rp-card__icon-button coverage-icon-button coverage-icon-button--count"
+            aria-expanded={showPast}
+            onClick={() => setShowPast((v) => !v)}
+            title="期限切れの医療券・調剤券"
+            aria-label={`期限切れの医療券・調剤券（${past.length}件）`}
+          >
+            <HistoryIcon />
+            {past.length}
+          </button>
+        </div>
+      )}
     </article>
   );
 }

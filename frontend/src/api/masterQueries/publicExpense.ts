@@ -4,11 +4,7 @@ import { lookupNationalPublicExpenses, lookupRegionalPublicExpenses } from "../m
 
 // ---- 国公費マスタ・地単公費マスタ ----
 
-/** 引くマスタ。公費は国公費マスタ、医療費助成は地単公費マスタ。 */
-export type PublicExpenseMaster = "national" | "regional";
-
 export interface PublicExpenseCandidateParams {
-  master: PublicExpenseMaster;
   payerNumber: string;
   /** 制度が有効かを見る日(YYYY-MM-DD)。 */
   on: string;
@@ -26,11 +22,12 @@ export function isPayerNumber(value: string): boolean {
 }
 
 /**
- * 公費負担者番号に当たる制度を、登録フォームに入れる値に読み替えて返す。
+ * 公費負担者番号に当たる制度を、登録フォームに入れる値に読み替えて返す。国公費マスタの制度を先に、
+ * 地単公費マスタの制度をあとに並べる。国の制度の番号(更生医療・小児慢性など)には自治体が自己負担を
+ * 助成する行が地単公費マスタにもあるので、公費・医療費助成のどちらで登録しても両方を候補にする。
  * 入力した時点で引いて反映する(fetchQuery)のと、選択肢に出す(useQuery)のとで同じ結果を使う。
  */
 export function publicExpenseCandidatesQuery({
-  master,
   payerNumber,
   on,
   birthDate,
@@ -38,14 +35,16 @@ export function publicExpenseCandidatesQuery({
 }: PublicExpenseCandidateParams) {
   const number = payerNumber.trim();
   return {
-    queryKey: ["master", "public_expenses", master, number, on, birthDate ?? "", insuranceCopay ?? null],
+    queryKey: ["master", "public_expenses", number, on, birthDate ?? "", insuranceCopay ?? null],
     queryFn: async (): Promise<PublicExpenseCandidate[]> => {
-      if (master === "national") {
-        const rows = await lookupNationalPublicExpenses({ payerNumber: number, on });
-        return rows.map((row) => nationalCandidate(row, number, insuranceCopay));
-      }
-      const rows = await lookupRegionalPublicExpenses({ payerNumber: number, on, birthDate });
-      return regionalCandidates(rows);
+      const [national, regional] = await Promise.all([
+        lookupNationalPublicExpenses({ payerNumber: number, on }),
+        lookupRegionalPublicExpenses({ payerNumber: number, on, birthDate }),
+      ]);
+      return [
+        ...national.map((row) => nationalCandidate(row, number, insuranceCopay)),
+        ...regionalCandidates(regional),
+      ];
     },
     staleTime: 5 * 60 * 1000,
   };
@@ -53,7 +52,7 @@ export function publicExpenseCandidatesQuery({
 
 export function usePublicExpenseCandidates(params: PublicExpenseCandidateParams | null) {
   return useQuery({
-    ...publicExpenseCandidatesQuery(params ?? { master: "national", payerNumber: "", on: "" }),
+    ...publicExpenseCandidatesQuery(params ?? { payerNumber: "", on: "" }),
     enabled: params !== null && isPayerNumber(params.payerNumber),
   });
 }

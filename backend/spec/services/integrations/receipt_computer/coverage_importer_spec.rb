@@ -118,6 +118,21 @@ RSpec.describe Integrations::ReceiptComputer::CoverageImporter do
     expect(kinds).to eq(%w[insurance public-expense medical-subsidy medical-assistance])
   end
 
+  # 国の制度の番号に自治体の助成の行があっても、受給者証は国の公費負担医療。
+  it "keeps a 国の制度 number under 公費 even when the 地単公費マスタ also lists it" do
+    Master::NationalPublicExpense.create!(law_number: "15", name: "更生医療", agency_unit: "市区町村毎に指定",
+                                          agency_numbers: "", program_started_on: "19000101", ends_on: "99991231")
+    Master::RegionalPublicExpense.create!(payer_number: "15090087", valid_from: "19000101", valid_to: "99991231")
+    record = records::CoverageRecord.new(external_key: "pub-1", kind: :public, insurer_number: "15090087",
+                                         recipient_number: "1")
+
+    import(coverage(key: "ins-1"), record)
+
+    kind = store.transactions.first.last["resource"]["type"]["coding"]
+                .find { |c| c["system"].end_with?("/coverage-kind") }["code"]
+    expect(kind).to eq("public-expense")
+  end
+
   it "sends nothing when there is nothing to write" do
     expect(import).to eq(imported: 0, cancelled: 0)
     expect(store.transactions).to be_empty

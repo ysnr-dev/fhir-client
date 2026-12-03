@@ -122,10 +122,10 @@ send_diagnoses(patient_number:, date:, department_code:, coverage_set_key:, diag
 |---|---|
 | `identifier` | `<NS>/coverage|<患者番号>:<external_key>`。条件付き更新のキー |
 | `status` | `active`。取込結果から消えたら `cancelled` |
-| `type` | `InsuranceProvider_Class` / `PublicInsurance_Class`。カルテの画面の種類(`coverage-kind`)も添える。公費は公費負担者番号で、生活保護(12)は医療扶助・地単公費マスタにある番号は医療費助成・それ以外は公費 |
+| `type` | `InsuranceProvider_Class` / `PublicInsurance_Class`。カルテの画面の種類(`coverage-kind`)も添える。公費は公費負担者番号で、生活保護(12)は医療扶助・国公費マスタの制度に当たる番号は公費・地単公費マスタだけにある番号は医療費助成・それ以外は公費 |
 | `extension` 記号/番号/枝番 | `HealthInsuredPerson_Symbol` / `_Number` / `_Branch_Number` |
 | `subscriberId` | 公費の `PublicInsuredPerson_Number`(受給者番号) |
-| `payor` | 保険者番号の論理参照。Organization は作らない |
+| `payor` | 保険者番号(公費は公費負担者番号 `urn:oid:1.2.392.100495.20.3.71`)の論理参照。Organization は作らない |
 | `period` | `Certificate_StartDate` / `_ExpiredDate` |
 | `costToBeneficiary` | 外来負担割合(百分率) |
 

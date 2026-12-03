@@ -26,7 +26,7 @@ export interface CandidateCell {
 
 /** マスタの 1 行から読み替えた、フォームに入れる値。 */
 export interface PublicExpenseCandidate {
-  /** マスタの行の id。 */
+  /** 候補を見分ける値。どちらのマスタかと行の id から作る。 */
   key: string;
   /** 制度の名称(受給者証名に入れる)。 */
   name: string;
@@ -224,7 +224,7 @@ export function nationalCandidate(
     (row.income_limit === "1" && row.limit_amount === "");
 
   return {
-    key: String(row.id),
+    key: `national-${row.id}`,
     name: row.name,
     cells: [
       { label: "所得区分", value: incomeSegmentName(row.income_segment) },
@@ -515,7 +515,7 @@ function regionalCandidate(rows: RegionalPublicExpense[]): PublicExpenseCandidat
     row.single_parent_target === "0" ? "児童" : row.single_parent_target === "1" ? "監護者" : "";
 
   return {
-    key: rows.map((r) => r.id).join("-"),
+    key: `regional-${rows.map((r) => r.id).join("-")}`,
     name: row.name,
     cells: [
       { label: "区分", value: [...new Set(rows.map((r) => r.subdivision_code))].join("・") },

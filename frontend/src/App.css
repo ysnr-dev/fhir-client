@@ -1114,6 +1114,18 @@
   white-space: pre-wrap;
 }
 
+/* 期限切れの医療券・調剤券。履歴のボタンで開いたときだけ出す。 */
+.coverage-card__item--past dt,
+.coverage-card__item--past dd {
+  opacity: 0.5;
+}
+
+.coverage-card__footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
 /* 保険・公費の登録フォーム。区画に分けない項目の並び(証の登録)。 */
 .coverage-form__fields {
   display: flex;

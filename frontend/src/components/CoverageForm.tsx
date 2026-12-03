@@ -83,10 +83,9 @@ export function CoverageForm({
   const textFields = allFields.filter((field) => field.kind === "textarea");
   const statusField = editing && !imported;
 
-  // 公費は国公費マスタ、医療費助成は地単公費マスタから、公費負担者番号に当たる制度を引く。
+  // 公費負担者番号に当たる制度を、国公費マスタと地単公費マスタから引く。
   const queryClient = useQueryClient();
   const candidateParams = (payerNumber: string, periodStart: string): PublicExpenseCandidateParams => ({
-    master: kind === "public-expense" ? "national" : "regional",
     payerNumber,
     on: periodStart || today(),
     birthDate,
@@ -97,18 +96,21 @@ export function CoverageForm({
   );
   const [choosing, setChoosing] = useState(false);
   const latestLookup = useRef("");
-  // マスタから入れた範囲。番号や開始日を変えたときに、前の制度の値を消すのに使う。
+  // マスタから入れた範囲。別の制度の値を入れるときに、前の制度の値を消すのに使う。
   // 登録済みのものの値は、どこまでがマスタ由来か分からないので、候補を選んで入れたものとみなす。
   const masterApplied = useRef<"none" | "common" | "candidate">(editing && subsidy ? "candidate" : "none");
+  // 最後に反映した番号と、そのとき当たった候補。同じ結果なら入れ直さない(手で直した値を残す)。
+  // 登録済みのものは当たった候補が分からないので、同じ番号なら同じ結果とみなす。
+  const appliedLookup = useRef<{ number: string; keys: string | null } | null>(
+    editing && subsidy ? { number: initialValues?.insurerNumber ?? "", keys: null } : null,
+  );
   // この画面で番号から制度を引いたか。引いたあとに有効開始日を変えたら、その日で引き直す。
   const lookedUp = useRef(false);
 
   // 制度を引いて反映する。候補が 1 つならその内容を、複数ならどの候補でも同じ値だけを入れ、
-  // 残りは「制度選択」で開く候補の表から選んでもらう。前に入れた制度の値は先に消す。
+  // 残りは「制度選択」で開く候補の表から選んでもらう。前に入れた制度の値は入れ替える。
+  // マスタに当たらない番号では何も変えない。
   function lookUpMaster(payerNumber: string, periodStart: string) {
-    const applied = masterApplied.current;
-    if (applied !== "none") setValues((prev) => clearMasterValues(prev, applied === "candidate"));
-    masterApplied.current = "none";
     const params = candidateParams(payerNumber, periodStart);
     const lookup = `${payerNumber}|${params.on}`;
     latestLookup.current = lookup;
@@ -119,8 +121,17 @@ export function CoverageForm({
       .fetchQuery(publicExpenseCandidatesQuery(params))
       .then((found) => {
         if (latestLookup.current !== lookup || found.length === 0) return;
+        const keys = found.map((candidate) => candidate.key).join(",");
+        const last = appliedLookup.current;
+        if (last && last.number === payerNumber && (last.keys === null || last.keys === keys)) return;
+
+        appliedLookup.current = { number: payerNumber, keys };
+        const applied = masterApplied.current;
         const only = found.length === 1 ? found[0] : undefined;
-        setValues((prev) => (only ? applyCandidate(prev, only) : applyCommonValues(prev, found)));
+        setValues((prev) => {
+          const base = applied === "none" ? prev : clearMasterValues(prev, applied === "candidate");
+          return only ? applyCandidate(base, only) : applyCommonValues(base, found);
+        });
         masterApplied.current = only ? "candidate" : "common";
       })
       .catch(() => undefined);

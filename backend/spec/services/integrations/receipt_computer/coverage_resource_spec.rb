@@ -55,6 +55,12 @@ RSpec.describe Integrations::ReceiptComputer::CoverageResource do
                "display" => "国保" })
   end
 
+  it "identifies the 公費 payor by the 公費負担者番号 system" do
+    payor = build(kind: :public, insurer_number: "54136011", insurer_name: "特定医療費")["payor"].first
+
+    expect(payor["identifier"]).to eq({ "system" => "urn:oid:1.2.392.100495.20.3.71", "value" => "54136011" })
+  end
+
   # payor は 1..* が必須なので、番号の無い保険でも名称だけで満たす。
   it "still supplies a payor when the 保険者番号 is unknown" do
     coverage = build(insurer_number: nil, insurer_name: "自費")

@@ -72,8 +72,10 @@ module Integrations
       end
 
       # external_key → 保険・公費の種類(カルテの画面のタブ)。公費は公費負担者番号で分ける。
-      # 生活保護(法別番号 12)は医療扶助、地単公費マスタにある番号は自治体の医療費助成、
-      # それ以外は国の公費負担医療。法別番号だけでは決まらない(自治体の事業も 15・21・40〜79 などを使う)。
+      # 生活保護(法別番号 12)は医療扶助、国公費マスタの制度に当たる番号は国の公費負担医療、
+      # 地単公費マスタだけにある番号は自治体の医療費助成、どちらにも無い番号は国の公費負担医療。
+      # 国の制度の番号(更生医療・小児慢性など)にも、自治体が自己負担を助成する行が地単公費マスタにあるので、
+      # 国公費マスタを先に見る。法別番号だけでは決まらない(自治体の事業も 15・21・40〜79 などを使う)。
       def kinds_of(records)
         public_records = records.reject { |r| r.kind == :insurance }
         regional = Master::RegionalPublicExpense
@@ -85,9 +87,12 @@ module Integrations
 
       def kind_of(record, regional)
         return "insurance" if record.kind == :insurance
-        return "medical-assistance" if record.insurer_number.to_s.start_with?(MEDICAL_ASSISTANCE_LAW_NUMBER)
 
-        regional.include?(record.insurer_number) ? "medical-subsidy" : "public-expense"
+        number = record.insurer_number.to_s
+        return "medical-assistance" if number.start_with?(MEDICAL_ASSISTANCE_LAW_NUMBER)
+        return "public-expense" unless regional.include?(number)
+
+        Master::NationalPublicExpense.for_payer(number).any? ? "public-expense" : "medical-subsidy"
       end
 
       # レセコンから消えた保険は、カルテ側でも使えないようにする。
