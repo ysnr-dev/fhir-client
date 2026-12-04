@@ -15,6 +15,7 @@ import {
   KIND_ENTRY_GROUPS,
   kindFieldsOf,
   newCoverageEntry,
+  COPAY_PERCENT_OPTIONS,
   RELATIONSHIP_OPTIONS,
   type CoverageEntry,
   type CoverageFormValues,
@@ -310,14 +311,17 @@ export function CoverageForm({
           </label>
           <label>
             負担割合(%)
-            <input
-              type="number"
-              min={0}
-              max={100}
-              className="coverage-form__short"
-              value={values.copayPercent}
-              onChange={(e) => update("copayPercent", e.target.value)}
-            />
+            <select value={values.copayPercent} onChange={(e) => update("copayPercent", e.target.value)}>
+              <option value="" />
+              {values.copayPercent && !COPAY_PERCENT_OPTIONS.some((option) => option.code === values.copayPercent) && (
+                <option value={values.copayPercent}>{values.copayPercent}</option>
+              )}
+              {COPAY_PERCENT_OPTIONS.map((option) => (
+                <option key={option.code} value={option.code}>
+                  {option.display}
+                </option>
+              ))}
+            </select>
           </label>
           {periodInputs}
         </fieldset>
@@ -517,7 +521,7 @@ function QualificationInputs({ fields, values, onChange }: QualificationInputsPr
         return (
           <label key={field.key}>
             {field.label}
-            {field.kind === "code" ? (
+            {field.kind === "code" || field.options ? (
               <select value={value} onChange={(e) => onChange(field.key, e.target.value)}>
                 <option value="" />
                 {/* 選択肢に無い値(自治体が決めた所得区分のコードなど)も、そのまま選ばれた状態で残す。 */}

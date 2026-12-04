@@ -126,6 +126,7 @@ export interface QualificationField {
   key: string;
   label: string;
   kind: QualificationFieldKind;
+  /** 選択肢。あれば種類によらずセレクトボックスで選ぶ。 */
   options?: readonly CodeOption[];
   maxLength?: number;
   /** 整数の項目の下限・上限。下限が無ければ 0。 */
@@ -160,6 +161,13 @@ const SUBSIDY_FIELDS: readonly QualificationField[] = [
   { key: REMARKS_KEY, label: "備考", kind: "textarea" },
 ];
 
+/** 医療保険の負担割合(%)。1 割・2 割・3 割のどれか。 */
+export const COPAY_PERCENT_OPTIONS: readonly CodeOption[] = [
+  { code: "10", display: "10" },
+  { code: "20", display: "20" },
+  { code: "30", display: "30" },
+];
+
 /** 種類ごとの項目。有効期間は Coverage.period に置くので、ここには入れない。 */
 export const KIND_FIELDS: Record<CoverageKind, readonly QualificationField[]> = {
   insurance: [
@@ -170,7 +178,14 @@ export const KIND_FIELDS: Record<CoverageKind, readonly QualificationField[]> = 
   ],
   "elderly-recipient": [
     { key: "elderlyIssuanceDate", label: "交付日", kind: "date" },
-    { key: "elderlyContributionRatio", label: "負担割合(%)", kind: "integer", min: 1, max: 100 },
+    {
+      key: "elderlyContributionRatio",
+      label: "負担割合(%)",
+      kind: "integer",
+      options: COPAY_PERCENT_OPTIONS,
+      min: 1,
+      max: 100,
+    },
   ],
   "limit-application": [
     { key: "limitClassification", label: "証区分", kind: "code", options: LIMIT_CERTIFICATE_CLASSIFICATIONS },
