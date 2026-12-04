@@ -3,6 +3,7 @@
 **状態: 実装済(Word / Excel: 2026-10-01、様式: 2026-10-24)。**
 
 本文中の区別は他の設計書と同じ(［事実］/［導出］/［提案］)。
+テーブル・FHIR リソース・API の形の一覧は [document-template-data-model.md](document-template-data-model.md)。
 
 ---
 

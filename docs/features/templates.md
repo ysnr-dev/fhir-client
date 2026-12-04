@@ -64,7 +64,8 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
 ## 文書作成(文書テンプレート)
 
 カルテ右ペインの「文書作成」から、マスタメンテ > テンプレート > 文書テンプレート(`/document-templates`)に登録した様式で
-患者の文書を作ります。作った文書はカルテの「ファイル」タブに入ります。設計は `docs/document-template-design.md`。
+患者の文書を作ります。作った文書はカルテの「ファイル」タブに入ります。設計は `docs/document-template-design.md`、
+データ構造(テーブル・FHIR リソース・API の形)は `docs/document-template-data-model.md`。
 
 作る文書が指導・管理料の算定の要件になっているとき(指導・管理料項目の「要件の文書」)は、「作成」で確認モーダル「算定」を
 挟み、チェックした項目を文書と同じ transaction で算定します。その文書を待っていた文書作成の督促も同時に閉じます
