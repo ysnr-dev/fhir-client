@@ -119,7 +119,8 @@ export function coverageKindTitle(kind: CoverageKind): string {
   return kind === "insurance" ? "保険証" : coverageKindLabel(kind);
 }
 
-export type QualificationFieldKind = "text" | "textarea" | "date" | "month" | "code" | "integer";
+/** flag は該当するときだけ、選択肢の先頭のコードを持つ(チェックボックスで入れる)。 */
+export type QualificationFieldKind = "text" | "textarea" | "date" | "month" | "code" | "flag" | "integer";
 
 /** 資格確認の項目 1 つ。key は extension の url を兼ねる。 */
 export interface QualificationField {
@@ -168,13 +169,30 @@ export const COPAY_PERCENT_OPTIONS: readonly CodeOption[] = [
   { code: "30", display: "30" },
 ];
 
+/** 高齢受給者証(70〜74 歳)の負担割合(%)。2 割か 3 割。 */
+const ELDERLY_COPAY_PERCENT_OPTIONS = COPAY_PERCENT_OPTIONS.filter((option) => option.code !== "10");
+
+/** 特定疾病療養受療証の自己負担限度額(円)。2 万円は慢性腎不全の上位所得者だけ。 */
+const SPECIFIC_DISEASE_BASE_SELF_PAY = "10000";
+const SPECIFIC_DISEASE_SELF_PAY_OPTIONS: readonly CodeOption[] = [
+  { code: SPECIFIC_DISEASE_BASE_SELF_PAY, display: "10,000" },
+  { code: "20000", display: "20,000" },
+];
+/** 認定疾病のうち、人工透析を必要とする慢性腎不全。 */
+const CHRONIC_RENAL_FAILURE_CATEGORY = "1";
+
+/** 証区分のうち、標準負担額の減額を含まない限度額適用認定証。 */
+const PLAIN_LIMIT_CLASSIFICATION = "01";
+/** 適用区分のうち低所得のもの(オ・低所得Ⅰ/Ⅱ)。標準負担額の減額と長期入院該当日はこの区分だけが持つ。 */
+const LOW_INCOME_LIMIT_FLAGS: readonly string[] = ["A05", "A06", "B05", "B06", "B07", "B08"];
+
 /** 種類ごとの項目。有効期間は Coverage.period に置くので、ここには入れない。 */
 export const KIND_FIELDS: Record<CoverageKind, readonly QualificationField[]> = {
   insurance: [
     { key: "insuredName", label: "被保険者氏名", kind: "text" },
     ...QUALIFICATION_DATE_FIELDS,
     { key: "cardIssuanceDate", label: "交付日", kind: "date" },
-    { key: "preschoolClassification", label: "未就学区分", kind: "code", options: PRESCHOOL_CLASSIFICATIONS },
+    { key: "preschoolClassification", label: "未就学", kind: "flag", options: PRESCHOOL_CLASSIFICATIONS },
   ],
   "elderly-recipient": [
     { key: "elderlyIssuanceDate", label: "交付日", kind: "date" },
@@ -182,7 +200,7 @@ export const KIND_FIELDS: Record<CoverageKind, readonly QualificationField[]> = 
       key: "elderlyContributionRatio",
       label: "負担割合(%)",
       kind: "integer",
-      options: COPAY_PERCENT_OPTIONS,
+      options: ELDERLY_COPAY_PERCENT_OPTIONS,
       min: 1,
       max: 100,
     },
@@ -196,7 +214,12 @@ export const KIND_FIELDS: Record<CoverageKind, readonly QualificationField[]> = 
   "specific-disease": [
     { key: "specificDiseaseCategory", label: "認定疾病", kind: "code", options: SPECIFIC_DISEASE_CATEGORIES },
     { key: "specificDiseaseIssuanceDate", label: "交付日", kind: "date" },
-    { key: "specificDiseaseSelfPay", label: "自己負担限度額(円)", kind: "integer" },
+    {
+      key: "specificDiseaseSelfPay",
+      label: "自己負担限度額(円)",
+      kind: "integer",
+      options: SPECIFIC_DISEASE_SELF_PAY_OPTIONS,
+    },
   ],
   "public-expense": SUBSIDY_FIELDS,
   "medical-subsidy": SUBSIDY_FIELDS,
@@ -284,6 +307,89 @@ export function kindFieldsOf(kind: CoverageKind, insurerNumber: string): readonl
   return KIND_FIELDS[kind].map((field) =>
     field.key === INCOME_SEGMENT_KEY ? { ...field, options: incomeSegmentsOf(insurerNumber) } : field,
   );
+}
+
+/** 満年齢。生年月日が無ければ null。 */
+export function ageOn(birthDate: string | undefined, day: string): number | null {
+  if (!birthDate || !/^\d{4}-\d{2}-\d{2}/.test(birthDate)) return null;
+  const years = Number(day.slice(0, 4)) - Number(birthDate.slice(0, 4));
+  return day.slice(5, 10) < birthDate.slice(5, 10) ? years - 1 : years;
+}
+
+/** 後期高齢者医療の保険者番号か(法別番号 39 の 8 桁。6 桁の番号は国保)。 */
+export function isLateElderlyInsurer(insurerNumber: string): boolean {
+  const number = insurerNumber.trim();
+  return number.length === 8 && number.startsWith("39");
+}
+
+/** 低所得の適用区分か。 */
+export function isLowIncomeLimitFlag(flag: string | undefined): boolean {
+  return LOW_INCOME_LIMIT_FLAGS.includes(flag ?? "");
+}
+
+/** 標準負担額の減額を含む証区分か。 */
+export function isReductionLimitClassification(classification: string | undefined): boolean {
+  return Boolean(classification) && classification !== PLAIN_LIMIT_CLASSIFICATION;
+}
+
+/** 自己負担限度額が 1 万円に決まっている認定疾病か(慢性腎不全以外)。 */
+export function hasFixedSpecificDiseaseSelfPay(category: string | undefined): boolean {
+  return Boolean(category) && category !== CHRONIC_RENAL_FAILURE_CATEGORY;
+}
+
+/**
+ * フォームに出す項目。入力済みの値と患者の年齢(分からなければ null)で、制度上あり得る項目と
+ * 選択肢に絞る。登録済みの値は、絞った外にあっても選ばれたまま残す。
+ */
+export function formFieldsOf(
+  kind: CoverageKind,
+  values: CoverageFormValues,
+  age: number | null,
+): readonly QualificationField[] {
+  const f = values.fields;
+  const lowIncome = isLowIncomeLimitFlag(f.limitClassificationFlag);
+  const narrowed = (field: QualificationField, allowed: (code: string) => boolean): QualificationField => ({
+    ...field,
+    options: field.options?.filter((option) => allowed(option.code) || option.code === f[field.key]),
+  });
+
+  return kindFieldsOf(kind, values.insurerNumber).flatMap((field) => {
+    switch (field.key) {
+      case "limitClassificationFlag": {
+        if (age === null) return field;
+        // 適用区分のコードは 70 歳未満が A、70 歳以上が B で始まる。
+        const prefix = age >= 70 ? "B" : "A";
+        return narrowed(field, (code) => code.startsWith(prefix));
+      }
+      case "limitClassification":
+        return !f.limitClassificationFlag || lowIncome
+          ? field
+          : narrowed(field, (code) => code === PLAIN_LIMIT_CLASSIFICATION);
+      case "limitLongTermDate":
+        return lowIncome || f.limitLongTermDate ? field : [];
+      case "specificDiseaseSelfPay":
+        return hasFixedSpecificDiseaseSelfPay(f.specificDiseaseCategory)
+          ? narrowed(field, (code) => code === SPECIFIC_DISEASE_BASE_SELF_PAY)
+          : field;
+      default:
+        return field;
+    }
+  });
+}
+
+/** 項目を 1 つ変えたあとの値。変えた値で決まるほかの項目(認定疾病で決まる自己負担限度額)も入れる。 */
+export function withFieldValue(fields: FieldValues, key: string, value: string): FieldValues {
+  const next = { ...fields, [key]: value };
+  if (key === "specificDiseaseCategory" && hasFixedSpecificDiseaseSelfPay(value)) {
+    next.specificDiseaseSelfPay = SPECIFIC_DISEASE_BASE_SELF_PAY;
+  }
+  return next;
+}
+
+/** 登録する値。後期高齢者医療の保険は記号・枝番を持たず、本人だけ。 */
+export function normalizedCoverageForm(kind: CoverageKind, values: CoverageFormValues): CoverageFormValues {
+  if (kind !== "insurance" || !isLateElderlyInsurer(values.insurerNumber)) return values;
+  return { ...values, symbol: "", branch: "", relationship: "self" };
 }
 
 /** 保険で選ぶ被保険者証区分。医療扶助は種類として別に持つので外す。 */
@@ -385,6 +491,7 @@ function fieldExtension(field: QualificationField, text: string | undefined): fh
     case "date":
       return { url: field.key, valueDate: value };
     case "code":
+    case "flag":
       return { url: field.key, valueCode: value };
     case "integer": {
       const n = Number(value);
@@ -798,7 +905,7 @@ export function coverageCardRow(coverage: fhir4.Coverage, today: string): Covera
         { label: "被保険者氏名", value: f.insuredName ?? "" },
         ...qualification,
         { label: "交付日", value: f.cardIssuanceDate ?? "" },
-        { label: "未就学区分", value: optionLabel(fields, "preschoolClassification", f) },
+        { label: "未就学", value: optionLabel(fields, "preschoolClassification", f) },
       ];
       break;
     case "elderly-recipient":

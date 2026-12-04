@@ -13,7 +13,11 @@ import {
   INSURANCE_CARD_CLASSIFICATIONS,
   isSubsidyKind,
   KIND_ENTRY_GROUPS,
-  kindFieldsOf,
+  formFieldsOf,
+  isLateElderlyInsurer,
+  normalizedCoverageForm,
+  withFieldValue,
+  ageOn,
   newCoverageEntry,
   COPAY_PERCENT_OPTIONS,
   RELATIONSHIP_OPTIONS,
@@ -82,7 +86,8 @@ export function CoverageForm({
   const assistance = kind === "medical-assistance";
   const subsidy = isSubsidyKind(kind);
   const certificate = CERTIFICATE_KINDS.includes(kind);
-  const allFields = kindFieldsOf(kind, values.insurerNumber);
+  const lateElderly = insurance && !imported && isLateElderlyInsurer(values.insurerNumber);
+  const allFields = formFieldsOf(kind, values, ageOn(birthDate, values.periodStart || today()));
   const kindFields = allFields.filter((field) => field.kind !== "textarea");
   // 長い文章の欄(備考)は、ほかの項目と並べずに末尾に 1 つずつ置く。
   const textFields = allFields.filter((field) => field.kind === "textarea");
@@ -159,7 +164,7 @@ export function CoverageForm({
   }
 
   function updateField(key: string, value: string) {
-    setValues((prev) => ({ ...prev, fields: { ...prev.fields, [key]: value } }));
+    setValues((prev) => ({ ...prev, fields: withFieldValue(prev.fields, key, value) }));
   }
 
   function setEntries(groupKey: string, change: (entries: CoverageEntry[]) => CoverageEntry[]) {
@@ -192,7 +197,7 @@ export function CoverageForm({
     setValidationErrors(errors);
     if (errors.length > 0) return;
     if (warnings.length > 0 && !window.confirm(`${warnings.join("\n")}\n\nこのまま${submitLabel}しますか?`)) return;
-    onSubmit(values);
+    onSubmit(imported ? values : normalizedCoverageForm(kind, values));
   }
 
   const statusSelect = (
@@ -269,15 +274,17 @@ export function CoverageForm({
               onChange={(e) => update("insurerName", e.target.value)}
             />
           </label>
-          <label>
-            記号
-            <input
-              type="text"
-              maxLength={20}
-              value={values.symbol}
-              onChange={(e) => update("symbol", e.target.value)}
-            />
-          </label>
+          {!lateElderly && (
+            <label>
+              記号
+              <input
+                type="text"
+                maxLength={20}
+                value={values.symbol}
+                onChange={(e) => update("symbol", e.target.value)}
+              />
+            </label>
+          )}
           <label>
             番号
             <input
@@ -287,20 +294,26 @@ export function CoverageForm({
               onChange={(e) => update("number", e.target.value)}
             />
           </label>
-          <label>
-            枝番
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={2}
-              className="coverage-form__short"
-              value={values.branch}
-              onChange={(e) => update("branch", e.target.value)}
-            />
-          </label>
+          {!lateElderly && (
+            <label>
+              枝番
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={2}
+                className="coverage-form__short"
+                value={values.branch}
+                onChange={(e) => update("branch", e.target.value)}
+              />
+            </label>
+          )}
           <label>
             本人・家族
-            <select value={values.relationship} onChange={(e) => update("relationship", e.target.value)}>
+            <select
+              value={lateElderly ? "self" : values.relationship}
+              onChange={(e) => update("relationship", e.target.value)}
+              disabled={lateElderly}
+            >
               <option value="" />
               {RELATIONSHIP_OPTIONS.map((option) => (
                 <option key={option.code} value={option.code}>
@@ -518,6 +531,19 @@ function QualificationInputs({ fields, values, onChange }: QualificationInputsPr
     <>
       {fields.map((field) => {
         const value = values[field.key] ?? "";
+        if (field.kind === "flag") {
+          const on = field.options?.[0]?.code ?? "";
+          return (
+            <label key={field.key} className="prescription-form__check">
+              <input
+                type="checkbox"
+                checked={value !== ""}
+                onChange={(e) => onChange(field.key, e.target.checked ? on : "")}
+              />
+              {field.label}
+            </label>
+          );
+        }
         return (
           <label key={field.key}>
             {field.label}

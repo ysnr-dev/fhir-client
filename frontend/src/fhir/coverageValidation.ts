@@ -5,10 +5,15 @@
 // 患者の年齢と証の組み合わせを見る。レセコンから取り込んだものは、カルテで書き足す項目だけを見る。
 
 import {
+  ageOn,
   CERTIFICATE_KINDS,
   coverageKindLabel,
   coverageKindOf,
   coveragePeriodOf,
+  hasFixedSpecificDiseaseSelfPay,
+  isLateElderlyInsurer,
+  isLowIncomeLimitFlag,
+  isReductionLimitClassification,
   isSubsidyKind,
   KIND_ENTRY_GROUPS,
   kindFieldsOf,
@@ -38,8 +43,6 @@ export interface CoverageValidationInput {
   today: string;
 }
 
-/** 後期高齢者医療の保険者番号の法別番号。 */
-const LATE_ELDERLY_LAW_NUMBER = "39";
 /** 生活保護の公費負担者番号の法別番号。 */
 const PUBLIC_ASSISTANCE_LAW_NUMBER = "12";
 
@@ -62,13 +65,6 @@ function hasValidLocalGovCode(code: string): boolean {
   if (!/^\d{6}$/.test(code)) return false;
   const sum = [...code.slice(0, 5)].reduce((total, digit, index) => total + Number(digit) * (6 - index), 0);
   return (11 - (sum % 11)) % 10 === Number(code[5]);
-}
-
-/** 満年齢。生年月日が無ければ null。 */
-function ageOn(birthDate: string | undefined, day: string): number | null {
-  if (!birthDate || !/^\d{4}-\d{2}-\d{2}/.test(birthDate)) return null;
-  const years = Number(day.slice(0, 4)) - Number(birthDate.slice(0, 4));
-  return day.slice(5, 10) < birthDate.slice(5, 10) ? years - 1 : years;
 }
 
 /** 2 つの期間が重なるか。空の端は限りが無い。 */
@@ -184,6 +180,21 @@ function standardErrors(input: CoverageValidationInput): string[] {
     };
     const need = required[kind];
     if (need && !values.fields[need[0]]) errors.push(`${need[1]}を入れてください。`);
+
+    const f = values.fields;
+    if (f.limitClassificationFlag && !isLowIncomeLimitFlag(f.limitClassificationFlag)) {
+      if (isReductionLimitClassification(f.limitClassification)) {
+        errors.push("標準負担額の減額を含む証区分は、低所得の適用区分のものです。");
+      }
+      if (f.limitLongTermDate) errors.push("長期入院該当日は、低所得の適用区分のものです。");
+    }
+    if (
+      hasFixedSpecificDiseaseSelfPay(f.specificDiseaseCategory) &&
+      f.specificDiseaseSelfPay &&
+      Number(f.specificDiseaseSelfPay) !== 10000
+    ) {
+      errors.push("自己負担限度額が 20,000 円になるのは、人工透析を必要とする慢性腎不全だけです。");
+    }
   }
   return errors;
 }
@@ -229,10 +240,10 @@ function warningsOf(input: CoverageValidationInput): string[] {
     ? input.otherCoverages.find((coverage) => coverage.id === values.parentId)
     : undefined;
   const parent = parentCoverage ? parseCoverageForm(parentCoverage) : undefined;
-  const parentLateElderly = parent?.insurerNumber.startsWith(LATE_ELDERLY_LAW_NUMBER) ?? false;
+  const parentLateElderly = parent ? isLateElderlyInsurer(parent.insurerNumber) : false;
 
   if (kind === "insurance") {
-    const lateElderly = values.insurerNumber.trim().startsWith(LATE_ELDERLY_LAW_NUMBER);
+    const lateElderly = isLateElderlyInsurer(values.insurerNumber);
     if (lateElderly && age !== null && age < 65) warnings.push(`後期高齢者医療の保険ですが、患者は ${age} 歳です。`);
     if (!lateElderly && age !== null && age >= 75) warnings.push(`患者は ${age} 歳で、後期高齢者医療の対象です。`);
   }
