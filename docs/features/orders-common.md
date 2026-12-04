@@ -203,6 +203,9 @@ transaction を `api/queries/orderDelete.ts` の `postOrderDeleteBundle` に通�
   オーダーの電文を持つ種別(検体検査・放射線・生理・内視鏡・食事・処方・注射)で取消(ORC-1 `CA`)を出します。
   中止取消のあとは新規(`NW`)として出し直します。
 - 中止したオーダーをカルテで編集しても中止のままです(各種別の更新ビルダーが `keepOrderRevoked` でヘッダの status を戻します)。
+- カルテのカードは、中止したオーダーを控えめに出します(面を日付グループに沈め、表題に取消線を引き、中身を薄くする。
+  `karte-card--cancelled`)。「中止」の文字と操作のボタンは薄くしません。進捗を出さない種別(処方・食事など)も、
+  ヘッダが `revoked` なら「中止」と出します(`cardStatus`)。カルテ印刷のメタにも同じ「中止」が出ます。
 - 部門一覧は中止した行も並べます(中止取消はそこから行います)。リハビリ・栄養指導・服薬指導の一覧は `status=active,revoked` で引きます。
 - 導入前に中止したオーダーは `status` が `active` のまま残っています。`bin/rails orders:backfill_cancelled_status`
   (`backend/lib/tasks/orders.rake`。`DRY_RUN=1` で件数だけ)で Task に揃えます。

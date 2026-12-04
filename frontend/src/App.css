@@ -9523,6 +9523,23 @@ body.karte-wide {
   white-space: nowrap;
 }
 
+/* 中止されたオーダー。行われる依頼と取り違えないよう、面を日付グループに沈め、表題に取消線を引き、
+   中身を薄くする。「中止」の文字(.karte-card__status--cancelled)と操作のボタンは薄くしない。 */
+.karte-card--cancelled {
+  background: transparent;
+  box-shadow: none;
+}
+
+.karte-card--cancelled .karte-card__title {
+  text-decoration: line-through;
+}
+
+.karte-card--cancelled .karte-card__header-main > :not(.karte-card__meta),
+.karte-card--cancelled .karte-card__meta > :not(.karte-card__status),
+.karte-card--cancelled .karte-card__body {
+  opacity: 0.55;
+}
+
 /* 診療日パネルから飛んだ先。スクロール後にどれを選んだのか分かるよう、
    一定時間だけ枠をアクセント色にする(時間切れで上の transition で消える)。 */
 .karte-card--highlight {

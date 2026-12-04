@@ -15,13 +15,18 @@ import { orderKindDefOf } from "./orderKindRegistry";
 // カルテのカードの見出し(表題・進捗・時刻と記録者などのメタ)。タイムラインのカード、
 // 変更履歴の版、カルテ印刷で同じ文言を出す。
 
-/** 注射・部門オーダーの進捗(依頼済・受付済・実施済・中止など)。進捗を持たない種別は undefined。 */
+/** 注射・部門オーダーの進捗(依頼済・受付済・実施済・中止など)。進捗を持たない種別は、中止のとき以外 undefined。 */
 export function cardStatus(item: KarteTimelineItem): { code: string; label: string } | undefined {
   if (item.kind === "injection") {
     // 照会中(on-hold)は、回答待ちか処方の変更待ちかを出し分ける。
     return { code: item.status, label: item.inquiryBadge || injectionTaskStatusDisplay(item.status) };
   }
-  return isOrderItem(item) ? orderKindDefOf(item).status?.(item) : undefined;
+  const status = isOrderItem(item) ? orderKindDefOf(item).status?.(item) : undefined;
+  // 進捗を出さない種別(処方・食事など)も、中止だけは読み落とせないので出す。
+  if (!status && "serviceRequest" in item && item.serviceRequest.status === "revoked") {
+    return { code: "cancelled", label: "中止" };
+  }
+  return status;
 }
 
 /**

@@ -467,6 +467,8 @@ const KarteCard = memo(function KarteCard({
   return (
     <article
       className={`karte-card karte-card--${item.kind}${draft ? " karte-card--draft" : ""}${
+        status?.code === "cancelled" ? " karte-card--cancelled" : ""
+      }${
         dimmed ? " karte-card--dimmed" : ""
       }${highlighted ? " karte-card--highlight" : ""}`}
       {...{ [KARTE_TARGET_ATTR]: karteItemKey(item) }}
@@ -538,7 +540,7 @@ const KarteCard = memo(function KarteCard({
                 {cardMeta(item) && <span aria-hidden="true">|</span>}
               </>
             )}
-            {cardMeta(item)}
+            {cardMeta(item) && <span>{cardMeta(item)}</span>}
           </span>
         </div>
         <span className="karte-card__actions">
