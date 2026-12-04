@@ -142,7 +142,7 @@ def exam(key, value_expr, base_expr, caption="検査結果", unit="", base_fixed
         if base_fixed:
             f.t(f"（基準値 {base_fixed}）", size=13)
         else:
-            f.t("（基準値").tx(f"f_fn_{key}_base", f"基準値（{key}）", None, end=FS + 2, initial_expression=base_expr).t("）")
+            f.t("（基準値").gap(6).tx(f"f_fn_{key}_base", f"基準値（{key}）", None, end=FS + 2, initial_expression=base_expr).t("）")
         f = Row(s, y, RES_R + 12)
         opts(f, f"f_fn_{key}", f"口腔機能（{key}）",
              [("normal", "正常範囲内", f"%oralFunction.low.{LOW[key]} = false"), ("low", "低下", f"%oralFunction.low.{LOW[key]}")], after=16)

@@ -45,9 +45,9 @@ def build():
     s.field("f_pt_name", "text", "氏名", X, y + 10, MID - X - 10, 40, 12, initial_expression=KANJI_NAME)
     s.vline(MID, y, y + 60, 1)
     s.text(MID + 10, y + 6, "生 年 月 日", FS)
-    s.field("f_pt_birth", "date", "生年月日", MID_LABEL, y + 2, R - MID_LABEL - 10, 30, align="center",
+    s.field("f_pt_birth", "date", "生年月日", MID_LABEL, y + 2, R - MID_LABEL - 10, 27, align="center",
             initial_expression="%patient.birthDate")
-    f = Flow(s, y + 32, R - 180, R - 10, FS)
+    f = Flow(s, y + 33, R - 180, R - 10, FS)
     f.t("（").tx("f_pt_age", "年齢", 100, align="right", initial_expression="%age").t("歳）")
     y += 60
     s.hline(VC, R, y, 1)

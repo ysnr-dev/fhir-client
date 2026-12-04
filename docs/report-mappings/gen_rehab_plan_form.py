@@ -80,7 +80,7 @@ for i, (id, label, expr) in enumerate((("f_onset_date", "発症日", "%rehabOrde
                                        ("f_surgery_date", "手術日", ""),
                                        ("f_rehab_start", "リハ開始日", "%rehabOrder.startDate"))):
     f = Row(s1, y + 4 + i * 30, AGE_R + 8)
-    f.t(label).at(AGE_R + 90).paren(id, label, None, type="date", align="center", initial_expression=expr)
+    f.t(label).at(AGE_R + 82).tx(id, label, None, type="date", align="center", initial_expression=expr)
 s1.vline(DX_R, y, y + 96, 1); s1.vline(AGE_R, y, y + 96, 1)
 y += 96
 s1.hline(L, R, y, 1)

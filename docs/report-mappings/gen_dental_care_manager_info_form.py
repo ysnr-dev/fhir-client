@@ -17,6 +17,7 @@ SCALE = W / PT_W
 H = round(PT_H * SCALE)
 CB_PX = 22                    # チェック項目の一辺(px)。□ の字面(15px)を覆う。21px 未満は PDF でチェックの印が収まらない
 FIELD_PT = 9.5                # 入力値の文字サイズ(pt)
+LOW_FIELD_PT = 8.5            # 低い欄(行の間隔が狭いところ)の入力値の文字サイズ(pt)
 KANJI_NAME = "%patient.name.where(extension.where(value = 'SYL').empty()).select(family + ' ' + given.first()).first()"
 KANA_NAME = "%patient.name.where(extension.where(value = 'SYL').exists()).select(family + ' ' + given.first()).first()"
 CATEGORY = {"code": "1c504eb2-1abb-426a-810f-5102cae33628", "name": "紹介状"}
@@ -76,9 +77,10 @@ class Sheet:
     def tx(self, id, label, x1, x2, base, expression="", **extra):
         """1 行の入力欄。x1〜x2 は左右端、base は行のベースライン(pt)。h は欄の高さ(行の間隔が狭いところは小さくする)。"""
         h = extra.pop("h", 13)
-        # 低い欄(下線の上に書く行)は下線にかからないよう、下端をベースラインに寄せる。
-        bottom = base + (1 if h < 13 else 2.5)
-        self.field(id, extra.pop("type", "text"), label, x1, bottom - h, x2 - x1, h, extra.pop("font_size", FIELD_PT),
+        # 低い欄(下線の上に書く行)は値が下線にかからないよう、下端をベースラインに寄せて文字も小さくする。
+        low = h < 13
+        bottom = base + (0.5 if low else 2.5)
+        self.field(id, extra.pop("type", "text"), label, x1, bottom - h, x2 - x1, h, extra.pop("font_size", LOW_FIELD_PT if low else FIELD_PT),
                    initial_expression=expression, **extra)
 
 
@@ -143,7 +145,7 @@ def build():
             initial_expression="%patient.telecom.where(system = 'phone').value.first()")
 
     # ---- 利用者の病状、経過等 ----
-    s.field("f_purpose", "textarea", "情報提供の目的", 40, 283, 515, 19)
+    s.field("f_purpose", "textarea", "情報提供の目的", 40, 281.5, 515, 19, LOW_FIELD_PT)
     centers = boxes()
     assert len(centers) == len(CHECKS), f"□ の数が合わない: PDF {len(centers)} / 項目 {len(CHECKS)}"
     for (id, label, expression), center in zip(CHECKS, centers):

@@ -134,7 +134,7 @@ def denture(y, h):
              [("full", "総義歯", f"{has_denture} and {has_present}.not()"),
               ("partial", "部分床義歯", f"{has_denture} and {has_present}"),
               ("none", "義歯なし", f"%oralTeeth.exists() and {has_denture}.not()")], after=14)
-        f = Row(s, yy + 28, LABEL_R + 40, IMG_L - 6, 24, 13)
+        f = Row(s, yy + 30, LABEL_R + 40, IMG_L - 6, 24, 13)
         f.t("義歯製作・修理・調整等の必要性").gap(10)
         key = "upper" if jaw == "上" else "lower"
         f.cb(f"f_denture_{key}_need_no", f"義歯製作等の必要性（{jaw}顎）：なし", "なし", after=16)

@@ -1,4 +1,5 @@
 import base64, json, os, subprocess, sys, tempfile
+from form_sheet import CB_PAD, px, tw as text_width
 # 主治医意見書(介護保険)の様式テンプレートのエクスポートファイルを生成する。
 # 紙面は HTML で組み、Chrome のヘッドレスで A4 150dpi(1240x1754px)の PNG を 2 ページ作る。
 # 文字・□・入力欄は同じ座標計算(Flow)で置くので、チェック項目は必ず□の上に乗る。
@@ -24,8 +25,7 @@ def html(s):
 
 
 def tw(s, size=FS):
-    # 明朝の全角は 1 字 = 文字サイズ、半角は少し広めに見積もる(重なるより空く方を選ぶ)。
-    return round(sum(size if ord(c) > 0x7F else size * 0.6 for c in s))
+    return text_width(s, size)
 
 
 def text(x, y, s, size=FS, bold=False, align="left", w=None):
@@ -49,7 +49,7 @@ def rect(x1, y1, x2, y2, width=2):
 
 def field(id, type, label, x, y, w, h, font_size=FIELD_PT, **extra):
     assert not any(f["id"] == id for f in fields), f"id が重複: {id}"
-    f = {"id": id, "type": type, "label": label, "page": page, "x": round(x), "y": round(y), "w": round(w), "h": round(h),
+    f = {"id": id, "type": type, "label": label, "page": page, "x": px(x), "y": px(y), "w": px(w), "h": px(h),
          "font_size": font_size, "align": extra.pop("align", "left"), "required": extra.pop("required", False)}
     if type in ("text", "textarea"):
         f["initial_expression"] = extra.pop("initial_expression", "")
@@ -68,17 +68,20 @@ class Flow:
     def __init__(self, y, x=IN, wrap=None, size=FS):
         self.x, self.y, self.size = x, y, size
         self.wrap = x if wrap is None else wrap
+        self.ink = None   # この行で最後に置いた文字の右端
 
     def _fit(self, width):
         if self.x + width > R - 12:
             self.x = self.wrap
             self.y += RH
+            self.ink = None
         assert self.x + width <= R - 12, "1 行に収まらない"
 
     def t(self, s, bold=False):
         self._fit(tw(s, self.size))
         text(self.x, self.y, s, self.size, bold)
         self.x += tw(s, self.size)
+        self.ink = self.x
         return self
 
     def gap(self, px):
@@ -86,15 +89,19 @@ class Flow:
         return self
 
     def cb(self, id, label, caption=None, after=12):
-        width = BOX + 4 + (tw(caption, self.size) if caption else 0)
-        self._fit(width)
-        top = self.y + (self.size * 1.3 - BOX) / 2
-        html(f'<div class="b" style="left:{self.x}px;top:{top:.1f}px;width:{BOX}px;height:{BOX}px"></div>')
-        field(id, "checkbox", label, self.x - 5, top - 5, BOX + 10, BOX + 10, 10, align="center")
-        self.x += BOX + 4
+        """□とチェック項目。チェック項目は□より CB_PAD 広いので、直前の文字と□の後ろの文字はその分だけ離す。"""
+        width = BOX + CB_PAD + (tw(caption, self.size) if caption else 0)
+        self._fit(width + CB_PAD + 1)
+        if self.ink is not None:
+            self.x = max(self.x, self.ink + CB_PAD + 1)
+        top = px(self.y + (self.size * 1.3 - BOX) / 2)
+        html(f'<div class="b" style="left:{self.x}px;top:{top}px;width:{BOX}px;height:{BOX}px"></div>')
+        field(id, "checkbox", label, self.x - CB_PAD, top - CB_PAD, BOX + 2 * CB_PAD, BOX + 2 * CB_PAD, 10, align="center")
+        self.x += BOX + CB_PAD
         if caption:
             text(self.x, self.y, caption, self.size)
             self.x += tw(caption, self.size)
+            self.ink = self.x
         self.x += after
         return self
 
@@ -104,13 +111,14 @@ class Flow:
         self._fit(w)
         if under:
             hline(self.x, self.x + w, self.y + 24, 1)
-        field(id, extra.pop("type", "text"), label, self.x + 2, self.y - 5, w - 4, 29, **extra)
+        field(id, extra.pop("type", "text"), label, self.x + 2, self.y - 3, w - 4, RH - 2, **extra)
         self.x += w
         return self
 
     def nl(self, x=IN):
         self.x = self.wrap = x
         self.y += RH
+        self.ink = None
         return self
 
 
@@ -159,10 +167,10 @@ sx.cb("f_pt_male", "性別：男", "男")
 sx = Flow(T[1] + 20, C2 + 22)
 sx.cb("f_pt_female", "性別：女", "女")
 text(L, T[2] + 8, "生年月日", FS, align="center", w=C1 - L)
-field("f_pt_birth", "date", "生年月日", C1 + 10, T[2] + 4, 300, 28, initial_expression="%patient.birthDate")
-text(C1 + 330, T[2] + 8, "生　（", FS)
-field("f_pt_age", "text", "年齢", C1 + 380, T[2] + 4, 70, 28, align="right", initial_expression="%age")
-text(C1 + 456, T[2] + 8, "歳）", FS)
+field("f_pt_birth", "date", "生年月日", C1 + 10, T[2] + 4, 280, 28, initial_expression="%patient.birthDate")
+text(C1 + 300, T[2] + 8, "生　（", FS)
+field("f_pt_age", "text", "年齢", C1 + 350, T[2] + 4, 70, 28, align="right", initial_expression="%age")
+text(C1 + 426, T[2] + 8, "歳）", FS)
 text(C3 + 10, T[0] + 8, "〒", FS)
 field("f_pt_postal", "text", "申請者郵便番号", C3 + 34, T[0] + 3, 200, 28, initial_expression="%patient.address.first().postalCode")
 field("f_pt_address", "text", "申請者住所", C3 + 10, T[1] + 6, R - C3 - 20, T[2] - T[1] - 12,

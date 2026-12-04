@@ -1,7 +1,7 @@
 # 様式テンプレート(文書テンプレートの「様式」)の生成スクリプトが共有する紙面の部品。
 # 紙面は HTML で組み、Chrome のヘッドレスで A4 150dpi(1240x1754px)の PNG にする。
 # 罫線・文字・□と入力欄は同じ座標から置くので、項目は必ず枠と□の上に乗る。
-import base64, json, os, subprocess, tempfile
+import base64, json, math, os, subprocess, tempfile
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 W, H = 1240, 1754
@@ -10,9 +10,30 @@ KANJI_NAME = "%patient.name.where(extension.where(value = 'SYL').empty()).select
 TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../backend/db/seed_data/templates")
 
 
+CB_PAD = 5               # チェック項目が□の外へ広がる幅(px)
+# 明朝(Hiragino Mincho ProN W3)の半角文字の送り幅(文字サイズに対する比)。無い文字は全角 1 字 = 文字サイズ。
+HALF_WIDTHS = {
+    " ": .34, "!": .34, '"': .34, "#": .68, "$": .63, "%": .83, "&": .81, "'": .19, "(": .32, ")": .32, "*": .40, "+": .68,
+    ",": .32, "-": .33, ".": .32, "/": .40, ":": .32, ";": .32, "<": .50, "=": .68, ">": .50, "?": .60, "@": .85, "[": .32,
+    "\\": .40, "]": .32, "^": .50, "_": .50, "`": .50, "{": .32, "|": .50, "}": .32, "~": .50,
+    **{c: .59 for c in "0123456789"},
+    "a": .55, "b": .61, "c": .53, "d": .61, "e": .54, "f": .33, "g": .54, "h": .62, "i": .30, "j": .30, "k": .56, "l": .30,
+    "m": .90, "n": .62, "o": .59, "p": .60, "q": .60, "r": .42, "s": .45, "t": .34, "u": .60, "v": .56, "w": .80, "x": .54,
+    "y": .55, "z": .50,
+    "A": .74, "B": .67, "C": .71, "D": .77, "E": .64, "F": .60, "G": .76, "H": .80, "I": .36, "J": .48, "K": .71, "L": .59,
+    "M": .93, "N": .80, "O": .80, "P": .62, "Q": .80, "R": .69, "S": .57, "T": .66, "U": .77, "V": .74, "W": 1.01, "X": .72,
+    "Y": .72, "Z": .66,
+}
+
+
 def tw(s, size):
-    """文字列の幅の見積もり。明朝の全角は 1 字 = 文字サイズ、半角は少し広め(重なるより空く方を選ぶ)。"""
-    return round(sum(size if ord(c) > 0x7F else size * 0.6 for c in s))
+    """文字列の幅(px)。端数は切り上げる(重なるより空く方を選ぶ)。"""
+    return math.ceil(sum(size * HALF_WIDTHS.get(c, 1) for c in s) - 1e-6)
+
+
+def px(v):
+    """項目の座標を整数にする(.5 は常に切り上げ、行ごとに丸めの向きが変わらないようにする)。"""
+    return math.floor(v + 0.5)
 
 
 class Sheet:
@@ -64,7 +85,7 @@ class Sheet:
 
     def field(self, id, type, label, x, y, w, h, font_size=None, **extra):
         assert not any(f["id"] == id for f in self.fields), f"id が重複: {id}"
-        f = {"id": id, "type": type, "label": label, "page": self.page, "x": round(x), "y": round(y), "w": round(w), "h": round(h),
+        f = {"id": id, "type": type, "label": label, "page": self.page, "x": px(x), "y": px(y), "w": px(w), "h": px(h),
              "font_size": font_size or self.field_pt, "align": extra.pop("align", "left"), "required": extra.pop("required", False)}
         if type in ("text", "textarea"):
             f["initial_expression"] = extra.pop("initial_expression", "")
@@ -82,6 +103,7 @@ class Flow:
 
     def __init__(self, sheet, y, x, right, size):
         self.s, self.x, self.y, self.size, self.right = sheet, x, y, size, right
+        self.ink = None   # この行で最後に置いた文字の右端
 
     def _fit(self, width):
         assert self.x + width <= self.right, f"1 行に収まらない: y={self.y} x={self.x} + {width} > {self.right}"
@@ -91,6 +113,7 @@ class Flow:
         self._fit(tw(s, size))
         self.s.text(self.x, self.y + (self.size - size) * 0.65, s, size, bold)
         self.x += tw(s, size)
+        self.ink = self.x
         return self
 
     def at(self, x):
@@ -103,15 +126,20 @@ class Flow:
         return self
 
     def cb(self, id, label, caption=None, after=14, **extra):
-        width = BOX + 4 + (tw(caption, self.size) if caption else 0)
+        """□とチェック項目。チェック項目は□より CB_PAD 広いので、直前の文字と□の後ろの文字はその分だけ離す。"""
+        if self.ink is not None:
+            self.x = max(self.x, self.ink + CB_PAD + 1)
+        width = BOX + CB_PAD + (tw(caption, self.size) if caption else 0)
         self._fit(width)
-        top = self.y + (self.size * 1.3 - BOX) / 2
+        self.x = px(self.x)
+        top = px(self.y + (self.size * 1.3 - BOX) / 2)
         self.s.box(self.x, top)
-        self.s.field(id, "checkbox", label, self.x - 5, top - 5, BOX + 10, BOX + 10, 10, align="center", **extra)
-        self.x += BOX + 4
+        self.s.field(id, "checkbox", label, self.x - CB_PAD, top - CB_PAD, BOX + 2 * CB_PAD, BOX + 2 * CB_PAD, 10, align="center", **extra)
+        self.x += BOX + CB_PAD
         if caption:
             self.s.text(self.x, self.y, caption, self.size)
             self.x += tw(caption, self.size)
+            self.ink = self.x
         self.x += after
         return self
 
@@ -120,10 +148,13 @@ class Flow:
         if w is None:
             w = self.right - extra.pop("end", 0) - self.x
         self._fit(w)
-        h = extra.pop("h", round(self.size * 1.3) + 10)
-        self.s.field(id, extra.pop("type", "text"), label, self.x + 2, self.y + round(self.size * 0.65) - h / 2, w - 4, h, **extra)
+        h = extra.pop("h", round(self.size * 1.3) + 6)
+        self.s.field(id, extra.pop("type", "text"), label, self.x + 2, self._field_top(h), w - 4, h, **extra)
         self.x += w
         return self
+
+    def _field_top(self, h):
+        return self.y + round(self.size * 0.65) - h / 2
 
 
 class Row(Flow):
@@ -131,11 +162,15 @@ class Row(Flow):
 
     def __init__(self, sheet, y, x, right, size, rh):
         super().__init__(sheet, y + (rh - round(size * 1.3)) / 2, x, right, size)
-        self.rh = rh
+        self.top, self.rh = y, rh
 
     def tx(self, id, label, w, **extra):
-        extra.setdefault("h", self.rh - 3)
+        extra.setdefault("h", self.rh - 4)
         return super().tx(id, label, w, **extra)
+
+    def _field_top(self, h):
+        """行の上下の罫線(太さ 2px)に乗らないよう、行の縦中央に置く。"""
+        return self.top + (self.rh - h) / 2
 
     def paren(self, id, label, w=None, **extra):
         """（入力欄）。w が None なら閉じ括弧の分を残して右端まで。"""

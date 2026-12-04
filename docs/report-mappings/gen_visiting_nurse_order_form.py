@@ -62,9 +62,9 @@ def patient_row(s, y, with_address):
     s.field("f_pt_name", "text", "患者氏名", 240, y + 10, MID - 250, 40, 12, initial_expression=KANJI_NAME)
     s.vline(230, y, y + 60); s.vline(MID, y, y + 60)
     s.text(MID + 10, y + 6, "生年月日", FS)
-    s.field("f_pt_birth", "date", "生年月日", MID_LABEL, y + 2, R - MID_LABEL - 10, 30, align="center",
+    s.field("f_pt_birth", "date", "生年月日", MID_LABEL, y + 2, R - MID_LABEL - 10, 27, align="center",
             initial_expression="%patient.birthDate")
-    f = Flow(s, y + 32, R - 180, R - 10, FS)
+    f = Flow(s, y + 33, R - 180, R - 10, FS)
     f.t("（").tx("f_pt_age", "年齢", 100, align="right", initial_expression="%age").t("歳）")
     y += 60
     if with_address:
@@ -224,25 +224,25 @@ def build_form16():
     f = line()
     f.cb("f_dev_7", "医療機器：経管栄養", "7．経管栄養", after=0, initial_expression=device("ngt", "peg")).at(COLS[1]).t("（")
     f.cb("f_dev_7_nasal", "経管栄養：経鼻", "経鼻", after=4, initial_expression=device("ngt")).t("・").gap(4)
-    f.cb("f_dev_7_gastro", "経管栄養：胃瘻", "胃瘻", after=4, initial_expression=device("peg")).t("：サイズ")
-    f.tx("f_dev_7_size", "経管栄養：サイズ", 150).t("、").tx("f_dev_7_days", "経管栄養：交換の日数", 60, align="center").t("日に１回交換）")
+    f.cb("f_dev_7_gastro", "経管栄養：胃瘻", "胃瘻", after=4, initial_expression=device("peg")).t("：サイズ").gap(6)
+    f.tx("f_dev_7_size", "経管栄養：サイズ", 144).t("、").tx("f_dev_7_days", "経管栄養：交換の日数", 60, align="center").t("日に１回交換）")
     yy += RH
     f = line()
     f.cb("f_dev_8", "医療機器：留置カテーテル", "8．留置カテーテル", after=0,
          initial_expression="%devices.exists(kind = 'urinary')").at(COLS[1]).t("（部位：")
     f.tx("f_dev_8_site", "留置カテーテル：部位", 140, initial_expression="%devices.where(kind = 'urinary').name.first()")
-    f.t("サイズ").tx("f_dev_8_size", "留置カテーテル：サイズ", 110).t("、")
+    f.t("サイズ").gap(6).tx("f_dev_8_size", "留置カテーテル：サイズ", 104).t("、")
     f.tx("f_dev_8_days", "留置カテーテル：交換の日数", 60, align="center").t("日に１回交換）")
     yy += RH
     f = line()
     f.cb("f_dev_9", "医療機器：人工呼吸器", "9．人工呼吸器", after=0).at(COLS[1]).t("（")
     f.cb("f_dev_9_positive", "人工呼吸器：陽圧式", "陽圧式", after=4).t("・").gap(4)
-    f.cb("f_dev_9_negative", "人工呼吸器：陰圧式", "陰圧式", after=4).t("：設定")
+    f.cb("f_dev_9_negative", "人工呼吸器：陰圧式", "陰圧式", after=4).t("：設定").gap(6)
     f.tx("f_dev_9_setting", "人工呼吸器：設定", None, end=FS).t("）")
     yy += RH
     f = line()
-    f.cb("f_dev_10", "医療機器：気管カニューレ", "10．気管カニューレ", after=0, initial_expression=device("trach")).at(COLS[1]).t("（サイズ")
-    f.tx("f_dev_10_size", "気管カニューレ：サイズ", 200).t("）")
+    f.cb("f_dev_10", "医療機器：気管カニューレ", "10．気管カニューレ", after=0, initial_expression=device("trach")).at(COLS[1]).t("（サイズ").gap(6)
+    f.tx("f_dev_10_size", "気管カニューレ：サイズ", 194).t("）")
     yy += RH
     f = line()
     f.cb("f_dev_11", "医療機器：人工肛門", "11．人工肛門", after=0).at(COLS[1])
@@ -304,13 +304,13 @@ def build_form16():
     f = Flow(s, y + 7, L + 10, R - 10, FS)
     f.t("他の訪問看護ステーションへの指示（").gap(4)
     f.cb("f_other_station_no", "他の訪問看護ステーションへの指示：無", "無", after=12)
-    f.cb("f_other_station_yes", "他の訪問看護ステーションへの指示：有", "有", after=0).t("：指定訪問看護ステーション名")
+    f.cb("f_other_station_yes", "他の訪問看護ステーションへの指示：有", "有", after=0).t("：指定訪問看護ステーション名").gap(6)
     f.tx("f_other_station", "他の指定訪問看護ステーション名", None, end=FS).t("）")
     y += 32
     f = Flow(s, y + 4, L + 10, R - 10, FS)
     f.t("たんの吸引等実施のための訪問介護事業所への指示（").gap(4)
     f.cb("f_suction_no", "たんの吸引等実施のための訪問介護事業所への指示：無", "無", after=12)
-    f.cb("f_suction_yes", "たんの吸引等実施のための訪問介護事業所への指示：有", "有", after=0).t("：訪問介護事業所名")
+    f.cb("f_suction_yes", "たんの吸引等実施のための訪問介護事業所への指示：有", "有", after=0).t("：訪問介護事業所名").gap(6)
     f.tx("f_suction_office", "訪問介護事業所名", None, end=FS).t("）")
     y += 34
     s.rect(L, top, R, y)

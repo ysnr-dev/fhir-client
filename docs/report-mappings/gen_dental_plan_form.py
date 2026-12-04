@@ -82,10 +82,10 @@ def oral_status(s, y0):
 
 def oral_chart(s, chart_top, text_top):
     """【口腔内の状況】の左列。紙面の歯式図を塗りつぶして口腔診査の歯式図(画像)を重ね、その下に歯数と未処置歯の部位を書く。
-    chart_top は紙面の歯式図の上端、text_top は図の下の欄の上端(px)。"""
-    s.field("f_oral_chart", "image", "口腔内の状況(歯式図)", 70, chart_top, 400, text_top - chart_top - 2, FIELD_PT, mask=True,
+    chart_top は紙面の歯式図の上端、text_top は図の下の欄の上端(px)。歯式図の印字は text_top の少し下まであるので、そこまで塗りつぶす。"""
+    s.field("f_oral_chart", "image", "口腔内の状況(歯式図)", 70, chart_top, 400, text_top - chart_top + 5, FIELD_PT, mask=True,
             initial_expression="%oralExamChart")
-    s.field("f_oral_summary", "text", "歯数のまとめ", 75, text_top, 390, 30, 9, initial_expression="%oralExamSummary")
+    s.field("f_oral_summary", "text", "歯数のまとめ", 75, text_top + 5, 390, 27, 9, initial_expression="%oralExamSummary")
     s.field("f_oral_caries_list", "text", "未処置歯の部位", 75, text_top + 33, 390, 30, 9,
             initial_expression="%oralCariesTeethList.where($this != '').select('むし歯 ' + $this)")
 
