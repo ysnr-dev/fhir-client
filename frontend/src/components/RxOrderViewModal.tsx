@@ -1,12 +1,12 @@
 import { Fragment } from "react";
 import { collapsePromised, promisedAmountText } from "../fhir/promisedPrescriptionHelpers";
 import type { RxWorklistRow } from "../api/queries";
-import { isAsNeededUsage } from "../fhir/medicationScheduleHelpers";
 import { displayName } from "../fhir/patientHelpers";
 import { orderContextSummary, orderRequester } from "../fhir/orderHeader";
 import {
   doseText,
   groupByRp,
+  hasDoseCount,
   hasDoseDays,
   prescriptionComment,
   substitutionBlockMark,
@@ -121,7 +121,7 @@ export function RxOrderViewModal({ row, onClose }: { row: RxWorklistRow; onClose
                 {hasDoseDays(rp.usageCode, rp.basicCategory) && rp.doseDays != null && (
                   <span className="karte-rp__dose">{`${rp.doseDays}日分`}</span>
                 )}
-                {isAsNeededUsage(rp.usageCode) && rp.doseCount != null && (
+                {hasDoseCount(rp.usageCode, rp.basicCategory) && rp.doseCount != null && (
                   <span className="karte-rp__dose">{`${rp.doseCount}回分`}</span>
                 )}
                 {rp.usageComment && (

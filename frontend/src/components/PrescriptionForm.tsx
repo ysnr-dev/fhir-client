@@ -19,6 +19,7 @@ import {
   emptyMedicineLine,
   emptyPrescriptionForm,
   emptyRp,
+  hasDoseCount,
   hasDoseDays,
   buildPrescriptionDraftOrders,
   SETTING_OPTIONS,
@@ -189,7 +190,7 @@ function rpValidationFailure(
       return { field: `doseDays:${i}`, message: `${rpLabel}: 投与日数を入力してください。` };
     }
   }
-  if (isAsNeededUsage(rp.usage.usage_code)) {
+  if (hasDoseCount(rp.usage.usage_code, rp.usage.basic_usage_category)) {
     if (!rp.doseCount || Number(rp.doseCount) < 1) {
       return { field: `doseCount:${i}`, message: `${rpLabel}: 投与回数を入力してください。` };
     }
@@ -1033,7 +1034,7 @@ export function PrescriptionForm({
                   <span className="rp-card__dose-count-suffix">日分</span>
                 </span>
               )}
-              {isAsNeededUsage(rp.usage?.usage_code) && (
+              {hasDoseCount(rp.usage?.usage_code, rp.usage?.basic_usage_category) && (
                 <span className={fieldAlert.className(`doseCount:${rpIndex}`, "rp-card__dose-count")}>
                   <span className="rp-card__dose-count-label">
                     投与回数

@@ -132,6 +132,14 @@ RSpec.describe Reports::PrescriptionQrData do
     expect(record(records, 241)).to be_empty
   end
 
+  it "writes 外用 の頓用 as 剤形 3 with quantity 1" do
+    records = records_for([rp(1, [medicine(1, name: "湿布", dose: 7, single: nil, unit: "枚")],
+                              usage_code: "2A50110000000000", usage_name: "疼痛時　貼付", category: "2", days: nil)])
+
+    expect(record(records, 101).first).to eq([101, 1, 3, "", 1])
+    expect(record(records, 241)).to be_empty
+  end
+
   it "writes 外用 as 剤形 3 with quantity 1 and the total amount, 注射 as 5, 注入 as 9 with the name" do
     records = records_for([
       rp(1, [medicine(1, name: "ヒルドイドソフト軟膏", dose: 50, single: nil, unit: "ｇ")],

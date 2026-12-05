@@ -179,9 +179,11 @@ module Integrations
 
       def prescription_kind(category, dosage)
         # 頓用は用法マスタの基本区分に無い(内服・外用・注射・注入の 4 種)ので、
-        # カルテが dosageInstruction に立てたフラグで見分ける。
-        return AS_NEEDED if dosage["asNeededBoolean"]
-        return ORAL if category == OrderCatalog::USAGE_CATEGORY_ORAL
+        # カルテが dosageInstruction に立てたフラグで見分ける。頓服にするのは内服だけで、
+        # 外用の頓用は外用(総量)で送る。
+        if category == OrderCatalog::USAGE_CATEGORY_ORAL
+          return dosage["asNeededBoolean"] ? AS_NEEDED : ORAL
+        end
         return TOPICAL if category == OrderCatalog::USAGE_CATEGORY_TOPICAL
 
         # 注射・注入の用法を持つ処方は送らない。注射は注射オーダーの実施記録から送る。

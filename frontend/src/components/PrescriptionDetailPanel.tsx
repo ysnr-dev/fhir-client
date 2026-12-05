@@ -2,11 +2,11 @@ import { collapsePromised, promisedAmountText } from "../fhir/promisedPrescripti
 import type { ReactNode } from "react";
 import { useHeldRegimenIds } from "../api/queries";
 import { problemLabel } from "../fhir/conditionHelpers";
-import { isAsNeededUsage } from "../fhir/medicationScheduleHelpers";
 import { orderContextSummary, orderRequester } from "../fhir/orderHeader";
 import {
   doseText,
   groupByRp,
+  hasDoseCount,
   hasDoseDays,
   prescriptionComment,
   prescriptionProblem,
@@ -161,7 +161,7 @@ export function PrescriptionDetailPanel({
                   {rp.doseDays != null ? `${rp.doseDays}日分` : "-"}
                 </span>
               )}
-              {isAsNeededUsage(rp.usageCode) && (
+              {hasDoseCount(rp.usageCode, rp.basicCategory) && (
                 <span className="prescription-detail__dose">
                   <span className="prescription-detail__dose-label">投与回数</span>
                   {rp.doseCount != null ? `${rp.doseCount}回分` : "-"}

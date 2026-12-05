@@ -161,11 +161,10 @@ module Reports
       records
     end
 
-    # 頓用は用法コードの 3 桁目、それ以外は用法の基本区分で決める。
+    # 用法の基本区分で決める。内服のうち頓用(用法コードの 3 桁目)は頓服。
     def dosage_form(rp)
-      return [FORM_AS_NEEDED, ""] if PrescriptionDose.as_needed?(rp.usage_code)
-
       form = FORM_BY_USAGE_CATEGORY[rp.usage_category_code]
+      form = FORM_AS_NEEDED if form == FORM_ORAL && PrescriptionDose.as_needed?(rp.usage_code)
       form ? [form, ""] : [FORM_UNKNOWN, USAGE_CATEGORY_NAMES.fetch(rp.usage_category_code, "")]
     end
 

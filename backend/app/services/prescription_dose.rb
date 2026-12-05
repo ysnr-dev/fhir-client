@@ -4,7 +4,7 @@
 # 日数を持つ内服(内服で頓用でない)は、1 回量を doseAndRate.doseQuantity、1 日量を doseAndRate.rateRatio
 # (JP Core の JP_MedicationRatio_DosePerDay)に持つ。rateRatio を持たない日数を持つ内服は、1 日量を
 # doseQuantity に入れていた形として読み、1 回量は用法コード 4 桁目の回数で割って出す。
-# 頓用は doseQuantity が 1 回量、外用などは doseQuantity が全量(amount)。
+# 内服の頓用は doseQuantity が 1 回量、外用など(頓用を含む)は doseQuantity が全量(amount)。
 module PrescriptionDose
   USAGE_CODE_SYSTEM = "http://fhir-client.local/CodeSystem/medicine-usage".freeze
   USAGE_CATEGORY_SYSTEM = "http://fhir-client.local/CodeSystem/medicine-usage-basic-category".freeze
@@ -13,7 +13,7 @@ module PrescriptionDose
   ORAL_CATEGORY_DISPLAY = "内服".freeze
 
   Amounts = Struct.new(:single, :daily, :amount, :unit, keyword_init: true) do
-    # 量 1 つで扱うときの量(日数を持つ内服は 1 日量、頓用は 1 回量、外用などは全量)。
+    # 量 1 つで扱うときの量(日数を持つ内服は 1 日量、内服の頓用は 1 回量、外用などは全量)。
     def ordered
       daily || single || amount
     end
@@ -47,8 +47,8 @@ module PrescriptionDose
     return Amounts.new(unit: unit) if quantity.nil?
 
     usage_code = coding_code(dosage, USAGE_CODE_SYSTEM).to_s
-    return Amounts.new(single: quantity, unit: unit) if as_needed?(usage_code)
     return Amounts.new(amount: quantity, unit: unit) unless oral?(dosage)
+    return Amounts.new(single: quantity, unit: unit) if as_needed?(usage_code)
 
     times = times_per_day(usage_code)
     single = times && !uneven?(dosage) ? (quantity.to_r / times).round(3).to_f : nil
@@ -63,6 +63,11 @@ module PrescriptionDose
 
   def as_needed?(usage_code)
     usage_code.to_s[2] == "5"
+  end
+
+  # 投与回数で処方する用法か。内服の頓用だけが回数を持つ(外用などの頓用は全量)。
+  def dose_count?(dosage)
+    oral?(dosage) && as_needed?(coding_code(dosage, USAGE_CODE_SYSTEM))
   end
 
   def oral?(dosage)

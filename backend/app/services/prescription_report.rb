@@ -246,7 +246,7 @@ class PrescriptionReport
         dose_days: mr.dig("dispenseRequest", "expectedSupplyDuration", "value"),
         supplement: supplement_label(dosage),
         supplement_codes: supplementary_displays(dosage).reject { |code, _| code.start_with?("V") },
-        dose_count: dosage.dig("timing", "repeat", "count"),
+        dose_count: PrescriptionDose.dose_count?(dosage) ? dosage.dig("timing", "repeat", "count") : nil,
         usage_comment: usage_comment(dosage),
         dispense_instruction: dispense_instruction(mr),
         dispense_codes: dispense_codes(mr),

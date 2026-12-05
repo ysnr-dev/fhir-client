@@ -40,17 +40,21 @@ RSpec.describe PrescriptionReport do
   end
 
   def medication_request(id, rp:, index:, name:, code: "610000001", generic: false, dose: 3, unit: "錠",
-                         days: nil, count: nil, usage: "１日３回朝昼夕食後　服用", comment: nil,
+                         days: nil, count: nil, usage: "１日３回朝昼夕食後　服用", usage_code: "u1",
+                         category: nil, comment: nil,
                          supplements: [], substitution: nil, dispense_instructions: [])
     system = generic ? described_class::GENERAL_ORDER_CODE_SYSTEM : described_class::MEDICINE_CODE_SYSTEM
     dosage = {
       "timing" => {
         "code" => { "coding" => [{ "system" => described_class::USAGE_CODE_SYSTEM,
-                                   "code" => "u1", "display" => usage }] }
+                                   "code" => usage_code, "display" => usage }] }
       },
       "doseAndRate" => [{ "doseQuantity" => { "value" => dose, "unit" => unit } }]
     }
     dosage["timing"]["repeat"] = { "count" => count } if count
+    if category
+      dosage["timing"]["code"]["coding"] << { "system" => PrescriptionDose::USAGE_CATEGORY_SYSTEM, "code" => category }
+    end
     instructions = supplements.map do |code, display|
       { "coding" => [{ "system" => described_class::SUPPLEMENTARY_USAGE_SYSTEM, "code" => code,
                        "display" => display }], "text" => display }
@@ -192,7 +196,8 @@ RSpec.describe PrescriptionReport do
 
   it "groups medication requests by RP number in order" do
     stub_batch([
-      medication_request("m3", rp: 2, index: 1, name: "頓服薬", count: 10, usage: "疼痛時"),
+      medication_request("m3", rp: 2, index: 1, name: "頓服薬", count: 10, usage: "疼痛時",
+                               usage_code: "1050110000000000", category: "1"),
       medication_request("m2", rp: 1, index: 2, name: "ムコスタ錠", days: 7, comment: "胃保護"),
       medication_request("m1", rp: 1, index: 1, name: "【般】ファモチジン散２％", generic: true,
                                 dose: 3, unit: "ｇ", days: 7)
@@ -210,6 +215,21 @@ RSpec.describe PrescriptionReport do
     expect(rps[0].dose_days).to eq(7)
     expect(rps[1].dose_count).to eq(10)
     expect(rps[1].usage_name).to eq("疼痛時")
+  end
+
+  it "treats 外用 の頓用 as a total amount without a dose count" do
+    stub_batch([
+      medication_request("m1", rp: 1, index: 1, name: "湿布", dose: 7, unit: "枚", count: 3, usage: "疼痛時　貼付",
+                               usage_code: "2A50110000000000", category: "2")
+    ])
+    captured = capture_renderer
+
+    described_class.new("o1", gateway: gateway).generate
+
+    rp = captured.call[:rps].first
+    expect(rp.dose_count).to be_nil
+    expect(rp.medicines.first.dose).to eq(7)
+    expect(rp.medicines.first.single).to be_nil
   end
 
   it "reads the 約束処方 of its component lines" do

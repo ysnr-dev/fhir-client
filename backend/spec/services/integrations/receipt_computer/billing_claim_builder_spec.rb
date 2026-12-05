@@ -99,6 +99,13 @@ RSpec.describe Integrations::ReceiptComputer::BillingClaimBuilder do
       expect(orca_classes.first["Medical_Class"]).to eq("220")
     end
 
+    it "sends 外用 の頓用 as 外用" do
+      store.add(medication_request(code: "1", dose: 7, category: "2", as_needed: true))
+
+      expect(build.items.first.category).to eq(:topical)
+      expect(orca_classes.first["Medical_Class"]).to eq("230")
+    end
+
     it "uses 外用 for the topical category" do
       store.add(medication_request(code: "1", dose: 1, category: "2"))
 

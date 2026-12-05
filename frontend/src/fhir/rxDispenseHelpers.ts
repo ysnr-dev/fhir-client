@@ -1,7 +1,7 @@
 import { toDateTimeInput, toFhirDateTime } from "./clinicalNoteHelpers";
 import { toPackQuantity, type MedicineDoseConversionMap } from "./doseConversionHelpers";
-import { isAsNeededUsage } from "./medicationScheduleHelpers";
 import {
+  hasDoseCount,
   hasDoseDays,
   medicationCodeableConcept,
   medicineFromCoding,
@@ -61,11 +61,11 @@ export function dispenseValuesFromOrder(
 
 /**
  * 調剤数量。用量の意味が用法で変わる(処方オーダー登録の入力と同じ):
- * 頓用は 1 回量 × 投与回数、頓用でない内服は 1 日量 × 投与日数、それ以外(外用など)は全量。
+ * 内服の頓用は 1 回量 × 投与回数、頓用でない内服は 1 日量 × 投与日数、それ以外(外用など)は全量。
  */
 function dispenseQuantity(rp: RpValues, dose: number): number {
   const usageCode = rp.usage?.usage_code;
-  const times = isAsNeededUsage(usageCode)
+  const times = hasDoseCount(usageCode, rp.usage?.basic_usage_category)
     ? Number(rp.doseCount)
     : hasDoseDays(usageCode, rp.usage?.basic_usage_category)
       ? Number(rp.doseDays)

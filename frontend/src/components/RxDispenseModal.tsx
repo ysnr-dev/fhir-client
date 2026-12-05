@@ -5,10 +5,10 @@ import { useMedicineDoseFactors } from "../api/masterQueries";
 import { useHeldRegimenIds, useOrderInquiryTasks, useRegisterRxDispense, type RxWorklistRow } from "../api/queries";
 import { displayName } from "../fhir/patientHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
-import { isAsNeededUsage } from "../fhir/medicationScheduleHelpers";
 import { orderContextSummary, orderRequester } from "../fhir/orderHeader";
 import {
   dispenseInstructionLabel,
+  hasDoseCount,
   hasDoseDays,
   parsePrescriptionForm,
   rpDoseFieldLabel,
@@ -162,7 +162,10 @@ function RxDispenseForm({
       ) {
         return `${rpLabel}: 投与日数を入力してください。`;
       }
-      if (isAsNeededUsage(rp.usage.usage_code) && (!rp.doseCount || Number(rp.doseCount) < 1)) {
+      if (
+        hasDoseCount(rp.usage.usage_code, rp.usage.basic_usage_category) &&
+        (!rp.doseCount || Number(rp.doseCount) < 1)
+      ) {
         return `${rpLabel}: 投与回数を入力してください。`;
       }
       for (const med of rp.medicines) {
@@ -339,7 +342,7 @@ function RxDispenseForm({
                     <span className="rp-card__dose-count-suffix">日分</span>
                   </span>
                 )}
-                {isAsNeededUsage(rp.usage?.usage_code) && (
+                {hasDoseCount(rp.usage?.usage_code, rp.usage?.basic_usage_category) && (
                   <span className="rp-card__dose-count">
                     <span className="rp-card__dose-count-label">投与回数</span>
                     <input

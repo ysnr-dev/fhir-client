@@ -114,7 +114,7 @@ export function roundDose(value: number): number {
 }
 
 /**
- * 明細の用量欄が表す量。頓用は 1 回量、日数を持たないもの(外用など)は全量。日数を持つ内服は
+ * 明細の用量欄が表す量。内服の頓用は 1 回量、日数を持たないもの(外用など)は全量。日数を持つ内服は
  * 入力区分に従うが、不均等(各回は別に入れ、用量欄は合計)と回数の分からない用法は 1 日量。
  */
 export type DoseFieldKind = DoseBasis | "amount";
@@ -125,7 +125,7 @@ export function doseFieldKind(
   basis: DoseBasis | undefined,
 ): DoseFieldKind {
   const usageCode = rp.usage?.usage_code;
-  if (isAsNeededUsage(usageCode)) return "single";
+  if (hasDoseCount(usageCode, rp.usage?.basic_usage_category)) return "single";
   if (!hasDoseDays(usageCode, rp.usage?.basic_usage_category)) return "amount";
   if (line.unevenDoses || timesPerDay(usageCode) === null) return "daily";
   return basis ?? "daily";
@@ -231,7 +231,7 @@ export function prescriptionDoseOf(dosage: fhir4.Dosage | undefined): DoseAmount
   if (quantity === undefined) return {};
   const usageCode = codingBySystem(dosage?.timing?.code?.coding, USAGE_CODE_SYSTEM)?.code;
   const category = codingBySystem(dosage?.timing?.code?.coding, USAGE_CATEGORY_SYSTEM)?.display;
-  if (isAsNeededUsage(usageCode)) return { single: quantity };
+  if (hasDoseCount(usageCode, category)) return { single: quantity };
   if (!hasDoseDays(usageCode, category)) return { amount: quantity };
   return amountsFromField("daily", quantity, usageCode, Boolean(unevenDosesOf(dosage)));
 }
@@ -242,7 +242,7 @@ export function prescriptionDoseUnitOf(dosage: fhir4.Dosage | undefined): string
   return doseAndRate?.doseQuantity?.unit ?? doseAndRate?.rateRatio?.numerator?.unit;
 }
 
-/** 量 1 つで扱うときの量。日数を持つ内服は 1 日量、頓用は 1 回量、外用などは全量(調剤数量・請求・抽出の量)。 */
+/** 量 1 つで扱うときの量。日数を持つ内服は 1 日量、内服の頓用は 1 回量、外用などは全量(調剤数量・請求・抽出の量)。 */
 export function orderedDose(amounts: DoseAmounts): number | undefined {
   return amounts.daily ?? amounts.single ?? amounts.amount;
 }
@@ -272,10 +272,21 @@ export function hasDoseDays(
 }
 
 /**
+ * 投与回数で処方する用法か。内服の頓用だけが回数を持ち、用量は 1 回量。
+ * 外用・注射・注入の頓用(「疼痛時 貼付」など)は、頓用でないものと同じく全量で処方する。
+ */
+export function hasDoseCount(
+  usageCode: string | null | undefined,
+  basicCategory: string | null | undefined,
+): boolean {
+  return basicCategory === BASIC_USAGE_CATEGORY_ORAL && isAsNeededUsage(usageCode ?? undefined);
+}
+
+/**
  * 薬剤チェックの用量上限と比べる量(`drugCheckHelpers.LineDose`)。
  * - 日数を持つ内服: 入力区分で 1 回量か 1 日量を入れ、もう一方を回数(用法コード 4 桁目)で出す。
  *   不均等なら 1 回量は最大の回。`Z` などで回数が分からなければ 1 回量は出さない
- * - 頓用: 用量が 1 回量。1 日量は出さない
+ * - 内服の頓用: 用量が 1 回量。1 日量は出さない
  * - 外用など: 用量の意味が決まっていないので比べない
  */
 export function prescriptionLineDose(
@@ -640,7 +651,7 @@ export function buildDosage(
 
   if (isAsNeededUsage(rp.usage?.usage_code)) {
     dosage.asNeededBoolean = true;
-    if (rp.doseCount) {
+    if (rp.doseCount && hasDoseCount(rp.usage?.usage_code, rp.usage?.basic_usage_category)) {
       dosage.timing = {
         ...dosage.timing,
         repeat: { count: Number(rp.doseCount) },
@@ -709,7 +720,7 @@ function buildMedicationRequest(
 
   applyOrderContext(resource, requester);
 
-  // 約束処方の量は入力区分によらず 1 日量(頓用は 1 回量、外用などは全量)で持つ。
+  // 約束処方の量は入力区分によらず 1 日量(内服の頓用は 1 回量、外用などは全量)で持つ。
   const promised = convertPromisedLine(medLine, { rp, basis: doseBasis }, { rp, basis: "daily" }).promised;
   if (promised) {
     resource.extension = [...(resource.extension ?? []), promisedExtension(promised)];
@@ -1080,7 +1091,7 @@ export interface MedicineLineDisplay {
   yjCode?: string;
   /** 一般名処方(【般】〜)の行。名称に【般】が付くので表示上の区別は不要だが、印刷・集計で使う。 */
   generic?: boolean;
-  /** 量 1 つで扱うときの量(`orderedDose`。日数を持つ内服は 1 日量、頓用は 1 回量、外用などは全量)。 */
+  /** 量 1 つで扱うときの量(`orderedDose`。日数を持つ内服は 1 日量、内服の頓用は 1 回量、外用などは全量)。 */
   dose?: number;
   /** 1 回量・1 日量(処方のみ。表示は `doseText`)。 */
   amounts?: DoseAmounts;
@@ -1135,7 +1146,9 @@ export function groupByRp(mrs: fhir4.MedicationRequest[]): RpDisplay[] {
         usageName: usageCoding?.display,
         basicCategory: usageCategoryCoding?.display,
         doseDays: mr.dispenseRequest?.expectedSupplyDuration?.value,
-        doseCount: dosage?.timing?.repeat?.count,
+        doseCount: hasDoseCount(usageCoding?.code, usageCategoryCoding?.display)
+          ? dosage?.timing?.repeat?.count
+          : undefined,
         usageComment: usageCommentOf(dosage),
         supplementLabel: supplementLabel(supplementOf(dosage)) || undefined,
         dispenseInstructionLabel: dispenseInstructionLabel(dispenseInstructionsOf(mr)) || undefined,

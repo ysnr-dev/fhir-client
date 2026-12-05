@@ -16,6 +16,7 @@ import { isAsNeededUsage, isOralUsage } from "./medicationScheduleHelpers";
 import {
   PRESCRIPTION_CATEGORY_SYSTEM,
   groupByRp,
+  hasDoseCount,
   hasDoseDays,
 } from "./prescriptionHelpers";
 import { categoryCoding, orderDay, careSettingOf, careSetting } from "./shared";
@@ -174,7 +175,7 @@ function collectPrescriptions(
 
     for (const group of groupByRp(byOrderId.get(id) ?? [])) {
       const continuous = hasDoseDays(group.usageCode, group.basicCategory) && (group.doseDays ?? 0) > 0;
-      const prn = !continuous && isAsNeededUsage(group.usageCode);
+      const prn = !continuous && hasDoseCount(group.usageCode, group.basicCategory);
       for (const line of group.medicines) {
         const key = line.code || line.name;
         const unit = normalizeUnit(line.unit);
