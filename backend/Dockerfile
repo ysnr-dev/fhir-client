@@ -1,4 +1,4 @@
-FROM ruby:4.0.7-slim
+FROM ruby:4.0.10-slim
 
 # Packages needed to build native extensions:
 #   - build-essential: compiler toolchain
