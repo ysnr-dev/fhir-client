@@ -175,6 +175,7 @@ export function lineDoseAmounts(
 
 /**
  * 用量の初期値(1 回量。全量で処方する用法では全量)を、用法と入力区分で決まる用量欄の値にする。
+ * defaultDose は行の単位での量(薬価算定単位の初期値は fromPackUnit で直してから渡す)。
  * 用法が決まっていないときと、用量欄が 1 日量で 1 日の回数が分からないときは null(入れない)。
  */
 export function defaultDoseField(
@@ -480,7 +481,7 @@ export interface MedicineLineValues {
   /** 約束処方の構成薬の行(処方のみ)。量は約束処方の量から決まり、行だけでは編集しない。 */
   promised?: PromisedLine;
   /**
-   * その薬の用量の初期値(薬剤付加情報。1 回量。フォーム内だけの値)。薬を選んだときに用法が決まっていなければ、
+   * その薬の用量の初期値(薬剤付加情報。薬価算定単位での 1 回量。フォーム内だけの値)。薬を選んだときに用法が決まっていなければ、
    * 用法を選んだときに用量欄へ入れる。
    */
   defaultDose?: number;

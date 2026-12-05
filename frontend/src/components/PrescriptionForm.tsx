@@ -68,10 +68,10 @@ import { CdsCardLinks } from "./CdsCardList";
 import { feedbackParams, PrescriptionOrderSelectCards } from "./PrescriptionCdsCards";
 import { fetchCdsOrderHook, type CdsCard } from "../api/cdsClient";
 import { useSendCdsFeedback } from "../api/cdsQueries";
-import { useAdvisoryOverrideReasons, useMedicineDoseUnits } from "../api/masterQueries";
+import { fetchMedicineDoseUnits, useAdvisoryOverrideReasons, useMedicineDoseUnits } from "../api/masterQueries";
 import { substitutedFromLabel } from "../fhir/medicineSubstitutionHelpers";
 import { useSubstituteOnOpen } from "../hooks/useSubstituteOnOpen";
-import { switchDoseUnit, withPackageUnit } from "../fhir/doseConversionHelpers";
+import { fromPackUnit, switchDoseUnit, withPackageUnit } from "../fhir/doseConversionHelpers";
 import { type Advisory, advisoriesOfScope, unscopedAdvisories } from "../fhir/advisoryHelpers";
 import { cdsCardAdvisories, cdsCardOfAdvisory, overrideReasonsOf } from "../fhir/cdsCardHelpers";
 import { useAdvisoryRuleAdvisories } from "../hooks/useAdvisoryRuleAdvisories";
@@ -516,8 +516,12 @@ export function PrescriptionForm({
           return convertPromisedLine(med, { rp, basis: values.doseBasis }, { rp: { usage }, basis: values.doseBasis });
         }
         if (!med.unevenDoses && !med.dose && med.defaultDose) {
-          // 用法が決まるのを待っていた用量の初期値を入れる。
-          const dose = defaultDoseField(med.defaultDose, { usage }, values.doseBasis);
+          // 用法が決まるのを待っていた用量の初期値を入れる。行の単位が分かるまで(換算行の読み込み中)は入れない。
+          const amount =
+            med.medicine && doseUnits
+              ? fromPackUnit(med.defaultDose, med.medicine.unit_name, doseUnits.get(med.medicine.medicine_code))
+              : null;
+          const dose = amount ? defaultDoseField(amount, { usage }, values.doseBasis) : null;
           return dose ? { ...med, dose } : med;
         }
         if (!med.unevenDoses) {
@@ -568,11 +572,13 @@ export function PrescriptionForm({
 
   // 選んだ薬の用量・用法の初期値(薬剤付加情報)を入れる。用法は用法の決まっていない RP にだけ、
   // 用量は空の欄にだけ入れる(入力済みの値は動かさない)。読んでいる間に行が変わっていたら何もしない。
+  // 用量の初期値は薬価算定単位での量なので、行の単位(包装単位など)に直して入れる。
   async function applyMedicineDefaults(rpIndex: number, medIndex: number, medicineCode: string) {
     const flags = (await lookupMedicineAttributes([medicineCode])).get(medicineCode);
     const defaultDose = flags?.default_dose ?? undefined;
     const usageCode = flags?.default_usage_code;
     if (!defaultDose && !usageCode) return;
+    const units = defaultDose ? (await fetchMedicineDoseUnits([medicineCode])).get(medicineCode) : undefined;
     const defaultUsage = usageCode
       ? (await searchMedicineUsages({ usage_code: usageCode, per: 1 })).items[0]
       : undefined;
@@ -581,7 +587,8 @@ export function PrescriptionForm({
       const line = rp?.medicines[medIndex];
       if (!rp || line?.medicine?.medicine_code !== medicineCode) return current;
       const usage = rp.usage ?? defaultUsage ?? null;
-      const dose = !line.dose && defaultDose ? defaultDoseField(defaultDose, { usage }, current.doseBasis) : null;
+      const amount = !line.dose && defaultDose ? fromPackUnit(defaultDose, line.medicine.unit_name, units) : null;
+      const dose = amount ? defaultDoseField(amount, { usage }, current.doseBasis) : null;
       return {
         ...current,
         rps: current.rps.map((r, i) =>
