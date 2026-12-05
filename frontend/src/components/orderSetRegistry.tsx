@@ -372,6 +372,7 @@ const injection = defineOrderSetType<InjectionFormValues, []>("injection", {
       submitError={props.submitError}
       bulkStartDate={props.bulkStartDate}
       setMode={props.setMode}
+      substituteUnavailable={!props.setMode}
       hideSubmit
     />
   ),

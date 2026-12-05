@@ -61,12 +61,9 @@ import { CdsCardLinks } from "./CdsCardList";
 import { feedbackParams, PrescriptionOrderSelectCards } from "./PrescriptionCdsCards";
 import { fetchCdsOrderHook, type CdsCard } from "../api/cdsClient";
 import { useSendCdsFeedback } from "../api/cdsQueries";
-import { useAdvisoryOverrideReasons, useMedicineDoseUnits, useMedicineSubstitutes } from "../api/masterQueries";
-import {
-  applyMedicineSubstitutes,
-  substitutableCodes,
-  substitutedFromLabel,
-} from "../fhir/medicineSubstitutionHelpers";
+import { useAdvisoryOverrideReasons, useMedicineDoseUnits } from "../api/masterQueries";
+import { substitutedFromLabel } from "../fhir/medicineSubstitutionHelpers";
+import { useSubstituteOnOpen } from "../hooks/useSubstituteOnOpen";
 import { switchDoseUnit, withPackageUnit } from "../fhir/doseConversionHelpers";
 import { type Advisory, advisoriesOfScope, unscopedAdvisories } from "../fhir/advisoryHelpers";
 import { cdsCardAdvisories, cdsCardOfAdvisory, overrideReasonsOf } from "../fhir/cdsCardHelpers";
@@ -291,25 +288,15 @@ export function PrescriptionForm({
       category: defaultPrescriptionCategory(categoryDefaults.defaults, base.setting),
     };
   });
-  // 使えない薬の代替薬への置き換え。開いたときの行を 1 度だけ置き換える(その後に選んだ薬は動かさない)。
-  // 持参薬の継続は調剤しないので置き換えない。
-  const [substitutionPending, setSubstitutionPending] = useState(
-    () =>
-      substituteUnavailable &&
-      values.category !== BROUGHT_CATEGORY.code &&
-      substitutableCodes(values).length > 0,
-  );
-  const substitutes = useMedicineSubstitutes(
-    substitutionPending ? substitutableCodes(values) : [],
-    values.startDate,
-    prescriptionDispensing(values.setting, values.category) === "internal",
-    substitutionPending,
-  );
-  if (substitutionPending && substitutes.data) {
-    const found = substitutes.data;
-    setSubstitutionPending(false);
-    if (found.size > 0) setValues((v) => applyMedicineSubstitutes(v, found));
-  }
+  // 使えない薬の代替薬への置き換え。持参薬の継続は調剤しないので置き換えない。
+  useSubstituteOnOpen({
+    enabled: substituteUnavailable && values.category !== BROUGHT_CATEGORY.code,
+    values,
+    setValues,
+    startDate: values.startDate,
+    internal: prescriptionDispensing(values.setting, values.category) === "internal",
+    prepare: withPackageUnit,
+  });
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<PrescriptionField>();
   const [modal, setModal] = useState<ModalState>(null);

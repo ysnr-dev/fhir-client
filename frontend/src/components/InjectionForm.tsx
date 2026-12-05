@@ -50,6 +50,8 @@ import {
   withInsulinUnit,
 } from "../fhir/insulinScaleHelpers";
 import { useInsulinScaleSets, useMedicineDoseFactors, useMedicineDoseUnits } from "../api/masterQueries";
+import { substitutedFromLabel } from "../fhir/medicineSubstitutionHelpers";
+import { useSubstituteOnOpen } from "../hooks/useSubstituteOnOpen";
 import { switchDoseUnit } from "../fhir/doseConversionHelpers";
 import { useBulkStartDate } from "../hooks/useBulkStartDate";
 import { useProblemOptions } from "../hooks/useProblemOptions";
@@ -100,6 +102,11 @@ interface InjectionFormProps {
   hideSubmit?: boolean;
   /** 編集中のオーダー(ServiceRequest.id)。重複投与の警告から自分自身を外すのに使う。 */
   orderId?: string;
+  /**
+   * 開いたときに、注射日に使えない薬(採用中止日を迎えた薬・廃止日を過ぎた薬)を薬剤付加情報の代替薬に
+   * 置き換える。DO とセットの展開で渡す。
+   */
+  substituteUnavailable?: boolean;
 }
 
 type ModalState = { kind: "medicine"; rpIndex: number; medIndex: number } | null;
@@ -303,8 +310,17 @@ export function InjectionForm({
   setMode = false,
   hideSubmit = false,
   orderId,
+  substituteUnavailable = false,
 }: InjectionFormProps) {
   const [values, setValues] = useState<InjectionFormValues>(initialValues ?? emptyInjectionForm);
+  // 使えない薬の代替薬への置き換え。注射は院内で調剤するので採用中止日も見る。
+  useSubstituteOnOpen({
+    enabled: substituteUnavailable,
+    values,
+    setValues,
+    startDate: values.startDate,
+    internal: true,
+  });
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<InjectionField>();
   const [modal, setModal] = useState<ModalState>(null);
@@ -569,7 +585,9 @@ export function InjectionForm({
     const insulin = medicine.unit_name === INSULIN_UNIT;
     updateRpMedicines(rpIndex, (medicines) =>
       medicines.map((m, j) =>
-        j === medIndex ? { ...m, medicine, potency: false, ...(insulin ? {} : { insulinScale: null }) } : m,
+        j === medIndex
+          ? { ...m, medicine, potency: false, substitutedFrom: undefined, ...(insulin ? {} : { insulinScale: null }) }
+          : m,
       ),
     );
     // インスリンは皮下注。経路を選んでいなければ既定にする(手で選んだ経路は変えない)。
@@ -866,6 +884,11 @@ export function InjectionForm({
                         {fieldAlert.icon(`dose:${rpIndex}:${medIndex}`)}
                         {fieldAlert.icon(`insulinScale:${rpIndex}:${medIndex}`)}
                       </div>
+                      {med.substitutedFrom && (
+                        <span className="medicine-warning" role="note">
+                          {substitutedFromLabel(med.substitutedFrom)}
+                        </span>
+                      )}
                       <AdvisoryInlineMarks advisories={advisoriesOfScope(session.advisories, rpIndex, medIndex)} />
                       {!med.insulinScale && isInsulinMedicine(med.medicine, conversions) && (
                           <div className="rp-card__actions insulin-scale-toggle">
