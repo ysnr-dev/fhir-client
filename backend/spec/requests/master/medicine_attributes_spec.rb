@@ -17,7 +17,7 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
   # ロット管理以外の項目の既定(行が無い・設定していない薬)。
   let(:other_defaults) do
     { "antimicrobial_category" => "none", "ddd" => nil, "adopted" => false, "discontinued_on" => nil, "substitute_code" => nil,
-      "no_crush" => false, "no_split" => false, "departments" => [] }
+      "default_dose" => nil, "default_usage_code" => nil, "no_crush" => false, "no_split" => false, "departments" => [] }
   end
 
   describe "GET /master/medicine_attributes/lookup" do
@@ -64,6 +64,7 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
 
       expect(body["definitions"].map { |d| d.values_at("key", "type") }).to eq([
         %w[lot_required boolean], %w[antimicrobial_category enum], %w[ddd quantity], %w[adopted boolean], %w[discontinued_on date], %w[substitute_code medicine],
+        %w[default_dose number], %w[default_usage_code usage],
         %w[no_crush boolean], %w[no_split boolean], %w[departments departments]
       ])
       expect(body["definitions"][1]["options"].map { |o| o["value"] }).to eq(%w[none notify approve])
@@ -112,6 +113,7 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
       expect(body["effective"]).to include("antimicrobial_category" => "approve", "ddd" => { "value" => 3.0, "unit" => "g" })
       expect(body["applicable"]).to eq("lot_required" => true, "antimicrobial_category" => true, "ddd" => true,
                                        "adopted" => true, "discontinued_on" => true, "substitute_code" => true,
+                                       "default_dose" => true, "default_usage_code" => true,
                                        "no_crush" => false, "no_split" => false, "departments" => true)
     end
 
@@ -175,6 +177,29 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
 
     it "日付の形でない採用中止日、医薬品マスタに無い代替薬、自分自身の代替薬は 422" do
       [{ discontinued_on: "2026/12/31" }, { substitute_code: "999999999" }, { substitute_code: "620000001" }].each do |settings|
+        post "/master/medicine_attributes", params: { medicine_code: "620000001", settings: settings }, as: :json
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+    end
+  end
+
+  describe "用量・用法の初期値" do
+    before { Master::MedicineUsage.create!(usage_code: "1013044400000000", usage_name: "１日３回朝昼夕食後") }
+
+    it "保存でき、一覧に用法の名称を添える。数値は文字列でも受け取る" do
+      post "/master/medicine_attributes",
+           params: { medicine_code: "620000001", settings: { default_dose: "1.5", default_usage_code: "1013044400000000" } },
+           as: :json
+      expect(response).to have_http_status(:created)
+      expect(body["effective"]).to include("default_dose" => 1.5, "default_usage_code" => "1013044400000000")
+      expect(body["default_usage_name"]).to eq("１日３回朝昼夕食後")
+
+      get "/master/medicine_attributes/lookup", params: { medicine_code: "620000001" }
+      expect(body["620000001"]).to include("default_dose" => 1.5, "default_usage_code" => "1013044400000000")
+    end
+
+    it "0 以下の用量と、用法マスタに無い用法は 422" do
+      [{ default_dose: 0 }, { default_usage_code: "9999" }].each do |settings|
         post "/master/medicine_attributes", params: { medicine_code: "620000001", settings: settings }, as: :json
         expect(response).to have_http_status(:unprocessable_content)
       end

@@ -98,6 +98,8 @@ const DEFAULT_FLAGS: MedicineAttributeFlags = {
   adopted: false,
   discontinued_on: null,
   substitute_code: null,
+  default_dose: null,
+  default_usage_code: null,
   no_crush: false,
   no_split: false,
   departments: [],

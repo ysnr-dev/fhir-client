@@ -1,11 +1,18 @@
 import { makeFieldUpdater } from "../lib/form";
 import { today } from "../lib/dates";
 import { Fragment, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
-import type { Medicine, MedicineUsage, PromisedPrescription } from "../api/masterClient";
+import {
+  lookupMedicineAttributes,
+  searchMedicineUsages,
+  type Medicine,
+  type MedicineUsage,
+  type PromisedPrescription,
+} from "../api/masterClient";
 import { nextPromisedGroup, promisedLinesOf, promisedSpan, rescalePromised } from "../fhir/promisedPrescriptionHelpers";
 import { advisoryOrderItemsOf } from "../fhir/advisoryRuleHelpers";
 import { refreshProblemDisplay } from "../fhir/conditionHelpers";
 import {
+  defaultDoseField,
   BROUGHT_CATEGORY,
   canBlockSubstitution,
   CATEGORY_OPTIONS,
@@ -508,6 +515,11 @@ export function PrescriptionForm({
         if (med.promised) {
           return convertPromisedLine(med, { rp, basis: values.doseBasis }, { rp: { usage }, basis: values.doseBasis });
         }
+        if (!med.unevenDoses && !med.dose && med.defaultDose) {
+          // 用法が決まるのを待っていた用量の初期値を入れる。
+          const dose = defaultDoseField(med.defaultDose, { usage }, values.doseBasis);
+          return dose ? { ...med, dose } : med;
+        }
         if (!med.unevenDoses) {
           // 回数の分からない用法との行き来では用量欄の意味(1 回量 / 1 日量)が変わるので換算する。
           const dose = convertDoseField(
@@ -547,9 +559,44 @@ export function PrescriptionForm({
         medicine: withPackageUnit(medicine),
         potency: false,
         substitutedFrom: undefined,
+        defaultDose: undefined,
       });
+      if (!medicine.generic) void applyMedicineDefaults(rpIndex, medIndex, medicine.medicine_code);
     }
     setModal(null);
+  }
+
+  // 選んだ薬の用量・用法の初期値(薬剤付加情報)を入れる。用法は用法の決まっていない RP にだけ、
+  // 用量は空の欄にだけ入れる(入力済みの値は動かさない)。読んでいる間に行が変わっていたら何もしない。
+  async function applyMedicineDefaults(rpIndex: number, medIndex: number, medicineCode: string) {
+    const flags = (await lookupMedicineAttributes([medicineCode])).get(medicineCode);
+    const defaultDose = flags?.default_dose ?? undefined;
+    const usageCode = flags?.default_usage_code;
+    if (!defaultDose && !usageCode) return;
+    const defaultUsage = usageCode
+      ? (await searchMedicineUsages({ usage_code: usageCode, per: 1 })).items[0]
+      : undefined;
+    setValues((current) => {
+      const rp = current.rps[rpIndex];
+      const line = rp?.medicines[medIndex];
+      if (!rp || line?.medicine?.medicine_code !== medicineCode) return current;
+      const usage = rp.usage ?? defaultUsage ?? null;
+      const dose = !line.dose && defaultDose ? defaultDoseField(defaultDose, { usage }, current.doseBasis) : null;
+      return {
+        ...current,
+        rps: current.rps.map((r, i) =>
+          i === rpIndex
+            ? {
+                ...r,
+                usage,
+                medicines: r.medicines.map((m, j) =>
+                  j === medIndex ? { ...m, defaultDose, ...(dose ? { dose } : {}) } : m,
+                ),
+              }
+            : r,
+        ),
+      };
+    });
   }
 
   // 約束処方を選んだら、開いていた行(約束処方ならその構成薬すべて)を構成薬の行に置き換える。量は基準量から始める。

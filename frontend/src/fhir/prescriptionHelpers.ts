@@ -173,6 +173,22 @@ export function lineDoseAmounts(
   return amountsFromField(doseFieldKind(rp, line, basis), dose, rp.usage?.usage_code, Boolean(line.unevenDoses));
 }
 
+/**
+ * 用量の初期値(1 回量。全量で処方する用法では全量)を、用法と入力区分で決まる用量欄の値にする。
+ * 用法が決まっていないときと、用量欄が 1 日量で 1 日の回数が分からないときは null(入れない)。
+ */
+export function defaultDoseField(
+  defaultDose: number,
+  rp: Pick<RpValues, "usage">,
+  basis: DoseBasis | undefined,
+): string | null {
+  if (!rp.usage) return null;
+  const kind = doseFieldKind(rp, { unevenDoses: null }, basis);
+  if (kind !== "daily") return String(defaultDose);
+  const times = timesPerDay(rp.usage.usage_code);
+  return times ? String(roundDose(defaultDose * times)) : null;
+}
+
 /** 用量欄の量の意味を決めるもの(RP の用法・行の不均等・入力区分)。 */
 export interface DoseFieldContext {
   rp: Pick<RpValues, "usage">;
@@ -463,6 +479,11 @@ export interface MedicineLineValues {
   doseBeforeSwitch?: { dose: string; converted: string };
   /** 約束処方の構成薬の行(処方のみ)。量は約束処方の量から決まり、行だけでは編集しない。 */
   promised?: PromisedLine;
+  /**
+   * その薬の用量の初期値(薬剤付加情報。1 回量。フォーム内だけの値)。薬を選んだときに用法が決まっていなければ、
+   * 用法を選んだときに用量欄へ入れる。
+   */
+  defaultDose?: number;
   /** 代替薬に置き換えた行の、元の薬と理由(フォーム内だけの値。DO・セットの展開で入る)。 */
   substitutedFrom?: { name: string; reason: MedicineSubstitute["reason"] };
 }

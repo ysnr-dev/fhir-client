@@ -10745,6 +10745,11 @@ body.karte-wide {
   text-align: right;
 }
 
+/* 用量の初期値。量の前後の「1回」と単位はラベルと同じ大きさにそろえる。 */
+.medicine-attribute__dose {
+  font-size: 13px;
+}
+
 /* 抗菌薬適正使用の一覧(pages/AstWorklistPage.tsx)。日数は 7 日目から赤字、14 日目から太字の赤。 */
 .ast-worklist__days--warn {
   color: var(--lab-high);

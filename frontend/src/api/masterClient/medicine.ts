@@ -219,6 +219,8 @@ export async function fetchMedicineTypeOptions(): Promise<MedicineType[]> {
 }
 
 export async function searchMedicineUsages(params: {
+  /** 用法コードの完全一致。 */
+  usage_code?: string;
   usage_name?: string;
   basic_usage_category?: string;
   detailed_usage_category?: string;
@@ -228,6 +230,7 @@ export async function searchMedicineUsages(params: {
   per?: number;
 }): Promise<MasterSearchResult<MedicineUsage>> {
   const search = new URLSearchParams();
+  if (params.usage_code) search.set("usage_code", params.usage_code);
   if (params.usage_name) search.set("usage_name", params.usage_name);
   if (params.basic_usage_category) search.set("basic_usage_category", params.basic_usage_category);
   if (params.detailed_usage_category)

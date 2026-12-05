@@ -11,6 +11,7 @@ import type {
 import { useSelfDepartments } from "../api/queries";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { MedicineSearchModal } from "../components/MedicineSearchModal";
+import { UsageSearchModal } from "../components/UsageSearchModal";
 import { Modal } from "../components/Modal";
 import { TrashIcon } from "../components/icons/TrashIcon";
 import { MasterBackLink } from "../components/MasterBackLink";
@@ -218,6 +219,12 @@ function attributeSummary(
     if (definition.type === "medicine") {
       return typeof value === "string" ? [`${definition.label} ${item.substitute_name ?? value}`] : [];
     }
+    if (definition.type === "usage") {
+      return typeof value === "string" ? [`${definition.label} ${item.default_usage_name ?? value}`] : [];
+    }
+    if (definition.type === "number") {
+      return typeof value === "number" ? [`${definition.label} 1回${value}${item.medicine_unit_name ?? ""}`] : [];
+    }
     return isQuantity(value) ? [`${definition.label} ${value.value}${value.unit}`] : [];
   });
 }
@@ -242,13 +249,12 @@ function AttributeEditModal({
   const [settings, setSettings] = useState<MedicineAttribute["settings"]>(item.settings);
   const [note, setNote] = useState(item.note ?? "");
   const [quantityError, setQuantityError] = useState(false);
-  // 医薬品を選ぶ項目(代替薬)。選んだ薬の名称は保存するまで手元に持つ。
-  const [pickingKey, setPickingKey] = useState<string | null>(null);
-  const [medicineNames, setMedicineNames] = useState<Record<string, string>>(() =>
-    typeof item.settings.substitute_code === "string" && item.substitute_name
-      ? { [item.settings.substitute_code]: item.substitute_name }
-      : {},
-  );
+  // マスタから選ぶ項目(代替薬・用法の初期値)。選んだものの名称は項目の key ごとに手元に持つ。
+  const [picking, setPicking] = useState<MedicineAttributeDefinition | null>(null);
+  const [pickedNames, setPickedNames] = useState<Record<string, string>>(() => ({
+    ...(item.substitute_name ? { substitute_code: item.substitute_name } : {}),
+    ...(item.default_usage_name ? { default_usage_code: item.default_usage_name } : {}),
+  }));
   const noteId = useId();
   const saving = create.isPending || update.isPending;
 
@@ -270,14 +276,14 @@ function AttributeEditModal({
 
   const fields = definitions.filter((definition) => item.applicable?.[definition.key] !== false);
 
-  function handlePick(medicine: Medicine) {
-    if (!pickingKey) return;
-    setMedicineNames((prev) => ({ ...prev, [medicine.medicine_code]: medicine.name }));
-    change(pickingKey, medicine.medicine_code);
-    setPickingKey(null);
+  function handlePick(code: string, name: string) {
+    if (!picking) return;
+    setPickedNames((prev) => ({ ...prev, [picking.key]: name }));
+    change(picking.key, code);
+    setPicking(null);
   }
 
-  // 医薬品の検索モーダルは編集のフォームの外に出す(中に置くと検索の入力で外側のフォームが送信される)。
+  // 検索モーダルは編集のフォームの外に出す(中に置くと検索の入力で外側のフォームが送信される)。
   return (
     <>
       <Modal title={item.medicine_name ?? item.medicine_code} onClose={onClose} className="modal--medicine-attribute">
@@ -291,10 +297,11 @@ function AttributeEditModal({
                 definition={definition}
                 value={valueOf(definition.key)}
                 departments={departments}
-                medicineNames={medicineNames}
+                unitName={item.medicine_unit_name}
+                pickedName={pickedNames[definition.key]}
                 onChange={(value) => change(definition.key, value)}
                 onQuantityError={setQuantityError}
-                onPickMedicine={() => setPickingKey(definition.key)}
+                onPick={() => setPicking(definition)}
               />
             ))}
             <label className="medicine-attribute__label" htmlFor={noteId}>
@@ -312,8 +319,18 @@ function AttributeEditModal({
           </div>
         </form>
       </Modal>
-      {pickingKey && (
-        <MedicineSearchModal title="薬剤を選択" onSelect={handlePick} onClose={() => setPickingKey(null)} />
+      {picking?.type === "medicine" && (
+        <MedicineSearchModal
+          title="薬剤を選択"
+          onSelect={(medicine) => handlePick(medicine.medicine_code, medicine.name)}
+          onClose={() => setPicking(null)}
+        />
+      )}
+      {picking?.type === "usage" && (
+        <UsageSearchModal
+          onSelect={(usage) => handlePick(usage.usage_code, usage.usage_name)}
+          onClose={() => setPicking(null)}
+        />
       )}
     </>
   );
@@ -321,25 +338,29 @@ function AttributeEditModal({
 
 /**
  * 項目 1 つの行(左に項目名、右に入力)。boolean はチェック、enum はセレクト、quantity は数値と単位、
- * date は日付、medicine は選んだ薬の名称と選択のボタン、departments は選んだ科のチップと追加のセレクト。
+ * number は量と医薬品の単位、date は日付、medicine・usage は選んだものの名称と選択のボタン、
+ * departments は選んだ科のチップと追加のセレクト。
  */
 function AttributeField({
   definition,
   value,
   departments,
-  medicineNames,
+  unitName,
+  pickedName,
   onChange,
   onQuantityError,
-  onPickMedicine,
+  onPick,
 }: {
   definition: MedicineAttributeDefinition;
   value: MedicineAttributeValue;
   departments: fhir4.Organization[];
-  /** 医薬品コード → 名称(medicine の項目の表示)。 */
-  medicineNames: Record<string, string>;
+  /** 医薬品の単位(number の項目に添える)。 */
+  unitName: string | null;
+  /** 選んだものの名称(medicine・usage の項目の表示)。 */
+  pickedName: string | undefined;
   onChange: (value: MedicineAttributeValue) => void;
   onQuantityError: (invalid: boolean) => void;
-  onPickMedicine: () => void;
+  onPick: () => void;
 }) {
   const id = useId();
   const label = (
@@ -392,7 +413,30 @@ function AttributeField({
     );
   }
 
-  if (definition.type === "medicine") {
+  if (definition.type === "number") {
+    return (
+      <>
+        {label}
+        <span className="medicine-attribute__control medicine-attribute__quantity medicine-attribute__dose">
+          1回
+          <input
+            id={id}
+            type="number"
+            min={0}
+            step="any"
+            value={typeof value === "number" ? value : ""}
+            onChange={(e) => {
+              const number = Number(e.target.value);
+              onChange(e.target.value.trim() && Number.isFinite(number) && number > 0 ? number : null);
+            }}
+          />
+          {unitName}
+        </span>
+      </>
+    );
+  }
+
+  if (definition.type === "medicine" || definition.type === "usage") {
     const code = typeof value === "string" ? value : null;
     return (
       <>
@@ -400,7 +444,7 @@ function AttributeField({
         <span className="medicine-attribute__control medicine-attribute__departments">
           {code && (
             <span className="medicine-attribute__department">
-              {medicineNames[code] ?? code}
+              {pickedName ?? code}
               <button
                 type="button"
                 className="medicine-attribute__department-remove"
@@ -412,7 +456,7 @@ function AttributeField({
               </button>
             </span>
           )}
-          <button id={id} type="button" className="rp-card__compact-button" onClick={onPickMedicine}>
+          <button id={id} type="button" className="rp-card__compact-button" onClick={onPick}>
             選択
           </button>
         </span>

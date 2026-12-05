@@ -27,7 +27,7 @@ module Master
 
     # 項目の表。
     #   label:      画面の列名
-    #   type:       画面の入力の種類(boolean / enum / quantity / date / medicine / departments)
+    #   type:       画面の入力の種類(boolean / enum / quantity / number / date / medicine / usage / departments)
     #   shape:      値の形(JsonShape の葉)
     #   default:    行に値が無いときの既定。医薬品マスタの行を受け取って決める
     #   applicable: その薬に設定できるか(省略は全薬)。偽の薬に値を保存すると 422
@@ -85,6 +85,20 @@ module Master
         shape: MEDICINE_CODE,
         default: ->(_medicine) {}
       },
+      # 用量の初期値(薬価算定単位での 1 回量。全量で処方する用法では全量)。処方で薬を選んだときに用量欄へ入れる。
+      "default_dose" => {
+        label: "用量の初期値",
+        type: "number",
+        shape: :number,
+        default: ->(_medicine) {}
+      },
+      # 用法の初期値(用法コード)。処方で薬を選んだとき、用法の決まっていない RP に入れる。
+      "default_usage_code" => {
+        label: "用法の初期値",
+        type: "usage",
+        shape: :text,
+        default: ->(_medicine) {}
+      },
       # 粉砕できない薬(徐放錠・腸溶錠など)。調剤指示の粉砕と照合する。
       "no_crush" => {
         label: "粉砕不可",
@@ -116,6 +130,7 @@ module Master
     validate :settings_shape
     validate :settings_applicable
     validate :substitute_exists
+    validate :default_dose_and_usage
 
     before_validation :drop_blank_settings
 
@@ -165,6 +180,17 @@ module Master
       return errors.add(:settings, "代替薬 に同じ薬は設定できません") if code == medicine_code
 
       errors.add(:settings, "代替薬 が医薬品マスタにありません") unless Master::Medicine.exists?(medicine_code: code)
+    end
+
+    def default_dose_and_usage
+      return unless settings.is_a?(Hash)
+
+      dose = settings["default_dose"]
+      errors.add(:settings, "用量の初期値 は 0 より大きい数で指定してください") if dose.is_a?(Numeric) && dose <= 0
+      code = settings["default_usage_code"]
+      return if code.blank? || !code.is_a?(String)
+
+      errors.add(:settings, "用法の初期値 が用法マスタにありません") unless Master::MedicineUsage.exists?(usage_code: code)
     end
 
     def settings_applicable

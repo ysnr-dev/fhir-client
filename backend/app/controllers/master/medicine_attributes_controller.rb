@@ -16,7 +16,7 @@ module Master
                                          .order("master_medicines.name NULLS LAST", :medicine_code)
                                          .to_a
       medicines = Master::Medicine.where(medicine_code: records.map(&:medicine_code)).index_by(&:medicine_code)
-      names = substitute_names(records)
+      names = reference_names(records)
       rows = records.map { |record| row(record, medicines[record.medicine_code], names) }
       rows += default_rows(records.map(&:medicine_code)) if params[:default].to_s == "true"
       render json: { definitions: Master::MedicineAttribute.definitions, items: rows }
@@ -80,13 +80,17 @@ module Master
       permitted
     end
 
-    # 代替薬のコード → 名称。
-    def substitute_names(records)
-      codes = records.filter_map { |record| record.settings["substitute_code"] }.uniq
-      Master::Medicine.where(medicine_code: codes).pluck(:medicine_code, :name).to_h
+    # 行が指すマスタの名称。代替薬(医薬品コード → 名称)と用法の初期値(用法コード → 名称)。
+    def reference_names(records)
+      medicine_codes = records.filter_map { |record| record.settings["substitute_code"] }.uniq
+      usage_codes = records.filter_map { |record| record.settings["default_usage_code"] }.uniq
+      {
+        medicines: Master::Medicine.where(medicine_code: medicine_codes).pluck(:medicine_code, :name).to_h,
+        usages: Master::MedicineUsage.where(usage_code: usage_codes).pluck(:usage_code, :usage_name).to_h
+      }
     end
 
-    def row(record, medicine, names = substitute_names([record]))
+    def row(record, medicine, names = reference_names([record]))
       {
         id: record.id,
         medicine_code: record.medicine_code,
@@ -95,7 +99,8 @@ module Master
         settings: record.settings,
         effective: Master::MedicineAttribute.effective(record, medicine),
         applicable: Master::MedicineAttribute.applicable(medicine),
-        substitute_name: names[record.settings["substitute_code"]],
+        substitute_name: names[:medicines][record.settings["substitute_code"]],
+        default_usage_name: names[:usages][record.settings["default_usage_code"]],
         note: record.note,
         registered: true
       }
@@ -114,6 +119,7 @@ module Master
           effective: Master::MedicineAttribute.effective(nil, medicine),
           applicable: Master::MedicineAttribute.applicable(medicine),
           substitute_name: nil,
+          default_usage_name: nil,
           note: nil,
           registered: false
         }

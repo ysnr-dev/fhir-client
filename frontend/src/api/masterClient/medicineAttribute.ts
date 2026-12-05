@@ -9,13 +9,16 @@ export interface MedicineAttributeQuantity {
   unit: string;
 }
 
-export type MedicineAttributeValue = boolean | string | string[] | MedicineAttributeQuantity | null;
+export type MedicineAttributeValue = boolean | number | string | string[] | MedicineAttributeQuantity | null;
 
 export interface MedicineAttributeDefinition {
   key: string;
   label: string;
-  /** 画面の入力の種類。date は日付(YYYY-MM-DD)、medicine は医薬品コード、departments は診療科コードの並び。 */
-  type: "boolean" | "enum" | "quantity" | "date" | "medicine" | "departments";
+  /**
+   * 画面の入力の種類。number は量(医薬品の単位を添える)、date は日付(YYYY-MM-DD)、medicine は医薬品コード、
+   * usage は用法コード、departments は診療科コードの並び。
+   */
+  type: "boolean" | "enum" | "quantity" | "number" | "date" | "medicine" | "usage" | "departments";
   /** enum の選択肢。 */
   options?: { value: string; label: string }[];
   /** quantity の単位。 */
@@ -36,6 +39,8 @@ export interface MedicineAttribute {
   applicable: Record<string, boolean>;
   /** 代替薬(settings.substitute_code)の名称。 */
   substitute_name: string | null;
+  /** 用法の初期値(settings.default_usage_code)の名称。 */
+  default_usage_name: string | null;
   note: string | null;
   registered: boolean;
 }
@@ -65,6 +70,10 @@ export interface MedicineAttributeFlags {
   discontinued_on: string | null;
   /** 代替薬の医薬品コード。 */
   substitute_code: string | null;
+  /** 用量の初期値(薬価算定単位での 1 回量。全量で処方する用法では全量)。 */
+  default_dose: number | null;
+  /** 用法の初期値(用法コード)。 */
+  default_usage_code: string | null;
   /** その薬を使える最後の日(YYYY-MM-DD。医薬品マスタの廃止年月日・経過措置年月日)。期限が無ければ null。 */
   last_available_on?: string | null;
   no_crush: boolean;
