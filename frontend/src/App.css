@@ -29,10 +29,15 @@
   gap: 16px;
 }
 
-/* 画面が狭いときに「予約枠」が 1 文字ずつ縦に折り返すのを防ぐ。入り切らないなら
+/* 画面が狭いときにメニューや右側の表示(依頼・氏名など)が 1 文字ずつ縦に折り返すのを防ぐ。入り切らないなら
    折り返すより溢れさせる(メニューは押せる形のまま残る)。 */
 .app__title,
-.app__nav > * {
+.app__nav > *,
+.order-context__label,
+.order-context__trigger,
+.app__user-name,
+.app__user-logout,
+.wake-button {
   white-space: nowrap;
 }
 
