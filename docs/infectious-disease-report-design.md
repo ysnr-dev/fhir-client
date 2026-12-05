@@ -15,7 +15,7 @@
 
 含めるもの:
 
-- 届出対象(全数把握)の感染症に当たる病名を見つけ、届出の状況と期限を横断して見る一覧(診療業務 > 感染症発生届、
+- 届出対象(全数把握)の感染症に当たる病名を見つけ、届出の状況と期限を横断して見る一覧(届出・症例登録 > 感染症発生届、
   `/infectious-disease-reports`)と、ホームのカード(医師の既定)
 - 一覧の行からカルテの右ペインで発生届(テンプレート回答)を書き始める。病名を紐付ける
 - 発生届の共通項目のテンプレートと、初期値変数「届出対象の感染症」(変数一覧の「傷病名」)
@@ -82,7 +82,7 @@ QuestionnaireResponse 1 件 = 届出 1 件。対象の病名は回答の対象�
 - ［設計］元データは患者の病名(既に読んでいる)だけなので、余計な読み込みは無い。患者・自院・作成者の既存の変数と
   組み合わせて様式の共通項目を埋める(`docs/report-mappings/idsc-notify-01.md`)。
 
-## 4. 一覧(診療業務 > 感染症発生届、`/infectious-disease-reports`)
+## 4. 一覧(届出・症例登録 > 感染症発生届、`/infectious-disease-reports`)
 
 ［設計］`pages/InfectiousDiseaseReportPage.tsx`。院内がん登録と同じ作り。
 
@@ -100,7 +100,7 @@ QuestionnaireResponse 1 件 = 届出 1 件。対象の病名は回答の対象�
 - `fhir/conditionTemplateHelpers.ts`: 病名と回答の突き合わせ(院内がん登録と共用)
 - `fhir/infectiousDiseaseReportHelpers.ts`: 届出対象の表・判定・期限・行・初期値変数
 - `api/queries/cancerRegistry.ts` の `fetchConditionCandidates` / `fetchTemplateResponses`(共用)、`api/queries/infectiousDiseaseReport.ts`
-- `pages/InfectiousDiseaseReportPage.tsx`、`appMenu.ts`(診療業務 > 感染症発生届)、`App.tsx`、`fhir/homeCards.ts` + `InfectiousReportsCard`
+- `pages/InfectiousDiseaseReportPage.tsx`、`appMenu.ts`(届出・症例登録 > 感染症発生届)、`App.tsx`、`fhir/homeCards.ts` + `InfectiousReportsCard`
 - `karteUrl.ts` / `KartePage.tsx`: `open=condition-template:<Condition id>@<url>`(院内がん登録も同じ)
 - backend `FacilitySettings::SETTINGS` の `infectious_disease_report`、spec、`FacilitySettingsPage`
 - `backend/db/seed_data/templates/idsc-notify-01.questionnaire.json`(`IDSC_NOTIFY_01`)

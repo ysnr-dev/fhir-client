@@ -11,7 +11,9 @@
 //              (1 項目だけの部門も並びを揃えるためサブメニューにする)。
 //   予約枠   … 診療科がオーダーを出す前段(いつ診るかを決める)なので独立して置く。
 //   掲示板   … 院内のお知らせ。職種を問わず全員が読むので独立して置く(ホームにも出る)。
-//   データ   … 院外へ提出するデータ(DPC 調査など)と、患者を条件で抜き出す二次利用のデータ。
+//   届出・症例登録 … 行政への届出と、症例を集める登録事業・サーベイランス。日々の診療の流れとは別に、
+//              対象の症例を拾って期限までに出す仕事なのでまとめて置く。
+//   データ   … 院外へ提出するデータ(DPC 調査)と、患者を条件で抜き出す二次利用のデータ。
 
 export interface AppMenuItem {
   label: string;
@@ -56,10 +58,6 @@ export const APP_MENU: AppMenuEntry[] = [
       { label: "通知", to: "/notifications" },
       // 検査レポートのフォロー推奨と、確認されないまま日数が経った検査結果(docs/result-followup-design.md)。
       { label: "検査結果フォロー", to: "/result-followup" },
-      // 感染症法の届出対象の病名と発生届の状況・期限(docs/infectious-disease-report-design.md)。届け出るのは診断した医師。
-      { label: "感染症発生届", to: "/infectious-disease-reports" },
-      // 手術部位感染とデバイス関連感染の判定と発生率(docs/hai-surveillance-design.md)。判定するのは感染対策チーム。
-      { label: "感染サーベイランス", to: "/infection-surveillance" },
       // 研修医・学生の記録とオーダーのカウンターサイン(指導医向け。docs/countersign-design.md)。
       { label: "カルテ承認", to: "/countersigns" },
       // 下書きの診療記録・承認待ち・差戻し・作成待ちの文書・未確認の結果などを担当者 × 種別で数える
@@ -187,14 +185,24 @@ export const APP_MENU: AppMenuEntry[] = [
   { kind: "link", label: "掲示板", to: "/bulletin" },
   {
     kind: "menu",
-    label: "データ",
+    label: "届出・症例登録",
     items: [
-      { label: "DPC患者", to: "/dpc-patients" },
-      { label: "DPC様式1", to: "/dpc-form1-export" },
+      // 感染症法の届出対象の病名と発生届の状況・期限(docs/infectious-disease-report-design.md)。届け出るのは診断した医師。
+      { label: "感染症発生届", to: "/infectious-disease-reports" },
+      // 手術部位感染とデバイス関連感染の判定と発生率(docs/hai-surveillance-design.md)。判定するのは感染対策チーム。
+      { label: "感染サーベイランス", to: "/infection-surveillance" },
       // 院内がん登録の登録対象(がんの病名)と登録・届出の状況(docs/cancer-registry-design.md)。
       { label: "院内がん登録", to: "/cancer-registry" },
       // NCD の症例登録の対象(手術の実施記録)と登録の状況(docs/ncd-registration-design.md)。
       { label: "NCD症例登録", to: "/ncd-registrations" },
+    ],
+  },
+  {
+    kind: "menu",
+    label: "データ",
+    items: [
+      { label: "DPC患者", to: "/dpc-patients" },
+      { label: "DPC様式1", to: "/dpc-form1-export" },
       { label: "データ抽出", to: "/data-extract" },
       { label: "分析ダッシュボード", to: "/dashboards" },
     ],

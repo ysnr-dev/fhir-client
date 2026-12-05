@@ -15,7 +15,7 @@
 
 含めるもの:
 
-- 手術の実施記録(ハブ Procedure)を手術日の期間で並べ、症例登録の状況と術後日数を見る一覧(データ > NCD症例登録、
+- 手術の実施記録(ハブ Procedure)を手術日の期間で並べ、症例登録の状況と術後日数を見る一覧(届出・症例登録 > NCD症例登録、
   `/ncd-registrations`)
 - 一覧の行からカルテの右ペインで症例登録(テンプレート回答)を書き始める。回答は `partOf` で実施記録を指す
 - 基本項目のテンプレートと、初期値変数「手術」(実施記録・申込・入院から)。術後合併症は NCD の区分と Clavien-Dindo 分類の選択肢
@@ -85,7 +85,7 @@ Observation・申込を 1 検索で揃える。依頼科で絞れる(`based-on.d
 - ［設計］身長・体重・年齢は既存の変数(`%bodyHeight` `%bodyWeight` `%age`)を使う。手術時の値ではなく最新の値なので、
   テンプレートの項目名を「手術時年齢」としつつ記入者が直す前提。
 
-## 4. 一覧(データ > NCD症例登録、`/ncd-registrations`)
+## 4. 一覧(届出・症例登録 > NCD症例登録、`/ncd-registrations`)
 
 ［設計］`pages/NcdRegistrationPage.tsx`。院内がん登録と同じ作り。
 
@@ -103,7 +103,7 @@ Observation・申込を 1 検索で揃える。依頼科で絞れる(`based-on.d
 - `fhir/questionnaireResponseHelpers.ts`(`partOf`)、`components/QuestionnaireResponsePanels.tsx`(`partOf` と NCD の変数の検知)、
   `components/KarteRightPane.tsx`(`qr-create` の `partOf`)、`karteUrl.ts` / `pages/KartePage.tsx`(`procedure-template`)
 - `api/queries/populate.ts`(手術と入院の読み込み)、`fhir/populateContext.ts`(変数一覧)
-- `api/queries/ncd.ts`、`pages/NcdRegistrationPage.tsx`、`appMenu.ts`(データ > NCD症例登録)、`App.tsx`
+- `api/queries/ncd.ts`、`pages/NcdRegistrationPage.tsx`、`appMenu.ts`(届出・症例登録 > NCD症例登録)、`App.tsx`
 - backend `FacilitySettings::SETTINGS` の `ncd_registration`、spec、`FacilitySettingsPage`
 - `backend/db/seed_data/templates/ncd-case-01.questionnaire.json`(`NCD_CASE_01`)
 

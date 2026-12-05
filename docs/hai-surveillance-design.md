@@ -19,7 +19,7 @@
 含めるもの:
 
 - 判定の記録(Observation)。対象は手術の実施記録、または留置
-- 一覧(診療業務 > 感染サーベイランス、`/infection-surveillance`)の 3 タブ
+- 一覧(届出・症例登録 > 感染サーベイランス、`/infection-surveillance`)の 3 タブ
   - 「SSI判定」: 手術 × 術後日数 × 術後の培養陽性 × 判定。CSV
   - 「SSI発生率」: 創分類別・依頼科別の手術件数・SSI 件数・発生率
   - 「デバイス関連感染」: 病棟 × 月のデバイス日数・感染件数・感染率と、対象の留置の判定
@@ -119,7 +119,7 @@ Observation
 
 - `fhir/haiSurveillanceHelpers.ts`: 判定の組み立て・解釈、SSI の行と発生率、デバイス関連感染の行と件数
 - `api/queries/haiSurveillance.ts`: 術後の培養陽性、病棟 × 月の留置と判定、判定の保存・削除
-- `components/HaiJudgmentModal.tsx`、`pages/InfectionSurveillancePage.tsx`、`appMenu.ts`(診療業務 > 感染サーベイランス)、`App.tsx`
+- `components/HaiJudgmentModal.tsx`、`pages/InfectionSurveillancePage.tsx`、`appMenu.ts`(届出・症例登録 > 感染サーベイランス)、`App.tsx`
 - `hooks/useWardMonthPresence.ts`(留置物管理の「デバイス日数」タブと共用)
 - `fhir/lineDrainHelpers.ts` の `parseSiteObservation`(刺入部観察だけを採る)
 
