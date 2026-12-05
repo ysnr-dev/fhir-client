@@ -148,6 +148,7 @@ export function useMedicationWarnings(args: {
       rps,
       attributes,
       dispensing,
+      startDate,
       departmentCode: orderDepartmentCode,
       departmentNames,
       checkAdoption: checkSettings.check_adoption,

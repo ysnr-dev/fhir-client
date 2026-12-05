@@ -17,13 +17,14 @@ import { MasterBackLink } from "../components/MasterBackLink";
 import { departmentCode, departmentDisplayName, sortDepartmentsByCode } from "../fhir/departmentHelpers";
 
 // 薬剤付加情報(docs/lot-number-design.md)。施設独自の薬剤の設定を 1 薬 1 行で持つ。
-// 一覧は設定済みの項目を要約で出し、編集はモーダルで行う。項目は backend の定義(definitions)から
+// 一覧は設定済みの項目を要約で出し、行を押すと編集のモーダルが開く。項目は backend の定義(definitions)から
 // 組み立てるので、項目が増えても画面は直さない。
 // 行が無くても既定で項目が真になる薬(生物学的製剤の印がある薬のロット管理)は「既定」として並べ、
 // 保存した時点で行を作る。行を削除すると既定に戻る。
 
 export function MedicineAttributePage() {
   const [includeDefaults, setIncludeDefaults] = useState(true);
+  const [adoptedOnly, setAdoptedOnly] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<MedicineAttribute | null>(null);
@@ -36,7 +37,9 @@ export function MedicineAttributePage() {
   const departmentNames = new Map(departments.map((d) => [departmentCode(d), departmentDisplayName(d)]));
 
   const definitions = list.data?.definitions ?? [];
-  const items = (list.data?.items ?? []).filter((item) => matchesKeyword(item, keyword));
+  const items = (list.data?.items ?? []).filter(
+    (item) => matchesKeyword(item, keyword) && (!adoptedOnly || item.effective.adopted === true),
+  );
 
   function handleDelete(item: MedicineAttribute) {
     if (item.id == null) return;
@@ -93,6 +96,10 @@ export function MedicineAttributePage() {
           />
           既定で対象の薬も表示
         </label>
+        <label className="dose-conversion__checkbox">
+          <input type="checkbox" checked={adoptedOnly} onChange={(e) => setAdoptedOnly(e.target.checked)} />
+          院内採用のみ
+        </label>
       </div>
 
       <ErrorBanner error={list.error} />
@@ -116,7 +123,15 @@ export function MedicineAttributePage() {
         </thead>
         <tbody>
           {items.map((item) => (
-            <tr key={item.medicine_code}>
+            <tr
+              key={item.medicine_code}
+              className="master-search__row"
+              tabIndex={0}
+              onClick={() => setEditing(item)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.target === e.currentTarget) setEditing(item);
+              }}
+            >
               <td>
                 {item.medicine_name ?? <span className="medicine-attribute__missing">医薬品マスタに無いコード</span>}
                 {!item.registered && <span className="medicine-attribute__badge">既定</span>}
@@ -131,23 +146,21 @@ export function MedicineAttributePage() {
               </td>
               <td>{item.note}</td>
               <td className="master-search__actions">
-                <span className="medicine-attribute__actions">
-                  <button type="button" className="rp-card__compact-button" onClick={() => setEditing(item)}>
-                    編集
+                {item.registered && (
+                  <button
+                    type="button"
+                    className="rp-card__icon-button"
+                    title={`${item.medicine_name ?? item.medicine_code}を削除`}
+                    aria-label={`${item.medicine_name ?? item.medicine_code}を削除`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDelete(item);
+                    }}
+                    disabled={remove.isPending}
+                  >
+                    <TrashIcon />
                   </button>
-                  {item.registered && (
-                    <button
-                      type="button"
-                      className="rp-card__icon-button"
-                      title={`${item.medicine_name ?? item.medicine_code}を削除`}
-                      aria-label={`${item.medicine_name ?? item.medicine_code}を削除`}
-                      onClick={() => handleDelete(item)}
-                      disabled={remove.isPending}
-                    >
-                      <TrashIcon />
-                    </button>
-                  )}
-                </span>
+                )}
               </td>
             </tr>
           ))}
@@ -182,7 +195,7 @@ function matchesKeyword(item: MedicineAttribute, keyword: string): boolean {
   return (item.medicine_name ?? "").includes(word) || item.medicine_code.includes(word);
 }
 
-/** 一覧に出す、既定と違う値の項目(「ロット管理」「院内採用」「DDD 2g」「内科・外科」)。 */
+/** 一覧に出す、既定と違う値の項目(「ロット管理」「院内採用」「DDD 2g」「採用中止日 2026-12-31」「内科・外科」)。 */
 function attributeSummary(
   definitions: MedicineAttributeDefinition[],
   item: MedicineAttribute,
@@ -200,6 +213,10 @@ function attributeSummary(
     if (definition.type === "departments") {
       if (!Array.isArray(value) || value.length === 0) return [];
       return [value.map((code) => departmentNames.get(code) ?? code).join("・")];
+    }
+    if (definition.type === "date") return typeof value === "string" ? [`${definition.label} ${value}`] : [];
+    if (definition.type === "medicine") {
+      return typeof value === "string" ? [`${definition.label} ${item.substitute_name ?? value}`] : [];
     }
     return isQuantity(value) ? [`${definition.label} ${value.value}${value.unit}`] : [];
   });
@@ -225,6 +242,13 @@ function AttributeEditModal({
   const [settings, setSettings] = useState<MedicineAttribute["settings"]>(item.settings);
   const [note, setNote] = useState(item.note ?? "");
   const [quantityError, setQuantityError] = useState(false);
+  // 医薬品を選ぶ項目(代替薬)。選んだ薬の名称は保存するまで手元に持つ。
+  const [pickingKey, setPickingKey] = useState<string | null>(null);
+  const [medicineNames, setMedicineNames] = useState<Record<string, string>>(() =>
+    typeof item.settings.substitute_code === "string" && item.substitute_name
+      ? { [item.settings.substitute_code]: item.substitute_name }
+      : {},
+  );
   const noteId = useId();
   const saving = create.isPending || update.isPending;
 
@@ -246,56 +270,76 @@ function AttributeEditModal({
 
   const fields = definitions.filter((definition) => item.applicable?.[definition.key] !== false);
 
+  function handlePick(medicine: Medicine) {
+    if (!pickingKey) return;
+    setMedicineNames((prev) => ({ ...prev, [medicine.medicine_code]: medicine.name }));
+    change(pickingKey, medicine.medicine_code);
+    setPickingKey(null);
+  }
+
+  // 医薬品の検索モーダルは編集のフォームの外に出す(中に置くと検索の入力で外側のフォームが送信される)。
   return (
-    <Modal title={item.medicine_name ?? item.medicine_code} onClose={onClose} className="modal--medicine-attribute">
-      <form onSubmit={handleSubmit}>
-        <ErrorBanner error={create.error ?? update.error} />
-        <p className="medicine-attribute__code-line">{item.medicine_code}</p>
-        <div className="medicine-attribute__fields">
-          {fields.map((definition) => (
-            <AttributeField
-              key={definition.key}
-              definition={definition}
-              value={valueOf(definition.key)}
-              departments={departments}
-              onChange={(value) => change(definition.key, value)}
-              onQuantityError={setQuantityError}
-            />
-          ))}
-          <label className="medicine-attribute__label" htmlFor={noteId}>
-            備考
-          </label>
-          <input id={noteId} type="text" value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
-        <div className="brought-med__actions">
-          <button type="button" onClick={onClose}>
-            キャンセル
-          </button>
-          <button type="submit" disabled={saving || quantityError}>
-            {saving ? "保存中..." : "保存"}
-          </button>
-        </div>
-      </form>
-    </Modal>
+    <>
+      <Modal title={item.medicine_name ?? item.medicine_code} onClose={onClose} className="modal--medicine-attribute">
+        <form onSubmit={handleSubmit}>
+          <ErrorBanner error={create.error ?? update.error} />
+          <p className="medicine-attribute__code-line">{item.medicine_code}</p>
+          <div className="medicine-attribute__fields">
+            {fields.map((definition) => (
+              <AttributeField
+                key={definition.key}
+                definition={definition}
+                value={valueOf(definition.key)}
+                departments={departments}
+                medicineNames={medicineNames}
+                onChange={(value) => change(definition.key, value)}
+                onQuantityError={setQuantityError}
+                onPickMedicine={() => setPickingKey(definition.key)}
+              />
+            ))}
+            <label className="medicine-attribute__label" htmlFor={noteId}>
+              備考
+            </label>
+            <input id={noteId} type="text" value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          <div className="brought-med__actions">
+            <button type="button" onClick={onClose}>
+              キャンセル
+            </button>
+            <button type="submit" disabled={saving || quantityError}>
+              {saving ? "保存中..." : "保存"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+      {pickingKey && (
+        <MedicineSearchModal title="薬剤を選択" onSelect={handlePick} onClose={() => setPickingKey(null)} />
+      )}
+    </>
   );
 }
 
 /**
  * 項目 1 つの行(左に項目名、右に入力)。boolean はチェック、enum はセレクト、quantity は数値と単位、
- * departments は選んだ科のチップと追加のセレクト。
+ * date は日付、medicine は選んだ薬の名称と選択のボタン、departments は選んだ科のチップと追加のセレクト。
  */
 function AttributeField({
   definition,
   value,
   departments,
+  medicineNames,
   onChange,
   onQuantityError,
+  onPickMedicine,
 }: {
   definition: MedicineAttributeDefinition;
   value: MedicineAttributeValue;
   departments: fhir4.Organization[];
+  /** 医薬品コード → 名称(medicine の項目の表示)。 */
+  medicineNames: Record<string, string>;
   onChange: (value: MedicineAttributeValue) => void;
   onQuantityError: (invalid: boolean) => void;
+  onPickMedicine: () => void;
 }) {
   const id = useId();
   const label = (
@@ -327,6 +371,50 @@ function AttributeField({
               </option>
             ))}
           </select>
+        </span>
+      </>
+    );
+  }
+
+  if (definition.type === "date") {
+    return (
+      <>
+        {label}
+        <span className="medicine-attribute__control">
+          <input
+            id={id}
+            type="date"
+            value={typeof value === "string" ? value : ""}
+            onChange={(e) => onChange(e.target.value || null)}
+          />
+        </span>
+      </>
+    );
+  }
+
+  if (definition.type === "medicine") {
+    const code = typeof value === "string" ? value : null;
+    return (
+      <>
+        {label}
+        <span className="medicine-attribute__control medicine-attribute__departments">
+          {code && (
+            <span className="medicine-attribute__department">
+              {medicineNames[code] ?? code}
+              <button
+                type="button"
+                className="medicine-attribute__department-remove"
+                title={`${definition.label}を外す`}
+                aria-label={`${definition.label}を外す`}
+                onClick={() => onChange(null)}
+              >
+                ×
+              </button>
+            </span>
+          )}
+          <button id={id} type="button" className="rp-card__compact-button" onClick={onPickMedicine}>
+            選択
+          </button>
         </span>
       </>
     );

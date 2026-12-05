@@ -105,6 +105,7 @@ export function PrescriptionCreatePanel({
         <PrescriptionForm
           patientId={patientId}
           initialValues={initialValues}
+          substituteUnavailable={Boolean(source.initialValues)}
           onSubmit={handleSubmit}
           submitting={createPrescription.isPending}
           submitError={createPrescription.error ?? brought.submitError}

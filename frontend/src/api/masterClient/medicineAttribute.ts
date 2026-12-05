@@ -14,8 +14,8 @@ export type MedicineAttributeValue = boolean | string | string[] | MedicineAttri
 export interface MedicineAttributeDefinition {
   key: string;
   label: string;
-  /** 画面の入力の種類。departments は診療科コードの並び。 */
-  type: "boolean" | "enum" | "quantity" | "departments";
+  /** 画面の入力の種類。date は日付(YYYY-MM-DD)、medicine は医薬品コード、departments は診療科コードの並び。 */
+  type: "boolean" | "enum" | "quantity" | "date" | "medicine" | "departments";
   /** enum の選択肢。 */
   options?: { value: string; label: string }[];
   /** quantity の単位。 */
@@ -34,6 +34,8 @@ export interface MedicineAttribute {
   effective: Record<string, MedicineAttributeValue>;
   /** 項目ごとに、その薬に設定できるか(特定抗菌薬・DDD は抗菌薬だけ)。 */
   applicable: Record<string, boolean>;
+  /** 代替薬(settings.substitute_code)の名称。 */
+  substitute_name: string | null;
   note: string | null;
   registered: boolean;
 }
@@ -59,6 +61,10 @@ export interface MedicineAttributeFlags {
   ddd: MedicineAttributeQuantity | null;
   /** 院内採用薬。院内で調剤するオーダー(入院・外来の院内処方・注射)に使う薬。 */
   adopted: boolean;
+  /** 採用中止日(YYYY-MM-DD)。この日から院内採用薬でなくなる。 */
+  discontinued_on: string | null;
+  /** 代替薬の医薬品コード。 */
+  substitute_code: string | null;
   no_crush: boolean;
   no_split: boolean;
   /** 処方・注射できる診療科コード。空ならすべての科。 */

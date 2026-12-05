@@ -249,6 +249,44 @@ RSpec.describe "Master::Medicines", type: :request do
     it "一般名は同じ一般名処方コードの銘柄が採用薬なら返す" do
       expect(names_for(adopted: "true", generic: "true")).to eq(["【般】ファモチジン散２％"])
     end
+
+    it "採用中止日からは採用薬に出さない" do
+      Master::MedicineAttribute.find_by(medicine_code: "610000040")
+                               .update!(settings: { "adopted" => true, "discontinued_on" => "2026-12-10" })
+
+      expect(names_for(adopted: "true", available_on: "2026-12-09")).to include("採用薬A")
+      expect(names_for(adopted: "true", available_on: "2026-12-10")).not_to include("採用薬A")
+    end
+  end
+
+  describe "GET /master/medicines/substitutes" do
+    before do
+      Master::Medicine.create!(medicine_code: "610000050", name: "中止薬")
+      Master::Medicine.create!(medicine_code: "610000051", name: "廃止薬", abolished_on: "20261130")
+      Master::Medicine.create!(medicine_code: "610000052", name: "代替薬")
+      Master::Medicine.create!(medicine_code: "610000053", name: "代替なし廃止薬", abolished_on: "20261130")
+      Master::MedicineAttribute.create!(medicine_code: "610000050",
+                                        settings: { "adopted" => true, "discontinued_on" => "2026-12-10",
+                                                    "substitute_code" => "610000051" })
+      Master::MedicineAttribute.create!(medicine_code: "610000051", settings: { "substitute_code" => "610000052" })
+    end
+
+    def substitutes(params)
+      get "/master/medicines/substitutes", params: { medicine_code: "610000050,610000051,610000052,610000053" }.merge(params)
+      JSON.parse(response.body).transform_values { |v| [v["reason"], v["medicine"]["name"]] }
+    end
+
+    it "廃止日を過ぎた薬を代替薬に置き換える。代替薬の無い薬と使える薬は返さない" do
+      expect(substitutes(on: "2026-12-01")).to eq("610000051" => %w[abolished 代替薬])
+      expect(substitutes(on: "2026-11-30")).to eq({})
+    end
+
+    it "院内のオーダーは採用中止日からも置き換え、代替薬が使えなければその先へたどる" do
+      expect(substitutes(on: "2026-12-10", internal: "true"))
+        .to eq("610000050" => %w[discontinued 代替薬], "610000051" => %w[abolished 代替薬])
+      expect(substitutes(on: "2026-12-09", internal: "true").keys).to eq(["610000051"])
+      expect(substitutes(on: "2026-12-10").keys).to eq(["610000051"])
+    end
   end
 
   describe "GET /master/medicines (YJコード付与)" do

@@ -16,7 +16,8 @@ module Master
                                          .order("master_medicines.name NULLS LAST", :medicine_code)
                                          .to_a
       medicines = Master::Medicine.where(medicine_code: records.map(&:medicine_code)).index_by(&:medicine_code)
-      rows = records.map { |record| row(record, medicines[record.medicine_code]) }
+      names = substitute_names(records)
+      rows = records.map { |record| row(record, medicines[record.medicine_code], names) }
       rows += default_rows(records.map(&:medicine_code)) if params[:default].to_s == "true"
       render json: { definitions: Master::MedicineAttribute.definitions, items: rows }
     end
@@ -75,7 +76,13 @@ module Master
       permitted
     end
 
-    def row(record, medicine)
+    # 代替薬のコード → 名称。
+    def substitute_names(records)
+      codes = records.filter_map { |record| record.settings["substitute_code"] }.uniq
+      Master::Medicine.where(medicine_code: codes).pluck(:medicine_code, :name).to_h
+    end
+
+    def row(record, medicine, names = substitute_names([record]))
       {
         id: record.id,
         medicine_code: record.medicine_code,
@@ -84,6 +91,7 @@ module Master
         settings: record.settings,
         effective: Master::MedicineAttribute.effective(record, medicine),
         applicable: Master::MedicineAttribute.applicable(medicine),
+        substitute_name: names[record.settings["substitute_code"]],
         note: record.note,
         registered: true
       }
@@ -101,6 +109,7 @@ module Master
           settings: {},
           effective: Master::MedicineAttribute.effective(nil, medicine),
           applicable: Master::MedicineAttribute.applicable(medicine),
+          substitute_name: nil,
           note: nil,
           registered: false
         }

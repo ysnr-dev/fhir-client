@@ -14,7 +14,7 @@ import {
 
 // 薬剤付加情報(施設の薬剤の設定)と処方・注射の入力の照合(docs/drug-check-master-design.md §2)。
 //
-//   採用区分        … 院内で調剤するオーダーに院内採用薬でない薬(施設設定で有効にしたとき)
+//   採用区分        … 院内で調剤するオーダーに院内採用薬でない薬・採用中止日を迎えた薬(施設設定で有効にしたとき)
 //   処方できる診療科 … 依頼科が薬剤付加情報の診療科に無い
 //   粉砕・分割      … 粉砕の調剤指示に粉砕不可の薬、端数の用量に分割不可の薬
 //   剤形と用法      … 医薬品マスタの剤形と用法の基本区分が食い違う
@@ -95,15 +95,28 @@ const DEFAULT_FLAGS: MedicineAttributeFlags = {
   antimicrobial_category: "none",
   ddd: null,
   adopted: false,
+  discontinued_on: null,
+  substitute_code: null,
   no_crush: false,
   no_split: false,
   departments: [],
 };
 
-/** 院内で調剤するオーダーに、院内採用薬でない薬(行の無い薬も)。院外処方は採用を問わない。 */
-function adoptionWarning(flags: MedicineAttributeFlags, dispensing: Dispensing): MedicationWarning | null {
-  if (dispensing !== "internal" || flags.adopted) return null;
-  return { kind: "adoption", text: "採用外の薬です", high: true };
+/**
+ * 院内で調剤するオーダーに、院内採用薬でない薬(行の無い薬も)と、投与開始日に採用中止日を迎えている薬。
+ * 院外処方は採用を問わない。
+ */
+function adoptionWarning(
+  flags: MedicineAttributeFlags,
+  dispensing: Dispensing,
+  startDate: string,
+): MedicationWarning | null {
+  if (dispensing !== "internal") return null;
+  if (!flags.adopted) return { kind: "adoption", text: "採用外の薬です", high: true };
+  if (flags.discontinued_on && startDate && flags.discontinued_on <= startDate) {
+    return { kind: "adoption", text: `採用中止の薬です(${flags.discontinued_on} から)`, high: true };
+  }
+  return null;
 }
 
 /** 1 回量に端数があるか(0.5 錠など)。 */
@@ -115,6 +128,8 @@ export function buildPrescriptionCheckWarnings(args: {
   rps: PrescriptionCheckRp[];
   attributes: ReadonlyMap<string, MedicineAttributeFlags>;
   dispensing: Dispensing;
+  /** 投与開始日(採用中止日と比べる)。 */
+  startDate: string;
   /** 依頼科の診療科コード。分からなければ診療科を見ない。 */
   departmentCode?: string;
   /** 診療科コード → 名称(警告の文言に使う)。 */
@@ -123,7 +138,7 @@ export function buildPrescriptionCheckWarnings(args: {
   checkAdoption: boolean;
   categoryDaysLimit?: CategoryDaysLimit | null;
 }): MedicationWarning[][][] {
-  const { attributes, dispensing, departmentCode, departmentNames, checkAdoption, categoryDaysLimit } = args;
+  const { attributes, dispensing, startDate, departmentCode, departmentNames, checkAdoption, categoryDaysLimit } = args;
 
   return args.rps.map((rp) => {
     // 処方区分の日数は RP の性質なので、薬剤の入った最初の行にだけ出す。
@@ -134,7 +149,7 @@ export function buildPrescriptionCheckWarnings(args: {
       const flags = attributes.get(medicine.medicine_code) ?? DEFAULT_FLAGS;
       const warnings: MedicationWarning[] = [];
 
-      const adoption = checkAdoption ? adoptionWarning(flags, dispensing) : null;
+      const adoption = checkAdoption ? adoptionWarning(flags, dispensing, startDate) : null;
       if (adoption) warnings.push(adoption);
 
       if (departmentCode && flags.departments.length > 0 && !flags.departments.includes(departmentCode)) {

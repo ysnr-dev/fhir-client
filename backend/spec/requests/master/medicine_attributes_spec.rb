@@ -16,7 +16,7 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
 
   # ロット管理以外の項目の既定(行が無い・設定していない薬)。
   let(:other_defaults) do
-    { "antimicrobial_category" => "none", "ddd" => nil, "adopted" => false,
+    { "antimicrobial_category" => "none", "ddd" => nil, "adopted" => false, "discontinued_on" => nil, "substitute_code" => nil,
       "no_crush" => false, "no_split" => false, "departments" => [] }
   end
 
@@ -51,7 +51,7 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
       get "/master/medicine_attributes", params: { default: "true" }
 
       expect(body["definitions"].map { |d| d.values_at("key", "type") }).to eq([
-        %w[lot_required boolean], %w[antimicrobial_category enum], %w[ddd quantity], %w[adopted boolean],
+        %w[lot_required boolean], %w[antimicrobial_category enum], %w[ddd quantity], %w[adopted boolean], %w[discontinued_on date], %w[substitute_code medicine],
         %w[no_crush boolean], %w[no_split boolean], %w[departments departments]
       ])
       expect(body["definitions"][1]["options"].map { |o| o["value"] }).to eq(%w[none notify approve])
@@ -99,7 +99,7 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
       expect(response).to have_http_status(:created)
       expect(body["effective"]).to include("antimicrobial_category" => "approve", "ddd" => { "value" => 3.0, "unit" => "g" })
       expect(body["applicable"]).to eq("lot_required" => true, "antimicrobial_category" => true, "ddd" => true,
-                                       "adopted" => true,
+                                       "adopted" => true, "discontinued_on" => true, "substitute_code" => true,
                                        "no_crush" => false, "no_split" => false, "departments" => true)
     end
 
@@ -143,6 +143,29 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
       post "/master/medicine_attributes", params: { medicine_code: "620000001", settings: { departments: ["内科"] } },
                                           as: :json
       expect(response).to have_http_status(:unprocessable_content)
+    end
+  end
+
+  describe "採用中止日と代替薬" do
+    it "保存でき、一覧に代替薬の名称を添える" do
+      post "/master/medicine_attributes",
+           params: { medicine_code: "620000001",
+                     settings: { adopted: true, discontinued_on: "2026-12-31", substitute_code: "620000003" } },
+           as: :json
+      expect(response).to have_http_status(:created)
+      expect(body["substitute_name"]).to eq("生理食塩液")
+
+      get "/master/medicine_attributes"
+      item = body["items"].find { |i| i["medicine_code"] == "620000001" }
+      expect(item["effective"]).to include("discontinued_on" => "2026-12-31", "substitute_code" => "620000003")
+      expect(item["substitute_name"]).to eq("生理食塩液")
+    end
+
+    it "日付の形でない採用中止日、医薬品マスタに無い代替薬、自分自身の代替薬は 422" do
+      [{ discontinued_on: "2026/12/31" }, { substitute_code: "999999999" }, { substitute_code: "620000001" }].each do |settings|
+        post "/master/medicine_attributes", params: { medicine_code: "620000001", settings: settings }, as: :json
+        expect(response).to have_http_status(:unprocessable_content)
+      end
     end
   end
 

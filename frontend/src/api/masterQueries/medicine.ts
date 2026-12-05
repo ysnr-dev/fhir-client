@@ -6,6 +6,7 @@ import {
 import {
   createMedicineDoseConversion,
   deleteMedicineDoseConversion,
+  fetchMedicineSubstitutes,
   fetchMedicineTypeOptions,
   fetchMedicineUsageCategories,
   generateMedicineDoseConversions,
@@ -80,6 +81,16 @@ export function useMedicineSearch(
       }),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/** 投与開始日に使えない薬の代替薬(医薬品コード → 代替薬)。処方の DO・セットの展開が開いたときに 1 度引く。 */
+export function useMedicineSubstitutes(medicineCodes: string[], on: string, internal: boolean, enabled: boolean) {
+  const codes = Array.from(new Set(medicineCodes)).sort();
+  return useQuery({
+    queryKey: ["master", "medicines", "substitutes", codes, on, internal],
+    queryFn: () => fetchMedicineSubstitutes(codes, on, internal),
+    enabled: enabled && codes.length > 0 && Boolean(on),
   });
 }
 

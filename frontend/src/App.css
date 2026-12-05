@@ -10657,12 +10657,6 @@ body.karte-wide {
   color: var(--text);
 }
 
-.medicine-attribute__actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .modal--medicine-attribute {
   width: min(560px, 96vw);
 }
@@ -10691,6 +10685,7 @@ body.karte-wide {
 /* 入力欄の大きさは他のマスタの編集モーダル(.lab-order-item__fields)と同じ。 */
 .medicine-attribute__fields input[type="text"],
 .medicine-attribute__fields input[type="number"],
+.medicine-attribute__fields input[type="date"],
 .medicine-attribute__fields select {
   height: var(--control-height);
   font: inherit;

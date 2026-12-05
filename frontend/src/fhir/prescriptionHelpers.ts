@@ -1,5 +1,5 @@
 import { today } from "../lib/dates";
-import type { Medicine, MedicineUsage } from "../api/masterClient";
+import type { Medicine, MedicineSubstitute, MedicineUsage } from "../api/masterClient";
 import type { LineDose } from "./drugCheckHelpers";
 import type { InsulinScaleValues } from "./insulinScaleHelpers";
 import { orderProblem, type ProblemRef } from "./conditionHelpers";
@@ -463,6 +463,8 @@ export interface MedicineLineValues {
   doseBeforeSwitch?: { dose: string; converted: string };
   /** 約束処方の構成薬の行(処方のみ)。量は約束処方の量から決まり、行だけでは編集しない。 */
   promised?: PromisedLine;
+  /** 代替薬に置き換えた行の、元の薬と理由(フォーム内だけの値。DO・セットの展開で入る)。 */
+  substitutedFrom?: { name: string; reason: MedicineSubstitute["reason"] };
 }
 
 /**

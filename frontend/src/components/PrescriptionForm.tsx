@@ -61,7 +61,12 @@ import { CdsCardLinks } from "./CdsCardList";
 import { feedbackParams, PrescriptionOrderSelectCards } from "./PrescriptionCdsCards";
 import { fetchCdsOrderHook, type CdsCard } from "../api/cdsClient";
 import { useSendCdsFeedback } from "../api/cdsQueries";
-import { useAdvisoryOverrideReasons, useMedicineDoseUnits } from "../api/masterQueries";
+import { useAdvisoryOverrideReasons, useMedicineDoseUnits, useMedicineSubstitutes } from "../api/masterQueries";
+import {
+  applyMedicineSubstitutes,
+  substitutableCodes,
+  substitutedFromLabel,
+} from "../fhir/medicineSubstitutionHelpers";
 import { switchDoseUnit, withPackageUnit } from "../fhir/doseConversionHelpers";
 import { type Advisory, advisoriesOfScope, unscopedAdvisories } from "../fhir/advisoryHelpers";
 import { cdsCardAdvisories, cdsCardOfAdvisory, overrideReasonsOf } from "../fhir/cdsCardHelpers";
@@ -102,6 +107,11 @@ interface PrescriptionFormProps {
   hideSubmit?: boolean;
   /** 編集中のオーダー(ServiceRequest.id)。重複投与の警告から自分自身を外すのに使う。 */
   orderId?: string;
+  /**
+   * 開いたときに、投与開始日に使えない薬(採用中止日を迎えた薬・廃止日を過ぎた薬)を薬剤付加情報の代替薬に
+   * 置き換える。DO とセットの展開で渡す。
+   */
+  substituteUnavailable?: boolean;
 }
 
 type ModalState =
@@ -266,6 +276,7 @@ export function PrescriptionForm({
   setMode = false,
   hideSubmit = false,
   orderId,
+  substituteUnavailable = false,
 }: PrescriptionFormProps) {
   // 処方区分の初期値(施設設定。入外区分ごとに持つ)。区分が決まっていないフォーム
   // (新規・DO で入外区分が変わったとき)にだけ入れ、入力済み・保存済みの区分は動かさない。
@@ -280,6 +291,25 @@ export function PrescriptionForm({
       category: defaultPrescriptionCategory(categoryDefaults.defaults, base.setting),
     };
   });
+  // 使えない薬の代替薬への置き換え。開いたときの行を 1 度だけ置き換える(その後に選んだ薬は動かさない)。
+  // 持参薬の継続は調剤しないので置き換えない。
+  const [substitutionPending, setSubstitutionPending] = useState(
+    () =>
+      substituteUnavailable &&
+      values.category !== BROUGHT_CATEGORY.code &&
+      substitutableCodes(values).length > 0,
+  );
+  const substitutes = useMedicineSubstitutes(
+    substitutionPending ? substitutableCodes(values) : [],
+    values.startDate,
+    prescriptionDispensing(values.setting, values.category) === "internal",
+    substitutionPending,
+  );
+  if (substitutionPending && substitutes.data) {
+    const found = substitutes.data;
+    setSubstitutionPending(false);
+    if (found.size > 0) setValues((v) => applyMedicineSubstitutes(v, found));
+  }
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<PrescriptionField>();
   const [modal, setModal] = useState<ModalState>(null);
@@ -526,7 +556,11 @@ export function PrescriptionForm({
         ],
       });
     } else {
-      updateMedicine(rpIndex, medIndex, { medicine: withPackageUnit(medicine), potency: false });
+      updateMedicine(rpIndex, medIndex, {
+        medicine: withPackageUnit(medicine),
+        potency: false,
+        substitutedFrom: undefined,
+      });
     }
     setModal(null);
   }
@@ -864,6 +898,11 @@ export function PrescriptionForm({
                         {fieldAlert.icon(`dose:${rpIndex}:${medIndex}`)}
                         <OtherDose rp={rp} line={med} basis={values.doseBasis} />
                       </div>
+                      {med.substitutedFrom && (
+                        <span className="medicine-warning" role="note">
+                          {substitutedFromLabel(med.substitutedFrom)}
+                        </span>
+                      )}
                       <AdvisoryInlineMarks advisories={advisoriesOfScope(session.advisories, rpIndex, medIndex)} />
                       {showSubstitution && (
                         <div className="rp-card__comment-field rp-card__comment-field--inline">

@@ -343,6 +343,7 @@ const prescription = defineOrderSetType<PrescriptionFormValues, []>("prescriptio
       submitError={props.submitError}
       bulkStartDate={props.bulkStartDate}
       setMode={props.setMode}
+      substituteUnavailable={!props.setMode}
       hideSubmit
     />
   ),

@@ -151,6 +151,28 @@ export async function searchMedicines(params: {
   return (await res.json()) as MasterSearchResult<Medicine>;
 }
 
+/** 使えなくなった薬の置き換え先。reason は採用中止日を迎えた(discontinued)か、医薬品の廃止日を過ぎた(abolished)か。 */
+export interface MedicineSubstitute {
+  reason: "discontinued" | "abolished";
+  medicine: Medicine;
+}
+
+/**
+ * 投与開始日(on)に使えない薬の代替薬(薬剤付加情報)。置き換える薬だけが 医薬品コード → 代替薬 で返る。
+ * internal は院内で調剤するオーダーか(真なら採用中止日も見る)。
+ */
+export async function fetchMedicineSubstitutes(
+  medicineCodes: string[],
+  on: string,
+  internal: boolean,
+): Promise<Map<string, MedicineSubstitute>> {
+  const search = new URLSearchParams({ medicine_code: medicineCodes.join(","), on });
+  if (internal) search.set("internal", "true");
+  const res = await masterFetch(`/master/medicines/substitutes?${search.toString()}`);
+  if (!res.ok) throw await buildError(res);
+  return new Map(Object.entries((await res.json()) as Record<string, MedicineSubstitute>));
+}
+
 const YAKKA_LOOKUP_CHUNK = 100;
 
 /**

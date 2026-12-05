@@ -40,6 +40,19 @@ module Master
       render json: paginate(scope)
     end
 
+    # 使えなくなった薬の代替薬(薬剤付加情報の代替薬。docs/lot-number-design.md §1.5)。処方の DO・セットの展開が使う。
+    #   medicine_code  調べる薬(カンマ区切り)
+    #   on             オーダーの投与開始日(YYYY-MM-DD。省略は今日)
+    #   internal       院内で調剤するオーダーか(true なら採用中止日も見る)
+    # 応答は、置き換える薬だけの 医薬品コード → { reason: "discontinued" | "abolished", medicine: 代替薬の行 }。
+    def substitutes
+      day = params[:on].to_s.match?(/\A\d{4}-\d{2}-\d{2}\z/) ? params[:on] : FacilityClock.today.iso8601
+      resolved = Master::MedicineSubstitution.new(day: day, internal: params[:internal] == "true")
+                                             .resolve(code_list(:medicine_code, /\A\d{9}\z/))
+      medicines = medicines_with_type.where(medicine_code: resolved.values.map { |r| r[:code] }).index_by(&:medicine_code)
+      render json: resolved.transform_values { |r| { reason: r[:reason], medicine: medicines[r[:code]] } }
+    end
+
     # 薬の群に当たる医薬品コードを全件返す(データ抽出の「薬効分類・ATC 分類・成分で指定」を実行時に展開する。
     # docs/data-extract-design.md)。廃止された薬も過去のオーダーにあるので含める。どの指定もカンマ区切りで
     # 複数指定でき、和をとる。
@@ -89,12 +102,14 @@ module Master
     # 院内採用薬(薬剤付加情報)。EXISTS なので件数(paginate の COUNT)を増やさない。
     ADOPTED_SQL = "EXISTS (SELECT 1 FROM master_medicine_attributes a " \
                   "WHERE a.medicine_code = master_medicines.medicine_code " \
-                  "AND a.settings->>'adopted' = 'true')".freeze
+                  "AND a.settings->>'adopted' = 'true' " \
+                  "AND COALESCE(a.settings->>'discontinued_on', '9999-12-31') > :day)".freeze
     # 一般名の行は、同じ一般名処方コードの銘柄が 1 つでも採用薬なら採用薬とみなす。
     GENERIC_ADOPTED_SQL = "EXISTS (SELECT 1 FROM master_medicine_attributes a " \
                           "JOIN master_medicines m ON m.medicine_code = a.medicine_code " \
                           "WHERE m.generic_name_code = master_medicines.generic_name_code " \
-                          "AND a.settings->>'adopted' = 'true')".freeze
+                          "AND a.settings->>'adopted' = 'true' " \
+                          "AND COALESCE(a.settings->>'discontinued_on', '9999-12-31') > :day)".freeze
 
     # available_on(YYYY-MM-DD。オーダーの投与開始日)にもう使えない薬を外す。廃止年月日・経過措置年月日は
     # その薬を使える最後の日(YYYYMMDD)で、8 桁でない値("0"・空)は期限なしを表す。
@@ -110,9 +125,12 @@ module Master
       scope.where(AVAILABLE_ON_SQL, day: day.delete("-"))
     end
 
-    # adopted=true で院内採用薬だけに絞る。
+    # adopted=true で院内採用薬だけに絞る。採用中止日が available_on(省略は今日)以前の薬は外す。
     def filter_by_adoption(scope, sql)
-      params[:adopted] == "true" ? scope.where(sql) : scope
+      return scope unless params[:adopted] == "true"
+
+      day = params[:available_on].to_s
+      scope.where(sql, day: day.match?(/\A\d{4}-\d{2}-\d{2}\z/) ? day : FacilityClock.today.iso8601)
     end
 
     # 院内フォーミュラリの印(docs/formulary-design.md)。検索結果の各行に、

@@ -12,6 +12,8 @@ module Master
     ANTIMICROBIAL_YAKKO_PREFIXES = %w[61 622 624].freeze
     ANTIMICROBIAL_CATEGORIES = %w[none notify approve].freeze
     DDD_UNITS = %w[g mg MU].freeze
+    DATE = { pattern: /\A\d{4}-\d{2}-\d{2}\z/, label: "日付(YYYY-MM-DD)", strict: true }.freeze
+    MEDICINE_CODE = { pattern: /\A\d{9}\z/, label: "医薬品コード", strict: true }.freeze
     # 診療科コード(SS-MIX2 の 2〜3 桁。院内で足した科は英字を含む)。
     DEPARTMENT_CODE = { pattern: /\A[0-9A-Z]{2,3}\z/, label: "診療科コード", strict: true }.freeze
 
@@ -25,7 +27,7 @@ module Master
 
     # 項目の表。
     #   label:      画面の列名
-    #   type:       画面の入力の種類(boolean / enum / quantity / departments)
+    #   type:       画面の入力の種類(boolean / enum / quantity / date / medicine / departments)
     #   shape:      値の形(JsonShape の葉)
     #   default:    行に値が無いときの既定。医薬品マスタの行を受け取って決める
     #   applicable: その薬に設定できるか(省略は全薬)。偽の薬に値を保存すると 422
@@ -69,6 +71,20 @@ module Master
         shape: :boolean,
         default: ->(_medicine) { false }
       },
+      # 採用中止日。この日から院内採用薬でなくなる(検索の「採用薬」に出さず、院内のオーダーで警告する)。
+      "discontinued_on" => {
+        label: "採用中止日",
+        type: "date",
+        shape: DATE,
+        default: ->(_medicine) {}
+      },
+      # 代替薬(医薬品コード)。採用中止日か医薬品の廃止日を過ぎた薬を DO・セットから展開したときに置き換える。
+      "substitute_code" => {
+        label: "代替薬",
+        type: "medicine",
+        shape: MEDICINE_CODE,
+        default: ->(_medicine) {}
+      },
       # 粉砕できない薬(徐放錠・腸溶錠など)。調剤指示の粉砕と照合する。
       "no_crush" => {
         label: "粉砕不可",
@@ -99,6 +115,7 @@ module Master
     validates :medicine_code, presence: true, uniqueness: true
     validate :settings_shape
     validate :settings_applicable
+    validate :substitute_exists
 
     before_validation :drop_blank_settings
 
@@ -108,6 +125,14 @@ module Master
         stored = record&.settings&.dig(key)
         [key, stored.nil? ? attribute[:default].call(medicine) : stored]
       end
+    end
+
+    # その日(YYYY-MM-DD)に院内採用薬か。採用中止日からは採用薬でない。
+    def self.adopted_on?(settings, day)
+      return false unless settings.is_a?(Hash) && settings["adopted"] == true
+
+      discontinued_on = settings["discontinued_on"]
+      discontinued_on.blank? || day < discontinued_on
     end
 
     # 画面が列を組み立てるための項目の定義。
@@ -132,6 +157,14 @@ module Master
 
     def settings_shape
       JsonShape.errors(SHAPE, settings, "settings").each { |message| errors.add(:settings, message) }
+    end
+
+    def substitute_exists
+      code = settings.is_a?(Hash) ? settings["substitute_code"] : nil
+      return if code.blank?
+      return errors.add(:settings, "代替薬 に同じ薬は設定できません") if code == medicine_code
+
+      errors.add(:settings, "代替薬 が医薬品マスタにありません") unless Master::Medicine.exists?(medicine_code: code)
     end
 
     def settings_applicable
