@@ -1,7 +1,7 @@
 module Master
   # 使えなくなった薬を、薬剤付加情報の代替薬に置き換える(docs/lot-number-design.md §1.5)。
   # 使えないのは、医薬品マスタの廃止年月日・経過措置年月日を過ぎた薬と、院内で調剤するオーダーでは
-  # 採用中止日を迎えた薬。代替薬も使えなければその代替薬へたどり、使える薬に行き着かなければ置き換えない。
+  # 採用中止日を迎えた院内採用薬(院内採用でない薬の採用中止日は見ない。画面の警告と同じ)。代替薬も使えなければその代替薬へたどり、使える薬に行き着かなければ置き換えない。
   class MedicineSubstitution
     MAX_HOPS = 5
 
@@ -38,8 +38,9 @@ module Master
     def unusable_reason(code)
       return "abolished" if abolished?(medicine(code))
 
-      discontinued_on = attribute(code)&.settings&.dig("discontinued_on")
-      "discontinued" if @internal && discontinued_on.present? && discontinued_on <= @day
+      settings = attribute(code)&.settings || {}
+      discontinued_on = settings["discontinued_on"]
+      "discontinued" if @internal && settings["adopted"] == true && discontinued_on.present? && discontinued_on <= @day
     end
 
     def abolished?(medicine)

@@ -296,7 +296,7 @@ export function PrescriptionForm({
     };
   });
   // 使えない薬の代替薬への置き換え。持参薬の継続は調剤しないので置き換えない。
-  useSubstituteOnOpen({
+  const substitution = useSubstituteOnOpen({
     enabled: substituteUnavailable && values.category !== BROUGHT_CATEGORY.code,
     values,
     setValues,
@@ -516,12 +516,7 @@ export function PrescriptionForm({
           return convertPromisedLine(med, { rp, basis: values.doseBasis }, { rp: { usage }, basis: values.doseBasis });
         }
         if (!med.unevenDoses && !med.dose && med.defaultDose) {
-          // 用法が決まるのを待っていた用量の初期値を入れる。行の単位が分かるまで(換算行の読み込み中)は入れない。
-          const amount =
-            med.medicine && doseUnits
-              ? fromPackUnit(med.defaultDose, med.medicine.unit_name, doseUnits.get(med.medicine.medicine_code))
-              : null;
-          const dose = amount ? defaultDoseField(amount, { usage }, values.doseBasis) : null;
+          const dose = waitingDefaultDose(med, usage, values.doseBasis);
           return dose ? { ...med, dose } : med;
         }
         if (!med.unevenDoses) {
@@ -565,9 +560,18 @@ export function PrescriptionForm({
         substitutedFrom: undefined,
         defaultDose: undefined,
       });
-      if (!medicine.generic) void applyMedicineDefaults(rpIndex, medIndex, medicine.medicine_code);
+      // 初期値は入力の補助なので、読めなければ入れないだけにする。
+      if (!medicine.generic) applyMedicineDefaults(rpIndex, medIndex, medicine.medicine_code).catch(() => {});
     }
     setModal(null);
+  }
+
+  // 用法が決まるのを待っていた用量の初期値(薬価算定単位)を、行の単位と用法に合わせた用量欄の値にする。
+  // 行の単位が分かるまで(換算行の読み込み中)と、不均等・入力済みの行は null(入れない)。
+  function waitingDefaultDose(med: MedicineLineValues, usage: MedicineUsage | null, basis: DoseBasis | undefined) {
+    if (med.unevenDoses || med.dose || !med.defaultDose || !med.medicine || !doseUnits) return null;
+    const amount = fromPackUnit(med.defaultDose, med.medicine.unit_name, doseUnits.get(med.medicine.medicine_code));
+    return amount ? defaultDoseField(amount, { usage }, basis) : null;
   }
 
   // 選んだ薬の用量・用法の初期値(薬剤付加情報)を入れる。用法は用法の決まっていない RP にだけ、
@@ -596,9 +600,12 @@ export function PrescriptionForm({
             ? {
                 ...r,
                 usage,
-                medicines: r.medicines.map((m, j) =>
-                  j === medIndex ? { ...m, defaultDose, ...(dose ? { dose } : {}) } : m,
-                ),
+                medicines: r.medicines.map((m, j) => {
+                  if (j === medIndex) return { ...m, defaultDose, ...(dose ? { dose } : {}) };
+                  // 用法の初期値で用法が決まったら、用法を待っていたほかの行にも用量の初期値を入れる。
+                  const waiting = r.usage ? null : waitingDefaultDose(m, usage, current.doseBasis);
+                  return waiting ? { ...m, dose: waiting } : m;
+                }),
               }
             : r,
         ),
@@ -656,6 +663,11 @@ export function PrescriptionForm({
       setValidationError(session.blocked.map((advisory) => advisory.message).join(" / "));
       return;
     }
+    // 代替薬を引いている間は登録しない(置き換える前の薬で登録させない)。
+    if (substitution.checking) {
+      setValidationError("代替薬を確認しています。少し待ってから登録してください");
+      return;
+    }
     setValidationError(null);
     let cards: CdsCard[] = [];
     if (cdsEnabled && (draftOrders.entry?.length ?? 0) > 0) {
@@ -701,6 +713,7 @@ export function PrescriptionForm({
         </div>
       )}
       <ErrorBanner error={submitError} reveal />
+      <ErrorBanner error={substitution.error} />
       <AdvisoryNotice advisories={unscopedAdvisories(session.advisories)} />
       {cdsEnabled && <PrescriptionOrderSelectCards patientId={patientId} draftOrders={draftOrders} />}
 

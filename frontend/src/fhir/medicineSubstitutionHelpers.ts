@@ -31,6 +31,15 @@ export function substitutableCodes(values: SubstitutableForm): string[] {
   );
 }
 
+/** 代替薬に置き換えた行の、いまの医薬品コード。 */
+export function substitutedCodes(values: SubstitutableForm): string[] {
+  return values.rps.flatMap((rp) =>
+    rp.medicines.flatMap((line) =>
+      line.substitutedFrom && substitutable(line) && line.medicine ? [line.medicine.medicine_code] : [],
+    ),
+  );
+}
+
 /**
  * 代替薬のある行を置き換える。量は単位が同じときだけ引き継ぎ、違うとき(と力価で入れた行)は空にして入れ直させる。
  * prepare は代替薬を行に入れる前の加工(処方は包装単位を用量の単位の初期値にする)。
@@ -56,7 +65,8 @@ export function applyMedicineSubstitutes<T extends SubstitutableForm>(
           dose: sameUnit ? line.dose : "",
           unevenDoses: sameUnit ? line.unevenDoses : null,
           doseBeforeSwitch: undefined,
-          substitutedFrom: { name: line.medicine.name, reason: substitute.reason },
+          // 置き換えた先をさらに置き換えるときも、元の薬の名前を残す。
+          substitutedFrom: { name: line.substitutedFrom?.name ?? line.medicine.name, reason: substitute.reason },
         };
       }),
     })),

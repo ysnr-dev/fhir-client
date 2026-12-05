@@ -287,6 +287,12 @@ RSpec.describe "Master::Medicines", type: :request do
       expect(substitutes(on: "2026-12-09", internal: "true").keys).to eq(["610000051"])
       expect(substitutes(on: "2026-12-10").keys).to eq(["610000051"])
     end
+
+    it "院内採用でない薬は採用中止日が入っていても置き換えない" do
+      Master::MedicineAttribute.find_by!(medicine_code: "610000050")
+                               .update!(settings: { "discontinued_on" => "2026-12-10", "substitute_code" => "610000052" })
+      expect(substitutes(on: "2026-12-10", internal: "true").keys).to eq(["610000051"])
+    end
   end
 
   describe "GET /master/medicines (YJコード付与)" do

@@ -314,7 +314,7 @@ export function InjectionForm({
 }: InjectionFormProps) {
   const [values, setValues] = useState<InjectionFormValues>(initialValues ?? emptyInjectionForm);
   // 使えない薬の代替薬への置き換え。注射は院内で調剤するので採用中止日も見る。
-  useSubstituteOnOpen({
+  const substitution = useSubstituteOnOpen({
     enabled: substituteUnavailable,
     values,
     setValues,
@@ -597,7 +597,10 @@ export function InjectionForm({
     // 用量の初期値(薬剤付加情報。薬価算定単位での 1 回量)を空の用量欄に入れる。インスリンは単位が違うので入れない。
     // 読んでいる間に行が変わっていたら何もしない。
     if (insulin) return;
-    const defaultDose = (await lookupMedicineAttributes([medicine.medicine_code])).get(medicine.medicine_code)?.default_dose;
+    // 初期値は入力の補助なので、読めなければ入れないだけにする。
+    const defaultDose = await lookupMedicineAttributes([medicine.medicine_code])
+      .then((flags) => flags.get(medicine.medicine_code)?.default_dose)
+      .catch(() => null);
     if (!defaultDose) return;
     updateRpMedicines(rpIndex, (medicines) =>
       medicines.map((m, j) =>
@@ -661,6 +664,11 @@ export function InjectionForm({
       setValidationError(session.blocked.map((advisory) => advisory.message).join(" / "));
       return;
     }
+    // 代替薬を引いている間は登録しない(置き換える前の薬で登録させない)。
+    if (substitution.checking) {
+      setValidationError("代替薬を確認しています。少し待ってから登録してください");
+      return;
+    }
     setValidationError(null);
     // 確認を要する警告があれば理由を選んでから登録する。
     if (session.pending.length > 0) {
@@ -695,6 +703,7 @@ export function InjectionForm({
         </div>
       )}
       <ErrorBanner error={submitError} reveal />
+      <ErrorBanner error={substitution.error} />
       <AdvisoryNotice advisories={unscopedAdvisories(session.advisories)} />
 
       <fieldset>
