@@ -27,11 +27,12 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
 
       get "/master/medicine_attributes/lookup", params: { medicine_code: "620000001,620000002,620000003,999" }
 
+      looked_up = other_defaults.merge("last_available_on" => nil)
       expect(body).to eq(
-        "620000001" => { "lot_required" => true }.merge(other_defaults),
-        "620000002" => { "lot_required" => true }.merge(other_defaults),
-        "620000003" => { "lot_required" => false }.merge(other_defaults),
-        "999" => { "lot_required" => false }.merge(other_defaults)
+        "620000001" => { "lot_required" => true }.merge(looked_up),
+        "620000002" => { "lot_required" => true }.merge(looked_up),
+        "620000003" => { "lot_required" => false }.merge(looked_up),
+        "999" => { "lot_required" => false }.merge(looked_up)
       )
     end
 
@@ -40,7 +41,18 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
 
       get "/master/medicine_attributes/lookup", params: { medicine_code: "620000002" }
 
-      expect(body).to eq("620000002" => { "lot_required" => false }.merge(other_defaults))
+      expect(body["620000002"]).to include("lot_required" => false)
+    end
+
+    it "その薬を使える最後の日(廃止年月日と経過措置年月日の早いほう)を添える" do
+      Master::Medicine.find_by(medicine_code: "620000001").update!(abolished_on: "20261130", transitional_measure_on: "0")
+      Master::Medicine.find_by(medicine_code: "620000002").update!(abolished_on: "99999999", transitional_measure_on: "20270331")
+      Master::Medicine.find_by(medicine_code: "620000003").update!(abolished_on: "99999999")
+
+      get "/master/medicine_attributes/lookup", params: { medicine_code: "620000001,620000002,620000003" }
+
+      expect(body.transform_values { |v| v["last_available_on"] })
+        .to eq("620000001" => "2026-11-30", "620000002" => "2027-03-31", "620000003" => nil)
     end
   end
 

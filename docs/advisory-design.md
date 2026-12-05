@@ -68,7 +68,8 @@ interface Advisory {
 | `crush-split` | 粉砕・分割 | 薬剤 | warning | 同上(`prescriptionCheckHelpers`) |
 | `usage-form` | 剤形と用法 | 薬剤 | info | 同上 |
 | `disease` | 病名禁忌 | 薬剤 | warning(禁忌)/ info(注意) | 同上(`drugCheckHelpers`) |
-| `adoption` | 採用区分 | 薬剤 | warning(院内のオーダーに採用外の薬) | 同上(`prescriptionCheckHelpers`) |
+| `adoption` | 採用区分 | 薬剤 | warning(院内のオーダーに採用外・採用中止の薬) | 同上(`prescriptionCheckHelpers`) |
+| `abolished` | 廃止薬 | 薬剤 | warning | 同上 |
 | `restricted-department` | 処方できる診療科 | 薬剤 | warning | 同上 |
 | `contrast-flag` | 造影の注意区分 | 放射線 | warning | `radSafetyAdvisories` |
 | `contrast-allergy` | 造影剤アレルギー | 放射線 | warning(常に) | 同上 |

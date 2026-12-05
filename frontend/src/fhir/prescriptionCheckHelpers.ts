@@ -14,7 +14,8 @@ import {
 
 // 薬剤付加情報(施設の薬剤の設定)と処方・注射の入力の照合(docs/drug-check-master-design.md §2)。
 //
-//   採用区分        … 院内で調剤するオーダーに院内採用薬でない薬・採用中止日を迎えた薬(施設設定で有効にしたとき)
+//   採用区分        … 院内で調剤するオーダーに採用中止日を迎えた薬と、院内採用薬でない薬(施設設定で有効にしたとき)
+//   廃止薬          … 投与開始日に医薬品の廃止日(経過措置の期限)を過ぎている薬
 //   処方できる診療科 … 依頼科が薬剤付加情報の診療科に無い
 //   粉砕・分割      … 粉砕の調剤指示に粉砕不可の薬、端数の用量に分割不可の薬
 //   剤形と用法      … 医薬品マスタの剤形と用法の基本区分が食い違う
@@ -103,20 +104,29 @@ const DEFAULT_FLAGS: MedicineAttributeFlags = {
 };
 
 /**
- * 院内で調剤するオーダーに、院内採用薬でない薬(行の無い薬も)と、投与開始日に採用中止日を迎えている薬。
- * 院外処方は採用を問わない。
+ * 院内で調剤するオーダーに、投与開始日に採用中止日を迎えている薬と、院内採用薬でない薬(行の無い薬も)。
+ * 採用中止日は施設が薬ごとに入れた値なので常に見る。採用外は、採用薬を登録し終えた施設だけが施設設定
+ * (checkNotAdopted)で有効にする。院外処方は採用を問わない。
  */
 function adoptionWarning(
   flags: MedicineAttributeFlags,
   dispensing: Dispensing,
   startDate: string,
+  checkNotAdopted: boolean,
 ): MedicationWarning | null {
   if (dispensing !== "internal") return null;
-  if (!flags.adopted) return { kind: "adoption", text: "採用外の薬です", high: true };
-  if (flags.discontinued_on && startDate && flags.discontinued_on <= startDate) {
+  if (flags.adopted && flags.discontinued_on && startDate && flags.discontinued_on <= startDate) {
     return { kind: "adoption", text: `採用中止の薬です(${flags.discontinued_on} から)`, high: true };
   }
+  if (checkNotAdopted && !flags.adopted) return { kind: "adoption", text: "採用外の薬です", high: true };
   return null;
+}
+
+/** 投与開始日に、医薬品マスタの廃止年月日・経過措置年月日を過ぎている薬。調剤の場所を問わない。 */
+function abolishedWarning(flags: MedicineAttributeFlags, startDate: string): MedicationWarning | null {
+  const lastDay = flags.last_available_on;
+  if (!lastDay || !startDate || startDate <= lastDay) return null;
+  return { kind: "abolished", text: `廃止された薬です(${lastDay} まで)`, high: true };
 }
 
 /** 1 回量に端数があるか(0.5 錠など)。 */
@@ -149,7 +159,9 @@ export function buildPrescriptionCheckWarnings(args: {
       const flags = attributes.get(medicine.medicine_code) ?? DEFAULT_FLAGS;
       const warnings: MedicationWarning[] = [];
 
-      const adoption = checkAdoption ? adoptionWarning(flags, dispensing, startDate) : null;
+      const abolished = dispensing ? abolishedWarning(flags, startDate) : null;
+      if (abolished) warnings.push(abolished);
+      const adoption = adoptionWarning(flags, dispensing, startDate, checkAdoption);
       if (adoption) warnings.push(adoption);
 
       if (departmentCode && flags.departments.length > 0 && !flags.departments.includes(departmentCode)) {

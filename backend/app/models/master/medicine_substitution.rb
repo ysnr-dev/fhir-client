@@ -42,13 +42,9 @@ module Master
       "discontinued" if @internal && discontinued_on.present? && discontinued_on <= @day
     end
 
-    # 廃止年月日・経過措置年月日はその薬を使える最後の日(YYYYMMDD)。8 桁でない値は期限なし。
     def abolished?(medicine)
-      return false if medicine.nil?
-
-      [medicine.abolished_on, medicine.transitional_measure_on].any? do |last_day|
-        last_day.to_s.match?(/\A\d{8}\z/) && last_day < @day.delete("-")
-      end
+      last_day = medicine&.last_available_on
+      last_day.present? && last_day.iso8601 < @day
     end
 
     def medicine(code)

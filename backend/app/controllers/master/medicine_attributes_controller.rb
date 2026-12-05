@@ -27,11 +27,15 @@ module Master
     end
 
     # コード → 項目の実効値。実施入力が行ごとに「ロット欄を出すか」を決めるのに使う。
+    # 医薬品マスタから、その薬を使える最後の日(last_available_on。廃止された薬の警告に使う)も添える。
     def lookup
       codes = params[:medicine_code].to_s.split(",").map(&:strip).reject(&:blank?).uniq
       records = Master::MedicineAttribute.where(medicine_code: codes).index_by(&:medicine_code)
       medicines = Master::Medicine.where(medicine_code: codes).index_by(&:medicine_code)
-      render json: codes.to_h { |code| [code, Master::MedicineAttribute.effective(records[code], medicines[code])] }
+      render json: codes.to_h { |code|
+        effective = Master::MedicineAttribute.effective(records[code], medicines[code])
+        [code, effective.merge("last_available_on" => medicines[code]&.last_available_on&.iso8601)]
+      }
     end
 
     def show

@@ -65,6 +65,8 @@ export interface MedicineAttributeFlags {
   discontinued_on: string | null;
   /** 代替薬の医薬品コード。 */
   substitute_code: string | null;
+  /** その薬を使える最後の日(YYYY-MM-DD。医薬品マスタの廃止年月日・経過措置年月日)。期限が無ければ null。 */
+  last_available_on?: string | null;
   no_crush: boolean;
   no_split: boolean;
   /** 処方・注射できる診療科コード。空ならすべての科。 */
