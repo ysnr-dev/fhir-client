@@ -87,8 +87,8 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 - ［事実］`Observation.basedOn` は MedicationRequest を指せる(R4)。上流の `based-on` 検索は ServiceRequest を引くので、ヘッダも並べておくと
   `based-on=ServiceRequest/<id>` と `based-on.category=`(データ抽出の治療の種別)がそのまま効く。原因が「その他」の記録は
   `based-on:missing=true` で引ける(上流で確認済み)。上流の変更は要らない。
-- ［設計］登録・編集はカルテの右ペイン(登録メニュー「有害事象」、`components/AdverseEventPanels.tsx`)。カードの「編集」も同じフォームを開き、
-  削除もそこで行う。プロファイルの「回復」は治療の記録と共通。
+- ［設計］登録・編集はカルテの右ペイン(登録メニュー「有害事象」、`components/AdverseEventPanels.tsx`)。カードの「編集」も同じフォームを開く。
+  削除は他のカードと同じくカードの「削除」で理由を入れて行う(右ペインのフォームには置かない)。プロファイルの「回復」は治療の記録と共通。
 - ［設計］被疑薬の候補(`fhir/suspectDrugHelpers.ts`)は、発現日の 30 日前から今日までの処方・注射(中止と化学療法の日オーダーを除く)を
   薬剤ごとの投与期間にまとめたもの。
   同じ薬剤で間が 7 日までの投与は 1 つの期間につなぎ(チャートの薬剤の行と同じ)、発現日以前に始まり、発現日の 30 日前より後まで

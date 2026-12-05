@@ -974,12 +974,14 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
               ? current.srId
               : current.kind === "qr-edit"
                 ? current.qrId
-                : current.kind === "document-edit" && item.kind === "qr"
-                  ? current.draftResponseId === item.id ||
-                    (current.documentId !== undefined && documentIdOfResponse(item.response) === current.documentId)
-                    ? item.id
-                    : undefined
-                  : undefined;
+                : current.kind === "adverse-event-edit"
+                  ? current.observationId
+                  : current.kind === "document-edit" && item.kind === "qr"
+                    ? current.draftResponseId === item.id ||
+                      (current.documentId !== undefined && documentIdOfResponse(item.response) === current.documentId)
+                      ? item.id
+                      : undefined
+                    : undefined;
         return openId === item.id ? { kind: "empty" } : current;
       });
       if (detailTarget?.kind === item.kind && detailTarget.id === item.id) closeDetail();

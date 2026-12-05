@@ -2,6 +2,7 @@ import { collapsePromised, promisedAmountText } from "../fhir/promisedPrescripti
 import { Fragment, memo, useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { insulinScaleSummary } from "../fhir/insulinScaleHelpers";
 import {
+  useDeleteAdverseEvent,
   useDeleteClinicalNote,
   useCancelInjectionPerforms,
   useDeletePrescription,
@@ -100,6 +101,7 @@ import { useKarteLinkActions } from "./KarteLinkContext";
 import { InjectionPerformSection } from "./karteCardBodies/InjectionPerformSection";
 import { PathwayEvaluationCardBody } from "./karteCardBodies/PathwayEvaluationCardBody";
 import { AdverseEventCardBody } from "./karteCardBodies/AdverseEventCardBody";
+import { isAdverseEventCause } from "../fhir/adverseEventHelpers";
 import { LineDrainCardBody } from "./karteCardBodies/LineDrainCardBody";
 import { PotencyMark } from "./MedicineWarnings";
 import { PathoImportanceBadge } from "./PathoResultDetailPanel";
@@ -283,6 +285,7 @@ function useKarteItemDelete(onDeleted: (item: KarteTimelineItem) => void) {
     ...useOrderKindDeletes(),
     qr: useDeleteQuestionnaireResponse(),
     vital: useDeleteVitalEntry(),
+    "adverse-event": useDeleteAdverseEvent(),
   };
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ key: string; error: unknown } | null>(null);
@@ -323,6 +326,9 @@ function useKarteItemDelete(onDeleted: (item: KarteTimelineItem) => void) {
       // バイタルは 1 回の測定が項目ごとの Observation に分かれるのでまとめて消す。
       case "vital":
         m.vital.mutate(item.entry.entryId, options);
+        break;
+      case "adverse-event":
+        m["adverse-event"].mutate(item.id, options);
         break;
       // 注射は専用の確認モーダル(InjectionDeleteModal)が消す。
       case "injection":
@@ -925,8 +931,9 @@ const KarteCard = memo(function KarteCard({
               <button type="button" className="row-menu__item" onClick={() => onEdit(item)}>
                 パス表示
               </button>
-            ) : item.kind === "adverse-event" || item.kind === "line-drain" ? (
-              // 有害事象は治療の側の記録パネルか、薬剤の有害事象なら右ペインで直す(削除もそこで行う)。留置物の抜去・誤登録は
+            ) : (item.kind === "adverse-event" && !isAdverseEventCause(item.record.treatmentType)) ||
+              item.kind === "line-drain" ? (
+              // 治療の有害事象は治療の側の記録パネルで直す(削除もそこで行う)。留置物の抜去・誤登録は
               // プロファイルの区画で行う。
               <button type="button" className="row-menu__item" onClick={() => onEdit(item)}>
                 編集

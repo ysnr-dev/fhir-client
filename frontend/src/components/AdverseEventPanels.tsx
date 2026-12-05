@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { useAdverseEvent, useDeleteAdverseEvent, useSaveAdverseEvent } from "../api/queries";
+import { useAdverseEvent, useSaveAdverseEvent } from "../api/queries";
 import {
   ADVERSE_EVENT_CAUSE_OPTIONS,
   MAX_SUSPECT_DRUGS,
-  adverseEventLabel,
   buildAdverseEvent,
   emptyAdverseEventForm,
   formValuesOf,
@@ -78,7 +77,6 @@ function AdverseEventForm({
   onSaved: () => void;
 }) {
   const save = useSaveAdverseEvent();
-  const remove = useDeleteAdverseEvent();
   const [validationError, setValidationError, validationErrorRef] = useValidationError();
   const [values, setValues] = useState<AdverseEventFormValues>(() =>
     record ? formValuesOf(record) : emptyAdverseEventForm(today()),
@@ -92,7 +90,6 @@ function AdverseEventForm({
     record?.treatmentType === "other" ? record.treatmentName : "",
   );
   const [picking, setPicking] = useState<"drug" | "order" | null>(null);
-  const pending = save.isPending || remove.isPending;
 
   function update<K extends keyof AdverseEventFormValues>(key: K, value: AdverseEventFormValues[K]) {
     setValues((v) => ({ ...v, [key]: value }));
@@ -121,12 +118,6 @@ function AdverseEventForm({
     );
   }
 
-  function handleDelete() {
-    if (!record) return;
-    if (!window.confirm(`${adverseEventLabel(record)} を削除します。よろしいですか？`)) return;
-    remove.mutate(record.id, { onSuccess: onSaved });
-  }
-
   return (
     <div className="regimen-adverse">
       {validationError && (
@@ -134,7 +125,7 @@ function AdverseEventForm({
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
         </div>
       )}
-      <ErrorBanner error={save.error ?? remove.error} />
+      <ErrorBanner error={save.error} />
 
       <fieldset className="regimen-apply__fields">
         <legend>有害事象</legend>
@@ -260,14 +251,9 @@ function AdverseEventForm({
       )}
 
       <div className="lab-order-item__actions">
-        <button type="button" onClick={handleSubmit} disabled={pending}>
+        <button type="button" onClick={handleSubmit} disabled={save.isPending}>
           {record ? "更新" : "登録"}
         </button>
-        {record && (
-          <button type="button" onClick={handleDelete} disabled={pending}>
-            削除
-          </button>
-        )}
       </div>
     </div>
   );
