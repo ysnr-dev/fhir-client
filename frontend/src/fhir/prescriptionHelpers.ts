@@ -351,18 +351,18 @@ export const DEFAULT_PRESCRIPTION_DOSE: PrescriptionDoseSettings = { basis: "dai
 
 /**
  * 施設設定「処方のチェック」。days_limits は処方区分ごとの投与日数の上限(0 は上限なし)。
- * unset_adoption_as_not_adopted は採用区分を決めていない薬を採用外として扱うか。
+ * check_adoption は院内で調剤するオーダーに院内採用薬でない薬を使ったときに警告するか。
  */
 export interface PrescriptionCheckSettings {
   days_limits: Record<string, number>;
-  unset_adoption_as_not_adopted: boolean;
+  check_adoption: boolean;
 }
 
 export const DEFAULT_PRESCRIPTION_CHECK: PrescriptionCheckSettings = {
   days_limits: Object.fromEntries(
     [...CATEGORY_OPTIONS.inpatient, ...CATEGORY_OPTIONS.outpatient].map((o) => [o.code, 0]),
   ),
-  unset_adoption_as_not_adopted: false,
+  check_adoption: false,
 };
 
 /** 施設設定「処方箋の印刷」。external_qr は院外処方箋に JAHIS の QR コードを添えるか(A4 横になる)。 */

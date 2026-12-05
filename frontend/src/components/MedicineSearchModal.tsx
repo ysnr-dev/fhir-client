@@ -45,10 +45,10 @@ interface MedicineSearchModalProps {
    */
   formularyPick?: FormularyPickProps;
   /**
-   * 採用薬(薬剤付加情報の採用区分)だけを検索するモード。調剤の場所を渡すとモード切替に「採用薬」が出る。
-   * internal(院内処方・入院・注射)は採用と仮採用、external(院外処方)は院外専用も並ぶ。始まりは全件検索。
+   * 院内採用薬(薬剤付加情報)だけを検索するモード。院内で調剤するオーダー(院内処方・入院・注射)が渡すと
+   * モード切替に「採用薬」が出る。始まりは全件検索。
    */
-  adoptedFor?: "internal" | "external" | null;
+  adoptedPick?: boolean;
   /**
    * 約束処方から選ぶモード(処方オーダー)。渡すとモード切替に「約束処方」が出る。選ぶと onSelect ではなく
    * こちらに、約束処方と構成薬の医薬品マスタの行(構成薬の並び順)が返る。
@@ -71,7 +71,7 @@ export function MedicineSearchModal({
   allowGeneric = false,
   datasetPick,
   formularyPick,
-  adoptedFor,
+  adoptedPick,
   promisedPick,
   availableOn,
 }: MedicineSearchModalProps) {
@@ -95,7 +95,7 @@ export function MedicineSearchModal({
     dosageForm,
     contrastMedium,
     generic,
-    (mode === "adopted" && adoptedFor) || undefined,
+    mode === "adopted",
     availableOn,
   );
   const yakkoOptions = useMedicineTypeOptions(true);
@@ -188,7 +188,7 @@ export function MedicineSearchModal({
   const tabs = [
     ...(datasetPick ? [{ mode: "dataset" as const, label: `データセット (${datasetPick.options.length})` }] : []),
     { mode: "all" as const, label: "全件検索" },
-    ...(adoptedFor ? [{ mode: "adopted" as const, label: "採用薬" }] : []),
+    ...(adoptedPick ? [{ mode: "adopted" as const, label: "採用薬" }] : []),
     ...(formularyPick ? [{ mode: "formulary" as const, label: "フォーミュラリ" }] : []),
     ...(promisedPick ? [{ mode: "promised" as const, label: "約束処方" }] : []),
   ];

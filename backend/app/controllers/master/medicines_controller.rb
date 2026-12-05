@@ -86,17 +86,16 @@ module Master
       Master::Medicine.where("#{INGREDIENT_KEY_SQL} IN (?)", rows.select(:code_prefix))
     end
 
-    # 採用薬(薬剤付加情報の採用区分)。EXISTS なので件数(paginate の COUNT)を増やさない。
+    # 院内採用薬(薬剤付加情報)。EXISTS なので件数(paginate の COUNT)を増やさない。
     ADOPTED_SQL = "EXISTS (SELECT 1 FROM master_medicine_attributes a " \
                   "WHERE a.medicine_code = master_medicines.medicine_code " \
-                  "AND a.settings->>'adoption' IN (?))".freeze
+                  "AND a.settings->>'adopted' = 'true')".freeze
     # 一般名の行は、同じ一般名処方コードの銘柄が 1 つでも採用薬なら採用薬とみなす。
     GENERIC_ADOPTED_SQL = "EXISTS (SELECT 1 FROM master_medicine_attributes a " \
                           "JOIN master_medicines m ON m.medicine_code = a.medicine_code " \
                           "WHERE m.generic_name_code = master_medicines.generic_name_code " \
-                          "AND a.settings->>'adoption' IN (?))".freeze
+                          "AND a.settings->>'adopted' = 'true')".freeze
 
-    # adopted_for(internal: 院内、external: 院外)で、その調剤の場所の採用薬だけに絞る。
     # available_on(YYYY-MM-DD。オーダーの投与開始日)にもう使えない薬を外す。廃止年月日・経過措置年月日は
     # その薬を使える最後の日(YYYYMMDD)で、8 桁でない値("0"・空)は期限なしを表す。
     AVAILABLE_ON_SQL = %w[abolished_on transitional_measure_on].map { |column|
@@ -111,11 +110,9 @@ module Master
       scope.where(AVAILABLE_ON_SQL, day: day.delete("-"))
     end
 
+    # adopted=true で院内採用薬だけに絞る。
     def filter_by_adoption(scope, sql)
-      return scope if params[:adopted_for].blank?
-
-      categories = Master::MedicineAttribute::ADOPTED_CATEGORIES[params[:adopted_for]]
-      categories ? scope.where(sql, categories) : scope.none
+      params[:adopted] == "true" ? scope.where(sql) : scope
     end
 
     # 院内フォーミュラリの印(docs/formulary-design.md)。検索結果の各行に、

@@ -126,8 +126,8 @@ export async function searchMedicines(params: {
   contrast_medium?: boolean;
   /** true なら銘柄ではなく一般名処方(【般】〜)の候補を返す。院外処方の一般名処方で使う。 */
   generic?: boolean;
-  /** 採用薬(薬剤付加情報の採用区分)だけに絞る。internal は院内、external は院外(院外専用も含む)。 */
-  adopted_for?: "internal" | "external";
+  /** 院内採用薬(薬剤付加情報)だけに絞る。 */
+  adopted?: boolean;
   /** この日(YYYY-MM-DD)にもう使えない薬(廃止・経過措置の期限切れ)を外す。オーダーの投与開始日を渡す。 */
   available_on?: string;
   page?: number;
@@ -141,7 +141,7 @@ export async function searchMedicines(params: {
   if (params.dosage_form) search.set("dosage_form", params.dosage_form);
   if (params.contrast_medium) search.set("contrast_medium", "true");
   if (params.generic) search.set("generic", "true");
-  if (params.adopted_for) search.set("adopted_for", params.adopted_for);
+  if (params.adopted) search.set("adopted", "true");
   if (params.available_on) search.set("available_on", params.available_on);
   if (params.page) search.set("page", String(params.page));
   if (params.per) search.set("per", String(params.per));

@@ -39,7 +39,7 @@
 | `GET /definitions` | 項目の定義(key・表示名・型) |
 | `GET /lookup?medicine_code=a,b` | コード → 実効値。実施入力が行ごとにロット欄を出すかを決める |
 | `POST` / `PATCH /:id` / `DELETE /:id` | 行の登録・更新(`medicine_code` は変えない)・削除(既定に戻る) |
-| `POST /import_adoption` | 採用区分の一括取込(CSV。ヘッダあり・医薬品コード, 採用区分 の 2 列。UTF-8 か Shift_JIS)。載っている薬の採用区分だけを書き換え、医薬品マスタに無いコードは数えて飛ばす |
+| `POST /import_adoption` | 院内採用薬の一括取込(CSV。ヘッダあり・先頭の列が医薬品コード。UTF-8 か Shift_JIS)。載っている薬を院内採用にし、ほかの項目と載っていない薬には触れない。医薬品マスタに無いコードは数えて飛ばす |
 
 画面はマスタメンテ「医薬品」>「薬剤付加情報」(`/medicine-attributes`)。一覧は既定と違う値の項目を要約で並べ、
 編集はモーダル(項目の入力も `definitions` から組み立てる)。
@@ -51,7 +51,7 @@
 | `lot_required` | ロット管理 | boolean | すべて | 実施入力のロット欄(§2)。既定は生物学的製剤の印 |
 | `antimicrobial_category` | 特定抗菌薬 | enum | 抗菌薬 | 届出制・許可制の警告と届出(`antimicrobial-stewardship-design.md`) |
 | `ddd` | DDD | quantity | 抗菌薬 | AUD の分母 |
-| `adoption` | 採用区分 | enum(- / 採用 / 仮採用 / 院外専用 / 採用外) | すべて | 処方・注射の警告(`drug-check-master-design.md` §2.2) |
+| `adopted` | 院内採用 | boolean | すべて | 院内採用薬の印(無ければ採用外)。院内で調剤するオーダーの警告(`drug-check-master-design.md` §2.2)と医薬品検索の「採用薬」。院外処方は採用を問わない |
 | `no_crush` / `no_split` | 粉砕不可 / 分割不可 | boolean | 内用薬 | 調剤指示の粉砕・端数の用量と照合 |
 | `departments` | 処方できる診療科 | 診療科コードの並び(空はすべての科) | すべて | 依頼科と照合 |
 

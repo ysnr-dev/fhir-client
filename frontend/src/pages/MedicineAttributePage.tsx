@@ -71,9 +71,9 @@ export function MedicineAttributePage() {
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={importAdoption.isPending}
-            title="医薬品コード, 採用区分 の 2 列の CSV"
+            title="先頭の列が医薬品コードの CSV"
           >
-            採用区分取込
+            採用薬取込
           </button>
           <input ref={fileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleImport} />
           <MasterBackLink />
@@ -99,7 +99,7 @@ export function MedicineAttributePage() {
       <ErrorBanner error={create.error ?? remove.error ?? importAdoption.error} />
       {imported && (
         <p className="master-search__count">
-          採用区分を {imported.imported} 件取り込みました
+          院内採用薬を {imported.imported} 件取り込みました
           {imported.skipped > 0 && `(医薬品マスタに無いコード ${imported.skipped} 件)`}
         </p>
       )}
@@ -182,7 +182,7 @@ function matchesKeyword(item: MedicineAttribute, keyword: string): boolean {
   return (item.medicine_name ?? "").includes(word) || item.medicine_code.includes(word);
 }
 
-/** 一覧に出す、既定と違う値の項目(「ロット管理」「採用」「DDD 2g」「内科・外科」)。 */
+/** 一覧に出す、既定と違う値の項目(「ロット管理」「院内採用」「DDD 2g」「内科・外科」)。 */
 function attributeSummary(
   definitions: MedicineAttributeDefinition[],
   item: MedicineAttribute,

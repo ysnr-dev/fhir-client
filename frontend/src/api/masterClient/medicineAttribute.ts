@@ -52,15 +52,13 @@ export interface MedicineAttributePayload {
 /** 特定抗菌薬の区分。none は特定抗菌薬ではない。 */
 export type AntimicrobialCategory = "none" | "notify" | "approve";
 
-/** 採用区分。unset は区分を決めていない薬。 */
-export type AdoptionCategory = "unset" | "adopted" | "provisional" | "outpatient_only" | "not_adopted";
-
 /** オーダー・実施入力が参照する項目の実効値。 */
 export interface MedicineAttributeFlags {
   lot_required: boolean;
   antimicrobial_category: AntimicrobialCategory;
   ddd: MedicineAttributeQuantity | null;
-  adoption: AdoptionCategory;
+  /** 院内採用薬。院内で調剤するオーダー(入院・外来の院内処方・注射)に使う薬。 */
+  adopted: boolean;
   no_crush: boolean;
   no_split: boolean;
   /** 処方・注射できる診療科コード。空ならすべての科。 */
@@ -105,7 +103,7 @@ export async function deleteMedicineAttribute(id: number): Promise<void> {
   if (!res.ok) throw await buildError(res);
 }
 
-/** 採用区分の一括取込(CSV。医薬品コード, 採用区分 の 2 列)。 */
+/** 院内採用薬の一括取込(CSV。先頭の列が医薬品コード)。載っている薬を院内採用にする。 */
 export async function importMedicineAdoption(file: File): Promise<MedicineAdoptionImportResult> {
   const formData = new FormData();
   formData.append("file", file);

@@ -87,7 +87,7 @@ export interface FacilitySettings {
   prescription_category: PrescriptionCategoryDefaults;
   /** 新規の処方の用量の入力区分(1 回量 / 1 日量)。 */
   prescription_dose: PrescriptionDoseSettings;
-  /** 処方のチェック(処方区分ごとの日数の上限・採用区分が未設定の薬の扱い)。 */
+  /** 処方のチェック(処方区分ごとの日数の上限・院内採用薬でない薬を警告するか)。 */
   prescription_check: PrescriptionCheckSettings;
   /** 処方箋の印刷(院外処方箋に QR コードを添えるか)。 */
   prescription_print: PrescriptionPrintSettings;

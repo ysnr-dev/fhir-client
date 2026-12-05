@@ -12,13 +12,6 @@ module Master
     ANTIMICROBIAL_YAKKO_PREFIXES = %w[61 622 624].freeze
     ANTIMICROBIAL_CATEGORIES = %w[none notify approve].freeze
     DDD_UNITS = %w[g mg MU].freeze
-    # 採用区分。unset は区分を決めていない薬(施設設定で採用外として扱うかを選ぶ)。
-    ADOPTION_CATEGORIES = %w[unset adopted provisional outpatient_only not_adopted].freeze
-    # 調剤の場所(internal: 院内、external: 院外)ごとの、採用薬として候補に出す採用区分。
-    ADOPTED_CATEGORIES = {
-      "internal" => %w[adopted provisional],
-      "external" => %w[adopted provisional outpatient_only]
-    }.freeze
     # 診療科コード(SS-MIX2 の 2〜3 桁。院内で足した科は英字を含む)。
     DEPARTMENT_CODE = { pattern: /\A[0-9A-Z]{2,3}\z/, label: "診療科コード", strict: true }.freeze
 
@@ -68,19 +61,13 @@ module Master
         default: ->(_medicine) {},
         applicable: ->(medicine) { antimicrobial?(medicine) }
       },
-      # 院内の採用区分。採用外を院内で処方・注射したとき、院外専用を院外処方以外で処方したときに警告する。
-      "adoption" => {
-        label: "採用区分",
-        type: "enum",
-        options: [
-          { value: "unset", label: "-" },
-          { value: "adopted", label: "採用" },
-          { value: "provisional", label: "仮採用" },
-          { value: "outpatient_only", label: "院外専用" },
-          { value: "not_adopted", label: "採用外" }
-        ],
-        shape: { enum: ADOPTION_CATEGORIES },
-        default: ->(_medicine) { "unset" }
+      # 院内採用薬。院内で調剤するオーダー(入院・外来の院内処方・注射)に採用薬でない薬を使うと警告する
+      # (施設設定で有効にする)。院外処方は採用を問わない。
+      "adopted" => {
+        label: "院内採用",
+        type: "boolean",
+        shape: :boolean,
+        default: ->(_medicine) { false }
       },
       # 粉砕できない薬(徐放錠・腸溶錠など)。調剤指示の粉砕と照合する。
       "no_crush" => {

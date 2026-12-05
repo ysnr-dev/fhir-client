@@ -64,7 +64,7 @@ export function useMedicationWarnings(args: {
   excludeOrderId?: string;
   /** 継続して処方に起こしている最中の持参薬。 */
   excludeBroughtIds?: string[];
-  /** 調剤の場所(採用区分の照合)。null なら採用外・院外専用を見ない。 */
+  /** 調剤の場所(採用区分の照合)。院内のときだけ院内採用薬かを見る。 */
   dispensing?: Dispensing;
   /** 依頼科(診療科 Organization.id)。処方できる診療科と照合する。 */
   departmentId?: string;
@@ -150,7 +150,7 @@ export function useMedicationWarnings(args: {
       dispensing,
       departmentCode: orderDepartmentCode,
       departmentNames,
-      unsetAsNotAdopted: checkSettings.unset_adoption_as_not_adopted,
+      checkAdoption: checkSettings.check_adoption,
       categoryDaysLimit: category && categoryDays > 0 ? { label: category.display, days: categoryDays } : null,
     });
     return base.map((rp, i) =>
@@ -167,7 +167,7 @@ export function useMedicationWarnings(args: {
     dispensing,
     orderDepartmentCode,
     departmentNames,
-    checkSettings.unset_adoption_as_not_adopted,
+    checkSettings.check_adoption,
     category,
     categoryDays,
     startDate,

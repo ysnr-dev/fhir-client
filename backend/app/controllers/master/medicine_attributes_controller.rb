@@ -37,7 +37,7 @@ module Master
       render json: row(@record, Master::Medicine.find_by(medicine_code: @record.medicine_code))
     end
 
-    # 採用区分の一括取込(CSV)。
+    # 院内採用薬の一括取込(CSV)。
     def import_adoption
       return render json: { error: "file is required" }, status: :unprocessable_content if params[:file].blank?
 

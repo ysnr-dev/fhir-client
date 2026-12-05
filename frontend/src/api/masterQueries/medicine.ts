@@ -50,7 +50,7 @@ export function useMedicineSearch(
   dosageForm?: string,
   contrastMedium?: boolean,
   generic?: boolean,
-  adoptedFor?: "internal" | "external",
+  adopted?: boolean,
   availableOn?: string,
 ) {
   return useQuery({
@@ -62,7 +62,7 @@ export function useMedicineSearch(
       dosageForm ?? "",
       contrastMedium ? "contrast" : "",
       generic ? "generic" : "",
-      adoptedFor ?? "",
+      adopted ? "adopted" : "",
       availableOn ?? "",
       page,
     ],
@@ -73,7 +73,7 @@ export function useMedicineSearch(
         dosage_form: dosageForm || undefined,
         contrast_medium: contrastMedium || undefined,
         generic: generic || undefined,
-        adopted_for: adoptedFor,
+        adopted: adopted || undefined,
         available_on: availableOn || undefined,
         page,
         per: MASTER_SEARCH_PER,

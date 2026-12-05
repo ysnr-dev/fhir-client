@@ -1260,7 +1260,7 @@ export function InjectionForm({
           onSelect={handleMedicineSelect}
           onClose={() => setModal(null)}
           formularyPick={{ dosageForm: "4" }}
-          adoptedFor="internal"
+          adoptedPick
           availableOn={values.startDate || today()}
         />
       )}

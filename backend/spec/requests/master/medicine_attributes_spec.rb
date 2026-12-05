@@ -16,8 +16,8 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
 
   # ロット管理以外の項目の既定(行が無い・設定していない薬)。
   let(:other_defaults) do
-    { "antimicrobial_category" => "none", "ddd" => nil, "adoption" => "unset", "no_crush" => false, "no_split" => false,
-      "departments" => [] }
+    { "antimicrobial_category" => "none", "ddd" => nil, "adopted" => false,
+      "no_crush" => false, "no_split" => false, "departments" => [] }
   end
 
   describe "GET /master/medicine_attributes/lookup" do
@@ -51,7 +51,7 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
       get "/master/medicine_attributes", params: { default: "true" }
 
       expect(body["definitions"].map { |d| d.values_at("key", "type") }).to eq([
-        %w[lot_required boolean], %w[antimicrobial_category enum], %w[ddd quantity], %w[adoption enum],
+        %w[lot_required boolean], %w[antimicrobial_category enum], %w[ddd quantity], %w[adopted boolean],
         %w[no_crush boolean], %w[no_split boolean], %w[departments departments]
       ])
       expect(body["definitions"][1]["options"].map { |o| o["value"] }).to eq(%w[none notify approve])
@@ -99,8 +99,8 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
       expect(response).to have_http_status(:created)
       expect(body["effective"]).to include("antimicrobial_category" => "approve", "ddd" => { "value" => 3.0, "unit" => "g" })
       expect(body["applicable"]).to eq("lot_required" => true, "antimicrobial_category" => true, "ddd" => true,
-                                       "adoption" => true, "no_crush" => false, "no_split" => false,
-                                       "departments" => true)
+                                       "adopted" => true,
+                                       "no_crush" => false, "no_split" => false, "departments" => true)
     end
 
     it "抗菌薬でない薬に特定抗菌薬の区分を保存すると 422" do
@@ -132,13 +132,13 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
 
     it "処方できる診療科は科コードの並びで、空の並びは保存しない" do
       post "/master/medicine_attributes",
-           params: { medicine_code: "620000003", settings: { departments: %w[01 13], adoption: "adopted" } }, as: :json
+           params: { medicine_code: "620000003", settings: { departments: %w[01 13], adopted: true } }, as: :json
       expect(response).to have_http_status(:created)
-      expect(body["effective"]).to include("departments" => %w[01 13], "adoption" => "adopted")
+      expect(body["effective"]).to include("departments" => %w[01 13], "adopted" => true)
 
-      patch "/master/medicine_attributes/#{body['id']}", params: { settings: { departments: [], adoption: "adopted" } },
+      patch "/master/medicine_attributes/#{body['id']}", params: { settings: { departments: [], adopted: true } },
                                                          as: :json
-      expect(body["settings"]).to eq("adoption" => "adopted")
+      expect(body["settings"]).to eq("adopted" => true)
 
       post "/master/medicine_attributes", params: { medicine_code: "620000001", settings: { departments: ["内科"] } },
                                           as: :json
@@ -151,22 +151,22 @@ RSpec.describe "Master::MedicineAttributes", type: :request do
       Rack::Test::UploadedFile.new(StringIO.new(text.encode(encoding)), "text/csv", original_filename: "adoption.csv")
     end
 
-    it "表示名か値で採用区分を書き、ほかの項目は残す。医薬品マスタに無いコードは数えて飛ばす" do
+    it "載っている薬を院内採用にし、ほかの項目は残す。医薬品マスタに無いコードは数えて飛ばす" do
       Master::MedicineAttribute.create!(medicine_code: "620000002", settings: { "lot_required" => false })
 
       post "/master/medicine_attributes/import_adoption",
-           params: { file: csv_file("医薬品コード,採用区分\n620000002,採用\n620000003,outpatient_only\n999,採用\n",
+           params: { file: csv_file("医薬品コード,名称\n620000002,ビームゲン\n620000003,生食\n999,不明\n",
                                     encoding: "Windows-31J") }
 
       expect(body).to eq("imported" => 2, "skipped" => 1)
       expect(Master::MedicineAttribute.find_by(medicine_code: "620000002").settings)
-        .to eq("lot_required" => false, "adoption" => "adopted")
-      expect(Master::MedicineAttribute.find_by(medicine_code: "620000003").settings).to eq("adoption" => "outpatient_only")
+        .to eq("lot_required" => false, "adopted" => true)
+      expect(Master::MedicineAttribute.find_by(medicine_code: "620000003").settings).to eq("adopted" => true)
     end
 
-    it "読めない区分は 422 で、何も書かない" do
+    it "医薬品コードの無い行は 422 で、何も書かない" do
       post "/master/medicine_attributes/import_adoption",
-           params: { file: csv_file("\uFEFFコード,区分\n620000002,採用\n620000003,常備\n") }
+           params: { file: csv_file("\uFEFF医薬品コード,名称\n620000002,ビームゲン\n,生食\n") }
 
       expect(response).to have_http_status(:unprocessable_content)
       expect(body["error"]).to include("row 3")

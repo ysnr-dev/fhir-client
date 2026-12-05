@@ -1187,7 +1187,7 @@ export function PrescriptionForm({
           onClose={() => setModal(null)}
           allowGeneric={allowGeneric}
           formularyPick={{}}
-          adoptedFor={prescriptionDispensing(values.setting, values.category)}
+          adoptedPick={prescriptionDispensing(values.setting, values.category) === "internal"}
           promisedPick={{ onSelect: handlePromisedSelect }}
           availableOn={values.startDate || today()}
         />
