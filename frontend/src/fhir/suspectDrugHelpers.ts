@@ -9,10 +9,11 @@ import {
 import { orderProblem } from "./conditionHelpers";
 import { groupInjectionByRp } from "./injectionHelpers";
 import { doseText, groupByRp, hasDoseDays } from "./prescriptionHelpers";
+import { regimenOrderOf } from "./regimenOrderHelpers";
 import { orderDay } from "./shared";
 
-// 有害事象の被疑薬の候補(docs/safety-report-design.md §2.4)。患者の処方・注射を「薬剤ごとの
-// 投与期間」にまとめ、発現日の前に使っていたものを候補にする。同じ薬が続けて出ていれば 1 つの期間に
+// 有害事象の被疑薬の候補(docs/safety-report-design.md §2.4)。患者の処方・注射(化学療法の日オーダーを除く)を
+// 「薬剤ごとの投与期間」にまとめ、発現日の前に使っていたものを候補にする。同じ薬が続けて出ていれば 1 つの期間に
 // つなぎ、参照する薬剤(MedicationRequest)は発現日までで最後のものにする。
 
 /** 発現日からこの日数より前に終わった薬剤は候補にしない。 */
@@ -56,7 +57,8 @@ function injectionIntervals(data: ChartMedicationOrders): DrugInterval[] {
   const byOrderId = medicationRequestsByOrderId(data.medicationRequests);
   return activeOrders(data.orders, data.tasks).flatMap((order) => {
     const day = orderDay(order);
-    if (!order.id || !day) return [];
+    // 化学療法の日オーダーは除く(レジメンの有害事象は化学療法タブの記録で書く)。
+    if (!order.id || !day || regimenOrderOf(order)) return [];
     const reason = orderProblem(order)?.display ?? "";
     return (byOrderId.get(order.id) ?? []).flatMap((request): DrugInterval[] => {
       const [rp] = groupInjectionByRp([request]);

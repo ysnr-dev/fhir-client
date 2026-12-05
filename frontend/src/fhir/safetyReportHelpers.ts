@@ -1,5 +1,10 @@
 import { addDays, localDay } from "../lib/dates";
-import { adverseEventTreatmentLabel, parseAdverseEvent, type AdverseEventRecord } from "./adverseEventHelpers";
+import {
+  adverseEventTreatmentLabel,
+  parseAdverseEvent,
+  type AdverseEventRecord,
+  type TreatmentType,
+} from "./adverseEventHelpers";
 import { responseAnswer, templateRecordState, type TemplateRecordState } from "./conditionTemplateHelpers";
 import { plainAnswerText } from "./questionnaireResponseHelpers";
 
@@ -57,11 +62,13 @@ export function safetyReportStateOf(response: fhir4.QuestionnaireResponse | unde
 }
 
 /**
- * 報告の候補にする記録。放射線治療の有害事象は医薬品によるものではないので除く
- * (化学療法と、造影剤を使う放射線検査の記録が候補)。
+ * 報告の候補にする記録。医薬品による有害事象(化学療法、造影剤を使う放射線検査、原因が薬剤の記録)だけ。
+ * 放射線治療・部門オーダー(処置・手術・輸血など)・その他を原因にした記録は除く。
  */
+const SAFETY_REPORT_TREATMENT_TYPES: readonly TreatmentType[] = ["chemo-regimen", "rad", "medication"];
+
 export function isSafetyReportCandidate(record: AdverseEventRecord): boolean {
-  return record.treatmentType !== "radiotherapy";
+  return SAFETY_REPORT_TREATMENT_TYPES.includes(record.treatmentType);
 }
 
 export interface SafetyReportRow {

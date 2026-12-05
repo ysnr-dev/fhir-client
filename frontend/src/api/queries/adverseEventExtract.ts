@@ -1,4 +1,5 @@
 import { ADVERSE_EVENT_CATEGORY, type TreatmentType } from "../../fhir/adverseEventHelpers";
+import { causeOrderTypeCodes } from "../../fhir/causeOrderHelpers";
 import { INJECTION_ORDER_TYPE } from "../../fhir/injectionHelpers";
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
 import { PRESCRIPTION_ORDER_TYPE } from "../../fhir/prescriptionHelpers";
@@ -6,7 +7,8 @@ import { fetchMissingPatients, searchExtractRecords, subjectIdOf, useRecordExtra
 
 // 有害事象の抽出(docs/data-extract-design.md §12)。有害事象の Observation を発現日(effectivePeriod.start)の
 // 期間で引く。治療の種別は原因の治療のヘッダ(basedOn)の order-type を、用語は code.text の完全一致で上流が絞る。
-// 薬剤の有害事象は被疑薬の処方・注射のヘッダを指すので、種別「薬剤」はその 2 つの order-type で引く。
+// 右ペインで登録する有害事象は、原因が薬剤なら被疑薬の処方・注射のヘッダを、部門オーダーならそのヘッダを指すので
+// その order-type で引く。原因が「その他」の記録は何も指さないので `based-on:missing=true` で引く。
 
 export interface AdverseEventExtractCriteria {
   from: string;
@@ -18,7 +20,9 @@ export interface AdverseEventExtractCriteria {
 }
 
 function orderTypesOf(type: TreatmentType): string[] {
-  return type === "medication" ? [PRESCRIPTION_ORDER_TYPE.code, INJECTION_ORDER_TYPE.code] : [type];
+  if (type === "medication") return [PRESCRIPTION_ORDER_TYPE.code, INJECTION_ORDER_TYPE.code];
+  if (type === "order") return causeOrderTypeCodes();
+  return [type];
 }
 
 export interface AdverseEventExtractResult {
@@ -37,7 +41,9 @@ export async function fetchAdverseEventExtract(
   if (criteria.from) params.append("date", `ge${criteria.from}`);
   if (criteria.to) params.append("date", `le${criteria.to}`);
   params.set("status:not", "entered-in-error,cancelled");
-  if (criteria.treatmentType) {
+  if (criteria.treatmentType === "other") {
+    params.set("based-on:missing", "true");
+  } else if (criteria.treatmentType) {
     params.set(
       "based-on.category",
       orderTypesOf(criteria.treatmentType)

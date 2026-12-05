@@ -286,8 +286,8 @@ RSpec.describe "Master::ExtractQueries", type: :request do
       expect(response).to have_http_status(:unprocessable_content)
     end
 
-    it "有害事象の治療の種別は放射線検査・薬剤も保存でき、知らない種別は弾く" do
-      %w[rad medication].each do |type|
+    it "有害事象の治療の種別は放射線検査・薬剤・部門オーダー・その他も保存でき、知らない種別は弾く" do
+      %w[rad medication order other].each do |type|
         create_record("adverse", { "treatment_type" => type }, name: "有害事象 #{type}")
         expect(response).to have_http_status(:created), "#{type}: #{response.body}"
       end

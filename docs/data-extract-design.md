@@ -310,15 +310,16 @@ Observation に `value-quantity`(数値の比較。prefix eq ne ge le gt lt、�
 basedOn=原因の治療のヘッダ)を表と CSV にする。設定は保存しない。
 
 - **取得**(`api/queries/adverseEventExtract.ts`): `Observation?category=adverse-event&date=ge…&date=le…
-  &status:not=entered-in-error,cancelled[&based-on.category=order-type|<chemo-regimen|radiotherapy|rad>][&code:exact=<用語,…>]
+  &status:not=entered-in-error,cancelled[&based-on.category=order-type|<種別>|based-on:missing=true][&code:exact=<用語,…>]
   &_include=Observation:subject&_sort=-date` を strict で `searchAllPages`。患者の絞り込みは §8 と同じ。
   - 期間は発現日。上流の Observation の `date` は `effectiveDateTime` に加えて `effectivePeriod.start` も索引する
     (2026-10-08。既存の記録は migration `20261008000001` で backfill)。**本番は fhir-server を先にデプロイする**
     (旧版だと有害事象が `date` に載らず、0 件になる)。
   - 治療の種別は原因の治療のヘッダの order-type をチェーンで引く。`basedOn` を持たない古い化学療法の記録
     (`regimen-order` 拡張だけを持つ)は種別を選ぶと当たらない。
-    種別「薬剤」(処方・注射の薬剤の有害事象。`docs/safety-report-design.md` §2.4)は、記録が被疑薬の処方・注射のヘッダを指すので、
-    `order-type|prescription,order-type|injection` のカンマ OR で引く。
+    右ペインで登録する有害事象(`docs/safety-report-design.md` §2.4)の種別「薬剤」は、記録が被疑薬の処方・注射のヘッダを指すので
+    `order-type|prescription,order-type|injection`、「部門オーダー」は原因に選べるオーダー種別のカンマ OR で引く。「その他」は何も指さないので
+    `based-on:missing=true` で引く(`basedOn` を持たない古い化学療法の記録も当たる)。
   - 用語は CTCAE 用語マスタ(`CtcaeTermSearchModal`)から選び、code.text の完全一致(`code:exact`)で引く。
     記録の用語は自由記述なので、マスタの和名と違う書き方の記録は当たらない。
 - **行**(`fhir/adverseEventExtractHelpers.ts`):

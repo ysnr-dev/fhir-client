@@ -1,5 +1,10 @@
 import { diffDays } from "../lib/dates";
-import { parseAdverseEvent, type AdverseEventRecord, type TreatmentType } from "./adverseEventHelpers";
+import {
+  adverseEventTreatmentLabel,
+  parseAdverseEvent,
+  type AdverseEventRecord,
+  type TreatmentType,
+} from "./adverseEventHelpers";
 import {
   patientColumnLabel,
   patientColumnsOf,
@@ -23,6 +28,8 @@ export const TREATMENT_TYPE_OPTIONS: { value: TreatmentType; label: string }[] =
   { value: "radiotherapy", label: "放射線治療" },
   { value: "rad", label: "放射線検査" },
   { value: "medication", label: "薬剤" },
+  { value: "order", label: "部門オーダー" },
+  { value: "other", label: "その他" },
 ];
 
 function treatmentTypeLabel(type: TreatmentType): string {
@@ -75,7 +82,7 @@ export function adverseEventExtractTable(
           record.resolved || "継続中",
           record.resolved ? String(diffDays(record.onset, record.resolved) + 1) : "",
           treatmentTypeLabel(record.treatmentType),
-          record.treatmentName,
+          adverseEventTreatmentLabel({ ...record, cycle: undefined }),
           record.cycle === undefined ? "" : String(record.cycle),
           record.term,
           String(record.grade),
@@ -106,7 +113,7 @@ export function adverseEventExtractTable(
       firstOnset,
       cells: [
         treatmentTypeLabel(record.treatmentType),
-        record.treatmentName,
+        adverseEventTreatmentLabel({ ...record, cycle: undefined }),
         firstOnset,
         String(items.length),
         String(maxGrade(items)),

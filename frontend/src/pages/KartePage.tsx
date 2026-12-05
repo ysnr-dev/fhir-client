@@ -106,6 +106,7 @@ import {
 import { pendingExamOrderLabels } from "../fhir/outpatientOrderProgressHelpers";
 import { displayName } from "../fhir/patientHelpers";
 import { isDateOnly, localDay, nowFhirDateTime, today } from "../lib/dates";
+import { isAdverseEventCause } from "../fhir/adverseEventHelpers";
 import { useKarteTimelineFeed } from "../hooks/useKarteTimelineFeed";
 import { useKarteReturnTo } from "../returnTo";
 import {
@@ -909,10 +910,10 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
     // パス評価はパスタブの日めくりでその病日を開く(記載はそこから評価で書き直す)。
     else if (item.kind === "pathway-evaluation") openPathwayDayRef.current(item.evaluation.applyId, item.evaluation.eventId);
     // 有害事象は治療の側の記録のモーダル(そのクール・その治療処方の一覧と編集)で直す。
-    // 薬剤の有害事象は治療を持たないので、登録と同じ右ペインで直す。
+    // 右ペインで登録した有害事象(原因が薬剤・オーダー・その他)は、登録と同じ右ペインで直す。
     else if (item.kind === "adverse-event") {
       const { record } = item;
-      if (record.treatmentType === "medication") openForm({ kind: "adverse-event-edit", observationId: record.id });
+      if (isAdverseEventCause(record.treatmentType)) openForm({ kind: "adverse-event-edit", observationId: record.id });
       else {
         setTreatmentRecord(
           record.treatmentType === "radiotherapy"

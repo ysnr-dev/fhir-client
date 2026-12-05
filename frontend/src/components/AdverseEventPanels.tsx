@@ -1,17 +1,24 @@
 import { useState } from "react";
 import { useAdverseEvent, useDeleteAdverseEvent, useSaveAdverseEvent } from "../api/queries";
 import {
+  ADVERSE_EVENT_CAUSE_OPTIONS,
   MAX_SUSPECT_DRUGS,
   adverseEventLabel,
   buildAdverseEvent,
   emptyAdverseEventForm,
   formValuesOf,
+  isAdverseEventCause,
   medicationAdverseEventRef,
+  orderAdverseEventRef,
+  otherAdverseEventRef,
   suspectDrugPeriod,
   validateAdverseEvent,
   validateSuspectDrugs,
+  type AdverseEventCause,
   type AdverseEventFormValues,
   type AdverseEventRecord,
+  type AdverseEventRef,
+  type CauseOrder,
   type SuspectDrug,
 } from "../fhir/adverseEventHelpers";
 import { isPatientMismatch } from "../fhir/patientHelpers";
@@ -19,13 +26,14 @@ import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { useValidationError } from "../hooks/useValidationError";
 import { today } from "../lib/dates";
 import { AdverseEventFields } from "./AdverseEventFields";
+import { CauseOrderPickerModal } from "./CauseOrderPickerModal";
 import { ErrorBanner } from "./ErrorBanner";
 import { TrashIcon } from "./icons/TrashIcon";
 import { SuspectDrugPickerModal } from "./SuspectDrugPickerModal";
 
-// 薬剤(処方・注射)の有害事象の登録・編集(カルテ右ペイン。docs/safety-report-design.md §2.4)。
-// 化学療法・放射線治療・放射線検査の有害事象は治療の側の記録のモーダルで書き、ここでは治療に紐づかない
-// 薬剤の副作用を、被疑薬(患者の処方・注射から選ぶ)とともに記録する。
+// 有害事象の登録・編集(カルテ右ペイン。docs/safety-report-design.md §2.4)。化学療法・放射線治療・放射線検査の
+// 有害事象は治療の側の記録のモーダルで書き、ここではそれ以外を原因とともに記録する。原因は薬剤(被疑薬を患者の
+// 処方・注射から選ぶ)・オーダー(処置・手術・輸血などを患者のオーダーから選ぶ)・その他(自由記載。空なら原因不明)。
 
 export function AdverseEventCreatePanel({ patientId, onSaved }: { patientId: string; onSaved: () => void }) {
   return <AdverseEventForm patientId={patientId} onSaved={onSaved} />;
@@ -75,21 +83,40 @@ function AdverseEventForm({
   const [values, setValues] = useState<AdverseEventFormValues>(() =>
     record ? formValuesOf(record) : emptyAdverseEventForm(today()),
   );
+  const [cause, setCause] = useState<AdverseEventCause>(() =>
+    record && isAdverseEventCause(record.treatmentType) ? record.treatmentType : "medication",
+  );
   const [drugs, setDrugs] = useState<SuspectDrug[]>(() => record?.suspectDrugs ?? []);
-  const [picking, setPicking] = useState(false);
+  const [causeOrder, setCauseOrder] = useState<CauseOrder | undefined>(() => record?.causeOrder);
+  const [otherCause, setOtherCause] = useState(() =>
+    record?.treatmentType === "other" ? record.treatmentName : "",
+  );
+  const [picking, setPicking] = useState<"drug" | "order" | null>(null);
   const pending = save.isPending || remove.isPending;
 
   function update<K extends keyof AdverseEventFormValues>(key: K, value: AdverseEventFormValues[K]) {
     setValues((v) => ({ ...v, [key]: value }));
   }
 
+  function causeError(): string | null {
+    if (cause === "medication") return validateSuspectDrugs(drugs);
+    if (cause === "order") return causeOrder ? null : "原因のオーダーを選んでください";
+    return null;
+  }
+
+  function causeRef(): AdverseEventRef {
+    if (cause === "medication") return medicationAdverseEventRef(drugs);
+    if (cause === "order" && causeOrder) return orderAdverseEventRef(causeOrder);
+    return otherAdverseEventRef(otherCause);
+  }
+
   function handleSubmit() {
-    const message = validateAdverseEvent(values) ?? validateSuspectDrugs(drugs);
+    const message = validateAdverseEvent(values) ?? causeError();
     setValidationError(message);
     if (message) return;
     save.mutate(
       // 編集では元の記録者を残す(編集した人で上書きしない)。新規は保存時に入る。
-      buildAdverseEvent(values, patientId, medicationAdverseEventRef(drugs), record?.id, record?.performer),
+      buildAdverseEvent(values, patientId, causeRef(), record?.id, record?.performer),
       { onSuccess: onSaved },
     );
   }
@@ -115,52 +142,120 @@ function AdverseEventForm({
       </fieldset>
 
       <fieldset className="regimen-apply__fields">
-        <legend>被疑薬</legend>
-        <ul className="regimen-adverse__list">
-          {drugs.map((drug) => (
-            <li key={drug.requestId} className="regimen-adverse__item">
-              <span className="regimen-adverse__term">{drug.name}</span>
-              <span className="regimen-adverse__period">{suspectDrugPeriod(drug)}</span>
-              <span className="regimen-adverse__actions">
-                <button
-                  type="button"
-                  className="rp-card__icon-button"
-                  title={`${drug.name}を削除`}
-                  aria-label={`${drug.name}を削除`}
-                  onClick={() => setDrugs((list) => list.filter((d) => d.requestId !== drug.requestId))}
-                >
-                  <TrashIcon />
-                </button>
-              </span>
-              <span className="regimen-adverse__meta">
-                {[drug.route, drug.dose, drug.reason].filter(Boolean).join(" ・ ")}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <div className="lab-order-item__actions">
-          <button
-            type="button"
-            className="rp-card__compact-button"
-            // 候補は発現日の前に使っていた薬剤なので、発現日が無いと引けない。
-            disabled={!values.onset || drugs.length >= MAX_SUSPECT_DRUGS}
-            onClick={() => setPicking(true)}
-          >
-            追加
-          </button>
+        <legend>原因</legend>
+        <div className="lab-order-item__fields">
+          <label>
+            種別
+            <select value={cause} onChange={(e) => setCause(e.target.value as AdverseEventCause)}>
+              {ADVERSE_EVENT_CAUSE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {cause === "other" && (
+            <label className="regimen-apply__reason">
+              原因
+              <input type="text" value={otherCause} onChange={(e) => setOtherCause(e.target.value)} />
+            </label>
+          )}
         </div>
+
+        {cause === "medication" && (
+          <>
+            <ul className="regimen-adverse__list">
+              {drugs.map((drug) => (
+                <li key={drug.requestId} className="regimen-adverse__item">
+                  <span className="regimen-adverse__term">{drug.name}</span>
+                  <span className="regimen-adverse__period">{suspectDrugPeriod(drug)}</span>
+                  <span className="regimen-adverse__actions">
+                    <button
+                      type="button"
+                      className="rp-card__icon-button"
+                      title={`${drug.name}を削除`}
+                      aria-label={`${drug.name}を削除`}
+                      onClick={() => setDrugs((list) => list.filter((d) => d.requestId !== drug.requestId))}
+                    >
+                      <TrashIcon />
+                    </button>
+                  </span>
+                  <span className="regimen-adverse__meta">
+                    {[drug.route, drug.dose, drug.reason].filter(Boolean).join(" ・ ")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="lab-order-item__actions">
+              <button
+                type="button"
+                className="rp-card__compact-button"
+                // 候補は発現日の前に使っていた薬剤なので、発現日が無いと引けない。
+                disabled={!values.onset || drugs.length >= MAX_SUSPECT_DRUGS}
+                onClick={() => setPicking("drug")}
+              >
+                被疑薬追加
+              </button>
+            </div>
+          </>
+        )}
+
+        {cause === "order" && (
+          <>
+            {causeOrder && (
+              <ul className="regimen-adverse__list">
+                <li className="regimen-adverse__item">
+                  <span className="regimen-adverse__term">{causeOrder.name}</span>
+                  <span className="regimen-adverse__period">{causeOrder.date}</span>
+                  <span className="regimen-adverse__actions">
+                    <button
+                      type="button"
+                      className="rp-card__icon-button"
+                      title={`${causeOrder.name}を削除`}
+                      aria-label={`${causeOrder.name}を削除`}
+                      onClick={() => setCauseOrder(undefined)}
+                    >
+                      <TrashIcon />
+                    </button>
+                  </span>
+                </li>
+              </ul>
+            )}
+            <div className="lab-order-item__actions">
+              <button
+                type="button"
+                className="rp-card__compact-button"
+                disabled={!values.onset}
+                onClick={() => setPicking("order")}
+              >
+                オーダー選択
+              </button>
+            </div>
+          </>
+        )}
       </fieldset>
 
-      {picking && (
+      {picking === "drug" && (
         <SuspectDrugPickerModal
           patientId={patientId}
           onset={values.onset}
           selected={drugs}
           onSelect={(drug) => {
             setDrugs((list) => [...list, drug]);
-            setPicking(false);
+            setPicking(null);
           }}
-          onClose={() => setPicking(false)}
+          onClose={() => setPicking(null)}
+        />
+      )}
+      {picking === "order" && (
+        <CauseOrderPickerModal
+          patientId={patientId}
+          onset={values.onset}
+          onSelect={(order) => {
+            setCauseOrder(order);
+            setPicking(null);
+          }}
+          onClose={() => setPicking(null)}
         />
       )}
 

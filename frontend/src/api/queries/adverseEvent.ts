@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { OrderActivity } from "../../fhir/provenanceHelpers";
 import { completeRegimenEntry, holdRegimenEntry, type RegimenDayOrder } from "../../fhir/regimenOrderHelpers";
+import { causeOrderCandidates, causeOrderRange, causeOrderTypeCodes } from "../../fhir/causeOrderHelpers";
+import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
 import { suspectDrugCandidates, SUSPECT_DRUG_LOOKBACK_DAYS } from "../../fhir/suspectDrugHelpers";
 import { addDays, today } from "../../lib/dates";
 import { deleteResource, postBundle, readResource, searchResource } from "../fhirClient";
@@ -14,7 +16,7 @@ import {
   pendingRegimenOrders,
   regimenDayEntries,
 } from "./regimen";
-import { resourcesOfType } from "./core";
+import { resourcesOfType, searchAllPages } from "./core";
 import { invalidateOrderDependents, postOrderDeleteBundle } from "./orderDelete";
 
 // ---- 有害事象(CTCAE Grade。§7.6 C-3) ----
@@ -94,6 +96,34 @@ export function useSuspectDrugCandidates(patientId: string | undefined, onset: s
     error: prescriptions.error ?? injections.error,
     truncated: Boolean(prescriptions.data?.truncated || injections.data?.truncated),
   };
+}
+
+/** 原因に選ぶ部門オーダーの候補(発現日の 30 日前から発現日までのオーダー。中止を除く)。 */
+export function useCauseOrderCandidates(patientId: string | undefined, onset: string) {
+  return useQuery({
+    queryKey: ["ServiceRequest", "search", "adverse-event-cause", patientId, onset],
+    queryFn: async () => {
+      const { from, to } = causeOrderRange(onset);
+      const params = new URLSearchParams();
+      params.set("patient", `Patient/${patientId}`);
+      params.set("category", causeOrderTypeCodes().map((code) => `${ORDER_TYPE_SYSTEM}|${code}`).join(","));
+      params.append("occurrence", `ge${from}`);
+      params.append("occurrence", `le${to}`);
+      params.set("status:not", "revoked,entered-in-error");
+      params.append("_revinclude", "ServiceRequest:based-on");
+      params.set("_sort", "-occurrence");
+      const { matches, bundles, truncated } = await searchAllPages<fhir4.ServiceRequest>("ServiceRequest", params, {
+        page: 200,
+        maxPages: 2,
+      });
+      const ids = new Set(matches.map((header) => header.id));
+      const items = bundles
+        .flatMap((bundle) => resourcesOfType<fhir4.ServiceRequest>(bundle, "ServiceRequest"))
+        .filter((sr) => !ids.has(sr.id));
+      return { candidates: causeOrderCandidates(matches, items), truncated };
+    },
+    enabled: Boolean(patientId && onset),
+  });
 }
 
 function invalidateAdverseEvents(queryClient: ReturnType<typeof useQueryClient>, id?: string) {

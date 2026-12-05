@@ -19,7 +19,8 @@ PMDA へ報告する(医薬品医療機器等法 第 68 条の 10 第 2 項、�
 
 - 有害事象の記録を発現日の期間で並べ、報告の状況を見る一覧(届出・症例登録 > 安全性情報報告、`/safety-reports`)
 - 一覧の行からカルテの右ペインで報告書(テンプレート回答)を書き始める。回答は `partOf` で有害事象の記録を指す
-- 治療に紐づかない薬剤(処方・注射)の有害事象の記録。カルテの右ペインの「有害事象」で、被疑薬を患者の処方・注射から選んで登録する(§2.4)
+- 治療に紐づかない有害事象の記録。カルテの右ペインの「有害事象」で、原因(薬剤・オーダー・その他)とともに登録する。
+  薬剤なら被疑薬を患者の処方・注射から選ぶ(§2.4)
 - 有害事象の記録を持たない副作用(院外で出た薬・市販薬など)の報告書。カルテのテンプレート登録から書き、一覧に報告書だけの行で出る
 - 医薬品安全性情報報告書のテンプレートと、初期値変数「有害事象」
 - 報告済の回答の項目順 CSV
@@ -68,27 +69,38 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 
 ［設計］`facility_settings.safety_report = { "template": "<url>" }`(既定は標準テンプレートの url)。
 
-### 2.4 薬剤の有害事象(被疑薬)
+### 2.4 右ペインで登録する有害事象(原因・被疑薬)
 
-［設計］治療(レジメン適用・治療処方・放射線検査)に付かない、処方・注射の薬剤による副作用は、有害事象の記録の種別 `medication` で持つ。
-用語・Grade・発現日・回復日・対処は治療の記録と同じで、原因の治療の代わりに**被疑薬**(1〜3 剤。報告書の被疑薬の枠の数)を持つ。
+［設計］治療(レジメン適用・治療処方・放射線検査)に付かない有害事象は、カルテの右ペインで登録し、**原因**を 3 つから選ぶ。
+用語・Grade・発現日・回復日・対処は治療の記録と同じ。
+
+| 原因 | `treatment-context` の `type` | 原因として持つもの | `basedOn` |
+|---|---|---|---|
+| 薬剤 | `medication` | **被疑薬**(1〜3 剤。報告書の被疑薬の枠の数)。`name` は販売名を「、」でつないだもの | 被疑薬の処方・注射のヘッダと、被疑薬の薬剤(MedicationRequest)。ヘッダが先 |
+| オーダー | `order` | 部門オーダー 1 件。`name` は種別と項目(「輸血 赤血球液-LR「日赤」2単位」)、`orderType`(order-type のコード)・`date`(オーダーの日付) | そのオーダーのヘッダ |
+| その他 | `other` | `name` に自由記載の原因(院外の薬・医療機器・原因不明など)。空なら表示は「原因不明」 | 持たない |
 
 | 要素 | 値 |
 |---|---|
-| extension `treatment-context` | `type` = `medication`、`name` = 被疑薬の販売名を「、」でつないだもの |
-| extension `adverse-event-suspect-drug`(被疑薬 1 剤で 1 つ) | `request`(MedicationRequest への参照)・`order`(処方・注射のヘッダ)・`orderType`(`prescription` / `injection`)と、販売名 `name`・投与経路 `route`・投与量 `dose`・投与開始日 `start`・終了日 `end`・使用理由 `reason` の写し |
-| `basedOn` | 被疑薬の処方・注射のヘッダ(ServiceRequest)と、被疑薬の薬剤(MedicationRequest)。ヘッダを先に置く |
+| extension `adverse-event-suspect-drug`(被疑薬 1 剤で 1 つ。原因が薬剤のときだけ) | `request`(MedicationRequest への参照)・`order`(処方・注射のヘッダ)・`orderType`(`prescription` / `injection`)と、販売名 `name`・投与経路 `route`・投与量 `dose`・投与開始日 `start`・終了日 `end`・使用理由 `reason` の写し |
 
 - ［事実］`Observation.basedOn` は MedicationRequest を指せる(R4)。上流の `based-on` 検索は ServiceRequest を引くので、ヘッダも並べておくと
-  `based-on=ServiceRequest/<id>` と `based-on.category=`(データ抽出の治療の種別)がそのまま効く。上流の変更は要らない。
+  `based-on=ServiceRequest/<id>` と `based-on.category=`(データ抽出の治療の種別)がそのまま効く。原因が「その他」の記録は
+  `based-on:missing=true` で引ける(上流で確認済み)。上流の変更は要らない。
 - ［設計］登録・編集はカルテの右ペイン(登録メニュー「有害事象」、`components/AdverseEventPanels.tsx`)。カードの「編集」も同じフォームを開き、
   削除もそこで行う。プロファイルの「回復」は治療の記録と共通。
-- ［設計］被疑薬の候補(`fhir/suspectDrugHelpers.ts`)は、発現日の 30 日前から今日までの処方・注射(中止を除く)を薬剤ごとの投与期間にまとめたもの。
+- ［設計］被疑薬の候補(`fhir/suspectDrugHelpers.ts`)は、発現日の 30 日前から今日までの処方・注射(中止と化学療法の日オーダーを除く)を
+  薬剤ごとの投与期間にまとめたもの。
   同じ薬剤で間が 7 日までの投与は 1 つの期間につなぎ(チャートの薬剤の行と同じ)、発現日以前に始まり、発現日の 30 日前より後まで
   使っていたものを出す。処方の終了日は開始日 + 投与日数、注射は施行日。参照する薬剤は発現日までで最後のもの。
 - ［設計］投与経路は、処方は用法の基本区分(内服は「経口」)、注射は投与経路。投与量は処方が 1 回量・1 日量と用法、注射が 1 回の量。
   使用理由はオーダーの対象プロブレム。写しは登録した時点のもので、投与期間が延びても追随しない(報告書で直す)。
-- ［設計］化学療法・放射線検査の記録は被疑薬を持たない(原因はレジメン・造影検査として記録済み)。
+- ［設計］化学療法・放射線検査の記録は被疑薬を持たない(原因はレジメン・造影検査として記録済み)。レジメンの薬剤の副作用は化学療法タブで書く。
+- ［設計］原因のオーダーの候補(`fhir/causeOrderHelpers.ts`)は、発現日の 30 日前から発現日までの部門オーダー(中止を除く)。種別は
+  検体検査・細菌検査・病理検査・生理検査・内視鏡・処置・手術・食事・輸血・リハビリ・透析。放射線検査・放射線治療は治療の側の記録で書き、
+  指導・管理料・他科依頼・チーム依頼・栄養指導・服薬指導は原因にならないので除く。日付は `occurrenceDateTime` で引く(期間だけのオーダーは出ない)。
+- ［設計］安全性情報報告(医薬品の副作用)の候補は、化学療法・放射線検査と原因が薬剤の記録だけ。原因がオーダー・その他の記録は候補に出ない。
+  院外の薬・市販薬の副作用を報告するときは、報告書をテンプレート登録から書く(報告書だけの行)。
 
 ## 3. 初期値変数「有害事象」(`fhir/safetyReportHelpers.ts`)
 
@@ -124,9 +136,10 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 ## 5. 実装したもの
 
 - `fhir/safetyReportHelpers.ts`: 設定・状態・候補・行・初期値変数
-- 薬剤の有害事象: `fhir/adverseEventHelpers.ts`(種別 `medication` と被疑薬)、`fhir/suspectDrugHelpers.ts`(候補)、
-  `components/AdverseEventPanels.tsx`・`SuspectDrugPickerModal.tsx`・`AdverseEventFields.tsx`、`KarteRightPane.tsx`・`karteMenu.ts`、
-  データ抽出の治療の種別「薬剤」(`api/queries/adverseEventExtract.ts`、backend `ExtractRecordDefinition`)
+- 右ペインの有害事象: `fhir/adverseEventHelpers.ts`(原因 `medication` / `order` / `other` と被疑薬)、`fhir/suspectDrugHelpers.ts`・
+  `fhir/causeOrderHelpers.ts`(候補)、`components/AdverseEventPanels.tsx`・`SuspectDrugPickerModal.tsx`・`CauseOrderPickerModal.tsx`・
+  `AdverseEventFields.tsx`、`KarteRightPane.tsx`・`karteMenu.ts`、データ抽出の治療の種別「薬剤」「部門オーダー」「その他」
+  (`api/queries/adverseEventExtract.ts`、backend `ExtractRecordDefinition`)
 - `api/queries/safetyReport.ts`、`pages/SafetyReportPage.tsx`、`appMenu.ts`(届出・症例登録 > 安全性情報報告)、`App.tsx`
 - `karteUrl.ts` / `pages/KartePage.tsx`: `open=observation-template:<Observation id>@<url>`
 - `components/QuestionnaireResponsePanels.tsx`・`api/queries/populate.ts`・`fhir/populateContext.ts`: `focusObservationId` と変数一覧「有害事象」
@@ -144,6 +157,9 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 - 薬剤の有害事象: テスト太郎に斑状丘疹状皮疹 G3(2026-11-03、被疑薬はロキソニン錠とセファゾリン注射)を右ペインから登録し、カルテのカードに
   被疑薬が出ること、カードの「編集」で右ペインが開いて更新できること。一覧に原因の治療が販売名で出て、「報告」で開いた報告書の
   被疑薬 1・2 に販売名・投与経路・投与量・投与期間が入ること。`based-on.category` に処方・注射を並べた検索でその記録が引けること。
+- 原因が「オーダー」「その他」: テスト太郎に発熱 G2(11-02、原因は同日の輸血オーダー)と接触性皮膚炎 G1(11-04、原因「CVカテーテル固定のテープ」)を
+  登録し、カードの見出しに原因が出て「編集」で原因ごと開き直せること、安全性情報報告の一覧に出ないこと、`based-on.category=…|transfusion` と
+  `based-on:missing=true` でそれぞれ引けること。
 
 ## 7. 申し送り
 
