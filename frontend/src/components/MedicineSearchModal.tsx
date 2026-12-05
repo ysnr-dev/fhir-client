@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { searchMedicines, type FormularyEntry, type Medicine, type PromisedPrescription } from "../api/masterClient";
 import { useMedicineSearch, useMedicineTypeOptions } from "../api/masterQueries";
+import { usePrescriptionCheckSettings } from "../api/queries";
 import { dosageFormLabel } from "../fhir/medicineHelpers";
 import {
   DatasetPickModeTabs,
@@ -46,7 +47,7 @@ interface MedicineSearchModalProps {
   formularyPick?: FormularyPickProps;
   /**
    * 院内採用薬(薬剤付加情報)だけを検索するモード。院内で調剤するオーダー(院内処方・入院・注射)が渡すと
-   * モード切替に「採用薬」が出る。始まりは全件検索。
+   * モード切替に「採用薬」が出る。施設設定で採用外の薬を警告する施設は採用薬から始まり、それ以外は全件検索から始まる。
    */
   adoptedPick?: boolean;
   /**
@@ -75,7 +76,9 @@ export function MedicineSearchModal({
   promisedPick,
   availableOn,
 }: MedicineSearchModalProps) {
-  const [mode, setMode] = useDatasetPickMode(datasetPick);
+  // 採用外の警告を使っていない施設は採用薬を登録していないことがあるので、空の一覧から始めない。
+  const { check_adoption: checkAdoption } = usePrescriptionCheckSettings();
+  const [mode, setMode] = useDatasetPickMode(datasetPick, adoptedPick && checkAdoption ? "adopted" : "all");
   const [name, setName] = useState("");
   // yakkoInput は入力欄の表示文字列、yakkoCode は候補確定時のみ更新する薬効分類番号。
   // yakkoInput が null の間は未操作で、初期値の薬効分類の表示名を出す。
