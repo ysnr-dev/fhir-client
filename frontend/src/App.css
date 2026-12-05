@@ -29083,6 +29083,11 @@ input.nursing-picker__search {
   border-left: 1px solid var(--border);
 }
 
+/* 区分の境だけでなく、すべての列の間に縦線を引く表。 */
+.stat-table--ruled tr > * + * {
+  border-left: 1px solid var(--border);
+}
+
 /* 長い文(薬剤名の並びなど)の列。カルテの左側のように幅の狭い場所でも表がはみ出さないよう折り返す。 */
 .stat-table .stat-table__text {
   min-width: 12em;

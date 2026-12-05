@@ -7,6 +7,8 @@ import {
   expectsDose,
   hasDose,
 } from "../fhir/radDoseHelpers";
+import type { RadPerformRecord } from "../fhir/radDoseHelpers";
+import { entryModalityName, orderEntries } from "../fhir/radOrderHelpers";
 import { dateTimeLabel } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { StatCell, StatSection, StatTile, StatTiles } from "./StatSummary";
@@ -18,6 +20,16 @@ import { TruncatedNotice } from "./TruncatedNotice";
 
 // CTDIvol は 1 回の撮影の強さで、足しても意味を持たないので合計に出さない。
 const NOT_SUMMED = new Set(["ctdivol"]);
+
+/** 撮影内容をモダリティごとにまとめる(選んだ順のまま)。 */
+function itemGroups(record: RadPerformRecord): { modality: string; names: string[] }[] {
+  const groups = new Map<string, string[]>();
+  for (const entry of orderEntries(record.items)) {
+    const modality = entryModalityName(entry);
+    groups.set(modality, [...(groups.get(modality) ?? []), entry.item.name]);
+  }
+  return [...groups].map(([modality, names]) => ({ modality, names }));
+}
 
 interface Props {
   patientId: string;
@@ -70,7 +82,7 @@ export function KarteRadDoseTab({ patientId }: Props) {
               ))}
           </StatTiles>
           <StatSection>
-            <table className="lab-worklist stat-table">
+            <table className="lab-worklist stat-table stat-table--ruled">
               <thead>
                 <tr>
                   <th>実施日時</th>
@@ -91,7 +103,17 @@ export function KarteRadDoseTab({ patientId }: Props) {
                 {records.map((record) => (
                   <tr key={record.id}>
                     <td>{dateTimeLabel(record.performedAt)}</td>
-                    <td>{record.itemLabels.join("、") || "-"}</td>
+                    <td>
+                      {itemGroups(record).map((group) => (
+                        <div key={group.modality}>
+                          {group.modality && <div>{group.modality}</div>}
+                          {group.names.map((name, index) => (
+                            <div key={index}>{name}</div>
+                          ))}
+                        </div>
+                      ))}
+                      {record.items.length === 0 && "-"}
+                    </td>
                     <td>{record.locationName || "-"}</td>
                     {fields.map((field, index) => (
                       <StatCell
