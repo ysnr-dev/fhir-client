@@ -35,6 +35,7 @@ module Master
       scope = scope.where("LEFT(master_medicines.yakka_code, 4) = ?", params[:yakko_code]) if params[:yakko_code].present?
       scope = filter_by_yakko_name(scope, params[:yakko_name]) if params[:yakko_name].present?
       scope = filter_by_adoption(scope, ADOPTED_SQL)
+      scope = available_on(scope)
 
       render json: paginate(scope)
     end
@@ -96,6 +97,20 @@ module Master
                           "AND a.settings->>'adoption' IN (?))".freeze
 
     # adopted_for(internal: 院内、external: 院外)で、その調剤の場所の採用薬だけに絞る。
+    # available_on(YYYY-MM-DD。オーダーの投与開始日)にもう使えない薬を外す。廃止年月日・経過措置年月日は
+    # その薬を使える最後の日(YYYYMMDD)で、8 桁でない値("0"・空)は期限なしを表す。
+    AVAILABLE_ON_SQL = %w[abolished_on transitional_measure_on].map { |column|
+      "(master_medicines.#{column} IS NULL OR master_medicines.#{column} !~ '^[0-9]{8}$' " \
+        "OR master_medicines.#{column} >= :day)"
+    }.join(" AND ").freeze
+
+    def available_on(scope)
+      day = params[:available_on].to_s
+      return scope unless day.match?(/\A\d{4}-\d{2}-\d{2}\z/)
+
+      scope.where(AVAILABLE_ON_SQL, day: day.delete("-"))
+    end
+
     def filter_by_adoption(scope, sql)
       return scope if params[:adopted_for].blank?
 
@@ -155,7 +170,8 @@ module Master
     # (コードごとの最小 id)の値をそのまま使い、無い項目は NULL で返す。
     # 呼び出し側が銘柄と取り違えないよう generic=true を立てる。
     def generic_medicines
-      representative_ids = Master::Medicine
+      # 使える銘柄が 1 つも残っていない一般名は出さない。
+      representative_ids = available_on(Master::Medicine)
         .where.not(generic_name_code: [nil, ""])
         .where.not(generic_name_description: [nil, ""])
         .group(:generic_name_code)

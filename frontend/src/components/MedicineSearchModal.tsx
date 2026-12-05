@@ -54,6 +54,11 @@ interface MedicineSearchModalProps {
    * こちらに、約束処方と構成薬の医薬品マスタの行(構成薬の並び順)が返る。
    */
   promisedPick?: { onSelect: (promised: PromisedPrescription, medicines: Medicine[]) => void };
+  /**
+   * オーダーの投与開始日(YYYY-MM-DD)。渡すと、その日にもう使えない薬(廃止・経過措置の期限切れ)を
+   * 検索結果に出さない。過去の薬も探す用途(アレルギー・持参薬・抽出条件など)では渡さない。
+   */
+  availableOn?: string;
 }
 
 export function MedicineSearchModal({
@@ -68,6 +73,7 @@ export function MedicineSearchModal({
   formularyPick,
   adoptedFor,
   promisedPick,
+  availableOn,
 }: MedicineSearchModalProps) {
   const [mode, setMode] = useDatasetPickMode(datasetPick);
   const [name, setName] = useState("");
@@ -90,6 +96,7 @@ export function MedicineSearchModal({
     contrastMedium,
     generic,
     (mode === "adopted" && adoptedFor) || undefined,
+    availableOn,
   );
   const yakkoOptions = useMedicineTypeOptions(true);
   const yakkoListId = useId();

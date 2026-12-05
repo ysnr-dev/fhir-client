@@ -51,6 +51,7 @@ export function useMedicineSearch(
   contrastMedium?: boolean,
   generic?: boolean,
   adoptedFor?: "internal" | "external",
+  availableOn?: string,
 ) {
   return useQuery({
     queryKey: [
@@ -62,6 +63,7 @@ export function useMedicineSearch(
       contrastMedium ? "contrast" : "",
       generic ? "generic" : "",
       adoptedFor ?? "",
+      availableOn ?? "",
       page,
     ],
     queryFn: () =>
@@ -72,6 +74,7 @@ export function useMedicineSearch(
         contrast_medium: contrastMedium || undefined,
         generic: generic || undefined,
         adopted_for: adoptedFor,
+        available_on: availableOn || undefined,
         page,
         per: MASTER_SEARCH_PER,
       }),

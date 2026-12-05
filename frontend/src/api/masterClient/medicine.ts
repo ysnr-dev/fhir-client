@@ -128,6 +128,8 @@ export async function searchMedicines(params: {
   generic?: boolean;
   /** 採用薬(薬剤付加情報の採用区分)だけに絞る。internal は院内、external は院外(院外専用も含む)。 */
   adopted_for?: "internal" | "external";
+  /** この日(YYYY-MM-DD)にもう使えない薬(廃止・経過措置の期限切れ)を外す。オーダーの投与開始日を渡す。 */
+  available_on?: string;
   page?: number;
   per?: number;
 }): Promise<MasterSearchResult<Medicine>> {
@@ -140,6 +142,7 @@ export async function searchMedicines(params: {
   if (params.contrast_medium) search.set("contrast_medium", "true");
   if (params.generic) search.set("generic", "true");
   if (params.adopted_for) search.set("adopted_for", params.adopted_for);
+  if (params.available_on) search.set("available_on", params.available_on);
   if (params.page) search.set("page", String(params.page));
   if (params.per) search.set("per", String(params.per));
 

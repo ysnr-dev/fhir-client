@@ -1,5 +1,5 @@
 import { makeFieldUpdater } from "../lib/form";
-import { diffDays } from "../lib/dates";
+import { diffDays, today } from "../lib/dates";
 import { Fragment, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { searchMedicineDoseConversions, type Medicine } from "../api/masterClient";
 import { advisoryOrderItemsOf } from "../fhir/advisoryRuleHelpers";
@@ -1261,6 +1261,7 @@ export function InjectionForm({
           onClose={() => setModal(null)}
           formularyPick={{ dosageForm: "4" }}
           adoptedFor="internal"
+          availableOn={values.startDate || today()}
         />
       )}
     </form>

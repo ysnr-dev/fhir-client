@@ -38,6 +38,33 @@ RSpec.describe "Master::Medicines", type: :request do
       JSON.parse(response.body)["items"].map { |i| i["name"] }
     end
 
+    it "available_on の日にもう使えない薬(廃止・経過措置の期限切れ)を外す" do
+      Master::Medicine.find_by!(medicine_code: "610000001").update!(abolished_on: "99999999", transitional_measure_on: "0")
+      Master::Medicine.find_by!(medicine_code: "610000002").update!(abolished_on: "20260331")
+      Master::Medicine.find_by!(medicine_code: "610000003").update!(abolished_on: "99999999", transitional_measure_on: "20260630")
+
+      codes = lambda do |day|
+        get "/master/medicines", params: { available_on: day }
+        JSON.parse(response.body)["items"].map { |i| i["medicine_code"] }
+      end
+
+      expect(codes.call("2026-03-31")).to contain_exactly("610000001", "610000002", "610000003")
+      expect(codes.call("2026-04-01")).to contain_exactly("610000001", "610000003")
+      expect(codes.call("2026-07-01")).to contain_exactly("610000001")
+      expect(codes.call(nil)).to contain_exactly("610000001", "610000002", "610000003")
+    end
+
+    it "一般名検索は available_on の日に使える銘柄が残る一般名だけを返す" do
+      medicine = Master::Medicine.find_by!(medicine_code: "610000001")
+      medicine.update!(generic_name_code: "1149019F1ZZZ")
+      get "/master/medicines", params: { generic: "true", available_on: "2026-04-01" }
+      expect(JSON.parse(response.body)["items"].size).to eq(1)
+
+      medicine.update!(abolished_on: "20260331")
+      get "/master/medicines", params: { generic: "true", available_on: "2026-04-01" }
+      expect(JSON.parse(response.body)["items"]).to be_empty
+    end
+
     it "医薬品コードはカンマ区切りで複数指定できる" do
       get "/master/medicines", params: { medicine_code: "610000001,610000003" }
 

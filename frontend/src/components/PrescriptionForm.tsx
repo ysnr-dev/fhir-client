@@ -1,4 +1,5 @@
 import { makeFieldUpdater } from "../lib/form";
+import { today } from "../lib/dates";
 import { Fragment, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { Medicine, MedicineUsage, PromisedPrescription } from "../api/masterClient";
 import { nextPromisedGroup, promisedLinesOf, promisedSpan, rescalePromised } from "../fhir/promisedPrescriptionHelpers";
@@ -1188,6 +1189,7 @@ export function PrescriptionForm({
           formularyPick={{}}
           adoptedFor={prescriptionDispensing(values.setting, values.category)}
           promisedPick={{ onSelect: handlePromisedSelect }}
+          availableOn={values.startDate || today()}
         />
       )}
       {confirm && (
