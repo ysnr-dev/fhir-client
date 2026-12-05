@@ -133,12 +133,11 @@ function InteractionTab({ query }: { query: string }) {
             <th>医薬品1</th>
             <th>医薬品2</th>
             <th>機序・症状・対処</th>
-            <th></th>
           </tr>
         </thead>
         <tbody>
           {interactions.data?.map((row) => (
-            <tr key={row.id}>
+            <tr key={row.id} onClick={() => setEditing(row)} className="master-search__row">
               <td className="rad-item__compact">
                 <span className={row.severity === "contraindicated" ? "drug-check__severity--high" : ""}>
                   {severityLabel(row.severity, true)}
@@ -153,16 +152,11 @@ function InteractionTab({ query }: { query: string }) {
                 <span className="lab-order-item__code">{row.code_b}</span>
               </td>
               <td className="drug-check__note">{row.note}</td>
-              <td className="master-search__actions">
-                <button type="button" onClick={() => setEditing(row)}>
-                  編集
-                </button>
-              </td>
             </tr>
           ))}
           {interactions.data && interactions.data.length === 0 && (
             <tr>
-              <td colSpan={5} className="master-search__empty">
+              <td colSpan={4} className="master-search__empty">
                 相互作用が登録されていません
               </td>
             </tr>
@@ -343,12 +337,11 @@ function DoseRuleTab({ query }: { query: string }) {
             <th>上限</th>
             <th className="rad-item__compact">区分</th>
             <th>文言</th>
-            <th></th>
           </tr>
         </thead>
         <tbody>
           {rules.data?.map((rule) => (
-            <tr key={rule.id}>
+            <tr key={rule.id} onClick={() => setEditing(rule)} className="master-search__row">
               <td>
                 {rule.name}
                 <span className="lab-order-item__code">{rule.code}</span>
@@ -362,16 +355,11 @@ function DoseRuleTab({ query }: { query: string }) {
                 </span>
               </td>
               <td className="drug-check__note">{rule.message}</td>
-              <td className="master-search__actions">
-                <button type="button" onClick={() => setEditing(rule)}>
-                  編集
-                </button>
-              </td>
             </tr>
           ))}
           {rules.data && rules.data.length === 0 && (
             <tr>
-              <td colSpan={7} className="master-search__empty">
+              <td colSpan={6} className="master-search__empty">
                 規則が登録されていません
               </td>
             </tr>
@@ -675,12 +663,11 @@ function DiseaseRuleTab({ query }: { query: string }) {
             <th>医薬品</th>
             <th>病名</th>
             <th>理由・対処</th>
-            <th></th>
           </tr>
         </thead>
         <tbody>
           {rules.data?.map((rule) => (
-            <tr key={rule.id}>
+            <tr key={rule.id} onClick={() => setEditing(rule)} className="master-search__row">
               <td className="rad-item__compact">
                 <span className={rule.severity === "contraindicated" ? "drug-check__severity--high" : ""}>
                   {severityLabel(rule.severity)}
@@ -695,16 +682,11 @@ function DiseaseRuleTab({ query }: { query: string }) {
                 <span className="lab-order-item__code">{rule.disease_code}</span>
               </td>
               <td className="drug-check__note">{rule.note}</td>
-              <td className="master-search__actions">
-                <button type="button" onClick={() => setEditing(rule)}>
-                  編集
-                </button>
-              </td>
             </tr>
           ))}
           {rules.data && rules.data.length === 0 && (
             <tr>
-              <td colSpan={5} className="master-search__empty">
+              <td colSpan={4} className="master-search__empty">
                 規則が登録されていません
               </td>
             </tr>
