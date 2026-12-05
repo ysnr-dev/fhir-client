@@ -19,6 +19,7 @@ import { bloodTypeLabel } from "./transfusionOrderHelpers";
 import type { BloodTypeSummary } from "./bloodTypeHelpers";
 import { cancerPopulateValues, type CancerPopulateSources } from "./cancerRegistryHelpers";
 import { infectiousDiseaseValues } from "./infectiousDiseaseReportHelpers";
+import { adverseEventPopulateValues } from "./safetyReportHelpers";
 import {
   conditionCategoryOf,
   DISEASE_RECEIPT_SYSTEM,
@@ -117,6 +118,8 @@ export interface PopulateSources {
   recentLabs?: fhir4.Observation[];
   /** 留置中の留置物(挿入の Procedure)。式が %devices を参照するときだけ揃う。 */
   lineDrains?: fhir4.Procedure[];
+  /** 記入の対象の有害事象の記録。式が有害事象の変数を参照し、対象があるときだけ揃う。 */
+  adverseEvent?: fhir4.Observation;
   /** リハビリオーダー(新しい順)。式が %rehabOrder を参照するときだけ揃う。 */
   rehabOrders?: fhir4.ServiceRequest[];
   /** 口腔機能の検査の Observation(新しい順)。式が %oralFunction を参照するときだけ揃う。 */
@@ -499,6 +502,57 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
     description:
       "留置中の留置物(ライン・ドレーン・カテーテル)を 1 本ずつ持ちます(code・name・kind・bodySite・insertedAt・daysInserted)。kind は vascular-central / vascular-peripheral / arterial / urinary / airway / gi / drain / other。警告の規則の条件式に使います。",
     sample: "true",
+  },
+
+  // ---- 有害事象 ----
+  {
+    group: "有害事象",
+    variable: "adverseEventTerm",
+    label: "有害事象の名称",
+    expression: "%adverseEventTerm",
+    description:
+      "記入の対象の有害事象(安全性情報報告の一覧から選んだ記録)の用語を入れます。対象が無ければ空です。",
+    sample: "末梢性感覚ニューロパチー",
+  },
+  {
+    group: "有害事象",
+    variable: "adverseEventGrade",
+    label: "有害事象の Grade",
+    expression: "%adverseEventGrade",
+    description: "記入の対象の有害事象の Grade(1〜5)を入れます。",
+    sample: "3",
+  },
+  {
+    group: "有害事象",
+    variable: "adverseEventOnset",
+    label: "有害事象の発現日",
+    expression: "%adverseEventOnset",
+    description: "記入の対象の有害事象の発現日を入れます。",
+    sample: "2026-09-18",
+  },
+  {
+    group: "有害事象",
+    variable: "adverseEventResolved",
+    label: "有害事象の回復日",
+    expression: "%adverseEventResolved",
+    description: "記入の対象の有害事象の回復日を入れます。続いていれば空です。",
+    sample: "2026-10-02",
+  },
+  {
+    group: "有害事象",
+    variable: "adverseEventTreatment",
+    label: "有害事象の原因の治療",
+    expression: "%adverseEventTreatment",
+    description: "記入の対象の有害事象の原因として記録した治療(レジメン名とクール、放射線治療のコース)を入れます。",
+    sample: "mFOLFOX6 第 2 クール",
+  },
+  {
+    group: "有害事象",
+    variable: "adverseEventNote",
+    label: "有害事象のコメント",
+    expression: "%adverseEventNote",
+    description: "記入の対象の有害事象のコメントを入れます。",
+    sample: "減量して継続",
   },
 
   // ---- リハビリ ----
@@ -1629,6 +1683,7 @@ export function buildPopulateContext(sources: PopulateSources): Record<string, u
     ...cancerPopulateValues(sources.allConditions, sources.focusConditionId, sources.cancer),
     ...infectiousDiseaseValues(sources.allConditions, sources.focusConditionId),
     ...surgeryPopulateValues(patient, sources.surgery),
+    ...adverseEventPopulateValues(sources.adverseEvent),
     ...oralExamPopulateValues(sources.oralExam),
   };
   return withCustomVariables(patient, context, sources.customVariables);

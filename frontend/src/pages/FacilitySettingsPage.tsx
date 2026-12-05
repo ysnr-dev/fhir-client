@@ -75,6 +75,7 @@ import {
 import { DEFAULT_ANESTHESIA_PREOP, type AnesthesiaPreopSettings } from "../fhir/anesthesiaPreopHelpers";
 import { DEFAULT_LAB_OUTSOURCE, type LabOutsourceSettings } from "../fhir/labOutsourceHelpers";
 import { DEFAULT_NCD_REGISTRATION, type NcdRegistrationSettings } from "../fhir/ncdHelpers";
+import { DEFAULT_SAFETY_REPORT, type SafetyReportSettings } from "../fhir/safetyReportHelpers";
 import { locationDisplayName } from "../fhir/locationHelpers";
 import {
   CATEGORY_OPTIONS,
@@ -201,6 +202,7 @@ const FACILITY_SECTIONS = [
   { key: "cancer_registry", label: "院内がん登録" },
   { key: "infectious_disease_report", label: "感染症発生届" },
   { key: "ncd_registration", label: "NCD症例登録" },
+  { key: "safety_report", label: "安全性情報報告" },
   { key: "anesthesia_preop", label: "麻酔科術前診察" },
   { key: "lab_outsource", label: "検体検査の外注" },
   { key: "radiotherapy_review", label: "放射線治療の週次レビュー" },
@@ -357,6 +359,10 @@ export function FacilitySettingsPage() {
   const savedNcd = settings.data?.ncd_registration ?? DEFAULT_NCD_REGISTRATION;
   const ncdRegistration = ncdDraft ?? savedNcd;
   const ncdValid = /^https?:\/\/[^\s|]+$/.test(ncdRegistration.template);
+  // 医薬品の安全性情報報告のテンプレート(url。版を問わない)。
+  const [safetyReportDraft, setSafetyReportDraft] = useState<SafetyReportSettings | undefined>(undefined);
+  const safetyReport = safetyReportDraft ?? settings.data?.safety_report ?? DEFAULT_SAFETY_REPORT;
+  const safetyReportValid = /^https?:\/\/[^\s|]+$/.test(safetyReport.template);
   // 麻酔科術前診察のテンプレート(url。版を問わない)。
   const [anesthesiaPreopDraft, setAnesthesiaPreopDraft] = useState<AnesthesiaPreopSettings | undefined>(undefined);
   const anesthesiaPreop = anesthesiaPreopDraft ?? settings.data?.anesthesia_preop ?? DEFAULT_ANESTHESIA_PREOP;
@@ -704,7 +710,7 @@ export function FacilitySettingsPage() {
     event.preventDefault();
     if (!scheduleValid || !mealValid || !thresholdsValid || !medicationValid || !reminderValid) return;
     if (!prescriptionCheckValid) return;
-    if (!admissionDocsValid || !acuityValid || !pressureUlcerValid || !cancerRegistryValid || !infectiousReportValid || !ncdValid || !anesthesiaPreopValid) return;
+    if (!admissionDocsValid || !acuityValid || !pressureUlcerValid || !cancerRegistryValid || !infectiousReportValid || !ncdValid || !safetyReportValid || !anesthesiaPreopValid) return;
     if (!reviewValid || !receiptCodesOk || !coefficientsValid || !intakeValid || !ssmix2Valid) return;
     if (dialysisShiftsMessage || dialysisLabItemsMessage) return;
     update.mutate({
@@ -731,6 +737,7 @@ export function FacilitySettingsPage() {
       cancer_registry: cancerRegistry,
       infectious_disease_report: infectiousReport,
       ncd_registration: ncdRegistration,
+      safety_report: safetyReport,
       anesthesia_preop: anesthesiaPreop,
       lab_outsource: labOutsource,
       early_warning: earlyWarning,
@@ -1570,6 +1577,25 @@ export function FacilitySettingsPage() {
                   onChange={(e) => setNcdDraft({ ...ncdRegistration, template: e.target.value })}
                 >
                   {[...new Set([ncdRegistration.template, ...templateOptions.questionnaires.map((q) => q.url ?? "").filter(Boolean)])].map((url) => (
+                    <option key={url} value={url}>
+                      {templateOptions.questionnaires.find((q) => q.url === url)?.title ?? url}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+
+          {/* 医薬品の安全性情報報告。一覧はこのテンプレートの回答で報告の状況を出す(url は版を問わない)。 */}
+          {section === "safety_report" && (
+            <div className="facility-settings__schedule-body">
+              <label>
+                報告書のテンプレート
+                <select
+                  value={safetyReport.template}
+                  onChange={(e) => setSafetyReportDraft({ ...safetyReport, template: e.target.value })}
+                >
+                  {[...new Set([safetyReport.template, ...templateOptions.questionnaires.map((q) => q.url ?? "").filter(Boolean)])].map((url) => (
                     <option key={url} value={url}>
                       {templateOptions.questionnaires.find((q) => q.url === url)?.title ?? url}
                     </option>
@@ -2479,6 +2505,7 @@ export function FacilitySettingsPage() {
                 !cancerRegistryValid ||
                 !infectiousReportValid ||
                 !ncdValid ||
+                !safetyReportValid ||
                 !anesthesiaPreopValid ||
                 Boolean(dialysisShiftsMessage)
               }

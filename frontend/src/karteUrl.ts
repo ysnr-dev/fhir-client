@@ -61,6 +61,8 @@ export type KarteOpenTarget =
   | { kind: "condition-template"; conditionId: string; url: string }
   // 手術の実施記録(ハブ Procedure)を partOf に、テンプレートを選択済みでテンプレート登録を開く(NCD 症例登録の一覧から)。
   | { kind: "procedure-template"; procedureId: string; url: string }
+  // 有害事象の記録(Observation)を partOf に、テンプレートを選択済みでテンプレート登録を開く(安全性情報報告の一覧から)。
+  | { kind: "observation-template"; observationId: string; url: string }
   // オーダーを basedOn に、テンプレートを選択済みでテンプレート登録を開く(麻酔科術前診察の一覧・手術一覧から)。
   | { kind: "order-template"; orderId: string; url: string }
   // 入院に紐付けて、テンプレートを選択済みでテンプレート登録を開く(入退院文書のテンプレートで書く文書から)。
@@ -90,6 +92,8 @@ export function formatKarteOpen(target: KarteOpenTarget): string {
               ? `${target.conditionId}@${target.url}`
             : target.kind === "procedure-template"
               ? `${target.procedureId}@${target.url}`
+            : target.kind === "observation-template"
+              ? `${target.observationId}@${target.url}`
             : target.kind === "order-template"
               ? `${target.orderId}@${target.url}`
             : target.kind === "encounter-template"
@@ -125,6 +129,7 @@ export function parseKarteOpen(value: string | null): KarteOpenTarget | null {
   if (
     kind === "condition-template" ||
     kind === "procedure-template" ||
+    kind === "observation-template" ||
     kind === "order-template" ||
     kind === "encounter-template"
   ) {
@@ -134,6 +139,7 @@ export function parseKarteOpen(value: string | null): KarteOpenTarget | null {
     const url = id.slice(at + 1);
     if (kind === "condition-template") return { kind, conditionId: id.slice(0, at), url };
     if (kind === "procedure-template") return { kind, procedureId: id.slice(0, at), url };
+    if (kind === "observation-template") return { kind, observationId: id.slice(0, at), url };
     if (kind === "order-template") return { kind, orderId: id.slice(0, at), url };
     return { kind, encounterId: id.slice(0, at), url };
   }

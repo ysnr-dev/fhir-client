@@ -195,6 +195,8 @@ export const APP_MENU: AppMenuEntry[] = [
       { label: "院内がん登録", to: "/cancer-registry" },
       // NCD の症例登録の対象(手術の実施記録)と登録の状況(docs/ncd-registration-design.md)。
       { label: "NCD症例登録", to: "/ncd-registrations" },
+      // 医薬品の副作用の報告(PMDA への医薬品安全性情報報告書)の候補と報告の状況(docs/safety-report-design.md)。
+      { label: "安全性情報報告", to: "/safety-reports" },
     ],
   },
   {

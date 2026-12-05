@@ -198,6 +198,9 @@ export function QuestionnaireResponseCreatePanel({
   const focusProcedureId = partOf
     ?.map((reference) => reference.reference?.match(/^Procedure\/(.+)$/)?.[1] ?? "")
     .find(Boolean);
+  const focusObservationId = partOf
+    ?.map((reference) => reference.reference?.match(/^Observation\/(.+)$/)?.[1] ?? "")
+    .find(Boolean);
   const focusOrderId = basedOn
     ?.map((reference) => reference.reference?.match(/^ServiceRequest\/(.+)$/)?.[1] ?? "")
     .find(Boolean);
@@ -205,6 +208,7 @@ export function QuestionnaireResponseCreatePanel({
     expressions,
     focusConditionId: defaultProblem?.conditionId,
     focusProcedureId,
+    focusObservationId,
     focusOrderId,
     canonicals,
     encounterId,

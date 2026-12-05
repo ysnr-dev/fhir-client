@@ -1,0 +1,1862 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "url": "http://fhir-client.local/Questionnaire/pmda-adr-01",
+  "version": "1.0.0",
+  "name": "PMDA_ADR_01",
+  "title": "医薬品安全性情報報告書",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "医薬品・医療機器等安全性情報報告制度(医薬品医療機器等法 第 68 条の 10 第 2 項)の医薬品安全性情報報告書(別紙1 様式①)の項目。安全性情報報告の一覧から有害事象の記録を選んで記入すると、副作用の名称・発現日・回復日が記録から入る。患者の性別・年齢・身長・体重・病名・既往歴・アレルギー・投与中の薬剤と、報告者・施設は診療記録から初期値が入る。報告書には患者の氏名・患者番号を書かない(イニシャルのみ)。経過・報告者意見・検査値にも個人を特定できる情報を書かない。PMDA へ報告したら報告状況を「報告済」にすると一覧で報告済になる。",
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "25675b10-0ef3-4425-83c4-c1f8c3015cca",
+        "display": "検査"
+      }
+    }
+  ],
+  "item": [
+    {
+      "linkId": "grp-product",
+      "type": "group",
+      "text": "医薬品の区分",
+      "item": [
+        {
+          "linkId": "adr_product-type",
+          "type": "choice",
+          "text": "区分",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "'ethical'"
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "ethical",
+                "display": "医療用医薬品"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "guidance",
+                "display": "要指導医薬品"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "otc",
+                "display": "一般用医薬品"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-patient",
+      "type": "group",
+      "text": "患者情報",
+      "item": [
+        {
+          "linkId": "adr_initials",
+          "type": "string",
+          "text": "患者イニシャル",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "氏名・患者番号は書かない。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_sex",
+          "type": "choice",
+          "text": "性別",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%patient.gender='male','male',iif(%patient.gender='female','female',{}))"
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "male",
+                "display": "男"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "female",
+                "display": "女"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_age",
+          "type": "integer",
+          "text": "副作用等発現年齢",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%age"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "初期値は今日の年齢。発現時の年齢に直す。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_height",
+          "type": "decimal",
+          "text": "身長(cm)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%bodyHeight"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_weight",
+          "type": "decimal",
+          "text": "体重(kg)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%bodyWeight"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_pregnancy",
+          "type": "choice",
+          "text": "妊娠",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_pregnancy-weeks",
+          "type": "integer",
+          "text": "妊娠週数"
+        },
+        {
+          "linkId": "adr_conditions",
+          "type": "text",
+          "text": "原疾患・合併症",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%conditions"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "略語を避ける。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_history",
+          "type": "text",
+          "text": "既往歴",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%pastHistory"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_past-adr",
+          "type": "choice",
+          "text": "過去の副作用歴",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_past-adr-detail",
+          "type": "text",
+          "text": "過去の副作用歴(医薬品名・副作用名)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%allergies"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_alcohol",
+          "type": "choice",
+          "text": "飲酒",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_smoking",
+          "type": "choice",
+          "text": "喫煙",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_allergy",
+          "type": "choice",
+          "text": "アレルギー",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_patient-note",
+          "type": "string",
+          "text": "特記事項(その他)"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-event1",
+      "type": "group",
+      "text": "副作用等 1",
+      "item": [
+        {
+          "linkId": "adr_event",
+          "type": "string",
+          "text": "副作用等の名称又は症状、異常所見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventTerm"
+              }
+            }
+          ],
+          "required": true
+        },
+        {
+          "linkId": "adr_seriousness",
+          "type": "choice",
+          "text": "重篤性",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "重篤の判定基準 ①〜⑦ のいずれにも当たらなければ「非重篤」。CTCAE の Grade とは別の区分なので、記入者が判定する。"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "serious",
+                "display": "重篤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "non-serious",
+                "display": "非重篤"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_serious-criteria",
+          "type": "choice",
+          "text": "重篤の判定基準",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "drop-down"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "①死亡"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "②障害"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "③死亡につながるおそれ"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "4",
+                "display": "④障害につながるおそれ"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "5",
+                "display": "⑤治療のために入院又は入院期間の延長"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "6",
+                "display": "⑥①〜⑤に準じて重篤である"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "7",
+                "display": "⑦後世代における先天性の疾病又は異常"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_onset",
+          "type": "date",
+          "text": "発現日",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventOnset"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_outcome-date",
+          "type": "date",
+          "text": "転帰日",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventResolved"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_outcome",
+          "type": "choice",
+          "text": "転帰",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "recovered",
+                "display": "回復"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "improved",
+                "display": "軽快"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not-recovered",
+                "display": "未回復"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "death",
+                "display": "死亡"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "sequela",
+                "display": "後遺症あり"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_sequela",
+          "type": "string",
+          "text": "後遺症の症状"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-event2",
+      "type": "group",
+      "text": "副作用等 2",
+      "item": [
+        {
+          "linkId": "adr_event2",
+          "type": "string",
+          "text": "副作用等の名称又は症状、異常所見"
+        },
+        {
+          "linkId": "adr_seriousness2",
+          "type": "choice",
+          "text": "重篤性",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "serious",
+                "display": "重篤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "non-serious",
+                "display": "非重篤"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_serious-criteria2",
+          "type": "choice",
+          "text": "重篤の判定基準",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "drop-down"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "①死亡"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "②障害"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "③死亡につながるおそれ"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "4",
+                "display": "④障害につながるおそれ"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "5",
+                "display": "⑤治療のために入院又は入院期間の延長"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "6",
+                "display": "⑥①〜⑤に準じて重篤である"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "7",
+                "display": "⑦後世代における先天性の疾病又は異常"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_onset2",
+          "type": "date",
+          "text": "発現日"
+        },
+        {
+          "linkId": "adr_outcome-date2",
+          "type": "date",
+          "text": "転帰日"
+        },
+        {
+          "linkId": "adr_outcome2",
+          "type": "choice",
+          "text": "転帰",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "recovered",
+                "display": "回復"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "improved",
+                "display": "軽快"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not-recovered",
+                "display": "未回復"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "death",
+                "display": "死亡"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "sequela",
+                "display": "後遺症あり"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_sequela2",
+          "type": "string",
+          "text": "後遺症の症状"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-event-common",
+      "type": "group",
+      "text": "死亡・胎児",
+      "item": [
+        {
+          "linkId": "adr_death-causality",
+          "type": "choice",
+          "text": "死亡の場合:被疑薬と死亡の因果関係",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_fetus",
+          "type": "choice",
+          "text": "胎児への影響",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "affected",
+                "display": "影響あり"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "影響なし"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-drug1",
+      "type": "group",
+      "text": "被疑薬 1",
+      "item": [
+        {
+          "linkId": "adr_drug1",
+          "type": "string",
+          "text": "販売名",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "販売名をできるだけ正確に書く(後発医薬品は屋号まで)。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_drug1-maker",
+          "type": "string",
+          "text": "製造販売業者の名称"
+        },
+        {
+          "linkId": "adr_drug1-informed",
+          "type": "choice",
+          "text": "業者への情報提供",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_drug1-route",
+          "type": "string",
+          "text": "投与経路"
+        },
+        {
+          "linkId": "adr_drug1-dose",
+          "type": "string",
+          "text": "1日投与量(1回量×回数)"
+        },
+        {
+          "linkId": "adr_drug1-start",
+          "type": "date",
+          "text": "投与開始日"
+        },
+        {
+          "linkId": "adr_drug1-end",
+          "type": "date",
+          "text": "投与終了日"
+        },
+        {
+          "linkId": "adr_drug1-reason",
+          "type": "string",
+          "text": "使用理由(疾患名、症状名)"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-drug2",
+      "type": "group",
+      "text": "被疑薬 2",
+      "item": [
+        {
+          "linkId": "adr_drug2",
+          "type": "string",
+          "text": "販売名"
+        },
+        {
+          "linkId": "adr_drug2-maker",
+          "type": "string",
+          "text": "製造販売業者の名称"
+        },
+        {
+          "linkId": "adr_drug2-informed",
+          "type": "choice",
+          "text": "業者への情報提供",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_drug2-route",
+          "type": "string",
+          "text": "投与経路"
+        },
+        {
+          "linkId": "adr_drug2-dose",
+          "type": "string",
+          "text": "1日投与量(1回量×回数)"
+        },
+        {
+          "linkId": "adr_drug2-start",
+          "type": "date",
+          "text": "投与開始日"
+        },
+        {
+          "linkId": "adr_drug2-end",
+          "type": "date",
+          "text": "投与終了日"
+        },
+        {
+          "linkId": "adr_drug2-reason",
+          "type": "string",
+          "text": "使用理由(疾患名、症状名)"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-drug3",
+      "type": "group",
+      "text": "被疑薬 3",
+      "item": [
+        {
+          "linkId": "adr_drug3",
+          "type": "string",
+          "text": "販売名"
+        },
+        {
+          "linkId": "adr_drug3-maker",
+          "type": "string",
+          "text": "製造販売業者の名称"
+        },
+        {
+          "linkId": "adr_drug3-informed",
+          "type": "choice",
+          "text": "業者への情報提供",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_drug3-route",
+          "type": "string",
+          "text": "投与経路"
+        },
+        {
+          "linkId": "adr_drug3-dose",
+          "type": "string",
+          "text": "1日投与量(1回量×回数)"
+        },
+        {
+          "linkId": "adr_drug3-start",
+          "type": "date",
+          "text": "投与開始日"
+        },
+        {
+          "linkId": "adr_drug3-end",
+          "type": "date",
+          "text": "投与終了日"
+        },
+        {
+          "linkId": "adr_drug3-reason",
+          "type": "string",
+          "text": "使用理由(疾患名、症状名)"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-usage",
+      "type": "group",
+      "text": "使用状況",
+      "item": [
+        {
+          "linkId": "adr_primary-drug",
+          "type": "choice",
+          "text": "最も関係が疑われる被疑薬",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "被疑薬 1"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "被疑薬 2"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "被疑薬 3"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_concomitant",
+          "type": "text",
+          "text": "併用薬(販売名・投与期間)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%activeMedications"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "副作用の発現時に使っていたその他の医薬品。初期値は今日の時点で投与中の処方なので、発現時に合わせて直す。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_course",
+          "type": "text",
+          "text": "副作用等の発現及び処置等の経過",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%adverseEventTerm = '', {}, %adverseEventOnset + ' ' + %adverseEventTerm + ' Grade ' + %adverseEventGrade.toString() + iif(%adverseEventTreatment = '', '', '(' + %adverseEventTreatment + ')') + iif(%adverseEventNote = '', '', ' ' + %adverseEventNote))"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "被疑薬の投与前から発現後までの状態・症状、検査値の推移、診断根拠、副作用への治療・処置、被疑薬の投与状況を日付とともに経時的に書く。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_other-factor",
+          "type": "choice",
+          "text": "副作用等の発現に影響を及ぼすと考えられる上記以外の処置・診断",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_factor-radiation",
+          "type": "choice",
+          "text": "放射線療法",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_factor-transfusion",
+          "type": "choice",
+          "text": "輸血",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_factor-surgery",
+          "type": "choice",
+          "text": "手術",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_factor-anesthesia",
+          "type": "choice",
+          "text": "麻酔",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_factor-other",
+          "type": "string",
+          "text": "その他の処置・診断"
+        },
+        {
+          "linkId": "adr_rechallenge",
+          "type": "choice",
+          "text": "再投与",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_recurrence",
+          "type": "choice",
+          "text": "再投与による再発",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_vaccine-lot",
+          "type": "string",
+          "text": "ワクチンのロット番号"
+        },
+        {
+          "linkId": "adr_otc-route",
+          "type": "choice",
+          "text": "一般用医薬品の購入経路",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "drop-down"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "store",
+                "display": "薬局等の店頭での対面販売"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "internet",
+                "display": "インターネットによる通信販売"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mail-order",
+                "display": "その他(電話等)の通信販売"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "household",
+                "display": "配置薬"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-opinion",
+      "type": "group",
+      "text": "報告者意見・検査値",
+      "item": [
+        {
+          "linkId": "adr_opinion",
+          "type": "text",
+          "text": "報告者意見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "副作用歴、薬剤投与状況、検査結果、原疾患・合併症等を踏まえ、被疑薬と副作用等との関連性についての意見。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_labs",
+          "type": "text",
+          "text": "検査値",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "投与前、発現日、転帰日の副作用等と関係のある検査値を、検査日・検査項目(単位)とともに書く。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-report",
+      "type": "group",
+      "text": "報告",
+      "item": [
+        {
+          "linkId": "adr_followup",
+          "type": "choice",
+          "text": "報告の種別",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "'first'"
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "first",
+                "display": "初回"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "followup",
+                "display": "続報"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_reporter",
+          "type": "string",
+          "text": "報告者氏名",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%authorName"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_reporter-role",
+          "type": "choice",
+          "text": "職種",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%authorRole = '医師', 'doctor', iif(%authorRole = '歯科医師', 'dentist', iif(%authorRole = '薬剤師', 'pharmacist', iif(%authorRole = '看護師', 'nurse', {}))))"
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "doctor",
+                "display": "医師"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "dentist",
+                "display": "歯科医師"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "pharmacist",
+                "display": "薬剤師"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "nurse",
+                "display": "看護師"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_facility",
+          "type": "string",
+          "text": "施設名(所属部署まで)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityName + iif(%authorDepartment = '', '', ' ' + %authorDepartment)"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_postal-code",
+          "type": "string",
+          "text": "郵便番号",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityPostalCode"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_address",
+          "type": "string",
+          "text": "住所",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityAddress"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_phone",
+          "type": "string",
+          "text": "電話",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityPhone"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_fax",
+          "type": "string",
+          "text": "FAX",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityFax"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_relief",
+          "type": "choice",
+          "text": "医薬品副作用被害救済制度及び生物由来製品感染等被害救済制度について",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "drop-down"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "planned",
+                "display": "患者が請求予定"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "introduced",
+                "display": "患者に紹介済み"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not-planned",
+                "display": "患者の請求予定はない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not-eligible",
+                "display": "制度対象外(抗がん剤等、非入院相当ほか)"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明、その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_status",
+          "type": "choice",
+          "text": "報告状況",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "'unreported'"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "PMDA へ報告したら「報告済」にして報告日を入れる。一覧はこの値で報告済を判定する。"
+            }
+          ],
+          "required": true,
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "unreported",
+                "display": "未報告"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "reported",
+                "display": "報告済"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_method",
+          "type": "choice",
+          "text": "報告方法",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "site",
+                "display": "報告受付サイト"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "fax",
+                "display": "FAX"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mail",
+                "display": "郵送"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "email",
+                "display": "電子メール"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_report-date",
+          "type": "date",
+          "text": "報告日"
+        },
+        {
+          "linkId": "adr_note",
+          "type": "text",
+          "text": "その他"
+        }
+      ]
+    }
+  ]
+}

@@ -268,6 +268,11 @@ class FacilitySettings < ApplicationRecord
     "template" => "http://fhir-client.local/Questionnaire/ncd-case-01"
   }.freeze
 
+  # 医薬品の安全性情報報告(docs/safety-report-design.md)。template は報告書のテンプレートの url(版を問わない)。
+  DEFAULT_SAFETY_REPORT = {
+    "template" => "http://fhir-client.local/Questionnaire/pmda-adr-01"
+  }.freeze
+
   # 麻酔科術前診察(docs/anesthesia-preop-design.md)。template は術前診察のテンプレートの url(版を問わない)。
   DEFAULT_ANESTHESIA_PREOP = {
     "template" => "http://fhir-client.local/Questionnaire/sur-anes-preop-01"
@@ -546,6 +551,10 @@ class FacilitySettings < ApplicationRecord
     },
     "ncd_registration" => {
       default: DEFAULT_NCD_REGISTRATION,
+      shape: { fields: { "template" => QUESTIONNAIRE_URL } }
+    },
+    "safety_report" => {
+      default: DEFAULT_SAFETY_REPORT,
       shape: { fields: { "template" => QUESTIONNAIRE_URL } }
     },
     "anesthesia_preop" => {

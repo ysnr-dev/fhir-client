@@ -568,7 +568,7 @@ athenahealth / eClinicalWorks / NHS England / 北欧の Cambio・DIPS / Alcidion
 | 3 | 医療関連感染サーベイランス(SSI・CLABSI・CAUTI、JANIS 全入院患者・SSI 部門) — **第 1 段階を対応済み(2026-11-17、`docs/hai-surveillance-design.md`。判定と発生率まで。JANIS の提出ファイル・リスクインデックス・手指衛生は残り)** | 新規 | 高 | 中〜大 | Procedure / Condition / 細菌結果 | §6.1 |
 | 4 | 植込みデバイス・インプラントの UDI 台帳(回収時の逆引き・MRI 条件) | 新規 | 高 | 中 | Device / Procedure.focalDevice | §6.1 |
 | 5 | 退院カルテの量的・質的点検と疾病統計(診療情報管理) | 新規 | 高 | 中 | QuestionnaireResponse / Task / Condition | §6.1 |
-| 6 | 薬剤有害事象(ADR)の構造化と PMDA 副作用報告 | 拡張 | 中〜高 | 中 | Observation(有害事象の器)/ AllergyIntolerance | §6.1 |
+| 6 | 薬剤有害事象(ADR)の構造化と PMDA 副作用報告 — **報告書を対応済み(2026-12-06、`docs/safety-report-design.md`。候補の一覧と報告書のテンプレート。レジメン外の ADR の構造化・様式の PDF は残り)** | 拡張 | 中〜高 | 中 | Observation(有害事象の器)/ AllergyIntolerance | §6.1 |
 | 7 | オンライン診療(情報通信機器を用いた診療) | 新規 | 中〜高 | 小〜中 | Encounter(class VR)/ Appointment | §6.1 |
 | 8 | 救急の応需台帳(ホットライン受信・不応需理由) | 拡張 | 中〜高 | 小〜中 | Encounter(planned)/ backend 台帳 | §6.2 |
 | 9 | 当直・オンコール表と通知の宛先解決 | 新規 | 中〜高 | 小〜中 | PractitionerRole / Task.owner | §6.2 |
@@ -618,7 +618,7 @@ athenahealth / eClinicalWorks / NHS England / 北欧の Cambio・DIPS / Alcidion
   - ［不足］診療録管理体制加算の点検業務: 退院後 N 日の点検キュー、量的点検(必須文書の有無を機械判定)、質的点検票(チェックリスト)、
     指摘 → 医師への Task → 是正の往復、点検率・差戻し率、ICD 大分類別の退院患者疾病統計(月次)。
   - ［当たり］点検票は `QuestionnaireResponse`(`encounter` 付き)、指摘は通知レジストリに 1 要素、統計は `Condition`(退院時主病名)× `Encounter` のデータ抽出プリセット。
-- **薬剤有害事象(ADR)と PMDA 副作用報告**(拡張、中〜高、中)
+- **薬剤有害事象(ADR)と PMDA 副作用報告**(拡張、中〜高、中) — **報告書を対応済み(2026-12-06、`docs/safety-report-design.md`。有害事象の記録を候補にした一覧と医薬品安全性情報報告書のテンプレート。レジメン外の ADR の構造化・アレルギー登録への連動・月次集計は残り)**
   - ［対応物］化学療法の有害事象(CTCAE、Observation。上流に AdverseEvent は無い)、アレルギー登録、データ抽出の「有害事象」タブ。
   - ［不足］レジメン外の薬剤 ADR(被疑薬・発現日・重篤度・因果関係・転帰・再投与)、アレルギー登録への連動、医薬品安全性情報報告書の項目生成、月次集計。
   - ［当たり］既存の `AdverseEventEditor` を右ペインの登録に昇格、被疑薬は `MedicationAdministration` / `MedicationRequest` 参照、報告書は様式テンプレート(PDF 様式)で。

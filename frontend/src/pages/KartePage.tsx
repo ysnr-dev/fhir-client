@@ -445,6 +445,12 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
                 templateCanonical: openTarget.url,
                 partOf: [{ reference: `Procedure/${openTarget.procedureId}` }],
               }
+          : openTarget.kind === "observation-template"
+            ? {
+                kind: "qr-create",
+                templateCanonical: openTarget.url,
+                partOf: [{ reference: `Observation/${openTarget.observationId}` }],
+              }
           : openTarget.kind === "order-template"
             ? {
                 kind: "qr-create",

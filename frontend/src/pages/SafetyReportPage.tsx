@@ -1,0 +1,240 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useFacilitySettings, useSafetyReportCandidates, useSafetyReports } from "../api/queries";
+import { ErrorBanner } from "../components/ErrorBanner";
+import { PatientKana } from "../components/PatientRowCells";
+import { TruncatedNotice } from "../components/TruncatedNotice";
+import { parseAdverseEvent, type AdverseEventRecord } from "../fhir/adverseEventHelpers";
+import { cancerRegistryCsv } from "../fhir/cancerRegistryHelpers";
+import { calculateAge, displayName, genderLabel, patientNumberOf } from "../fhir/patientHelpers";
+import { containedPractitionerName } from "../fhir/questionnaireResponseHelpers";
+import {
+  DEFAULT_SAFETY_REPORT,
+  SAFETY_REPORT_SERIOUS_GRADE,
+  SAFETY_REPORT_STATE_LABELS,
+  defaultSafetyReportFrom,
+  safetyReportRows,
+  type SafetyReportRow,
+  type SafetyReportState,
+} from "../fhir/safetyReportHelpers";
+import { formatKarteDetail, formatKarteOpen, KARTE_DETAIL_PARAM, KARTE_OPEN_PARAM } from "../karteUrl";
+import { csvBlob } from "../lib/csv";
+import { today } from "../lib/dates";
+import { downloadBlob } from "../lib/download";
+import { useReturnLinkState } from "../returnTo";
+
+// 医薬品の安全性情報報告(docs/safety-report-design.md §4)。有害事象の記録を発現日の期間で並べ、報告書のテンプレートの
+// 回答(partOf で記録を指す)で報告の状況を出す。行の「報告」からカルテの右ペインで報告書を書き始める。
+// 記録を持たない副作用の報告書(カルテのテンプレート登録から書いたもの)も行に出す。
+
+interface Filters {
+  grade: "serious" | "";
+  state: "" | SafetyReportState;
+}
+
+const emptyFilters: Filters = { grade: "serious", state: "" };
+
+export function SafetyReportPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const todayValue = today();
+  const from = searchParams.get("from") || defaultSafetyReportFrom(todayValue);
+  const to = searchParams.get("to") || todayValue;
+  const [filters, setFilters] = useState<Filters>(emptyFilters);
+  const returnLinkState = useReturnLinkState();
+
+  useEffect(() => {
+    document.body.classList.add("page-wide");
+    return () => document.body.classList.remove("page-wide");
+  }, []);
+
+  const facility = useFacilitySettings();
+  const templateUrl = (facility.data?.safety_report ?? DEFAULT_SAFETY_REPORT).template;
+  const candidates = useSafetyReportCandidates(from, to);
+  const reports = useSafetyReports(templateUrl);
+
+  const rows = useMemo(() => {
+    const events = (candidates.data?.observations ?? [])
+      .map(parseAdverseEvent)
+      .filter((record): record is AdverseEventRecord => record !== null);
+    return safetyReportRows(events, reports.data?.responses ?? [], from, to);
+  }, [candidates.data, reports.data, from, to]);
+  // Grade の絞り込みは報告書の無い記録だけに掛ける(書き始めた報告は Grade に関わらず出す)。
+  const visible = rows.filter(
+    (row) =>
+      (!filters.state || row.state === filters.state) &&
+      (filters.grade !== "serious" || row.response || row.grade === null || row.grade >= SAFETY_REPORT_SERIOUS_GRADE),
+  );
+  const doneCount = visible.filter((row) => row.state === "done").length;
+  const loading = candidates.isLoading || reports.isLoading || facility.isLoading;
+
+  function patientOf(id: string): fhir4.Patient | undefined {
+    return candidates.data?.patients.get(id) ?? reports.data?.patients.get(id);
+  }
+
+  function setRange(key: "from" | "to", value: string) {
+    const params = new URLSearchParams(searchParams);
+    if (value) params.set(key, value);
+    else params.delete(key);
+    setSearchParams(params);
+  }
+
+  function exportCsv() {
+    const done = visible
+      .filter((row) => row.state === "done" && row.response)
+      .map((row) => row.response as fhir4.QuestionnaireResponse);
+    const { header, rows: body } = cancerRegistryCsv(reports.data?.questionnaires ?? [], done);
+    downloadBlob(csvBlob(header, body), `safety-reports-${from}-${to}.csv`);
+  }
+
+  return (
+    <div className="page">
+      <div className="page__header">
+        <h1>安全性情報報告</h1>
+        <div className="page__header-actions">
+          <button type="button" onClick={exportCsv} disabled={doneCount === 0}>
+            CSV
+          </button>
+        </div>
+      </div>
+
+      <form className="patient-search-form" onSubmit={(e: FormEvent) => e.preventDefault()}>
+        <label>
+          発現日
+          <span className="cancer-registry__range">
+            <input type="date" value={from} onChange={(e) => setRange("from", e.target.value)} />
+            〜
+            <input type="date" aria-label="発現日の終わり" value={to} onChange={(e) => setRange("to", e.target.value)} />
+          </span>
+        </label>
+        <label>
+          Grade
+          <select value={filters.grade} onChange={(e) => setFilters({ ...filters, grade: e.target.value as Filters["grade"] })}>
+            <option value="serious">{SAFETY_REPORT_SERIOUS_GRADE} 以上</option>
+            <option value="">すべて</option>
+          </select>
+        </label>
+        <label>
+          状態
+          <select
+            value={filters.state}
+            onChange={(e) => setFilters({ ...filters, state: e.target.value as Filters["state"] })}
+          >
+            <option value="">すべて</option>
+            {(Object.keys(SAFETY_REPORT_STATE_LABELS) as SafetyReportState[]).map((state) => (
+              <option key={state} value={state}>
+                {SAFETY_REPORT_STATE_LABELS[state]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="patient-search-form__actions">
+          <button type="button" onClick={() => setFilters(emptyFilters)}>
+            クリア
+          </button>
+        </div>
+      </form>
+
+      <ErrorBanner error={candidates.error} />
+      <ErrorBanner error={reports.error} />
+      <ErrorBanner error={facility.error} />
+      <TruncatedNotice show={candidates.data?.truncated || reports.data?.truncated} />
+
+      {loading ? (
+        <p>読み込み中...</p>
+      ) : (
+        <>
+          <div className="lab-worklist-wrap sticky-table-wrap">
+            <table className="lab-worklist sticky-table">
+              <thead>
+                <tr>
+                  <th className="lab-worklist__compact">患者番号</th>
+                  <th>患者</th>
+                  <th className="lab-worklist__compact">性別</th>
+                  <th className="lab-worklist__compact">年齢</th>
+                  <th className="lab-worklist__compact">発現日</th>
+                  <th>副作用</th>
+                  <th className="lab-worklist__compact">Grade</th>
+                  <th>原因の治療</th>
+                  <th className="lab-worklist__compact">回復日</th>
+                  <th className="lab-worklist__compact">重篤性</th>
+                  <th className="lab-worklist__compact">報告</th>
+                  <th className="lab-worklist__compact">報告日</th>
+                  <th className="lab-worklist__compact">記入者</th>
+                  <th className="lab-worklist__compact"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((row) => {
+                  const patient = patientOf(row.patientId);
+                  return (
+                    <tr key={row.key}>
+                      <td className="lab-worklist__compact">{patient ? patientNumberOf(patient) : ""}</td>
+                      <td>
+                        {patient ? (
+                          <>
+                            <Link to={`/patients/${row.patientId}/karte`} state={returnLinkState}>
+                              {displayName(patient)}
+                            </Link>
+                            <PatientKana patient={patient} />
+                          </>
+                        ) : (
+                          row.patientId
+                        )}
+                      </td>
+                      <td className="lab-worklist__compact">{patient ? genderLabel(patient.gender) : ""}</td>
+                      <td className="lab-worklist__compact">
+                        {patient?.birthDate ? calculateAge(patient.birthDate, new Date(`${todayValue}T00:00:00`)) : ""}
+                      </td>
+                      <td className="lab-worklist__compact">{row.onset || "-"}</td>
+                      <td>{row.eventName}</td>
+                      <td className="lab-worklist__compact">{row.grade ?? "-"}</td>
+                      <td>{row.treatment}</td>
+                      <td className="lab-worklist__compact">{row.event?.resolved ?? ""}</td>
+                      <td className="lab-worklist__compact">{row.seriousness}</td>
+                      <td className={`lab-worklist__compact admission-documents__cell--${row.state === "written" ? "draft" : row.state}`}>
+                        {SAFETY_REPORT_STATE_LABELS[row.state]}
+                      </td>
+                      <td className="lab-worklist__compact">{row.reportedOn}</td>
+                      <td className="lab-worklist__compact">
+                        {row.response ? containedPractitionerName(row.response) : ""}
+                      </td>
+                      <td className="master-search__actions cancer-registry__actions">
+                        <Link className="button" to={reportHref(row, templateUrl)} state={returnLinkState}>
+                          {row.state === "missing" ? "報告" : "開く"}
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {visible.length === 0 && (
+                  <tr>
+                    <td colSpan={14} className="master-search__empty">
+                      {rows.length === 0 ? "有害事象の記録と報告書はありません。" : "絞り込みに一致する行がありません。"}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="order-select__muted lab-worklist__count">
+            {visible.length} 件 / 報告済 {doneCount} 件
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** 行の操作の行き先。未報告ならカルテで報告書を書き始め、記入中・記入済・報告済はその回答の詳細を開く。 */
+function reportHref(row: SafetyReportRow, templateUrl: string): string {
+  const params = new URLSearchParams();
+  if (row.response?.id) {
+    params.set(KARTE_DETAIL_PARAM, formatKarteDetail({ kind: "qr", id: row.response.id }));
+  } else {
+    params.set(
+      KARTE_OPEN_PARAM,
+      formatKarteOpen({ kind: "observation-template", observationId: row.event?.id ?? "", url: templateUrl }),
+    );
+  }
+  return `/patients/${row.patientId}/karte?${params.toString()}`;
+}

@@ -219,6 +219,7 @@ import { CancerRegistryPage } from "./pages/CancerRegistryPage";
 import { InfectiousDiseaseReportPage } from "./pages/InfectiousDiseaseReportPage";
 import { AnesthesiaPreopPage } from "./pages/AnesthesiaPreopPage";
 import { NcdRegistrationPage } from "./pages/NcdRegistrationPage";
+import { SafetyReportPage } from "./pages/SafetyReportPage";
 import { InfectionSurveillancePage } from "./pages/InfectionSurveillancePage";
 import { DpcTablesPage } from "./pages/DpcTablesPage";
 
@@ -402,6 +403,7 @@ function App() {
           <Route path="/cancer-registry" element={<CancerRegistryPage />} />
           {/* NCD の症例登録の対象(手術の実施記録)と登録の状況。 */}
           <Route path="/ncd-registrations" element={<NcdRegistrationPage />} />
+          <Route path="/safety-reports" element={<SafetyReportPage />} />
           <Route path="/infection-surveillance" element={<InfectionSurveillancePage />} />
           {/* 麻酔科術前診察の状況と評価。 */}
           <Route path="/anesthesia-preop" element={<AnesthesiaPreopPage />} />

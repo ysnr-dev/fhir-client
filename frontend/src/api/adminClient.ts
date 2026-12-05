@@ -20,6 +20,7 @@ import type { CancerRegistrySettings } from "../fhir/cancerRegistryHelpers";
 import type { InfectiousDiseaseReportSettings } from "../fhir/infectiousDiseaseReportHelpers";
 import type { AnesthesiaPreopSettings } from "../fhir/anesthesiaPreopHelpers";
 import type { NcdRegistrationSettings } from "../fhir/ncdHelpers";
+import type { SafetyReportSettings } from "../fhir/safetyReportHelpers";
 import type { NursingAcuitySettings } from "../fhir/nursingAcuityHelpers";
 import type {
   PrescriptionCategoryDefaults,
@@ -115,6 +116,8 @@ export interface FacilitySettings {
   infectious_disease_report: InfectiousDiseaseReportSettings;
   /** NCD の症例登録(テンプレート)。 */
   ncd_registration: NcdRegistrationSettings;
+  /** 医薬品の安全性情報報告(テンプレート)。 */
+  safety_report: SafetyReportSettings;
   /** 麻酔科術前診察(テンプレート)。 */
   anesthesia_preop: AnesthesiaPreopSettings;
   /** 早期警告スコア(NEWS2)の算出と通知。 */
@@ -165,6 +168,7 @@ export type FacilitySettingsPayload = Partial<{
   cancer_registry: CancerRegistrySettings;
   infectious_disease_report: InfectiousDiseaseReportSettings;
   ncd_registration: NcdRegistrationSettings;
+  safety_report: SafetyReportSettings;
   anesthesia_preop: AnesthesiaPreopSettings;
   early_warning: EarlyWarningSettings;
   intake: IntakeSettings;

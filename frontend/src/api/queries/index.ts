@@ -84,6 +84,7 @@ export * from "./bedManagement";
 export * from "./cancerRegistry";
 export * from "./infectiousDiseaseReport";
 export * from "./ncd";
+export * from "./safetyReport";
 export * from "./haiSurveillance";
 export * from "./nursingAcuity";
 export * from "./careTeam";

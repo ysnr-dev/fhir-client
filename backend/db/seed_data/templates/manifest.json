@@ -53,6 +53,7 @@
     {"file": "idsc-notify-01.questionnaire.json"},
     {"file": "hbcr-01.questionnaire.json"},
     {"file": "ncd-case-01.questionnaire.json"},
+    {"file": "pmda-adr-01.questionnaire.json"},
     {"file": "radiotherapy-review-01.questionnaire.json"},
     {"file": "dialysis-memo-01.questionnaire.json"},
     {"file": "perio-01.questionnaire.json", "tlf": "perio-01.tlf", "mapping": "perio-01.mapping.json"},

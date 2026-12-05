@@ -475,6 +475,24 @@ RSpec.describe "FacilitySettings", type: :request do
     end
   end
 
+  describe "PATCH /facility_settings (safety_report)" do
+    it "報告書のテンプレートの url を保存し、既定は標準テンプレートの PMDA_ADR_01" do
+      with_admin_token(nil) { get "/facility_settings" }
+      expect(JSON.parse(response.body)["safety_report"]).to eq(
+        "template" => "http://fhir-client.local/Questionnaire/pmda-adr-01",
+      )
+
+      with_admin_token(nil) do
+        patch "/facility_settings",
+              params: { safety_report: { template: "http://fhir-client.local/Questionnaire/adr-local" } }, as: :json
+      end
+      expect(response).to have_http_status(:ok)
+      expect(JSON.parse(response.body)["safety_report"]).to eq(
+        "template" => "http://fhir-client.local/Questionnaire/adr-local",
+      )
+    end
+  end
+
   describe "PATCH /facility_settings (lab_outsource)" do
     it "既定の外注先を保存し、既定は未設定" do
       with_admin_token(nil) { get "/facility_settings" }
