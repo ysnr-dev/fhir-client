@@ -315,7 +315,10 @@ function NotificationTableRow({
         )}
       </td>
       <kind.Cells row={row} />
-      <td>{row.ownerName || "(宛先なし)"}</td>
+      <td>
+        {isTeamOwnedNotification(row.task) && <span className="notification__team-badge">チーム</span>}
+        {row.ownerName || "(宛先なし)"}
+      </td>
       <td className="master-search__actions notification__actions">
         {karteLink && (
           <Link className="button" to={karteLink} state={linkState}>
