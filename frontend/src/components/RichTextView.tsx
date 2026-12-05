@@ -79,6 +79,8 @@ export function RichTextView({ html }: RichTextViewProps) {
       ALLOWED_URI_REGEXP,
       RETURN_DOM_FRAGMENT: true,
     });
+    // 解析できない入力は何も描かない。
+    if (!fragment) return "";
     fragment.querySelectorAll("img").forEach((image) => {
       image.setAttribute("role", "button");
       image.setAttribute("tabindex", "0");

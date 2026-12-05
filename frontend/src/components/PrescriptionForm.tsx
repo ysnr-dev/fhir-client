@@ -1,10 +1,18 @@
 import { makeFieldUpdater } from "../lib/form";
+import { today } from "../lib/dates";
 import { Fragment, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
-import type { Medicine, MedicineUsage, PromisedPrescription } from "../api/masterClient";
+import {
+  lookupMedicineAttributes,
+  searchMedicineUsages,
+  type Medicine,
+  type MedicineUsage,
+  type PromisedPrescription,
+} from "../api/masterClient";
 import { nextPromisedGroup, promisedLinesOf, promisedSpan, rescalePromised } from "../fhir/promisedPrescriptionHelpers";
 import { advisoryOrderItemsOf } from "../fhir/advisoryRuleHelpers";
 import { refreshProblemDisplay } from "../fhir/conditionHelpers";
 import {
+  defaultDoseField,
   BROUGHT_CATEGORY,
   canBlockSubstitution,
   CATEGORY_OPTIONS,
@@ -60,8 +68,10 @@ import { CdsCardLinks } from "./CdsCardList";
 import { feedbackParams, PrescriptionOrderSelectCards } from "./PrescriptionCdsCards";
 import { fetchCdsOrderHook, type CdsCard } from "../api/cdsClient";
 import { useSendCdsFeedback } from "../api/cdsQueries";
-import { useAdvisoryOverrideReasons, useMedicineDoseUnits } from "../api/masterQueries";
-import { switchDoseUnit, withPackageUnit } from "../fhir/doseConversionHelpers";
+import { fetchMedicineDoseUnits, useAdvisoryOverrideReasons, useMedicineDoseUnits } from "../api/masterQueries";
+import { substitutedFromLabel } from "../fhir/medicineSubstitutionHelpers";
+import { useSubstituteOnOpen } from "../hooks/useSubstituteOnOpen";
+import { fromPackUnit, switchDoseUnit, withPackageUnit } from "../fhir/doseConversionHelpers";
 import { type Advisory, advisoriesOfScope, unscopedAdvisories } from "../fhir/advisoryHelpers";
 import { cdsCardAdvisories, cdsCardOfAdvisory, overrideReasonsOf } from "../fhir/cdsCardHelpers";
 import { useAdvisoryRuleAdvisories } from "../hooks/useAdvisoryRuleAdvisories";
@@ -101,6 +111,11 @@ interface PrescriptionFormProps {
   hideSubmit?: boolean;
   /** 編集中のオーダー(ServiceRequest.id)。重複投与の警告から自分自身を外すのに使う。 */
   orderId?: string;
+  /**
+   * 開いたときに、投与開始日に使えない薬(採用中止日を迎えた薬・廃止日を過ぎた薬)を薬剤付加情報の代替薬に
+   * 置き換える。DO とセットの展開で渡す。
+   */
+  substituteUnavailable?: boolean;
 }
 
 type ModalState =
@@ -265,6 +280,7 @@ export function PrescriptionForm({
   setMode = false,
   hideSubmit = false,
   orderId,
+  substituteUnavailable = false,
 }: PrescriptionFormProps) {
   // 処方区分の初期値(施設設定。入外区分ごとに持つ)。区分が決まっていないフォーム
   // (新規・DO で入外区分が変わったとき)にだけ入れ、入力済み・保存済みの区分は動かさない。
@@ -278,6 +294,15 @@ export function PrescriptionForm({
       ...base,
       category: defaultPrescriptionCategory(categoryDefaults.defaults, base.setting),
     };
+  });
+  // 使えない薬の代替薬への置き換え。持参薬の継続は調剤しないので置き換えない。
+  const substitution = useSubstituteOnOpen({
+    enabled: substituteUnavailable && values.category !== BROUGHT_CATEGORY.code,
+    values,
+    setValues,
+    startDate: values.startDate,
+    internal: prescriptionDispensing(values.setting, values.category) === "internal",
+    prepare: withPackageUnit,
   });
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<PrescriptionField>();
@@ -490,6 +515,10 @@ export function PrescriptionForm({
         if (med.promised) {
           return convertPromisedLine(med, { rp, basis: values.doseBasis }, { rp: { usage }, basis: values.doseBasis });
         }
+        if (!med.unevenDoses && !med.dose && med.defaultDose) {
+          const dose = waitingDefaultDose(med, usage, values.doseBasis);
+          return dose ? { ...med, dose } : med;
+        }
         if (!med.unevenDoses) {
           // 回数の分からない用法との行き来では用量欄の意味(1 回量 / 1 日量)が変わるので換算する。
           const dose = convertDoseField(
@@ -525,9 +554,63 @@ export function PrescriptionForm({
         ],
       });
     } else {
-      updateMedicine(rpIndex, medIndex, { medicine: withPackageUnit(medicine), potency: false });
+      updateMedicine(rpIndex, medIndex, {
+        medicine: withPackageUnit(medicine),
+        potency: false,
+        substitutedFrom: undefined,
+        defaultDose: undefined,
+      });
+      // 初期値は入力の補助なので、読めなければ入れないだけにする。
+      if (!medicine.generic) applyMedicineDefaults(rpIndex, medIndex, medicine.medicine_code).catch(() => {});
     }
     setModal(null);
+  }
+
+  // 用法が決まるのを待っていた用量の初期値(薬価算定単位)を、行の単位と用法に合わせた用量欄の値にする。
+  // 行の単位が分かるまで(換算行の読み込み中)と、不均等・入力済みの行は null(入れない)。
+  function waitingDefaultDose(med: MedicineLineValues, usage: MedicineUsage | null, basis: DoseBasis | undefined) {
+    if (med.unevenDoses || med.dose || !med.defaultDose || !med.medicine || !doseUnits) return null;
+    const amount = fromPackUnit(med.defaultDose, med.medicine.unit_name, doseUnits.get(med.medicine.medicine_code));
+    return amount ? defaultDoseField(amount, { usage }, basis) : null;
+  }
+
+  // 選んだ薬の用量・用法の初期値(薬剤付加情報)を入れる。用法は用法の決まっていない RP にだけ、
+  // 用量は空の欄にだけ入れる(入力済みの値は動かさない)。読んでいる間に行が変わっていたら何もしない。
+  // 用量の初期値は薬価算定単位での量なので、行の単位(包装単位など)に直して入れる。
+  async function applyMedicineDefaults(rpIndex: number, medIndex: number, medicineCode: string) {
+    const flags = (await lookupMedicineAttributes([medicineCode])).get(medicineCode);
+    const defaultDose = flags?.default_dose ?? undefined;
+    const usageCode = flags?.default_usage_code;
+    if (!defaultDose && !usageCode) return;
+    const units = defaultDose ? (await fetchMedicineDoseUnits([medicineCode])).get(medicineCode) : undefined;
+    const defaultUsage = usageCode
+      ? (await searchMedicineUsages({ usage_code: usageCode, per: 1 })).items[0]
+      : undefined;
+    setValues((current) => {
+      const rp = current.rps[rpIndex];
+      const line = rp?.medicines[medIndex];
+      if (!rp || line?.medicine?.medicine_code !== medicineCode) return current;
+      const usage = rp.usage ?? defaultUsage ?? null;
+      const amount = !line.dose && defaultDose ? fromPackUnit(defaultDose, line.medicine.unit_name, units) : null;
+      const dose = amount ? defaultDoseField(amount, { usage }, current.doseBasis) : null;
+      return {
+        ...current,
+        rps: current.rps.map((r, i) =>
+          i === rpIndex
+            ? {
+                ...r,
+                usage,
+                medicines: r.medicines.map((m, j) => {
+                  if (j === medIndex) return { ...m, defaultDose, ...(dose ? { dose } : {}) };
+                  // 用法の初期値で用法が決まったら、用法を待っていたほかの行にも用量の初期値を入れる。
+                  const waiting = r.usage ? null : waitingDefaultDose(m, usage, current.doseBasis);
+                  return waiting ? { ...m, dose: waiting } : m;
+                }),
+              }
+            : r,
+        ),
+      };
+    });
   }
 
   // 約束処方を選んだら、開いていた行(約束処方ならその構成薬すべて)を構成薬の行に置き換える。量は基準量から始める。
@@ -580,6 +663,11 @@ export function PrescriptionForm({
       setValidationError(session.blocked.map((advisory) => advisory.message).join(" / "));
       return;
     }
+    // 代替薬を引いている間は登録しない(置き換える前の薬で登録させない)。
+    if (substitution.checking) {
+      setValidationError("代替薬を確認しています。少し待ってから登録してください");
+      return;
+    }
     setValidationError(null);
     let cards: CdsCard[] = [];
     if (cdsEnabled && (draftOrders.entry?.length ?? 0) > 0) {
@@ -625,6 +713,7 @@ export function PrescriptionForm({
         </div>
       )}
       <ErrorBanner error={submitError} reveal />
+      <ErrorBanner error={substitution.error} />
       <AdvisoryNotice advisories={unscopedAdvisories(session.advisories)} />
       {cdsEnabled && <PrescriptionOrderSelectCards patientId={patientId} draftOrders={draftOrders} />}
 
@@ -863,6 +952,11 @@ export function PrescriptionForm({
                         {fieldAlert.icon(`dose:${rpIndex}:${medIndex}`)}
                         <OtherDose rp={rp} line={med} basis={values.doseBasis} />
                       </div>
+                      {med.substitutedFrom && (
+                        <span className="medicine-warning" role="note">
+                          {substitutedFromLabel(med.substitutedFrom)}
+                        </span>
+                      )}
                       <AdvisoryInlineMarks advisories={advisoriesOfScope(session.advisories, rpIndex, medIndex)} />
                       {showSubstitution && (
                         <div className="rp-card__comment-field rp-card__comment-field--inline">
@@ -1186,8 +1280,9 @@ export function PrescriptionForm({
           onClose={() => setModal(null)}
           allowGeneric={allowGeneric}
           formularyPick={{}}
-          adoptedFor={prescriptionDispensing(values.setting, values.category)}
+          adoptedPick={prescriptionDispensing(values.setting, values.category) === "internal"}
           promisedPick={{ onSelect: handlePromisedSelect }}
+          availableOn={values.startDate || today()}
         />
       )}
       {confirm && (

@@ -9,13 +9,16 @@ export interface MedicineAttributeQuantity {
   unit: string;
 }
 
-export type MedicineAttributeValue = boolean | string | string[] | MedicineAttributeQuantity | null;
+export type MedicineAttributeValue = boolean | number | string | string[] | MedicineAttributeQuantity | null;
 
 export interface MedicineAttributeDefinition {
   key: string;
   label: string;
-  /** 画面の入力の種類。departments は診療科コードの並び。 */
-  type: "boolean" | "enum" | "quantity" | "departments";
+  /**
+   * 画面の入力の種類。number は量(医薬品の単位を添える)、date は日付(YYYY-MM-DD)、medicine は医薬品コード、
+   * usage は用法コード、departments は診療科コードの並び。
+   */
+  type: "boolean" | "enum" | "quantity" | "number" | "date" | "medicine" | "usage" | "departments";
   /** enum の選択肢。 */
   options?: { value: string; label: string }[];
   /** quantity の単位。 */
@@ -34,6 +37,10 @@ export interface MedicineAttribute {
   effective: Record<string, MedicineAttributeValue>;
   /** 項目ごとに、その薬に設定できるか(特定抗菌薬・DDD は抗菌薬だけ)。 */
   applicable: Record<string, boolean>;
+  /** 代替薬(settings.substitute_code)の名称。 */
+  substitute_name: string | null;
+  /** 用法の初期値(settings.default_usage_code)の名称。 */
+  default_usage_name: string | null;
   note: string | null;
   registered: boolean;
 }
@@ -52,15 +59,23 @@ export interface MedicineAttributePayload {
 /** 特定抗菌薬の区分。none は特定抗菌薬ではない。 */
 export type AntimicrobialCategory = "none" | "notify" | "approve";
 
-/** 採用区分。unset は区分を決めていない薬。 */
-export type AdoptionCategory = "unset" | "adopted" | "provisional" | "outpatient_only" | "not_adopted";
-
 /** オーダー・実施入力が参照する項目の実効値。 */
 export interface MedicineAttributeFlags {
   lot_required: boolean;
   antimicrobial_category: AntimicrobialCategory;
   ddd: MedicineAttributeQuantity | null;
-  adoption: AdoptionCategory;
+  /** 院内採用薬。院内で調剤するオーダー(入院・外来の院内処方・注射)に使う薬。 */
+  adopted: boolean;
+  /** 採用中止日(YYYY-MM-DD)。この日から院内採用薬でなくなる。 */
+  discontinued_on: string | null;
+  /** 代替薬の医薬品コード。 */
+  substitute_code: string | null;
+  /** 用量の初期値(薬価算定単位での 1 回量。全量で処方する用法では全量)。 */
+  default_dose: number | null;
+  /** 用法の初期値(用法コード)。 */
+  default_usage_code: string | null;
+  /** その薬を使える最後の日(YYYY-MM-DD。医薬品マスタの廃止年月日・経過措置年月日)。期限が無ければ null。 */
+  last_available_on?: string | null;
   no_crush: boolean;
   no_split: boolean;
   /** 処方・注射できる診療科コード。空ならすべての科。 */
@@ -105,7 +120,7 @@ export async function deleteMedicineAttribute(id: number): Promise<void> {
   if (!res.ok) throw await buildError(res);
 }
 
-/** 採用区分の一括取込(CSV。医薬品コード, 採用区分 の 2 列)。 */
+/** 院内採用薬の一括取込(CSV。先頭の列が医薬品コード)。載っている薬を院内採用にする。 */
 export async function importMedicineAdoption(file: File): Promise<MedicineAdoptionImportResult> {
   const formData = new FormData();
   formData.append("file", file);

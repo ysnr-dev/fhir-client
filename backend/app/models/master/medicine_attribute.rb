@@ -12,13 +12,8 @@ module Master
     ANTIMICROBIAL_YAKKO_PREFIXES = %w[61 622 624].freeze
     ANTIMICROBIAL_CATEGORIES = %w[none notify approve].freeze
     DDD_UNITS = %w[g mg MU].freeze
-    # 採用区分。unset は区分を決めていない薬(施設設定で採用外として扱うかを選ぶ)。
-    ADOPTION_CATEGORIES = %w[unset adopted provisional outpatient_only not_adopted].freeze
-    # 調剤の場所(internal: 院内、external: 院外)ごとの、採用薬として候補に出す採用区分。
-    ADOPTED_CATEGORIES = {
-      "internal" => %w[adopted provisional],
-      "external" => %w[adopted provisional outpatient_only]
-    }.freeze
+    DATE = { pattern: /\A\d{4}-\d{2}-\d{2}\z/, label: "日付(YYYY-MM-DD)", strict: true }.freeze
+    MEDICINE_CODE = { pattern: /\A\d{9}\z/, label: "医薬品コード", strict: true }.freeze
     # 診療科コード(SS-MIX2 の 2〜3 桁。院内で足した科は英字を含む)。
     DEPARTMENT_CODE = { pattern: /\A[0-9A-Z]{2,3}\z/, label: "診療科コード", strict: true }.freeze
 
@@ -32,7 +27,7 @@ module Master
 
     # 項目の表。
     #   label:      画面の列名
-    #   type:       画面の入力の種類(boolean / enum / quantity / departments)
+    #   type:       画面の入力の種類(boolean / enum / quantity / number / date / medicine / usage / departments)
     #   shape:      値の形(JsonShape の葉)
     #   default:    行に値が無いときの既定。医薬品マスタの行を受け取って決める
     #   applicable: その薬に設定できるか(省略は全薬)。偽の薬に値を保存すると 422
@@ -68,19 +63,41 @@ module Master
         default: ->(_medicine) {},
         applicable: ->(medicine) { antimicrobial?(medicine) }
       },
-      # 院内の採用区分。採用外を院内で処方・注射したとき、院外専用を院外処方以外で処方したときに警告する。
-      "adoption" => {
-        label: "採用区分",
-        type: "enum",
-        options: [
-          { value: "unset", label: "-" },
-          { value: "adopted", label: "採用" },
-          { value: "provisional", label: "仮採用" },
-          { value: "outpatient_only", label: "院外専用" },
-          { value: "not_adopted", label: "採用外" }
-        ],
-        shape: { enum: ADOPTION_CATEGORIES },
-        default: ->(_medicine) { "unset" }
+      # 院内採用薬。院内で調剤するオーダー(入院・外来の院内処方・注射)に採用薬でない薬を使うと警告する
+      # (施設設定で有効にする)。院外処方は採用を問わない。
+      "adopted" => {
+        label: "院内採用",
+        type: "boolean",
+        shape: :boolean,
+        default: ->(_medicine) { false }
+      },
+      # 採用中止日。この日から院内採用薬でなくなる(検索の「採用薬」に出さず、院内のオーダーで警告する)。
+      "discontinued_on" => {
+        label: "採用中止日",
+        type: "date",
+        shape: DATE,
+        default: ->(_medicine) {}
+      },
+      # 代替薬(医薬品コード)。採用中止日か医薬品の廃止日を過ぎた薬を DO・セットから展開したときに置き換える。
+      "substitute_code" => {
+        label: "代替薬",
+        type: "medicine",
+        shape: MEDICINE_CODE,
+        default: ->(_medicine) {}
+      },
+      # 用量の初期値(薬価算定単位での 1 回量。全量で処方する用法では全量)。処方で薬を選んだときに用量欄へ入れる。
+      "default_dose" => {
+        label: "用量の初期値",
+        type: "number",
+        shape: :number,
+        default: ->(_medicine) {}
+      },
+      # 用法の初期値(用法コード)。処方で薬を選んだとき、用法の決まっていない RP に入れる。
+      "default_usage_code" => {
+        label: "用法の初期値",
+        type: "usage",
+        shape: :text,
+        default: ->(_medicine) {}
       },
       # 粉砕できない薬(徐放錠・腸溶錠など)。調剤指示の粉砕と照合する。
       "no_crush" => {
@@ -112,6 +129,8 @@ module Master
     validates :medicine_code, presence: true, uniqueness: true
     validate :settings_shape
     validate :settings_applicable
+    validate :substitute_exists
+    validate :default_dose_and_usage
 
     before_validation :drop_blank_settings
 
@@ -121,6 +140,14 @@ module Master
         stored = record&.settings&.dig(key)
         [key, stored.nil? ? attribute[:default].call(medicine) : stored]
       end
+    end
+
+    # その日(YYYY-MM-DD)に院内採用薬か。採用中止日からは採用薬でない。
+    def self.adopted_on?(settings, day)
+      return false unless settings.is_a?(Hash) && settings["adopted"] == true
+
+      discontinued_on = settings["discontinued_on"]
+      discontinued_on.blank? || day < discontinued_on
     end
 
     # 画面が列を組み立てるための項目の定義。
@@ -145,6 +172,25 @@ module Master
 
     def settings_shape
       JsonShape.errors(SHAPE, settings, "settings").each { |message| errors.add(:settings, message) }
+    end
+
+    def substitute_exists
+      code = settings.is_a?(Hash) ? settings["substitute_code"] : nil
+      return if code.blank?
+      return errors.add(:settings, "代替薬 に同じ薬は設定できません") if code == medicine_code
+
+      errors.add(:settings, "代替薬 が医薬品マスタにありません") unless Master::Medicine.exists?(medicine_code: code)
+    end
+
+    def default_dose_and_usage
+      return unless settings.is_a?(Hash)
+
+      dose = settings["default_dose"]
+      errors.add(:settings, "用量の初期値 は 0 より大きい数で指定してください") if dose.is_a?(Numeric) && dose <= 0
+      code = settings["default_usage_code"]
+      return if code.blank? || !code.is_a?(String)
+
+      errors.add(:settings, "用法の初期値 が用法マスタにありません") unless Master::MedicineUsage.exists?(usage_code: code)
     end
 
     def settings_applicable

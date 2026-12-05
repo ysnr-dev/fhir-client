@@ -585,7 +585,7 @@ export function FacilitySettingsPage() {
   const prescriptionDoseBasis =
     doseBasisDraft ?? (settings.data?.prescription_dose ?? DEFAULT_PRESCRIPTION_DOSE).basis;
 
-  // 処方のチェック。処方区分ごとの投与日数の上限(0 は上限なし)と、採用区分が未設定の薬の扱い。
+  // 処方のチェック。処方区分ごとの投与日数の上限(0 は上限なし)と、院内採用薬でない薬を警告するか。
   const [prescriptionCheckDraft, setPrescriptionCheckDraft] = useState<PrescriptionCheckSettings | undefined>(
     undefined,
   );
@@ -1083,7 +1083,7 @@ export function FacilitySettingsPage() {
           )}
 
           {/* 処方のチェック。処方区分ごとの投与日数の上限を超える RP に警告を出す(0 は上限なし)。
-              採用区分は薬剤付加情報に持ち、採用薬だけを登録する運用なら未設定の薬を採用外として扱う。 */}
+              院内採用は薬剤付加情報に持ち、院内で調剤するオーダーに採用薬でない薬を使ったときに警告する。 */}
           {section === "prescription_check" && (
             <div className="facility-settings__schedule-body">
               {SETTING_OPTIONS.flatMap((setting) =>
@@ -1112,15 +1112,12 @@ export function FacilitySettingsPage() {
               <label className="connection-settings-form__checkbox">
                 <input
                   type="checkbox"
-                  checked={prescriptionCheck.unset_adoption_as_not_adopted}
+                  checked={prescriptionCheck.check_adoption}
                   onChange={(e) =>
-                    setPrescriptionCheckDraft({
-                      ...prescriptionCheck,
-                      unset_adoption_as_not_adopted: e.target.checked,
-                    })
+                    setPrescriptionCheckDraft({ ...prescriptionCheck, check_adoption: e.target.checked })
                   }
                 />
-                採用区分が未設定の薬を採用外とする
+                院内採用でない薬を警告
               </label>
             </div>
           )}

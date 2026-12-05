@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { searchMedicines, type FormularyEntry, type Medicine, type PromisedPrescription } from "../api/masterClient";
 import { useMedicineSearch, useMedicineTypeOptions } from "../api/masterQueries";
+import { usePrescriptionCheckSettings } from "../api/queries";
 import { dosageFormLabel } from "../fhir/medicineHelpers";
 import {
   DatasetPickModeTabs,
@@ -45,15 +46,20 @@ interface MedicineSearchModalProps {
    */
   formularyPick?: FormularyPickProps;
   /**
-   * 採用薬(薬剤付加情報の採用区分)だけを検索するモード。調剤の場所を渡すとモード切替に「採用薬」が出る。
-   * internal(院内処方・入院・注射)は採用と仮採用、external(院外処方)は院外専用も並ぶ。始まりは全件検索。
+   * 院内採用薬(薬剤付加情報)だけを検索するモード。院内で調剤するオーダー(院内処方・入院・注射)が渡すと
+   * モード切替に「採用薬」が出る。施設設定で採用外の薬を警告する施設は採用薬から始まり、それ以外は全件検索から始まる。
    */
-  adoptedFor?: "internal" | "external" | null;
+  adoptedPick?: boolean;
   /**
    * 約束処方から選ぶモード(処方オーダー)。渡すとモード切替に「約束処方」が出る。選ぶと onSelect ではなく
    * こちらに、約束処方と構成薬の医薬品マスタの行(構成薬の並び順)が返る。
    */
   promisedPick?: { onSelect: (promised: PromisedPrescription, medicines: Medicine[]) => void };
+  /**
+   * オーダーの投与開始日(YYYY-MM-DD)。渡すと、その日にもう使えない薬(廃止・経過措置の期限切れ)を
+   * 検索結果に出さない。過去の薬も探す用途(アレルギー・持参薬・抽出条件など)では渡さない。
+   */
+  availableOn?: string;
 }
 
 export function MedicineSearchModal({
@@ -66,10 +72,13 @@ export function MedicineSearchModal({
   allowGeneric = false,
   datasetPick,
   formularyPick,
-  adoptedFor,
+  adoptedPick,
   promisedPick,
+  availableOn,
 }: MedicineSearchModalProps) {
-  const [mode, setMode] = useDatasetPickMode(datasetPick);
+  // 採用外の警告を使っていない施設は採用薬を登録していないことがあるので、空の一覧から始めない。
+  const { check_adoption: checkAdoption } = usePrescriptionCheckSettings();
+  const [mode, setMode] = useDatasetPickMode(datasetPick, adoptedPick && checkAdoption ? "adopted" : "all");
   const [name, setName] = useState("");
   // yakkoInput は入力欄の表示文字列、yakkoCode は候補確定時のみ更新する薬効分類番号。
   // yakkoInput が null の間は未操作で、初期値の薬効分類の表示名を出す。
@@ -89,7 +98,8 @@ export function MedicineSearchModal({
     dosageForm,
     contrastMedium,
     generic,
-    (mode === "adopted" && adoptedFor) || undefined,
+    mode === "adopted",
+    availableOn,
   );
   const yakkoOptions = useMedicineTypeOptions(true);
   const yakkoListId = useId();
@@ -181,7 +191,7 @@ export function MedicineSearchModal({
   const tabs = [
     ...(datasetPick ? [{ mode: "dataset" as const, label: `データセット (${datasetPick.options.length})` }] : []),
     { mode: "all" as const, label: "全件検索" },
-    ...(adoptedFor ? [{ mode: "adopted" as const, label: "採用薬" }] : []),
+    ...(adoptedPick ? [{ mode: "adopted" as const, label: "採用薬" }] : []),
     ...(formularyPick ? [{ mode: "formulary" as const, label: "フォーミュラリ" }] : []),
     ...(promisedPick ? [{ mode: "promised" as const, label: "約束処方" }] : []),
   ];

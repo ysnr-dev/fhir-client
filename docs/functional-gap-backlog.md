@@ -771,7 +771,7 @@ athenahealth / eClinicalWorks / NHS England / 北欧の Cambio・DIPS / Alcidion
   - ［当たり］`Task`(通知レジストリに `document-request` を 1 要素、`focus` に作成した `DocumentReference`)、持ち込みの様式はファイル取込、
     一覧は部門一覧の雛形で `/document-requests`。
 - **供給停止・出荷調整への対応**(拡張、中〜高、小〜中)
-  - ［対応物］採用区分(院内・院外・非採用)、フォーミュラリ、成分マスタ(`ingredientKey`)。採用切れの代替提示は §2.8 既載(処方時のみ)。
+  - ［対応物］院内採用の印(薬剤付加情報)、フォーミュラリ、成分マスタ(`ingredientKey`)。採用切れの代替提示は §2.8 既載(処方時のみ)。
   - ［不足］医薬品ごとの供給の状態(通常・限定出荷・停止、予定日)と代替薬、使用中の患者の逆引き(定期処方・連日注射)、
     その薬を含むオーダーセット・パス・レジメン・約束処方の逆引き、処方時の代替の提示。
   - ［当たり］`MedicineAttribute` に状態と代替の列、逆引きは `MedicationRequest?code=&status=active` とマスタ側の検索

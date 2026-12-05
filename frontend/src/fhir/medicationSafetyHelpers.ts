@@ -208,7 +208,7 @@ export function activeIdentity(medication: ActiveMedication, index: IngredientIn
 
 /**
  * `interaction`・`dose`・`days-limit`・`disease` は施設マスタによるチェック(`drugCheckHelpers.ts`)、
- * `crush-split`・`usage-form`・`adoption`・`restricted-department` は薬剤付加情報と処方の入力の照合
+ * `crush-split`・`usage-form`・`adoption`・`abolished`・`restricted-department` は薬剤付加情報と処方の入力の照合
  * (`prescriptionCheckHelpers.ts`)。
  */
 export type MedicationWarningKind =
@@ -222,6 +222,7 @@ export type MedicationWarningKind =
   | "usage-form"
   | "disease"
   | "adoption"
+  | "abolished"
   | "restricted-department";
 
 export interface MedicationWarning {

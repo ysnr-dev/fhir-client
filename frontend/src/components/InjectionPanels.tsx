@@ -84,6 +84,7 @@ export function InjectionCreatePanel({
         <InjectionForm
           patientId={patientId}
           initialValues={initialValues}
+          substituteUnavailable={Boolean(source.initialValues)}
           onSubmit={handleSubmit}
           submitting={createInjection.isPending}
           submitError={createInjection.error}

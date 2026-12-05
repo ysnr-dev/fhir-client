@@ -6,6 +6,7 @@ import {
 import {
   createMedicineDoseConversion,
   deleteMedicineDoseConversion,
+  fetchMedicineSubstitutes,
   fetchMedicineTypeOptions,
   fetchMedicineUsageCategories,
   generateMedicineDoseConversions,
@@ -50,7 +51,8 @@ export function useMedicineSearch(
   dosageForm?: string,
   contrastMedium?: boolean,
   generic?: boolean,
-  adoptedFor?: "internal" | "external",
+  adopted?: boolean,
+  availableOn?: string,
 ) {
   return useQuery({
     queryKey: [
@@ -61,7 +63,8 @@ export function useMedicineSearch(
       dosageForm ?? "",
       contrastMedium ? "contrast" : "",
       generic ? "generic" : "",
-      adoptedFor ?? "",
+      adopted ? "adopted" : "",
+      availableOn ?? "",
       page,
     ],
     queryFn: () =>
@@ -71,12 +74,23 @@ export function useMedicineSearch(
         dosage_form: dosageForm || undefined,
         contrast_medium: contrastMedium || undefined,
         generic: generic || undefined,
-        adopted_for: adoptedFor,
+        adopted: adopted || undefined,
+        available_on: availableOn || undefined,
         page,
         per: MASTER_SEARCH_PER,
       }),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/** 投与開始日に使えない薬の代替薬(医薬品コード → 代替薬)。処方の DO・セットの展開が開いたときに 1 度引く。 */
+export function useMedicineSubstitutes(medicineCodes: string[], on: string, internal: boolean, enabled: boolean) {
+  const codes = Array.from(new Set(medicineCodes)).sort();
+  return useQuery({
+    queryKey: ["master", "medicines", "substitutes", codes, on, internal],
+    queryFn: () => fetchMedicineSubstitutes(codes, on, internal),
+    enabled: enabled && codes.length > 0 && Boolean(on),
   });
 }
 
@@ -290,6 +304,20 @@ export function useMedicineDoseFactors(medicineCodes: string[]) {
   });
 }
 
+/** useMedicineDoseUnits の中身。選んだ直後の薬の単位を、フォームの読み込みを待たずに引くときにも使う。 */
+export async function fetchMedicineDoseUnits(codes: string[]): Promise<Map<string, DoseUnits>> {
+  const byCode = new Map<string, DoseUnits>();
+  for (const row of await fetchDoseConversions(codes)) {
+    const factor = Number(row.factor);
+    const kind = row.kind;
+    if (!(factor > 0) || kind === "identity") continue;
+    const entry = byCode.get(row.medicine_code) ?? { packUnit: row.to_unit, units: new Map() };
+    entry.units.set(row.from_unit, { factor, kind });
+    byCode.set(row.medicine_code, entry);
+  }
+  return byCode;
+}
+
 /**
  * 医薬品コード → 処方・注射の用量に選べる単位(力価・容量・包装単位)。薬価算定単位のほかに
  * 換算行を持たない医薬品は入らない(薬価算定単位だけで入れる)。
@@ -299,18 +327,7 @@ export function useMedicineDoseUnits(medicineCodes: string[]) {
 
   return useQuery({
     queryKey: ["master", "medicine_dose_conversions", "dose-units", codes],
-    queryFn: async (): Promise<Map<string, DoseUnits>> => {
-      const byCode = new Map<string, DoseUnits>();
-      for (const row of await fetchDoseConversions(codes)) {
-        const factor = Number(row.factor);
-        const kind = row.kind;
-        if (!(factor > 0) || kind === "identity") continue;
-        const entry = byCode.get(row.medicine_code) ?? { packUnit: row.to_unit, units: new Map() };
-        entry.units.set(row.from_unit, { factor, kind });
-        byCode.set(row.medicine_code, entry);
-      }
-      return byCode;
-    },
+    queryFn: () => fetchMedicineDoseUnits(codes),
     staleTime: Infinity,
     enabled: codes.length > 0,
   });

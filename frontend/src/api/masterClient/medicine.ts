@@ -126,8 +126,10 @@ export async function searchMedicines(params: {
   contrast_medium?: boolean;
   /** true なら銘柄ではなく一般名処方(【般】〜)の候補を返す。院外処方の一般名処方で使う。 */
   generic?: boolean;
-  /** 採用薬(薬剤付加情報の採用区分)だけに絞る。internal は院内、external は院外(院外専用も含む)。 */
-  adopted_for?: "internal" | "external";
+  /** 院内採用薬(薬剤付加情報)だけに絞る。 */
+  adopted?: boolean;
+  /** この日(YYYY-MM-DD)にもう使えない薬(廃止・経過措置の期限切れ)を外す。オーダーの投与開始日を渡す。 */
+  available_on?: string;
   page?: number;
   per?: number;
 }): Promise<MasterSearchResult<Medicine>> {
@@ -139,13 +141,36 @@ export async function searchMedicines(params: {
   if (params.dosage_form) search.set("dosage_form", params.dosage_form);
   if (params.contrast_medium) search.set("contrast_medium", "true");
   if (params.generic) search.set("generic", "true");
-  if (params.adopted_for) search.set("adopted_for", params.adopted_for);
+  if (params.adopted) search.set("adopted", "true");
+  if (params.available_on) search.set("available_on", params.available_on);
   if (params.page) search.set("page", String(params.page));
   if (params.per) search.set("per", String(params.per));
 
   const res = await masterFetch(`/master/medicines?${search.toString()}`);
   if (!res.ok) throw await buildError(res);
   return (await res.json()) as MasterSearchResult<Medicine>;
+}
+
+/** 使えなくなった薬の置き換え先。reason は採用中止日を迎えた(discontinued)か、医薬品の廃止日を過ぎた(abolished)か。 */
+export interface MedicineSubstitute {
+  reason: "discontinued" | "abolished";
+  medicine: Medicine;
+}
+
+/**
+ * 投与開始日(on)に使えない薬の代替薬(薬剤付加情報)。置き換える薬だけが 医薬品コード → 代替薬 で返る。
+ * internal は院内で調剤するオーダーか(真なら採用中止日も見る)。
+ */
+export async function fetchMedicineSubstitutes(
+  medicineCodes: string[],
+  on: string,
+  internal: boolean,
+): Promise<Map<string, MedicineSubstitute>> {
+  const search = new URLSearchParams({ medicine_code: medicineCodes.join(","), on });
+  if (internal) search.set("internal", "true");
+  const res = await masterFetch(`/master/medicines/substitutes?${search.toString()}`);
+  if (!res.ok) throw await buildError(res);
+  return new Map(Object.entries((await res.json()) as Record<string, MedicineSubstitute>));
 }
 
 const YAKKA_LOOKUP_CHUNK = 100;
@@ -194,6 +219,8 @@ export async function fetchMedicineTypeOptions(): Promise<MedicineType[]> {
 }
 
 export async function searchMedicineUsages(params: {
+  /** 用法コードの完全一致。 */
+  usage_code?: string;
   usage_name?: string;
   basic_usage_category?: string;
   detailed_usage_category?: string;
@@ -203,6 +230,7 @@ export async function searchMedicineUsages(params: {
   per?: number;
 }): Promise<MasterSearchResult<MedicineUsage>> {
   const search = new URLSearchParams();
+  if (params.usage_code) search.set("usage_code", params.usage_code);
   if (params.usage_name) search.set("usage_name", params.usage_name);
   if (params.basic_usage_category) search.set("basic_usage_category", params.basic_usage_category);
   if (params.detailed_usage_category)

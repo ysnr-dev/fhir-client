@@ -191,6 +191,16 @@ export function convertDoseUnit(dose: string, from: string, to: string, doseUnit
 }
 
 /**
+ * 薬価算定単位での量を、薬剤行の単位(包装単位・力価など)での量に直す。行の単位が薬価算定単位そのものか、
+ * 換算行を持たない薬ならそのまま返す。換算できない単位なら null。
+ */
+export function fromPackUnit(dose: number, unit: string | null | undefined, doseUnits: DoseUnits | undefined): number | null {
+  if (!doseUnits || !unit || unit === doseUnits.packUnit) return dose;
+  const factor = doseUnits.units.get(unit)?.factor;
+  return factor ? Math.round(dose * factor * 1000) / 1000 : null;
+}
+
+/**
  * 薬剤行の単位を切り替える差分。入力済みの用量(不均等の各回も)を換算し、
  * 力価の単位なら `potency` を立てる(`doseAndRate.type` の原薬量になる)。
  */

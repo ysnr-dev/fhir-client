@@ -213,6 +213,7 @@ Rails.application.routes.draw do
       collection do
         post :import
         get :codes
+        get :substitutes
       end
     end
     resources :medicine_usages, only: %i[index show create update destroy] do

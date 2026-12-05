@@ -1,5 +1,5 @@
 import { today } from "../lib/dates";
-import type { Medicine, MedicineUsage } from "../api/masterClient";
+import type { Medicine, MedicineSubstitute, MedicineUsage } from "../api/masterClient";
 import type { LineDose } from "./drugCheckHelpers";
 import type { InsulinScaleValues } from "./insulinScaleHelpers";
 import { orderProblem, type ProblemRef } from "./conditionHelpers";
@@ -171,6 +171,23 @@ export function lineDoseAmounts(
   const dose = Number(line.dose);
   if (!(dose > 0)) return null;
   return amountsFromField(doseFieldKind(rp, line, basis), dose, rp.usage?.usage_code, Boolean(line.unevenDoses));
+}
+
+/**
+ * 用量の初期値(1 回量。全量で処方する用法では全量)を、用法と入力区分で決まる用量欄の値にする。
+ * defaultDose は行の単位での量(薬価算定単位の初期値は fromPackUnit で直してから渡す)。
+ * 用法が決まっていないときと、用量欄が 1 日量で 1 日の回数が分からないときは null(入れない)。
+ */
+export function defaultDoseField(
+  defaultDose: number,
+  rp: Pick<RpValues, "usage">,
+  basis: DoseBasis | undefined,
+): string | null {
+  if (!rp.usage) return null;
+  const kind = doseFieldKind(rp, { unevenDoses: null }, basis);
+  if (kind !== "daily") return String(defaultDose);
+  const times = timesPerDay(rp.usage.usage_code);
+  return times ? String(roundDose(defaultDose * times)) : null;
 }
 
 /** 用量欄の量の意味を決めるもの(RP の用法・行の不均等・入力区分)。 */
@@ -351,18 +368,18 @@ export const DEFAULT_PRESCRIPTION_DOSE: PrescriptionDoseSettings = { basis: "dai
 
 /**
  * 施設設定「処方のチェック」。days_limits は処方区分ごとの投与日数の上限(0 は上限なし)。
- * unset_adoption_as_not_adopted は採用区分を決めていない薬を採用外として扱うか。
+ * check_adoption は院内で調剤するオーダーに院内採用薬でない薬を使ったときに警告するか。
  */
 export interface PrescriptionCheckSettings {
   days_limits: Record<string, number>;
-  unset_adoption_as_not_adopted: boolean;
+  check_adoption: boolean;
 }
 
 export const DEFAULT_PRESCRIPTION_CHECK: PrescriptionCheckSettings = {
   days_limits: Object.fromEntries(
     [...CATEGORY_OPTIONS.inpatient, ...CATEGORY_OPTIONS.outpatient].map((o) => [o.code, 0]),
   ),
-  unset_adoption_as_not_adopted: false,
+  check_adoption: false,
 };
 
 /** 施設設定「処方箋の印刷」。external_qr は院外処方箋に JAHIS の QR コードを添えるか(A4 横になる)。 */
@@ -463,6 +480,13 @@ export interface MedicineLineValues {
   doseBeforeSwitch?: { dose: string; converted: string };
   /** 約束処方の構成薬の行(処方のみ)。量は約束処方の量から決まり、行だけでは編集しない。 */
   promised?: PromisedLine;
+  /**
+   * その薬の用量の初期値(薬剤付加情報。薬価算定単位での 1 回量。フォーム内だけの値)。薬を選んだときに用法が決まっていなければ、
+   * 用法を選んだときに用量欄へ入れる。
+   */
+  defaultDose?: number;
+  /** 代替薬に置き換えた行の、元の薬と理由(フォーム内だけの値。DO・セットの展開で入る)。 */
+  substitutedFrom?: { name: string; reason: MedicineSubstitute["reason"] };
 }
 
 /**

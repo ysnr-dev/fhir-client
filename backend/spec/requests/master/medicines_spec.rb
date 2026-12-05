@@ -38,6 +38,33 @@ RSpec.describe "Master::Medicines", type: :request do
       JSON.parse(response.body)["items"].map { |i| i["name"] }
     end
 
+    it "available_on の日にもう使えない薬(廃止・経過措置の期限切れ)を外す" do
+      Master::Medicine.find_by!(medicine_code: "610000001").update!(abolished_on: "99999999", transitional_measure_on: "0")
+      Master::Medicine.find_by!(medicine_code: "610000002").update!(abolished_on: "20260331")
+      Master::Medicine.find_by!(medicine_code: "610000003").update!(abolished_on: "99999999", transitional_measure_on: "20260630")
+
+      codes = lambda do |day|
+        get "/master/medicines", params: { available_on: day }
+        JSON.parse(response.body)["items"].map { |i| i["medicine_code"] }
+      end
+
+      expect(codes.call("2026-03-31")).to contain_exactly("610000001", "610000002", "610000003")
+      expect(codes.call("2026-04-01")).to contain_exactly("610000001", "610000003")
+      expect(codes.call("2026-07-01")).to contain_exactly("610000001")
+      expect(codes.call(nil)).to contain_exactly("610000001", "610000002", "610000003")
+    end
+
+    it "一般名検索は available_on の日に使える銘柄が残る一般名だけを返す" do
+      medicine = Master::Medicine.find_by!(medicine_code: "610000001")
+      medicine.update!(generic_name_code: "1149019F1ZZZ")
+      get "/master/medicines", params: { generic: "true", available_on: "2026-04-01" }
+      expect(JSON.parse(response.body)["items"].size).to eq(1)
+
+      medicine.update!(abolished_on: "20260331")
+      get "/master/medicines", params: { generic: "true", available_on: "2026-04-01" }
+      expect(JSON.parse(response.body)["items"]).to be_empty
+    end
+
     it "医薬品コードはカンマ区切りで複数指定できる" do
       get "/master/medicines", params: { medicine_code: "610000001,610000003" }
 
@@ -195,16 +222,15 @@ RSpec.describe "Master::Medicines", type: :request do
     before do
       generic = { generic_name_code: "2325003B2ZZZ", generic_name_description: "【般】ファモチジン散２％" }
       Master::Medicine.create!(medicine_code: "610000040", name: "採用薬A")
-      Master::Medicine.create!(medicine_code: "610000041", name: "仮採用薬B")
-      Master::Medicine.create!(medicine_code: "610000042", name: "院外専用薬C", **generic)
-      Master::Medicine.create!(medicine_code: "610000043", name: "採用外薬D", **generic)
-      Master::Medicine.create!(medicine_code: "610000044", name: "未設定薬E")
-      Master::Medicine.create!(medicine_code: "610000045", name: "区分なし薬F")
-      { "610000040" => "adopted", "610000041" => "provisional", "610000042" => "outpatient_only",
-        "610000043" => "not_adopted" }.each do |code, adoption|
-        Master::MedicineAttribute.create!(medicine_code: code, settings: { "adoption" => adoption })
+      Master::Medicine.create!(medicine_code: "610000041", name: "採用薬B", **generic)
+      Master::Medicine.create!(medicine_code: "610000042", name: "採用外薬C", **generic)
+      Master::Medicine.create!(medicine_code: "610000043", name: "未設定薬D")
+      Master::Medicine.create!(medicine_code: "610000044", name: "行なし薬E",
+                               generic_name_code: "1149019F1ZZZ", generic_name_description: "【般】ロキソプロフェン錠")
+      { "610000040" => true, "610000041" => true, "610000042" => false }.each do |code, adopted|
+        Master::MedicineAttribute.create!(medicine_code: code, settings: { "adopted" => adopted })
       end
-      Master::MedicineAttribute.create!(medicine_code: "610000045", settings: { "lot_required" => true })
+      Master::MedicineAttribute.create!(medicine_code: "610000043", settings: { "lot_required" => true })
     end
 
     def names_for(params)
@@ -212,25 +238,60 @@ RSpec.describe "Master::Medicines", type: :request do
       JSON.parse(response.body)["items"].map { |i| i["name"] }
     end
 
-    it "internal は採用・仮採用だけを返す" do
-      expect(names_for(adopted_for: "internal")).to contain_exactly("採用薬A", "仮採用薬B")
-    end
-
-    it "external は院外専用も返す" do
-      expect(names_for(adopted_for: "external")).to contain_exactly("採用薬A", "仮採用薬B", "院外専用薬C")
+    it "adopted=true は院内採用の薬だけを返す" do
+      expect(names_for(adopted: "true")).to contain_exactly("採用薬A", "採用薬B")
     end
 
     it "ほかの条件と組み合わせて絞り込む" do
-      expect(names_for(adopted_for: "external", name: "仮採用")).to eq(["仮採用薬B"])
+      expect(names_for(adopted: "true", name: "薬B")).to eq(["採用薬B"])
     end
 
     it "一般名は同じ一般名処方コードの銘柄が採用薬なら返す" do
-      expect(names_for(adopted_for: "external", generic: "true")).to eq(["【般】ファモチジン散２％"])
-      expect(names_for(adopted_for: "internal", generic: "true")).to eq([])
+      expect(names_for(adopted: "true", generic: "true")).to eq(["【般】ファモチジン散２％"])
     end
 
-    it "未知の値なら何も返さない" do
-      expect(names_for(adopted_for: "unknown")).to eq([])
+    it "採用中止日からは採用薬に出さない" do
+      Master::MedicineAttribute.find_by(medicine_code: "610000040")
+                               .update!(settings: { "adopted" => true, "discontinued_on" => "2026-12-10" })
+
+      expect(names_for(adopted: "true", available_on: "2026-12-09")).to include("採用薬A")
+      expect(names_for(adopted: "true", available_on: "2026-12-10")).not_to include("採用薬A")
+    end
+  end
+
+  describe "GET /master/medicines/substitutes" do
+    before do
+      Master::Medicine.create!(medicine_code: "610000050", name: "中止薬")
+      Master::Medicine.create!(medicine_code: "610000051", name: "廃止薬", abolished_on: "20261130")
+      Master::Medicine.create!(medicine_code: "610000052", name: "代替薬")
+      Master::Medicine.create!(medicine_code: "610000053", name: "代替なし廃止薬", abolished_on: "20261130")
+      Master::MedicineAttribute.create!(medicine_code: "610000050",
+                                        settings: { "adopted" => true, "discontinued_on" => "2026-12-10",
+                                                    "substitute_code" => "610000051" })
+      Master::MedicineAttribute.create!(medicine_code: "610000051", settings: { "substitute_code" => "610000052" })
+    end
+
+    def substitutes(params)
+      get "/master/medicines/substitutes", params: { medicine_code: "610000050,610000051,610000052,610000053" }.merge(params)
+      JSON.parse(response.body).transform_values { |v| [v["reason"], v["medicine"]["name"]] }
+    end
+
+    it "廃止日を過ぎた薬を代替薬に置き換える。代替薬の無い薬と使える薬は返さない" do
+      expect(substitutes(on: "2026-12-01")).to eq("610000051" => %w[abolished 代替薬])
+      expect(substitutes(on: "2026-11-30")).to eq({})
+    end
+
+    it "院内のオーダーは採用中止日からも置き換え、代替薬が使えなければその先へたどる" do
+      expect(substitutes(on: "2026-12-10", internal: "true"))
+        .to eq("610000050" => %w[discontinued 代替薬], "610000051" => %w[abolished 代替薬])
+      expect(substitutes(on: "2026-12-09", internal: "true").keys).to eq(["610000051"])
+      expect(substitutes(on: "2026-12-10").keys).to eq(["610000051"])
+    end
+
+    it "院内採用でない薬は採用中止日が入っていても置き換えない" do
+      Master::MedicineAttribute.find_by!(medicine_code: "610000050")
+                               .update!(settings: { "discontinued_on" => "2026-12-10", "substitute_code" => "610000052" })
+      expect(substitutes(on: "2026-12-10", internal: "true").keys).to eq(["610000051"])
     end
   end
 

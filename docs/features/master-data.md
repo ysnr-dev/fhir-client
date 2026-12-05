@@ -26,6 +26,9 @@ JSON REST**（snake_case、`OperationOutcome` は使わず `{error: ...}` / `{er
 
 - `yakko_code`（薬効分類番号の完全一致）/ `yakko_name`（薬効名の部分一致）で絞り込み
 - レスポンス各件に `yakko_code`（YJ上4桁）と `yakko_name`（薬効分類名称）を付与
+- `available_on`（YYYY-MM-DD）を渡すと、その日にもう使えない薬（廃止年月日・経過措置年月日がその日より前）を外す。
+  処方・注射オーダーの検索モーダルが投与開始日（未入力なら今日）を渡す。一般名検索では、使える銘柄が残る一般名だけを返す。
+  過去の薬も探す用途（アレルギー・持参薬・抽出条件・マスタメンテなど）は渡さない
 
 ```bash
 curl -G "http://localhost:3001/master/medicines" --data-urlencode "yakko_name=消化性潰瘍"

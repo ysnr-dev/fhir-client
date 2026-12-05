@@ -119,10 +119,10 @@ function detailNote(detail: DatasetDetailLike, routeDisplay: (code: string) => s
 
 /**
  * 検索モーダルの表示モード。候補があるときだけデータセットから始める
- * (候補が無いモーダルでいきなり空の一覧を見せない)。
+ * (候補が無いモーダルでいきなり空の一覧を見せない)。候補が無いときの始まりは fallback(省略は全件検索)。
  */
-export function useDatasetPickMode(pick?: DatasetPickProps) {
-  return useState<DatasetPickMode>(pick && pick.options.length > 0 ? "dataset" : "all");
+export function useDatasetPickMode(pick?: DatasetPickProps, fallback: DatasetPickMode = "all") {
+  return useState<DatasetPickMode>(pick && pick.options.length > 0 ? "dataset" : fallback);
 }
 
 export function DatasetPickModeTabs({

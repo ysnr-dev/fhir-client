@@ -112,11 +112,10 @@ class FacilitySettings < ApplicationRecord
   DEFAULT_PRESCRIPTION_PRINT = { "external_qr" => false }.freeze
 
   # 処方のチェック。days_limits は処方区分ごとの投与日数の上限(0 は上限なし)。
-  # unset_adoption_as_not_adopted は、採用区分を決めていない薬を採用外として扱うか
-  # (採用薬だけを登録する運用のとき真にする)。
+  # check_adoption は、院内で調剤するオーダーに院内採用薬(薬剤付加情報)でない薬を使ったときに警告するか。
   DEFAULT_PRESCRIPTION_CHECK = {
     "days_limits" => %w[regular continuous temporary discharge emergency external internal].index_with(0),
-    "unset_adoption_as_not_adopted" => false
+    "check_adoption" => false
   }.freeze
 
   # 入外区分ごとに選べる処方区分のコード。表示名は画面側(frontend の CATEGORY_OPTIONS)が
@@ -447,7 +446,7 @@ class FacilitySettings < ApplicationRecord
       shape: {
         fields: {
           "days_limits" => { fields: DEFAULT_PRESCRIPTION_CHECK["days_limits"].transform_values { DAYS } },
-          "unset_adoption_as_not_adopted" => :boolean
+          "check_adoption" => :boolean
         }
       }
     },
