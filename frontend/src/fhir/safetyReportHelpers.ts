@@ -4,7 +4,7 @@ import { responseAnswer, templateRecordState, type TemplateRecordState } from ".
 import { plainAnswerText } from "./questionnaireResponseHelpers";
 
 // 医薬品の安全性情報報告(docs/safety-report-design.md)。報告書はテンプレートの回答 1 件で、有害事象の記録
-// (Observation)から書き始めた報告は `partOf` でその記録を指す。記録を持たない副作用の報告は `partOf` 無しで書く。
+// (Observation)から書き始めた報告は `partOf` でその記録を指す。薬剤の有害事象の記録は被疑薬を持ち、報告書の被疑薬の欄に入る。記録を持たない副作用の報告は `partOf` 無しで書く。
 // ここには報告の状態(一覧の行)と、初期値の変数「有害事象」を置く。
 
 /** 施設設定 safety_report(backend の DEFAULT_SAFETY_REPORT と同じ形)。 */
@@ -164,7 +164,18 @@ export const ADVERSE_EVENT_POPULATE_VARIABLES = [
   "adverseEventResolved",
   "adverseEventTreatment",
   "adverseEventNote",
+  "adverseEventDrugs",
 ] as const;
+
+/** 変数 `%adverseEventDrugs` の 1 要素(被疑薬 1 剤)。 */
+export interface AdverseEventDrugPopulateValue {
+  name: string;
+  route: string;
+  dose: string;
+  start: string;
+  end: string;
+  reason: string;
+}
 
 /**
  * 記入の対象の有害事象(回答の partOf が指す Observation)の値。対象が無ければ空
@@ -179,5 +190,15 @@ export function adverseEventPopulateValues(observation: fhir4.Observation | unde
     adverseEventResolved: record?.resolved ?? "",
     adverseEventTreatment: record ? adverseEventTreatmentLabel(record) : "",
     adverseEventNote: record?.note ?? "",
+    adverseEventDrugs: (record?.suspectDrugs ?? []).map(
+      ({ name, route, dose, start, end, reason }): AdverseEventDrugPopulateValue => ({
+        name,
+        route,
+        dose,
+        start,
+        end,
+        reason,
+      }),
+    ),
   };
 }

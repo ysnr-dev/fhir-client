@@ -12,8 +12,12 @@ import { REGIMEN_ORDER_EXT_URL } from "./regimenOrderHelpers";
  * - code.text: CTCAE 用語(自由記述。用語マスタは §7.6 F)
  * - valueInteger: Grade(1〜5)
  * - effectivePeriod: start = 発現日、end = 回復日(継続中なら無し)
- * - **basedOn: 原因となった治療のヘッダ**(レジメン適用 / 放射線治療の治療処方)
+ * - **basedOn: 原因となった治療のヘッダ**(レジメン適用 / 放射線治療の治療処方 / 放射線検査)。
+ *   治療に紐づかない薬剤の有害事象(種別 `medication`)は、被疑薬の処方・注射のヘッダと、
+ *   その薬剤(MedicationRequest)の両方を並べる
  * - extension `treatment-context`: 治療の種別と名前の写し、化学療法ならクール
+ * - extension `adverse-event-suspect-drug`: 被疑薬(薬剤への参照と、販売名・投与経路・投与量・
+ *   投与期間・使用理由の写し)。種別 `medication` の記録だけが持つ
  * - performer: 記録した医療従事者
  *
  * ［決定］記録者は Provenance ではなく `performer` に置く。オーダーではなく**臨床上の観察**で、
@@ -29,10 +33,38 @@ export const ADVERSE_EVENT_CATEGORY = { code: "adverse-event", display: "有害�
 /** 原因となった治療の種別と名前の写し(参照そのものは `basedOn`)。 */
 export const TREATMENT_CONTEXT_EXT_URL = "http://fhir-client.local/StructureDefinition/treatment-context";
 
-/** 治療の種別。オーダー種別(`order-type`)の code をそのまま使う。 */
-export type TreatmentType = "chemo-regimen" | "radiotherapy" | "rad";
+/** 被疑薬(種別 `medication` の記録が持つ。薬剤 1 つで 1 要素)。 */
+export const SUSPECT_DRUG_EXT_URL = "http://fhir-client.local/StructureDefinition/adverse-event-suspect-drug";
 
-const UNCYCLED_TREATMENT_TYPES: readonly TreatmentType[] = ["radiotherapy", "rad"];
+/**
+ * 治療の種別。治療に付ける記録はオーダー種別(`order-type`)の code をそのまま使う。
+ * `medication` は治療に紐づかない薬剤(処方・注射)の有害事象で、被疑薬を持つ。
+ */
+export type TreatmentType = "chemo-regimen" | "radiotherapy" | "rad" | "medication";
+
+const UNCYCLED_TREATMENT_TYPES: readonly TreatmentType[] = ["radiotherapy", "rad", "medication"];
+
+/** 被疑薬の数の上限。医薬品安全性情報報告書の被疑薬の枠の数に合わせる。 */
+export const MAX_SUSPECT_DRUGS = 3;
+
+/** 被疑薬。販売名から使用理由までは記録した時点の写しで、報告書の初期値に使う。 */
+export interface SuspectDrug {
+  /** 薬剤(MedicationRequest)。同じ薬が続けて出ていれば、発現日までで最後のもの。 */
+  requestId: string;
+  /** その薬剤の処方・注射のヘッダ(ServiceRequest)。 */
+  orderId: string;
+  orderType: "prescription" | "injection";
+  name: string;
+  /** 投与経路(「経口」「静脈内」)。 */
+  route: string;
+  /** 投与量と用法(「3錠 1日3回毎食後」)。 */
+  dose: string;
+  /** 投与開始日・終了日。 */
+  start: string;
+  end: string;
+  /** 使用理由(オーダーの対象プロブレム)。 */
+  reason: string;
+}
 
 export interface AdverseEventRecord {
   id: string;
@@ -50,6 +82,8 @@ export interface AdverseEventRecord {
   /** 回復日。継続中なら空。 */
   resolved: string;
   note: string;
+  /** 被疑薬。種別が `medication` の記録だけが持つ。 */
+  suspectDrugs: SuspectDrug[];
   /** 記録した医療従事者。編集で上書きしないよう読み書きする(§8.14 N-10)。 */
   performer: fhir4.Reference | undefined;
   /** 元の Observation(カルテのカードの FHIRリソース表示)。 */
@@ -82,13 +116,50 @@ function subInt(ext: fhir4.Extension | undefined, url: string): number | undefin
   return ext?.extension?.find((e) => e.url === url)?.valueInteger;
 }
 
+function suspectDrugOf(ext: fhir4.Extension): SuspectDrug | null {
+  const sub = (url: string) => ext.extension?.find((e) => e.url === url);
+  const reference = (url: string) => sub(url)?.valueReference?.reference?.split("/").pop() ?? "";
+  const requestId = reference("request");
+  if (!requestId) return null;
+  return {
+    requestId,
+    orderId: reference("order"),
+    orderType: sub("orderType")?.valueCode === "injection" ? "injection" : "prescription",
+    name: sub("name")?.valueString ?? "",
+    route: sub("route")?.valueString ?? "",
+    dose: sub("dose")?.valueString ?? "",
+    start: sub("start")?.valueDate ?? "",
+    end: sub("end")?.valueDate ?? "",
+    reason: sub("reason")?.valueString ?? "",
+  };
+}
+
+function suspectDrugExtension(drug: SuspectDrug): fhir4.Extension {
+  const text = (url: string, value: string): fhir4.Extension[] => (value ? [{ url, valueString: value }] : []);
+  const date = (url: string, value: string): fhir4.Extension[] => (value ? [{ url, valueDate: value }] : []);
+  return {
+    url: SUSPECT_DRUG_EXT_URL,
+    extension: [
+      { url: "request", valueReference: { reference: `MedicationRequest/${drug.requestId}` } },
+      { url: "order", valueReference: { reference: `ServiceRequest/${drug.orderId}` } },
+      { url: "orderType", valueCode: drug.orderType },
+      ...text("name", drug.name),
+      ...text("route", drug.route),
+      ...text("dose", drug.dose),
+      ...date("start", drug.start),
+      ...date("end", drug.end),
+      ...text("reason", drug.reason),
+    ],
+  };
+}
+
 export function parseAdverseEvent(observation: fhir4.Observation): AdverseEventRecord | null {
   if (!observation.id || !isAdverseEventObservation(observation)) return null;
   const context = observation.extension?.find((e) => e.url === TREATMENT_CONTEXT_EXT_URL);
   // basedOn を持たず、適用ヘッダへの参照を拡張の中に持つ化学療法の記録。
   const legacy = observation.extension?.find((e) => e.url === REGIMEN_ORDER_EXT_URL);
   const reference =
-    observation.basedOn?.[0]?.reference ??
+    observation.basedOn?.find((ref) => ref.reference?.startsWith("ServiceRequest/"))?.reference ??
     legacy?.extension?.find((e) => e.url === "regimen")?.valueReference?.reference ??
     "";
   const treatmentSrId = reference.split("/").pop() ?? "";
@@ -112,6 +183,12 @@ export function parseAdverseEvent(observation: fhir4.Observation): AdverseEventR
     onset: observation.effectivePeriod?.start?.slice(0, 10) ?? observation.effectiveDateTime?.slice(0, 10) ?? "",
     resolved: observation.effectivePeriod?.end?.slice(0, 10) ?? "",
     note: observation.note?.[0]?.text ?? "",
+    suspectDrugs:
+      treatmentType === "medication"
+        ? (observation.extension ?? [])
+            .filter((e) => e.url === SUSPECT_DRUG_EXT_URL)
+            .flatMap((e) => suspectDrugOf(e) ?? [])
+        : [],
     performer: observation.performer?.[0],
     observation,
   };
@@ -125,6 +202,22 @@ export interface AdverseEventRef {
   name: string;
   /** 化学療法のクール。放射線治療では渡さない。 */
   cycle?: number;
+  /** 被疑薬。種別が `medication` のときだけ渡す。 */
+  suspectDrugs?: SuspectDrug[];
+}
+
+/** 被疑薬から記録の宛先を作る。治療のヘッダは 1 剤目のオーダー、名前は販売名を並べたもの。 */
+export function medicationAdverseEventRef(drugs: SuspectDrug[]): AdverseEventRef {
+  return {
+    treatmentSrId: drugs[0]?.orderId ?? "",
+    treatmentType: "medication",
+    name: drugs.map((drug) => drug.name).join("、"),
+    suspectDrugs: drugs,
+  };
+}
+
+function uniqueReferences(references: string[]): fhir4.Reference[] {
+  return [...new Set(references)].map((reference) => ({ reference }));
 }
 
 export function buildAdverseEvent(
@@ -135,6 +228,7 @@ export function buildAdverseEvent(
   /** 記録者。編集では元の記録者をそのまま渡す(編集した人で上書きしない)。 */
   performer?: fhir4.Reference,
 ): fhir4.Observation {
+  const drugs = ref.suspectDrugs ?? [];
   const observation: fhir4.Observation = {
     resourceType: "Observation",
     status: "final",
@@ -146,7 +240,12 @@ export function buildAdverseEvent(
       ...(values.resolved ? { end: values.resolved } : {}),
     },
     valueInteger: Number(values.grade),
-    basedOn: [{ reference: `ServiceRequest/${ref.treatmentSrId}` }],
+    // 治療のヘッダを先頭に置く(検索と `based-on.category` の絞り込みはヘッダで効く)。
+    basedOn: uniqueReferences([
+      `ServiceRequest/${ref.treatmentSrId}`,
+      ...drugs.map((drug) => `ServiceRequest/${drug.orderId}`),
+      ...drugs.map((drug) => `MedicationRequest/${drug.requestId}`),
+    ]),
     extension: [
       {
         url: TREATMENT_CONTEXT_EXT_URL,
@@ -156,6 +255,7 @@ export function buildAdverseEvent(
           ...(ref.cycle === undefined ? [] : [{ url: "cycle", valueInteger: ref.cycle }]),
         ],
       },
+      ...drugs.map(suspectDrugExtension),
     ],
   };
   if (id) observation.id = id;
@@ -171,6 +271,7 @@ export function adverseEventRefOf(record: AdverseEventRecord): AdverseEventRef {
     treatmentType: record.treatmentType,
     name: record.treatmentName,
     cycle: record.cycle,
+    ...(record.treatmentType === "medication" ? { suspectDrugs: record.suspectDrugs } : {}),
   };
 }
 
@@ -181,6 +282,17 @@ export function validateAdverseEvent(values: AdverseEventFormValues): string | n
   if (!values.onset) return "発現日を入力してください";
   if (values.resolved && values.resolved < values.onset) return "回復日は発現日以降にしてください";
   return null;
+}
+
+export function validateSuspectDrugs(drugs: SuspectDrug[]): string | null {
+  if (drugs.length === 0) return "被疑薬を選んでください";
+  if (drugs.length > MAX_SUSPECT_DRUGS) return `被疑薬は ${MAX_SUSPECT_DRUGS} 剤までです`;
+  return null;
+}
+
+/** 被疑薬の投与期間(「2026-11-01 〜 2026-11-07」)。1 日だけなら日付 1 つ。 */
+export function suspectDrugPeriod(drug: Pick<SuspectDrug, "start" | "end">): string {
+  return drug.end && drug.end !== drug.start ? `${drug.start} 〜 ${drug.end}` : drug.start;
 }
 
 export function formValuesOf(record: AdverseEventRecord): AdverseEventFormValues {
@@ -204,7 +316,7 @@ export function adverseEventsOf(
     .sort((a, b) => b.onset.localeCompare(a.onset) || b.grade - a.grade);
 }
 
-/** 原因となった治療(「mFOLFOX6 第 2 クール」「第1コース 左乳房」)。 */
+/** 原因となった治療(「mFOLFOX6 第 2 クール」「第1コース 左乳房」。薬剤の記録は被疑薬の販売名)。 */
 export function adverseEventTreatmentLabel(record: Pick<AdverseEventRecord, "treatmentName" | "cycle">): string {
   return `${record.treatmentName}${record.cycle ? ` 第 ${record.cycle} クール` : ""}`;
 }

@@ -1,8 +1,12 @@
 import { ADVERSE_EVENT_CATEGORY, type AdverseEventRecord, parseAdverseEvent } from "../../fhir/adverseEventHelpers";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import type { OrderActivity } from "../../fhir/provenanceHelpers";
 import { completeRegimenEntry, holdRegimenEntry, type RegimenDayOrder } from "../../fhir/regimenOrderHelpers";
-import { deleteResource, postBundle, searchResource } from "../fhirClient";
+import { suspectDrugCandidates, SUSPECT_DRUG_LOOKBACK_DAYS } from "../../fhir/suspectDrugHelpers";
+import { addDays, today } from "../../lib/dates";
+import { deleteResource, postBundle, readResource, searchResource } from "../fhirClient";
+import { usePatientChartInjections, usePatientChartPrescriptions } from "./chart";
 import { invalidateProvenance, useActivityProvenance, useOrderEnterer } from "./provenance";
 import {
   chemoAppointmentCancelEntries,
@@ -58,8 +62,43 @@ export function useTreatmentAdverseEvents(treatmentSrId: string | undefined) {
   });
 }
 
-function invalidateAdverseEvents(queryClient: ReturnType<typeof useQueryClient>) {
+/** 有害事象 1 件(右ペインの編集が読む)。有害事象でない Observation は null。 */
+export function useAdverseEvent(observationId: string | undefined) {
+  return useQuery({
+    queryKey: ["Observation", observationId, "adverse-event"],
+    queryFn: async (): Promise<AdverseEventRecord | null> => {
+      const { data } = await readResource<fhir4.Observation>("Observation", observationId as string);
+      return parseAdverseEvent(data);
+    },
+    enabled: Boolean(observationId),
+  });
+}
+
+/**
+ * 被疑薬の候補(発現日の前に使っていた処方・注射)。発現日の `SUSPECT_DRUG_LOOKBACK_DAYS` 日前から
+ * 今日までのオーダーを読み、薬剤ごとの投与期間にまとめる。
+ */
+export function useSuspectDrugCandidates(patientId: string | undefined, onset: string) {
+  const rangeStart = onset ? addDays(onset, -SUSPECT_DRUG_LOOKBACK_DAYS) : "";
+  const now = today();
+  const rangeEnd = onset > now ? onset : now;
+  const prescriptions = usePatientChartPrescriptions(patientId, rangeStart, rangeEnd);
+  const injections = usePatientChartInjections(patientId, rangeStart, rangeEnd);
+  const candidates = useMemo(
+    () => suspectDrugCandidates(prescriptions.data, injections.data, onset),
+    [prescriptions.data, injections.data, onset],
+  );
+  return {
+    candidates,
+    isLoading: prescriptions.isLoading || injections.isLoading,
+    error: prescriptions.error ?? injections.error,
+    truncated: Boolean(prescriptions.data?.truncated || injections.data?.truncated),
+  };
+}
+
+function invalidateAdverseEvents(queryClient: ReturnType<typeof useQueryClient>, id?: string) {
   queryClient.invalidateQueries({ queryKey: ["Observation", "search"] });
+  if (id) queryClient.invalidateQueries({ queryKey: ["Observation", id] });
 }
 
 /**
@@ -93,7 +132,7 @@ export function useSaveAdverseEvent() {
         ],
       });
     },
-    onSuccess: () => invalidateAdverseEvents(queryClient),
+    onSuccess: (_data, input) => invalidateAdverseEvents(queryClient, input.id),
   });
 }
 
@@ -101,7 +140,7 @@ export function useDeleteAdverseEvent() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => deleteResource("Observation", id),
-    onSuccess: () => invalidateAdverseEvents(queryClient),
+    onSuccess: (_data, id) => invalidateAdverseEvents(queryClient, id),
   });
 }
 

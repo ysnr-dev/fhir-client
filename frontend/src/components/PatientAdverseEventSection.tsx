@@ -9,11 +9,12 @@ import { AdverseEventRecoveryModal } from "./AdverseEventRecoveryModal";
 import { ErrorBanner } from "./ErrorBanner";
 
 /**
- * プロファイルタブの「有害事象」区画。化学療法・放射線治療で記録した有害事象(CTCAE Grade)を
- * 治療をまたいで読む(docs/chemo-regimen-design.md §8.27)。
+ * プロファイルタブの「有害事象」区画。化学療法・放射線治療・放射線検査と、処方・注射の薬剤で記録した
+ * 有害事象(CTCAE Grade)を治療をまたいで読む(docs/chemo-regimen-design.md §8.27)。
  *
  * 既定は継続中(回復日が無い)だけ。ここで入れられるのは継続中の記録の回復(モーダル)だけで、
- * 用語・Grade・発現日の編集と削除は治療の側(化学療法タブ・放射線治療の治療処方)で行う。
+ * 用語・Grade・発現日の編集と削除は治療の側(化学療法タブ・放射線治療の治療処方)か、薬剤の有害事象なら
+ * カルテのカードの「編集」(右ペイン)で行う。
  */
 export function PatientAdverseEventSection({ patientId }: { patientId: string }) {
   const [ongoingOnly, setOngoingOnly] = useState(true);

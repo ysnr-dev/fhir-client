@@ -24277,6 +24277,12 @@ button.chemo-calendar__cell[draggable="true"] {
   gap: 4px;
 }
 
+/* 被疑薬の選択の区分・投与経路・投与期間。語や日付の途中で折り返さない。 */
+.suspect-drug__nowrap {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .regimen-adverse__ongoing {
   margin-left: 3px;
   font-weight: 400;
@@ -24422,6 +24428,11 @@ button.chemo-calendar__cell[draggable="true"] {
 .ctcae-search__table {
   table-layout: fixed;
   width: 100%;
+}
+
+/* Grade を開くボタンの列。ボタンの幅だけにして、残りを用語と器官別大分類に回す。 */
+.ctcae-search__action {
+  width: 76px;
 }
 
 .ctcae-search__group + .ctcae-search__group td {

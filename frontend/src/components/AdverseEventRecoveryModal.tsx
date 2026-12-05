@@ -14,7 +14,7 @@ import { Modal } from "./Modal";
 
 /**
  * 継続中の有害事象に回復日を入れる(プロファイルの「有害事象」区画から)。
- * 用語・Grade・発現日は治療の側の記録パネルで直すので、ここでは回復日と対処・経過だけを扱う。
+ * 用語・Grade・発現日は治療の側の記録パネル(薬剤の有害事象は右ペイン)で直すので、ここでは回復日と対処・経過だけを扱う。
  */
 export function AdverseEventRecoveryModal({
   patientId,

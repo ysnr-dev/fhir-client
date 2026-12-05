@@ -909,15 +909,19 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
     // パス評価はパスタブの日めくりでその病日を開く(記載はそこから評価で書き直す)。
     else if (item.kind === "pathway-evaluation") openPathwayDayRef.current(item.evaluation.applyId, item.evaluation.eventId);
     // 有害事象は治療の側の記録のモーダル(そのクール・その治療処方の一覧と編集)で直す。
+    // 薬剤の有害事象は治療を持たないので、登録と同じ右ペインで直す。
     else if (item.kind === "adverse-event") {
       const { record } = item;
-      setTreatmentRecord(
-        record.treatmentType === "radiotherapy"
-          ? { kind: "radiotherapy-adverse", srId: record.treatmentSrId }
-          : record.treatmentType === "rad"
-            ? { kind: "rad-adverse", srId: record.treatmentSrId }
-            : { kind: "regimen-adverse", regimenSrId: record.treatmentSrId, cycle: record.cycle ?? 1 },
-      );
+      if (record.treatmentType === "medication") openForm({ kind: "adverse-event-edit", observationId: record.id });
+      else {
+        setTreatmentRecord(
+          record.treatmentType === "radiotherapy"
+            ? { kind: "radiotherapy-adverse", srId: record.treatmentSrId }
+            : record.treatmentType === "rad"
+              ? { kind: "rad-adverse", srId: record.treatmentSrId }
+              : { kind: "regimen-adverse", regimenSrId: record.treatmentSrId, cycle: record.cycle ?? 1 },
+        );
+      }
     }
     else if (item.kind === "line-drain") openForm({ kind: "line-drain-edit", procedureId: item.id });
     else if (item.kind === "qr" && documentIdOfResponse(item.response)) {

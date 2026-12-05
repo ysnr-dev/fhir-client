@@ -13,7 +13,7 @@
   "subjectType": [
     "Patient"
   ],
-  "description": "医薬品・医療機器等安全性情報報告制度(医薬品医療機器等法 第 68 条の 10 第 2 項)の医薬品安全性情報報告書(別紙1 様式①)の項目。安全性情報報告の一覧から有害事象の記録を選んで記入すると、副作用の名称・発現日・回復日が記録から入る。患者の性別・年齢・身長・体重・病名・既往歴・アレルギー・投与中の薬剤と、報告者・施設は診療記録から初期値が入る。報告書には患者の氏名・患者番号を書かない(イニシャルのみ)。経過・報告者意見・検査値にも個人を特定できる情報を書かない。PMDA へ報告したら報告状況を「報告済」にすると一覧で報告済になる。",
+  "description": "医薬品・医療機器等安全性情報報告制度(医薬品医療機器等法 第 68 条の 10 第 2 項)の医薬品安全性情報報告書(別紙1 様式①)の項目。安全性情報報告の一覧から有害事象の記録を選んで記入すると、副作用の名称・発現日・回復日が記録から入る。薬剤の有害事象の記録なら、被疑薬(販売名・投与経路・投与量・投与期間・使用理由)も記録から入る。患者の性別・年齢・身長・体重・病名・既往歴・アレルギー・投与中の薬剤と、報告者・施設は診療記録から初期値が入る。報告書には患者の氏名・患者番号を書かない(イニシャルのみ)。経過・報告者意見・検査値にも個人を特定できる情報を書かない。PMDA へ報告したら報告状況を「報告済」にすると一覧で報告済になる。",
   "extension": [
     {
       "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
@@ -906,6 +906,13 @@
           "text": "販売名",
           "extension": [
             {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[0].name"
+              }
+            },
+            {
               "url": "http://hl7.org/fhir/StructureDefinition/designNote",
               "valueMarkdown": "販売名をできるだけ正確に書く(後発医薬品は屋号まで)。"
             }
@@ -951,27 +958,72 @@
         {
           "linkId": "adr_drug1-route",
           "type": "string",
-          "text": "投与経路"
+          "text": "投与経路",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[0].route"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug1-dose",
           "type": "string",
-          "text": "1日投与量(1回量×回数)"
+          "text": "1日投与量(1回量×回数)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[0].dose"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug1-start",
           "type": "date",
-          "text": "投与開始日"
+          "text": "投与開始日",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[0].start"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug1-end",
           "type": "date",
-          "text": "投与終了日"
+          "text": "投与終了日",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[0].end"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug1-reason",
           "type": "string",
-          "text": "使用理由(疾患名、症状名)"
+          "text": "使用理由(疾患名、症状名)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[0].reason"
+              }
+            }
+          ]
         }
       ]
     },
@@ -983,7 +1035,16 @@
         {
           "linkId": "adr_drug2",
           "type": "string",
-          "text": "販売名"
+          "text": "販売名",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[1].name"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug2-maker",
@@ -1025,27 +1086,72 @@
         {
           "linkId": "adr_drug2-route",
           "type": "string",
-          "text": "投与経路"
+          "text": "投与経路",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[1].route"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug2-dose",
           "type": "string",
-          "text": "1日投与量(1回量×回数)"
+          "text": "1日投与量(1回量×回数)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[1].dose"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug2-start",
           "type": "date",
-          "text": "投与開始日"
+          "text": "投与開始日",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[1].start"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug2-end",
           "type": "date",
-          "text": "投与終了日"
+          "text": "投与終了日",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[1].end"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug2-reason",
           "type": "string",
-          "text": "使用理由(疾患名、症状名)"
+          "text": "使用理由(疾患名、症状名)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[1].reason"
+              }
+            }
+          ]
         }
       ]
     },
@@ -1057,7 +1163,16 @@
         {
           "linkId": "adr_drug3",
           "type": "string",
-          "text": "販売名"
+          "text": "販売名",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[2].name"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug3-maker",
@@ -1099,27 +1214,72 @@
         {
           "linkId": "adr_drug3-route",
           "type": "string",
-          "text": "投与経路"
+          "text": "投与経路",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[2].route"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug3-dose",
           "type": "string",
-          "text": "1日投与量(1回量×回数)"
+          "text": "1日投与量(1回量×回数)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[2].dose"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug3-start",
           "type": "date",
-          "text": "投与開始日"
+          "text": "投与開始日",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[2].start"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug3-end",
           "type": "date",
-          "text": "投与終了日"
+          "text": "投与終了日",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[2].end"
+              }
+            }
+          ]
         },
         {
           "linkId": "adr_drug3-reason",
           "type": "string",
-          "text": "使用理由(疾患名、症状名)"
+          "text": "使用理由(疾患名、症状名)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventDrugs[2].reason"
+              }
+            }
+          ]
         }
       ]
     },

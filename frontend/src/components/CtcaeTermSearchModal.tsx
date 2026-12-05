@@ -70,7 +70,7 @@ export function CtcaeTermSearchModal({ onSelect, onClose }: Props) {
           <tr>
             <th>用語</th>
             <th>器官別大分類</th>
-            <th className="rad-item__compact"></th>
+            <th className="rad-item__compact ctcae-search__action"></th>
           </tr>
         </thead>
         {/* 用語 1 件を「行 + 展開した Grade の行」の 2 行で表すので、組を tbody で括る

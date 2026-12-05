@@ -53,6 +53,7 @@ import {
 } from "./QuestionnaireResponsePanels";
 import { VitalCreatePanel, VitalEditPanel } from "./VitalPanels";
 import { LineDrainCreatePanel, LineDrainEditPanel } from "./LineDrainPanels";
+import { AdverseEventCreatePanel, AdverseEventEditPanel } from "./AdverseEventPanels";
 import { PlannedAdmissionCreatePanel } from "./PlannedAdmissionPanel";
 import { OrderSetApplyPanel } from "./OrderSetApplyPanel";
 import { PathwayApplyPanel } from "./PathwayApplyPanel";
@@ -115,6 +116,9 @@ export type KartePaneState =
   // 留置物(docs/line-drain-design.md)。編集は挿入の Procedure を指す。
   | { kind: "line-drain-create" }
   | { kind: "line-drain-edit"; procedureId: string }
+  // 薬剤(処方・注射)の有害事象。治療に付ける有害事象は治療の側の記録のモーダルで書く。
+  | { kind: "adverse-event-create" }
+  | { kind: "adverse-event-edit"; observationId: string }
   // DO(sourceSrId あり)では対象プロブレムも DO 元から引き継ぐので problem は使わない。
   // broughtIds: 持参薬タブの「継続」で選んだ持参薬。その持参薬から初期値を作る。
   | {
@@ -302,6 +306,8 @@ const PANE_TITLES: Record<KartePaneState["kind"], string> = {
   "vital-edit": "バイタル編集",
   "line-drain-create": "留置物登録",
   "line-drain-edit": "留置物編集",
+  "adverse-event-create": "有害事象登録",
+  "adverse-event-edit": "有害事象編集",
   "prescription-create": "処方登録",
   "prescription-edit": "処方編集",
   "injection-create": "注射登録",
@@ -366,6 +372,8 @@ function paneKey(state: KartePaneState): string {
       return `${state.kind}:${state.entryId}`;
     case "line-drain-edit":
       return `${state.kind}:${state.procedureId}`;
+    case "adverse-event-edit":
+      return `${state.kind}:${state.observationId}`;
     // 別のセットを選び直したらフォームを作り直す(初期値は初回描画時のみ反映される)。
     case "order-set":
       return `${state.kind}:${state.setId ?? ""}:${state.problem?.conditionId ?? ""}`;
@@ -599,6 +607,10 @@ function PaneContent({
       return <LineDrainCreatePanel patientId={patientId} onSaved={onSaved} />;
     case "line-drain-edit":
       return <LineDrainEditPanel patientId={patientId} procedureId={state.procedureId} onSaved={onSaved} />;
+    case "adverse-event-create":
+      return <AdverseEventCreatePanel patientId={patientId} onSaved={onSaved} />;
+    case "adverse-event-edit":
+      return <AdverseEventEditPanel patientId={patientId} observationId={state.observationId} onSaved={onSaved} />;
     case "prescription-create":
       return (
         <PrescriptionCreatePanel

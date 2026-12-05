@@ -543,7 +543,8 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
     variable: "adverseEventTreatment",
     label: "有害事象の原因の治療",
     expression: "%adverseEventTreatment",
-    description: "記入の対象の有害事象の原因として記録した治療(レジメン名とクール、放射線治療のコース)を入れます。",
+    description:
+      "記入の対象の有害事象の原因として記録した治療(レジメン名とクール、放射線治療のコース、薬剤の有害事象は被疑薬の販売名)を入れます。",
     sample: "mFOLFOX6 第 2 クール",
   },
   {
@@ -553,6 +554,15 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
     expression: "%adverseEventNote",
     description: "記入の対象の有害事象のコメントを入れます。",
     sample: "減量して継続",
+  },
+  {
+    group: "有害事象",
+    variable: "adverseEventDrugs",
+    label: "有害事象の被疑薬",
+    expression: "%adverseEventDrugs[0].name",
+    description:
+      "記入の対象の有害事象(薬剤の有害事象)の被疑薬を 1 剤ずつ持ちます(name 販売名・route 投与経路・dose 投与量・start 投与開始日・end 投与終了日・reason 使用理由)。[0] が 1 剤目で、3 剤までです。被疑薬の無い記録では空です。",
+    sample: "ロキソニン錠60mg",
   },
 
   // ---- リハビリ ----
