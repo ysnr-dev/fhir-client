@@ -72,6 +72,11 @@ export function AdverseEventFields({ values, onChange, candidates = NO_CANDIDATE
             onChange("term", term.term_ja);
             setPicking(false);
           }}
+          onSelectGrade={(term, grade) => {
+            onChange("term", term.term_ja);
+            onChange("grade", String(grade));
+            setPicking(false);
+          }}
           onClose={() => setPicking(false)}
         />
       )}

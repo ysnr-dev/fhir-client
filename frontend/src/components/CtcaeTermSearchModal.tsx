@@ -12,6 +12,8 @@ import { Modal } from "./Modal";
 
 interface Props {
   onSelect: (term: CtcaeTerm) => void;
+  /** 渡すと、開いた Grade の定義の行をクリックして用語と Grade を一緒に選べる(有害事象の記録)。 */
+  onSelectGrade?: (term: CtcaeTerm, grade: number) => void;
   onClose: () => void;
 }
 
@@ -22,7 +24,7 @@ function gradesOf(term: CtcaeTerm): { grade: number; text: string }[] {
     .filter((g) => g.text !== "");
 }
 
-export function CtcaeTermSearchModal({ onSelect, onClose }: Props) {
+export function CtcaeTermSearchModal({ onSelect, onSelectGrade, onClose }: Props) {
   const [name, setName] = useState("");
   const [soc, setSoc] = useState("");
   const [page, setPage] = useState(1);
@@ -102,12 +104,30 @@ export function CtcaeTermSearchModal({ onSelect, onClose }: Props) {
                 <td colSpan={3}>
                   {term.definition_ja && <p className="ctcae-search__definition">{term.definition_ja}</p>}
                   <dl className="ctcae-search__grades">
-                    {gradesOf(term).map((g) => (
-                      <div key={g.grade} className="ctcae-search__grade">
-                        <dt>Grade {g.grade}</dt>
-                        <dd>{g.text}</dd>
-                      </div>
-                    ))}
+                    {gradesOf(term).map((g) =>
+                      onSelectGrade ? (
+                        <div
+                          key={g.grade}
+                          className="ctcae-search__grade ctcae-search__grade--selectable"
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => onSelectGrade(term, g.grade)}
+                          onKeyDown={(e) => {
+                            if (e.key !== "Enter" && e.key !== " ") return;
+                            e.preventDefault();
+                            onSelectGrade(term, g.grade);
+                          }}
+                        >
+                          <dt>Grade {g.grade}</dt>
+                          <dd>{g.text}</dd>
+                        </div>
+                      ) : (
+                        <div key={g.grade} className="ctcae-search__grade">
+                          <dt>Grade {g.grade}</dt>
+                          <dd>{g.text}</dd>
+                        </div>
+                      ),
+                    )}
                   </dl>
                 </td>
               </tr>

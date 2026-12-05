@@ -782,7 +782,8 @@ ServiceRequest + MedicationRequest(日オーダー)  通常の注射・処方そ
   日英で持つ)。Grade は該当のないものが空になる(Grade 1 が無い用語は 192、Grade 5 が無い用語は 343)。
 - **選択 UI**(`CtcaeTermSearchModal`): 用語の部分一致と SOC で絞り、「Grade」を押すと**その用語の定義と Grade 1〜5 の
   定義**を開く。［決定］用語だけ選ばせて定義を別画面で確かめる形にしない。記録するときに「この患者は Grade 2 か 3 か」を
-  読みながら決めるため。
+  読みながら決めるため。有害事象の記録から開いたときは、開いた Grade の定義の行をクリックすると用語と Grade を
+  一緒に選べる(`onSelectGrade`)。レジメンマスタ・データ抽出からは用語だけを選ぶ。
 - **入口は 2 つ**: 有害事象の記録(`RegimenAdverseEventPanel` の「CTCAE から選択」)と、レジメンマスタの
   「想定される副作用」(`RegimenEditorPage`)。どちらもマスタ未取込の施設で使えるよう自由入力を残す。
 

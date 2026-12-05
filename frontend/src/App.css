@@ -24462,6 +24462,18 @@ button.chemo-calendar__cell[draggable="true"] {
   margin-bottom: 3px;
 }
 
+.ctcae-search__grade--selectable {
+  margin-bottom: 0;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.ctcae-search__grade--selectable:hover,
+.ctcae-search__grade--selectable:focus-visible {
+  background: var(--accent-bg);
+}
+
 .ctcae-search__grade dt {
   font-weight: 600;
   opacity: 0.8;
