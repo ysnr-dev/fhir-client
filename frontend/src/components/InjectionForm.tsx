@@ -1,7 +1,7 @@
 import { makeFieldUpdater } from "../lib/form";
 import { diffDays, today } from "../lib/dates";
 import { Fragment, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
-import { searchMedicineDoseConversions, type Medicine } from "../api/masterClient";
+import { lookupMedicineAttributes, searchMedicineDoseConversions, type Medicine } from "../api/masterClient";
 import { advisoryOrderItemsOf } from "../fhir/advisoryRuleHelpers";
 import { refreshProblemDisplay } from "../fhir/conditionHelpers";
 import {
@@ -594,6 +594,18 @@ export function InjectionForm({
     if (insulin && !values.rps[rpIndex]?.routeCode) {
       updateRp(rpIndex, { routeCode: INSULIN_ROUTE, methodCode: methodForRoute(INSULIN_ROUTE, "") });
     }
+    // 用量の初期値(薬剤付加情報。薬価算定単位での 1 回量)を空の用量欄に入れる。インスリンは単位が違うので入れない。
+    // 読んでいる間に行が変わっていたら何もしない。
+    if (insulin) return;
+    const defaultDose = (await lookupMedicineAttributes([medicine.medicine_code])).get(medicine.medicine_code)?.default_dose;
+    if (!defaultDose) return;
+    updateRpMedicines(rpIndex, (medicines) =>
+      medicines.map((m, j) =>
+        j === medIndex && m.medicine?.medicine_code === medicine.medicine_code && !m.dose && !m.potency
+          ? { ...m, dose: String(defaultDose) }
+          : m,
+      ),
+    );
   }
 
   function addTime(rpIndex: number) {
