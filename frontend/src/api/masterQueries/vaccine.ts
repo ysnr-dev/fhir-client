@@ -17,6 +17,11 @@ export function useVaccineTypes(): VaccineType[] {
   return vaccineTypeHooks.useOptions().items;
 }
 
+/** 無効にした種類も含む全件。過去の接種記録の種類を引く確認(生ワクチンの間隔など)に使う。 */
+export function useAllVaccineTypes() {
+  return vaccineTypeHooks.useList();
+}
+
 /** 採用製品に足す候補(HOT コードマスタのワクチン)。 */
 export function useVaccineHotCodes(salesName: string) {
   return useQuery({

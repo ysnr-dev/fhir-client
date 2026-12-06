@@ -35,6 +35,17 @@ RSpec.describe "Master::HotCodes", type: :request do
       expect(response).to have_http_status(:ok)
       expect(JSON.parse(response.body)["items"].map { |i| i["hot_code"] }).to eq(%w[100000001 100000002 100000003])
     end
+
+    it "returns injectable vaccines without either code by name" do
+      Master::HotCode.create!(valid_attrs(hot_code: "100000005", sales_name: "黄熱ワクチン", category: "注"))
+      Master::HotCode.create!(valid_attrs(hot_code: "100000006", sales_name: "成人用沈降ジフテリアトキソイド", category: "注"))
+      Master::HotCode.create!(valid_attrs(hot_code: "100000007", sales_name: "生理食塩液", category: "注"))
+      Master::HotCode.create!(valid_attrs(hot_code: "100000008", sales_name: "ワクチン外用", category: "外"))
+
+      get "/master/hot_codes", params: { vaccine: "true", per: 100 }
+
+      expect(JSON.parse(response.body)["items"].map { |i| i["hot_code"] }).to eq(%w[100000005 100000006])
+    end
   end
 
   describe "CRUD" do

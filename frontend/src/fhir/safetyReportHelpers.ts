@@ -216,13 +216,18 @@ export interface SafetyReportCandidateSources {
 /**
  * 報告の候補。同じ副作用を有害事象の記録とアレルギーの両方に登録したとき(造影剤の副作用の記録から
  * アレルギーを登録したときなど)は、同じ患者・同じ発現日の有害事象の記録があるアレルギーを候補にしない。
+ * 予防接種の有害事象は様式が別(医薬品のアレルギーと同じ副作用ではない)なので、この照らし合わせに使わない。
  */
 export function safetyReportCandidates(sources: SafetyReportCandidateSources): SafetyReportCandidate[] {
   const events = sources.adverseEvents
     .map(parseAdverseEvent)
     .filter((record): record is AdverseEventRecord => record !== null && isSafetyReportCandidate(record))
     .map(adverseEventCandidate);
-  const eventDays = new Set(events.map((event) => `${event.patientId}|${event.onset}`));
+  const eventDays = new Set(
+    events
+      .filter((event) => safetyReportFormOfSource(event.source) === "drug")
+      .map((event) => `${event.patientId}|${event.onset}`),
+  );
   const allergies = sources.allergies
     .map(allergyCandidate)
     .filter((candidate) => !eventDays.has(`${candidate.patientId}|${candidate.onset}`));

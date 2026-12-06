@@ -288,6 +288,7 @@ export interface LiveIntervalConflict {
 /**
  * 入力中の注射の生ワクチンと、患者の別の日の注射の生ワクチンの接種が近すぎる組。
  * 同じ日の同時接種は対象外。records は接種済みの記録(編集中の 1 件は除いて渡す)。
+ * types は無効にした種類も含めて渡す(過去の記録の種類が生ワクチンかを引くため)。
  */
 export function liveIntervalConflicts(
   values: ImmunizationFormValues,

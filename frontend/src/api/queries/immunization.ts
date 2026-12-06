@@ -95,18 +95,18 @@ export function useOverdueNextDoses(today: string) {
       const patientIds = [...new Set(candidates.map((row) => row.patientId).filter(Boolean))];
       const since = candidates.map((row) => immunizationDay(row.record)).sort()[0];
       const later: fhir4.Immunization[] = [];
-      let truncated = due.truncated;
+      // 次の接種の有無の判定に使うので、欠けたまま使わない。
+      const laterPaging = { ...paging, complete: true };
       for (let index = 0; index < patientIds.length; index += PATIENT_CHUNK) {
         const laterParams = new URLSearchParams();
         laterParams.set("patient", patientIds.slice(index, index + PATIENT_CHUNK).map((id) => `Patient/${id}`).join(","));
         laterParams.set("status", "completed");
         laterParams.append("date", `ge${since}`);
         laterParams.set("_elements", "status,vaccineCode,patient,occurrenceDateTime");
-        const result = await searchAllPages<fhir4.Immunization>("Immunization", laterParams, paging);
+        const result = await searchAllPages<fhir4.Immunization>("Immunization", laterParams, laterPaging);
         later.push(...result.matches);
-        truncated = truncated || result.truncated;
       }
-      return { items: overdueNextDoseRows(candidates, later), truncated };
+      return { items: overdueNextDoseRows(candidates, later), truncated: due.truncated };
     },
     staleTime: 5 * 60_000,
   });

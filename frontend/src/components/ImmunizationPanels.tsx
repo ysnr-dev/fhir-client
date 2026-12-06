@@ -11,7 +11,7 @@ import {
   useSaveImmunization,
 } from "../api/queries";
 import type { VaccineType } from "../api/masterClient";
-import { useVaccineTypes } from "../api/masterQueries";
+import { useAllVaccineTypes, useVaccineTypes } from "../api/masterQueries";
 import { FhirError } from "../api/fhirClient";
 import {
   buildImmunizationCreateBundle,
@@ -44,6 +44,7 @@ import { ImmunizationForm } from "./ImmunizationForm";
 
 const NO_HISTORY: ImmunizationRecord[] = [];
 const NO_SCREENINGS: fhir4.QuestionnaireResponse[] = [];
+const NO_TYPES: VaccineType[] = [];
 
 function ValidationBanner({ message, errorRef }: { message: string | null; errorRef: React.Ref<HTMLDivElement> }) {
   if (!message) return null;
@@ -73,17 +74,30 @@ function useImmunizationStaff() {
 }
 
 // 注射の生ワクチンの間隔の確認(docs/immunization-design.md §5.2)。警告の共通の器に載せ、
-// 確認の警告が残っていれば理由を入れるモーダルを挟んでから保存する。
-function useLiveIntervalGate(values: ImmunizationFormValues, types: VaccineType[], records: ImmunizationRecord[]) {
+// 確認の警告が残っていれば理由を入れるモーダルを挟んでから保存する。接種歴と種類(無効な行も含む)を
+// 読み終えるまでは確認ができないので保存させない。
+function useLiveIntervalGate(
+  values: ImmunizationFormValues,
+  records: ImmunizationRecord[],
+  history: { isSuccess: boolean; error: unknown },
+) {
+  const allTypes = useAllVaccineTypes();
+  const types = allTypes.data?.items ?? NO_TYPES;
   const input = useMemo(
     () => liveIntervalAdvisories(liveIntervalConflicts(values, types, records)),
     [values, types, records],
   );
   const session = useAdvisorySession(input, "immunization");
   const [confirmSubmit, setConfirmSubmit] = useState<(() => void) | null>(null);
+  const ready = history.isSuccess && allTypes.isSuccess;
 
   /** 止める警告があれば文言を返す。無ければ submit を(必要なら確認のあとで)呼んで null を返す。 */
   function guard(submit: () => void): string | null {
+    if (!ready) {
+      return history.error || allTypes.error
+        ? "接種歴を読み込めないため、生ワクチンの間隔を確認できません"
+        : "接種歴を読み込み中です";
+    }
     if (session.blocked.length > 0) return session.blocked.map((a) => a.message).join(" / ");
     if (session.pending.length > 0) {
       setConfirmSubmit(() => submit);
@@ -94,7 +108,12 @@ function useLiveIntervalGate(values: ImmunizationFormValues, types: VaccineType[
     return null;
   }
 
-  const notice = <AdvisoryNotice advisories={session.advisories} />;
+  const notice = (
+    <>
+      <ErrorBanner error={allTypes.error} />
+      <AdvisoryNotice advisories={session.advisories} />
+    </>
+  );
   const modal = (submitting: boolean) =>
     confirmSubmit && (
       <AdvisoryConfirmModal
@@ -132,7 +151,7 @@ export function ImmunizationCreatePanel({ patientId, onSaved }: { patientId: str
   const admission = usePatientAdmission(patientId);
   const save = useSaveImmunization();
   const records = history.data?.items ?? NO_HISTORY;
-  const gate = useLiveIntervalGate(values, types, records);
+  const gate = useLiveIntervalGate(values, records, history);
   // 先に書いた予診票(テンプレート・Web 問診の取込)。接種日に書いたものがあれば初期値にし、選び直したらそれを使う。
   const facility = useFacilitySettings();
   const screenings = usePatientImmunizationScreenings(
@@ -241,7 +260,7 @@ function EditForm({ patientId, record, onSaved }: { patientId: string; record: I
     () => (history.data?.items ?? NO_HISTORY).filter((r) => r.id !== record.id),
     [history.data, record.id],
   );
-  const gate = useLiveIntervalGate(values, types, others);
+  const gate = useLiveIntervalGate(values, others, history);
   // 予診票の結び直し。今の予診票と、まだ結び付いていない予診票から選ぶ(空にすると外す)。
   const facility = useFacilitySettings();
   const screenings = usePatientImmunizationScreenings(
@@ -324,6 +343,7 @@ function EditForm({ patientId, record, onSaved }: { patientId: string; record: I
         <ErrorBanner error={save.error} />
       )}
       <ErrorBanner error={staff.error} />
+      <ErrorBanner error={history.error} />
       <ErrorBanner error={screenings.error} />
       <ValidationBanner message={validationError} errorRef={errorRef} />
       {gate.notice}
