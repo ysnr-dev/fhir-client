@@ -20,12 +20,20 @@ import {
   holidayClient,
   searchJfagyAllergens,
   searchNursingObservations,
+  vaccineProductClient,
+  vaccineTypeClient,
   type NursingObservation,
 } from "../api/masterClient";
 import { emptyAdmissionRoute } from "../fhir/admissionRouteHelpers";
 import { buildAllergy, emptyAllergyForm } from "../fhir/allergyHelpers";
 import type { ProblemRef } from "../fhir/conditionHelpers";
 import { buildAdmissionEncounter } from "../fhir/encounterHelpers";
+import {
+  buildImmunizationCreateBundle,
+  emptyImmunizationForm,
+  emptyImmunizationRow,
+  type ImmunizationOrigin,
+} from "../fhir/immunizationHelpers";
 import { buildOrganization, emptyOrganizationForm } from "../fhir/organizationHelpers";
 import { buildInjectionBundle, emptyInjectionForm, emptyInjectionRp, methodForRoute } from "../fhir/injectionHelpers";
 import { buildInjectionPerformBundle, emptyInjectionPerformForm } from "../fhir/injectionPerformHelpers";
@@ -139,6 +147,61 @@ const VISIT_PATIENTS: PatientSpec[] = [
 const EMERGENCY_PATIENTS: PatientSpec[] = [
   { familyKanji: "見本", givenKanji: "勇", familyKana: "ミホン", givenKana: "イサム", gender: "male", birthDate: "1951-07-02" },
   { familyKanji: "見本", givenKanji: "秀子", familyKana: "ミホン", givenKana: "ヒデコ", gender: "female", birthDate: "1940-01-25" },
+];
+
+// 予防接種の写真に使う小児の外来患者(撮影日に 1 歳 1 か月)。接種歴を持ち、撮影日の接種はシーンが登録する。
+const CHILD_PATIENT: PatientSpec = {
+  familyKanji: "見本",
+  givenKanji: "さくら",
+  familyKana: "ミホン",
+  givenKana: "サクラ",
+  gender: "female",
+  birthDate: "2025-12-15",
+};
+
+// 小児の患者の接種歴。2・3 か月は母子健康手帳からの転記、4 か月からは自院で撮影の医師が接種した記録。
+// 4 か月の小児用肺炎球菌には撮影日より前の次回接種予定日を入れ、予定超過の写真に使う。
+const CHILD_IMMUNIZATIONS: {
+  date: string;
+  origin?: ImmunizationOrigin;
+  vaccines: { type: string; dose: number; lot?: string; nextDue?: string }[];
+}[] = [
+  {
+    date: "2026-02-16",
+    origin: "record",
+    vaccines: [
+      { type: "dpt-ipv-hib", dose: 1 },
+      { type: "pcv", dose: 1 },
+      { type: "hepb", dose: 1 },
+      { type: "rota", dose: 1 },
+    ],
+  },
+  {
+    date: "2026-03-16",
+    origin: "record",
+    vaccines: [
+      { type: "dpt-ipv-hib", dose: 2 },
+      { type: "pcv", dose: 2 },
+      { type: "hepb", dose: 2 },
+      { type: "rota", dose: 2 },
+    ],
+  },
+  {
+    date: "2026-04-20",
+    vaccines: [
+      { type: "dpt-ipv-hib", dose: 3, lot: "MH0420A" },
+      { type: "pcv", dose: 3, lot: "MP0420B", nextDue: "2027-01-04" },
+      { type: "rota", dose: 3, lot: "MR0420C" },
+    ],
+  },
+  { date: "2026-06-15", vaccines: [{ type: "bcg", dose: 1, lot: "MB0615A" }] },
+  { date: "2026-08-17", vaccines: [{ type: "hepb", dose: 3, lot: "MK0817A" }] },
+];
+
+// 小児の患者の撮影日の接種で選ぶ採用製品(種類ごとに 1 つなので、種類を選ぶと製品も入る)。
+const CHILD_VACCINE_PRODUCTS = [
+  { type: "mr", hotCode: "182050801", name: "乾燥弱毒生麻しん風しん混合ワクチン「タケダ」", manufacturer: "武田薬品" },
+  { type: "varicella", hotCode: "182037901", name: "乾燥弱毒生水痘ワクチン「ビケン」", manufacturer: "阪大微研" },
 ];
 
 // 適用の体格と、投与前チェック(白血球・血小板・総ビリルビン・クレアチニン)に使う撮影日の 2 日前の測定。
@@ -473,6 +536,9 @@ export async function seedManualShots(env: SeedEnv): Promise<void> {
   await createPatient(env, CHEMO_PATIENT);
   await ensureChemoWorkup(env, doctor);
   for (const spec of [...VISIT_PATIENTS, ...EMERGENCY_PATIENTS]) await createPatient(env, spec);
+  await createPatient(env, CHILD_PATIENT);
+  await ensureChildImmunizations(env, doctor);
+  await ensureChildVaccineProducts(env);
 
   const inpatient = await createPatient(env, INPATIENT);
   if (inpatient?.id) {
@@ -825,6 +891,67 @@ async function ensureOutpatientHistory(env: SeedEnv, doctor: Named): Promise<voi
     });
   }
   env.log(`${OUTPATIENT.familyKanji} ${OUTPATIENT.givenKanji} に高血圧症と受診 ${OUTPATIENT_VISITS.length} 回を登録`);
+}
+
+/** 小児の患者の接種歴。接種記録がまだ無いときだけ作る。 */
+async function ensureChildImmunizations(env: SeedEnv, doctor: Named): Promise<void> {
+  const patient = await findPatient(CHILD_PATIENT);
+  if (!patient?.id) return;
+  const { data } = await searchResource<fhir4.Immunization>("Immunization", new URLSearchParams({ patient: patient.id }));
+  if (data.entry?.length) {
+    env.log(`${CHILD_PATIENT.familyKanji} ${CHILD_PATIENT.givenKanji} は接種記録があるので接種歴を作りません`);
+    return;
+  }
+  const { items: types } = await vaccineTypeClient.search({ per: 100 });
+  const department = departmentOf(env, "小児科", "内科");
+  for (const visit of CHILD_IMMUNIZATIONS) {
+    const transcribed = visit.origin !== undefined;
+    const visitTypes = visit.vaccines.map((vaccine) => {
+      const type = types.find((t) => t.code === vaccine.type);
+      if (!type) throw new Error(`ワクチン種類 ${vaccine.type} がマスタにありません`);
+      return type;
+    });
+    const values = {
+      ...emptyImmunizationForm(transcribed ? visit.date : `${visit.date}T10:00`),
+      ...(transcribed
+        ? { transcribed: true, origin: visit.origin as ImmunizationOrigin }
+        : { performerId: doctor.id, performerName: doctor.name, screenerId: doctor.id, screenerName: doctor.name }),
+      rows: visit.vaccines.map((vaccine, index) => ({
+        ...emptyImmunizationRow(),
+        typeCode: vaccine.type,
+        doseNumber: String(vaccine.dose),
+        program: visitTypes[index].program ?? "",
+        routeCode: transcribed ? "" : (visitTypes[index].route ?? ""),
+        lotNumber: vaccine.lot ?? "",
+        nextDue: vaccine.nextDue ?? "",
+      })),
+    };
+    await post(
+      buildImmunizationCreateBundle(values, visitTypes, {
+        patientId: patient.id,
+        department: { departmentId: department.id, departmentName: department.name },
+        recorded: at(visit.date, "10:00"),
+      }),
+    );
+  }
+  env.log(`${CHILD_PATIENT.familyKanji} ${CHILD_PATIENT.givenKanji} に接種歴 ${CHILD_IMMUNIZATIONS.length} 回を登録`);
+}
+
+/** 小児の患者の撮影日の接種で選ぶ採用製品。種類にその製品がまだ無いときだけ足す。 */
+async function ensureChildVaccineProducts(env: SeedEnv): Promise<void> {
+  const { items: types } = await vaccineTypeClient.search({ per: 100 });
+  for (const spec of CHILD_VACCINE_PRODUCTS) {
+    const type = types.find((t) => t.code === spec.type);
+    if (!type) throw new Error(`ワクチン種類 ${spec.type} がマスタにありません`);
+    if (type.products.some((p) => p.hot_code === spec.hotCode)) continue;
+    await vaccineProductClient.create({
+      vaccine_type_id: type.id,
+      hot_code: spec.hotCode,
+      name: spec.name,
+      manufacturer: spec.manufacturer,
+    });
+    env.log(`ワクチン種類 ${type.name} に採用製品 ${spec.name} を追加`);
+  }
 }
 
 /** 化学療法の患者の病名と、適用前の体格・検査値。プロブレムがまだ無いときだけ作る。 */
