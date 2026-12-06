@@ -402,10 +402,6 @@ export function reopenLineDrain(procedure: fhir4.Procedure): fhir4.Procedure {
   };
 }
 
-export function markLineDrainEnteredInError(procedure: fhir4.Procedure): fhir4.Procedure {
-  return { ...procedure, status: "entered-in-error" };
-}
-
 // ---- 刺入部観察 ----
 
 export interface SiteFindingItem {

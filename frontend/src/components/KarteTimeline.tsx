@@ -4,6 +4,8 @@ import { insulinScaleSummary } from "../fhir/insulinScaleHelpers";
 import {
   useDeleteAdverseEvent,
   useDeleteImmunization,
+  useDeleteImplant,
+  useDeleteLineDrain,
   useDeleteClinicalNote,
   useCancelInjectionPerforms,
   useDeletePrescription,
@@ -292,6 +294,8 @@ function useKarteItemDelete(onDeleted: (item: KarteTimelineItem) => void) {
     vital: useDeleteVitalEntry(),
     "adverse-event": useDeleteAdverseEvent(),
     immunization: useDeleteImmunization(),
+    "line-drain": useDeleteLineDrain(),
+    implant: useDeleteImplant(),
   };
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ key: string; error: unknown } | null>(null);
@@ -336,6 +340,13 @@ function useKarteItemDelete(onDeleted: (item: KarteTimelineItem) => void) {
       case "adverse-event":
       case "immunization":
         m[item.kind].mutate(item.id, options);
+        break;
+      // 留置物・植込み機器は、指している Device(と刺入部観察)も一緒に消すので記録ごと渡す。
+      case "line-drain":
+        m["line-drain"].mutate(item.record, options);
+        break;
+      case "implant":
+        m.implant.mutate(item.record, options);
         break;
       // 注射は専用の確認モーダル(InjectionDeleteModal)が消す。
       case "injection":
@@ -945,11 +956,8 @@ const KarteCard = memo(function KarteCard({
               <button type="button" className="row-menu__item" onClick={() => onEdit(item)}>
                 パス表示
               </button>
-            ) : (item.kind === "adverse-event" && !isAdverseEventCause(item.record.treatmentType)) ||
-              item.kind === "line-drain" ||
-              item.kind === "implant" ? (
-              // 治療の有害事象は治療の側の記録パネルで直す(削除もそこで行う)。留置物の抜去・誤登録は
-              // 留置物タブ、植込み機器の取り出し・誤登録は植込み機器タブで行う。
+            ) : item.kind === "adverse-event" && !isAdverseEventCause(item.record.treatmentType) ? (
+              // 治療の有害事象は治療の側の記録パネルで直す(削除もそこで行う)。
               <button type="button" className="row-menu__item" onClick={() => onEdit(item)}>
                 編集
               </button>

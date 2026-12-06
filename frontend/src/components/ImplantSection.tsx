@@ -1,20 +1,21 @@
 import { useState } from "react";
-import { usePatientImplants, useUpdateImplantProcedure } from "../api/queries";
+import { useDeleteImplant, usePatientImplants, useUpdateImplantProcedure } from "../api/queries";
 import {
   implantLabel,
   implantLotLabel,
   implantRemovalLabel,
   isMriBlocking,
-  markImplantEnteredInError,
   MRI_SAFETY_LABELS,
   reopenImplant,
   sortImplants,
   type ImplantRecord,
 } from "../fhir/implantHelpers";
 import { dateTimeLabel } from "../lib/dates";
+import { clearDeleteReason, stageDeleteReason } from "../lib/deleteReasonStage";
 import { ErrorBanner } from "./ErrorBanner";
 import { HelpTip } from "./HelpTip";
 import { ImplantRemovalModal } from "./ImplantRemovalModal";
+import { KarteDeleteModal } from "./KarteDeleteModal";
 import { RowMenu } from "./RowMenu";
 
 /**
@@ -48,7 +49,7 @@ export function ImplantMriBadge({
 
 /**
  * カルテの「植込み機器」タブ(docs/implant-device-design.md §4.4)。既定は体内にあるものだけ。
- * 行から取り出しをモーダルで書き、ケバブに編集(右ペイン)・取り出し取消・誤登録を畳む。
+ * 行から取り出しをモーダルで書き、ケバブに編集(右ペイン)・取り出し取消・削除を畳む。
  */
 export function ImplantSection({
   patientId,
@@ -60,14 +61,18 @@ export function ImplantSection({
 }) {
   const [currentOnly, setCurrentOnly] = useState(true);
   const [removing, setRemoving] = useState<ImplantRecord | null>(null);
+  const [deleting, setDeleting] = useState<ImplantRecord | null>(null);
   const { data, isLoading, error } = usePatientImplants(patientId);
   const update = useUpdateImplantProcedure();
+  const remove = useDeleteImplant();
 
   const rows = sortImplants((data ?? []).filter((r) => !currentOnly || r.status === "in-progress"));
 
-  function handleEnteredInError(record: ImplantRecord) {
-    if (!window.confirm(`${implantLabel(record)} を誤登録にしますか？`)) return;
-    update.mutate(markImplantEnteredInError(record.procedure));
+  // 理由はカルテのカードの削除と同じく、消す対象と一緒に置いてから消す(中継が削除の来歴に書く)。
+  function handleDelete(record: ImplantRecord, reason: string) {
+    setDeleting(null);
+    stageDeleteReason([`Procedure/${record.id}`], reason);
+    remove.mutate(record, { onSettled: clearDeleteReason });
   }
 
   return (
@@ -83,7 +88,7 @@ export function ImplantSection({
       </div>
 
       <ErrorBanner error={error} />
-      <ErrorBanner error={update.error} />
+      <ErrorBanner error={update.error ?? remove.error} />
 
       {isLoading ? (
         <p>読み込み中...</p>
@@ -131,10 +136,10 @@ export function ImplantSection({
                   <button
                     type="button"
                     className="row-menu__item row-menu__item--danger"
-                    onClick={() => handleEnteredInError(row)}
-                    disabled={update.isPending}
+                    onClick={() => setDeleting(row)}
+                    disabled={remove.isPending}
                   >
-                    誤登録
+                    削除
                   </button>
                 </RowMenu>
               </span>
@@ -150,6 +155,13 @@ export function ImplantSection({
       )}
 
       {removing && <ImplantRemovalModal record={removing} onClose={() => setRemoving(null)} />}
+      {deleting && (
+        <KarteDeleteModal
+          title="植込み機器の削除"
+          onClose={() => setDeleting(null)}
+          onDelete={(reason) => handleDelete(deleting, reason)}
+        />
+      )}
     </section>
   );
 }

@@ -87,7 +87,23 @@ export function useSaveImplant() {
   });
 }
 
-/** 取り出し・取り出し取消・誤登録。読んだ Procedure を書き換えたものを 1 件 PUT する(版は postBundle が添える)。 */
+/** 植込みの削除。Procedure と Device を 1 つの transaction で消す(中継が削除の来歴を添える)。 */
+export function useDeleteImplant() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (record: ImplantRecord) =>
+      postBundle({
+        resourceType: "Bundle",
+        type: "transaction",
+        entry: [`Procedure/${record.id}`, ...(record.deviceId ? [`Device/${record.deviceId}`] : [])].map((url) => ({
+          request: { method: "DELETE", url },
+        })),
+      }),
+    onSuccess: () => invalidateImplants(queryClient),
+  });
+}
+
+/** 取り出し・取り出し取消。読んだ Procedure を書き換えたものを 1 件 PUT する(版は postBundle が添える)。 */
 export function useUpdateImplantProcedure() {
   const queryClient = useQueryClient();
   return useMutation({

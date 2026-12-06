@@ -35,7 +35,7 @@
 ```text
 Procedure
   meta.profile          = JP_Procedure
-  status                = in-progress(留置中)/ completed(抜去)/ entered-in-error(誤登録)
+  status                = in-progress(留置中)/ completed(抜去)
   category              = procedure-category | line-drain 「留置物」
   code.coding[0]        = http://fhir-client.local/CodeSystem/line-drain-type | <種別マスタの code>(display = 登録時点の名称の写し)
   code.coding[1]        = http://fhir-client.local/CodeSystem/line-drain-kind | <区分(§3)>(マスタを引かずに系統を分けるための写し)
@@ -126,7 +126,6 @@ Observation
 |---|---|---|---|
 | 留置中 | in-progress | 無し | 無し |
 | 抜去済 | completed | 抜去日時 | 抜去の区分 |
-| 誤登録 | entered-in-error | 変えない | 変えない |
 
 抜去の区分(`line-drain-removal`): `planned` 計画抜去 / `self` 自己抜去 / `accidental` 事故抜去 / `infection` 感染疑い /
 `occlusion` 閉塞・不良 / `other` その他。
@@ -135,8 +134,11 @@ Observation
 - ［設計］抜去取消は「抜去済 → 留置中」(`end`・`outcome`・`note[1]` を落として in-progress)。ケバブに畳む。
 - ［設計］編集(種別・部位・サイズ・ロット・挿入日時・挿入者・目的)はフォームから組み直すので
   `withVersionLock(bundle, 元の Procedure, 元の Device)`、元データは `useEditSnapshot` で開いた版に固定する。
-- ［設計］誤登録は確認して `entered-in-error` にし、DELETE しない(`FhirDeleteProvenance` の対象に Device を足す必要が無い)。
-  観察 Observation は残るが台帳から見えなくなる。
+- ［設計］誤って登録したものは削除する。カルテのカードと同じ `KarteDeleteModal` で理由を入れ、Procedure・Device・刺入部観察を
+  1 つの transaction で DELETE する(中継が削除の来歴を添える。`FhirDeleteProvenance` の対象に Device を含む)。
+  感染の判定(留置を `partOf` で指す Observation)が付いていれば、判定の指す先が無くなるので削除させない。
+  消したものは「履歴を印刷」で取り消し線付きで出す(`kartePrint.ts`)。検索の `status:not=entered-in-error` は、
+  以前の誤登録の記録を外すために残す。
 - ［設計］交換(抜去 + 新規挿入を 1 操作で)は持たない(§6)。抜去して新しく登録する。
 
 ### 2.1 記録者
@@ -182,14 +184,14 @@ Observation
 ### 4.2 カルテのカード
 
 - 記録種別 `line-drain`(`karteTimeline.ts` の `KARTE_RECORD_KINDS`)。日付は挿入日。見出しは「種別 部位」、本文に デバイス・
-  「留置 n 日目」または「n 日間(抜去日時・区分)」・直近の観察 1 行。ケバブは「編集」のみ(抜去・観察・誤登録は留置物タブで行う)。
+  「留置 n 日目」または「n 日間(抜去日時・区分)」・直近の観察 1 行。ケバブは「編集」「削除」(抜去・観察は留置物タブで行う)。
 - 観察 Observation はカードにしない(留置のカードと区画の履歴表で読む)。
 
 ### 4.3 カルテの「留置物」タブ
 
 - タブ行の「患者情報」の中の独立したタブ(`LineDrainSection`)。既定は留置中だけ表示し、「抜去したものも表示」で切り替える。
 - 行 = 種別・部位・デバイス・挿入日時・挿入者・「留置 n 日目」(`warn_days` 超は赤)・最終観察。
-  行のボタン「観察」「抜去」(compact)、ケバブに「観察履歴」「編集」「抜去取消」(抜去済のみ)「誤登録」。
+  行のボタン「観察」「抜去」(compact)、ケバブに「観察履歴」「編集」「抜去取消」(抜去済のみ)「削除」。
 - 抜去モーダル: 抜去日時(既定いま)・区分・コメント。ボタン「抜去」。抜去日時 ≥ 挿入日時を検証する。
 - 観察モーダル: 入力と履歴を 1 枚の表にする(行 = 項目、左の列 = 今回の入力、その右に新しい順で過去の観察)。
   前回の値を横に見ながら入れられる。項目名と入力の列は固定し、過去の観察だけを横に送る。

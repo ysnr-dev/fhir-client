@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { usePatientLineDrains, useUpdateLineDrainProcedure } from "../api/queries";
+import { useDeleteLineDrain, usePatientLineDrains, useUpdateLineDrainProcedure } from "../api/queries";
 import { useLineDrainTypes } from "../api/masterQueries";
 import {
   daysInsertedLabel,
   isOverWarnDays,
   lineDrainLabel,
-  markLineDrainEnteredInError,
   removalReasonLabel,
   reopenLineDrain,
   siteObservationSummary,
@@ -13,14 +12,16 @@ import {
   type LineDrainRecord,
 } from "../fhir/lineDrainHelpers";
 import { dateTimeLabel, today } from "../lib/dates";
+import { clearDeleteReason, stageDeleteReason } from "../lib/deleteReasonStage";
 import { ErrorBanner } from "./ErrorBanner";
+import { KarteDeleteModal } from "./KarteDeleteModal";
 import { LineDrainRemovalModal } from "./LineDrainRemovalModal";
 import { LineDrainSiteModal } from "./LineDrainSiteModal";
 import { RowMenu } from "./RowMenu";
 
 /**
  * カルテの「留置物」タブ(docs/line-drain-design.md §4.3)。既定は留置中だけ。
- * 行から刺入部観察と抜去をモーダルで書き、ケバブに編集(右ペイン)・抜去取消・誤登録を畳む。
+ * 行から刺入部観察と抜去をモーダルで書き、ケバブに編集(右ペイン)・抜去取消・削除を畳む。
  */
 export function LineDrainSection({
   patientId,
@@ -31,10 +32,11 @@ export function LineDrainSection({
   onEdit?: (procedureId: string) => void;
 }) {
   const [currentOnly, setCurrentOnly] = useState(true);
-  const [dialog, setDialog] = useState<{ kind: "remove" | "site"; record: LineDrainRecord } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "remove" | "site" | "delete"; record: LineDrainRecord } | null>(null);
   const { data, isLoading, error } = usePatientLineDrains(patientId);
   const types = useLineDrainTypes();
   const update = useUpdateLineDrainProcedure();
+  const remove = useDeleteLineDrain();
   const todayValue = today();
 
   const rows = sortLineDrains((data ?? []).filter((r) => !currentOnly || r.status === "in-progress"));
@@ -43,9 +45,11 @@ export function LineDrainSection({
     update.mutate(reopenLineDrain(record.procedure));
   }
 
-  function handleEnteredInError(record: LineDrainRecord) {
-    if (!window.confirm(`${lineDrainLabel(record)} を誤登録にしますか？`)) return;
-    update.mutate(markLineDrainEnteredInError(record.procedure));
+  // 理由はカルテのカードの削除と同じく、消す対象と一緒に置いてから消す(中継が削除の来歴に書く)。
+  function handleDelete(record: LineDrainRecord, reason: string) {
+    setDialog(null);
+    stageDeleteReason([`Procedure/${record.id}`], reason);
+    remove.mutate(record, { onSettled: clearDeleteReason });
   }
 
   return (
@@ -61,7 +65,7 @@ export function LineDrainSection({
       </div>
 
       <ErrorBanner error={error} />
-      <ErrorBanner error={update.error} />
+      <ErrorBanner error={update.error ?? remove.error} />
 
       {isLoading ? (
         <p>読み込み中...</p>
@@ -122,10 +126,10 @@ export function LineDrainSection({
                     <button
                       type="button"
                       className="row-menu__item row-menu__item--danger"
-                      onClick={() => handleEnteredInError(row)}
-                      disabled={update.isPending}
+                      onClick={() => setDialog({ kind: "delete", record: row })}
+                      disabled={remove.isPending}
                     >
-                      誤登録
+                      削除
                     </button>
                   </RowMenu>
                 </span>
@@ -152,6 +156,13 @@ export function LineDrainSection({
           // 保存のたびに読み直された最新の観察を履歴に出す。
           record={(data ?? []).find((r) => r.id === dialog.record.id) ?? dialog.record}
           onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "delete" && (
+        <KarteDeleteModal
+          title="留置物の削除"
+          onClose={() => setDialog(null)}
+          onDelete={(reason) => handleDelete(dialog.record, reason)}
         />
       )}
     </section>

@@ -610,10 +610,6 @@ export function reopenImplant(procedure: fhir4.Procedure): fhir4.Procedure {
   };
 }
 
-export function markImplantEnteredInError(procedure: fhir4.Procedure): fhir4.Procedure {
-  return { ...procedure, status: "entered-in-error" };
-}
-
 /** 患者の台帳の応答(Procedure と _include の Device)を読む。 */
 export function parseImplantBundle(resources: fhir4.Resource[]): ImplantRecord[] {
   const devices = resources.filter((r): r is fhir4.Device => r.resourceType === "Device");

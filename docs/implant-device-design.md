@@ -40,7 +40,7 @@
 ```text
 Procedure
   meta.profile          = JP_Procedure
-  status                = in-progress(体内にある)/ completed(取り出し済)/ entered-in-error(誤登録)
+  status                = in-progress(体内にある)/ completed(取り出し済)
   category              = procedure-category | implant 「植込み機器」
   code.coding[0]        = http://fhir-client.local/CodeSystem/implant-type | <種別マスタの code>(display = 登録時点の名称の写し)
   code.coding[1]        = http://fhir-client.local/CodeSystem/implant-kind | <区分(§3)>
@@ -128,7 +128,6 @@ Device
 |---|---|---|---|
 | 体内にある | in-progress | 無し | 無し |
 | 取り出し済 | completed | 取り出し日時 | 取り出しの区分 |
-| 誤登録 | entered-in-error | 変えない | 変えない |
 
 取り出しの区分(`implant-removal`): `replacement` 交換 / `infection` 感染 / `malfunction` 不具合 / `planned` 予定どおり /
 `death` 死亡時 / `other` その他。
@@ -136,7 +135,10 @@ Device
 - ［設計］取り出しは読んだ Procedure を書き換えて `postBundle`(版が `ifMatch` に付く)。
 - ［設計］取り出し取消は「取り出し済 → 体内にある」(`end`・`outcome`・`note[1]` を落として in-progress)。ケバブに畳む。
 - ［設計］編集はフォームから組み直すので `withVersionLock(bundle, 元の Procedure, 元の Device)`、元データは `useEditSnapshot` で開いた版に固定する。
-- ［設計］誤登録は確認して `entered-in-error` にし、DELETE しない(留置物と同じ)。
+- ［設計］誤って登録したものは削除する。カルテのカードと同じ `KarteDeleteModal` で理由を入れ、Procedure と Device を 1 つの
+  transaction で DELETE する(中継が削除の来歴を添える。`FhirDeleteProvenance` の対象に Device を含む)。消したものは
+  「履歴を印刷」で、Device の版から製品・ロットを戻して取り消し線付きで出す(`kartePrint.ts`)。留置物と同じ扱い。
+  検索の `status:not=entered-in-error` は、以前の誤登録の記録を外すために残す。
 - ［設計］交換(電池交換を含む)は、古い機器の取り出し(区分「交換」)と新しい機器の植込みの 2 件にする。1 操作にまとめる画面は持たない。
 - ［設計］区分が「不具合」の取り出しは、医療機器の不具合報告(§6)の候補にする。
 
@@ -189,7 +191,7 @@ Device
 ### 4.3 カルテのカード
 
 - 記録種別 `implant`(`karteTimeline.ts` の `KARTE_RECORD_KINDS`)。日付は植込み日。見出しは「種別 部位」、本文に製品・ロット / シリアル・
-  MRI 対応。取り出し済は取り出し日と区分を添える。ケバブは「編集」のみ。
+  MRI 対応。取り出し済は取り出し日と区分を添える。ケバブは「編集」「削除」(取り出しは植込み機器タブで行う)。
   MRI の条件は括弧書きで本文に出す(カードは本文の高さで「続き表示」を判定するので、隠れた吹き出しを置かない)。
 
 ### 4.4 カルテの「植込み機器」タブ
@@ -200,7 +202,7 @@ Device
 - 行は留置物のタブと同じ並びの一覧。見出しに種別・部位、本文に製品・MRI 対応と植込み日〜取り出し日・実施(自院 / 他院)・
   取り出しの区分、下段に製造販売業者・ロット / シリアル・植え込んだ医師
   (MRI 対応は体内にあるものだけ、不可・不明を危険色、条件付きを注意色にする。取り出し済みは色を付けない。条件は `HelpTip`)。
-  行のボタン「取り出し」(compact)、ケバブに「編集」「取り出し取消」(取り出し済のみ)「誤登録」。
+  行のボタン「取り出し」(compact)、ケバブに「編集」「取り出し取消」(取り出し済のみ)「削除」。
 - 取り出しモーダル: 取り出し日時(既定いま)・区分・コメント。ボタン「取り出し」。取り出し日時 ≥ 植込み日時を検証する。
 
 ### 4.5 患者帯と MRI の注意

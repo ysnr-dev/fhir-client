@@ -92,6 +92,23 @@ RSpec.describe "FhirProxy の削除の来歴", type: :request do
       expect(provenance.dig("agent", 0, "who")).to eq("display" => "不明")
       expect(provenance).not_to have_key("reason")
     end
+
+    it "留置物・植込み機器の削除では、指している Device も来歴の対象にする" do
+      forwarded = nil
+      stub_request(:post, "#{upstream_base}/").to_return do |request|
+        forwarded = request.body
+        { status: 200, headers: fhir_json, body: "{}" }
+      end
+
+      post "/fhir",
+           params: transaction(
+             { request: { method: "DELETE", url: "Procedure/p1" } },
+             { request: { method: "DELETE", url: "Device/d1" } }
+           ),
+           headers: fhir_json
+
+      expect(provenance_of(forwarded)["target"]).to eq([{ "reference" => "Procedure/p1" }, { "reference" => "Device/d1" }])
+    end
   end
 
   describe "DELETE /fhir/:type/:id" do

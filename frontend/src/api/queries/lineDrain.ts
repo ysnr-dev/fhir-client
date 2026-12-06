@@ -3,10 +3,11 @@ import {
   LINE_DRAIN_CATEGORY,
   LINE_DRAIN_CATEGORY_SYSTEM,
   parseLineDrain,
+  parseSiteObservation,
   type LineDrainRecord,
 } from "../../fhir/lineDrainHelpers";
 import { postBundle, readResource, searchResource } from "../fhirClient";
-import { resourcesOfType } from "./core";
+import { fetchAllByPartOf, resourcesOfType } from "./core";
 import { searchExtractRecords } from "./extractRecords";
 import { useOrderEnterer } from "./provenance";
 
@@ -144,7 +145,7 @@ export function useSaveLineDrain() {
   });
 }
 
-/** 抜去・抜去取消・誤登録。読んだ Procedure を書き換えたものを 1 件 PUT する(版は postBundle が添える)。 */
+/** 抜去・抜去取消。読んだ Procedure を書き換えたものを 1 件 PUT する(版は postBundle が添える)。 */
 export function useUpdateLineDrainProcedure() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -194,6 +195,33 @@ export function useSaveLineDrainSiteObservation() {
               : { method: "POST", url: "Observation" },
           },
         ],
+      });
+    },
+    onSuccess: () => invalidateLineDrains(queryClient),
+  });
+}
+
+/**
+ * 留置の削除。Procedure・Device・刺入部観察を 1 つの transaction で消す(中継が削除の来歴を添える)。
+ * 感染の判定(haiSurveillanceHelpers)は留置を partOf で指す別の記録なので、付いていれば消させない。
+ */
+export function useDeleteLineDrain() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (record: LineDrainRecord) => {
+      const observations = await fetchAllByPartOf<fhir4.Observation>("Observation", record.id);
+      if (observations.some((observation) => !parseSiteObservation(observation))) {
+        throw new Error("感染の判定が付いているため削除できません");
+      }
+      const urls = [
+        `Procedure/${record.id}`,
+        ...(record.deviceId ? [`Device/${record.deviceId}`] : []),
+        ...observations.map((observation) => `Observation/${observation.id}`),
+      ];
+      return postBundle({
+        resourceType: "Bundle",
+        type: "transaction",
+        entry: urls.map((url) => ({ request: { method: "DELETE", url } })),
       });
     },
     onSuccess: () => invalidateLineDrains(queryClient),

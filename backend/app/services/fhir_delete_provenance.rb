@@ -12,12 +12,12 @@ class FhirDeleteProvenance
   AGENT_TYPE_SYSTEM = "http://terminology.hl7.org/CodeSystem/provenance-participant-type".freeze
   NAME_REPRESENTATION_URL = "http://hl7.org/fhir/StructureDefinition/iso21090-EN-representation".freeze
 
-  # 来歴を残す型。患者の診療の記録になるもの。進捗・通知の Task、マスタ、来歴そのものは対象外。
+  # 来歴を残す型。患者の診療の記録になるもの(留置物・植込み機器の Device を含む)。進捗・通知の Task、マスタ、来歴そのものは対象外。
   RECORDED_TYPES = %w[
     Patient Composition ServiceRequest MedicationRequest MedicationAdministration MedicationDispense
     MedicationStatement QuestionnaireResponse Observation DiagnosticReport Specimen Procedure Condition
     AllergyIntolerance DocumentReference Flag CarePlan Goal Encounter Appointment ImagingStudy
-    Immunization
+    Immunization Device
   ].freeze
 
   # "Composition/abc" の形(条件付き削除の "Type?criteria" は対象が分からないので外す)。
