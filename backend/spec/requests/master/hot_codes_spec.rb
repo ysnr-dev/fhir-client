@@ -23,6 +23,20 @@ RSpec.describe "Master::HotCodes", type: :request do
     end
   end
 
+  describe "GET /master/hot_codes?vaccine=true" do
+    it "returns vaccines by drug class, including products without a price code or the word in the name" do
+      Master::HotCode.create!(valid_attrs(hot_code: "100000001", sales_name: "コミナティ筋注", individual_medicine_code: "631341DA1020"))
+      Master::HotCode.create!(valid_attrs(hot_code: "100000002", sales_name: "ビームゲン注０．５ｍＬ", yakka_code: "6313402A1036"))
+      Master::HotCode.create!(valid_attrs(hot_code: "100000003", sales_name: "ゴービック水性懸濁注シリンジ", individual_medicine_code: "636140AG1020"))
+      Master::HotCode.create!(valid_attrs(hot_code: "100000004", sales_name: "ロキソニン錠６０ｍｇ", yakka_code: "1149019F1560"))
+
+      get "/master/hot_codes", params: { vaccine: "true", per: 100 }
+
+      expect(response).to have_http_status(:ok)
+      expect(JSON.parse(response.body)["items"].map { |i| i["hot_code"] }).to eq(%w[100000001 100000002 100000003])
+    end
+  end
+
   describe "CRUD" do
     it "creates, reads, updates, lists, and deletes a record" do
       post "/master/hot_codes", params: valid_attrs, as: :json

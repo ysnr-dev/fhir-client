@@ -17,6 +17,7 @@ class FhirDeleteProvenance
     Patient Composition ServiceRequest MedicationRequest MedicationAdministration MedicationDispense
     MedicationStatement QuestionnaireResponse Observation DiagnosticReport Specimen Procedure Condition
     AllergyIntolerance DocumentReference Flag CarePlan Goal Encounter Appointment ImagingStudy
+    Immunization
   ].freeze
 
   # "Composition/abc" の形(条件付き削除の "Type?criteria" は対象が分からないので外す)。

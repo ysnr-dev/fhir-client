@@ -56,6 +56,7 @@ export const MASTER_MENU: MasterMenuGroup[] = [
       { label: "薬剤チェック", to: "/drug-checks" },
       { label: "薬剤師介入種別", to: "/pharmacist-intervention-types" },
       { label: "スケールセット", to: "/insulin-scale-sets" },
+      { label: "ワクチン種類マスタ", to: "/vaccine-types" },
     ],
   },
   // 化学療法のマスタ。レジメンは審査委員会で承認する施設共通の参照表なので

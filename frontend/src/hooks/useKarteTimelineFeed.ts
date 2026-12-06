@@ -8,11 +8,13 @@ import {
   useKarteQuestionnaireResponsesInfinite,
   useKarteVitalsInfinite,
   usePatientAdverseEvents,
+  usePatientImmunizations,
   usePatientLineDrains,
   type KarteProblemFilter,
   type KarteScope,
 } from "../api/queries";
 import type { AdverseEventRecord } from "../fhir/adverseEventHelpers";
+import type { ImmunizationRecord } from "../fhir/immunizationHelpers";
 import type { LineDrainRecord } from "../fhir/lineDrainHelpers";
 import { DEFAULT_KARTE_CARD_ORDER, sortKarteDayGroups } from "../fhir/karteCardOrderHelpers";
 import { buildKarteTimeline, type KarteTimelineResult } from "../fhir/karteTimeline";
@@ -24,6 +26,7 @@ import { buildKarteTimeline, type KarteTimelineResult } from "../fhir/karteTimel
 
 const NO_ADVERSE_EVENTS: AdverseEventRecord[] = [];
 const NO_LINE_DRAINS: LineDrainRecord[] = [];
+const NO_IMMUNIZATIONS: ImmunizationRecord[] = [];
 
 export function useKarteTimelineFeed(patientId: string | undefined, problemIds: KarteProblemFilter, scope: KarteScope) {
   const notes = useKarteClinicalNotesInfinite(patientId, problemIds, scope);
@@ -40,6 +43,8 @@ export function useKarteTimelineFeed(patientId: string | undefined, problemIds: 
   // 留置物も同じ扱い。
   const lineDrainQuery = usePatientLineDrains(patientId);
   const lineDrains = problemIds?.length ? NO_LINE_DRAINS : (lineDrainQuery.data ?? NO_LINE_DRAINS);
+  const immunizationQuery = usePatientImmunizations(patientId);
+  const immunizations = problemIds?.length ? NO_IMMUNIZATIONS : (immunizationQuery.data?.items ?? NO_IMMUNIZATIONS);
 
   const facilitySettings = useFacilitySettings();
   const cardOrder = facilitySettings.data?.karte_card_order ?? DEFAULT_KARTE_CARD_ORDER;
@@ -53,6 +58,7 @@ export function useKarteTimelineFeed(patientId: string | undefined, problemIds: 
       pathwayEvaluations: pathwayEvaluations.data ?? [],
       adverseEvents,
       lineDrains,
+      immunizations,
       noteHasNext: Boolean(notes.hasNextPage),
       prescriptionHasNext: Boolean(prescriptions.hasNextPage),
       responseHasNext: Boolean(responses.hasNextPage),
@@ -69,6 +75,7 @@ export function useKarteTimelineFeed(patientId: string | undefined, problemIds: 
     pathwayEvaluations.data,
     adverseEvents,
     lineDrains,
+    immunizations,
     notes.hasNextPage,
     prescriptions.hasNextPage,
     responses.hasNextPage,
@@ -104,6 +111,7 @@ export function useKarteTimelineFeed(patientId: string | undefined, problemIds: 
     pathwayEvaluations: pathwayEvaluations.data ?? [],
     adverseEvents,
     lineDrains,
+    immunizations,
     loadMore,
     loadToken,
     isLoading: notes.isPending || prescriptions.isPending || responses.isPending || vitals.isPending,
@@ -120,6 +128,7 @@ export function useKarteTimelineFeed(patientId: string | undefined, problemIds: 
       pathwayEvaluations: pathwayEvaluations.error,
       adverseEvents: problemIds?.length ? null : adverseEventQuery.error,
       lineDrains: problemIds?.length ? null : lineDrainQuery.error,
+      immunizations: problemIds?.length ? null : immunizationQuery.error,
     },
     pendingOrdersTruncated: pendingOrders.truncated,
   };

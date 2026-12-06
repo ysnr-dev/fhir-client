@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_05_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_06_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -3217,6 +3217,34 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_000001) do
     t.index ["set_item_code", "member_item_code"], name: "index_treatment_set_items_on_set_and_member", unique: true
   end
 
+  create_table "master_vaccine_products", force: :cascade do |t|
+    t.bigint "vaccine_type_id", null: false
+    t.string "hot_code", null: false
+    t.string "name", null: false
+    t.string "manufacturer"
+    t.boolean "enabled", default: true, null: false
+    t.integer "display_order"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["vaccine_type_id", "hot_code", "name"], name: "index_master_vaccine_products_unique", unique: true
+    t.index ["vaccine_type_id"], name: "index_master_vaccine_products_on_vaccine_type_id"
+  end
+
+  create_table "master_vaccine_types", force: :cascade do |t|
+    t.string "code", null: false
+    t.string "name", null: false
+    t.string "program"
+    t.string "route"
+    t.decimal "dose_ml", precision: 5, scale: 2
+    t.integer "doses"
+    t.boolean "seasonal", default: false, null: false
+    t.boolean "enabled", default: true, null: false
+    t.integer "display_order"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["code"], name: "index_master_vaccine_types_on_code", unique: true
+  end
+
   create_table "master_ward_maps", force: :cascade do |t|
     t.string "ward_location_id", null: false
     t.string "ward_name"
@@ -3449,6 +3477,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_000001) do
   add_foreign_key "document_templates", "file_categories", on_delete: :nullify
   add_foreign_key "master_formulary_entries", "master_formulary_groups", column: "formulary_group_id", on_delete: :cascade
   add_foreign_key "master_promised_prescription_items", "master_promised_prescriptions", column: "promised_prescription_id", on_delete: :cascade
+  add_foreign_key "master_vaccine_products", "master_vaccine_types", column: "vaccine_type_id"
   add_foreign_key "ssmix2_messages", "ssmix2_transactions", on_delete: :nullify
   add_foreign_key "supervisor_group_members", "supervisor_groups", on_delete: :cascade
 end

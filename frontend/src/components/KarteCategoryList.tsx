@@ -32,6 +32,7 @@ const PLAIN_KINDS: KarteItemKind[] = [
   "pathway-evaluation",
   "adverse-event",
   "line-drain",
+  "immunization",
 ];
 
 export function KarteCategoryList({ filter, onSelect }: KarteCategoryListProps) {

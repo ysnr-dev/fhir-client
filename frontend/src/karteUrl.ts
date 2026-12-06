@@ -323,7 +323,7 @@ export function parseKarteTab(value: string | null): KarteTabKey {
  */
 // バイタル・パス評価・有害事象はカードに中身が全部出るので詳細モーダルを持たない。
 export type KarteDetailKind =
-  | Exclude<KarteItemKind, "vital" | "pathway-evaluation" | "adverse-event" | "line-drain">
+  | Exclude<KarteItemKind, "vital" | "pathway-evaluation" | "adverse-event" | "line-drain" | "immunization">
   | "lab-result"
   | "micro-result"
   | "patho-result"
@@ -573,6 +573,7 @@ const CARD_KINDS: KarteItemKind[] = [
   "pathway-evaluation",
   "adverse-event",
   "line-drain",
+  "immunization",
 ];
 
 export function formatKarteCard(filter: KarteCardFilter): string {

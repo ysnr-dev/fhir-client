@@ -23,6 +23,7 @@ import { AdvisoryRulePage } from "./pages/AdvisoryRulePage";
 import { PopulateVariablePage } from "./pages/PopulateVariablePage";
 import { PharmacistInterventionTypePage } from "./pages/PharmacistInterventionTypePage";
 import { LineDrainTypePage } from "./pages/LineDrainTypePage";
+import { VaccineTypePage } from "./pages/VaccineTypePage";
 import { HolidayPage } from "./pages/HolidayPage";
 import { AdvisoryReviewPage } from "./pages/AdvisoryReviewPage";
 import { MasterImportPage } from "./pages/MasterImportPage";
@@ -439,6 +440,7 @@ function App() {
           <Route path="/populate-variables" element={<PopulateVariablePage />} />
           <Route path="/pharmacist-intervention-types" element={<PharmacistInterventionTypePage />} />
           <Route path="/line-drain-types" element={<LineDrainTypePage />} />
+          <Route path="/vaccine-types" element={<VaccineTypePage />} />
           <Route path="/holidays" element={<HolidayPage />} />
           <Route
             path="/nutrition-guidance-worklist"

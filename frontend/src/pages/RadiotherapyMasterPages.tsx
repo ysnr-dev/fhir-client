@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import type {
   RadiotherapyDevice,
   RadiotherapyModality,
@@ -25,8 +25,10 @@ type Row = { id: number; code: string; name: string; enabled: boolean; display_o
 interface Field<T> {
   key: keyof T & string;
   label: string;
-  type: "text" | "select" | "modalities";
+  type: "text" | "select" | "modalities" | "checkbox";
   options?: { code: string; display: string }[];
+  /** select で未選択(空)を許すか。 */
+  optional?: boolean;
   /** 一覧に列として出すか。 */
   column?: boolean;
   /** 一覧の列を折り返さないか(略称・標準コードのような短い値)。 */
@@ -52,12 +54,24 @@ interface MasterPageProps<T extends Row> {
   hooks: MasterHooks<T>;
   fields: Field<T>[];
   defaults: Partial<T>;
+  /** 行ごとの補助の操作(行に属する明細を別のモーダルで直すもの)。 */
+  rowAction?: { label: string; render: (record: T, onClose: () => void) => ReactNode };
 }
 
-export function SimpleMasterPage<T extends Row>({ title, itemLabel, hooks, fields, defaults }: MasterPageProps<T>) {
+export function SimpleMasterPage<T extends Row>({
+  title,
+  itemLabel,
+  hooks,
+  fields,
+  defaults,
+  rowAction,
+}: MasterPageProps<T>) {
   const list = hooks.useList();
   // 編集対象。"new" は新規作成。
   const [editing, setEditing] = useState<T | "new" | null>(null);
+  // 補助の操作を開いている行。中身は一覧の読み直しに追随させるので id で持つ。
+  const [actionId, setActionId] = useState<number | null>(null);
+  const actionRecord = list.data?.items.find((item) => item.id === actionId);
   const modalities = radiotherapyModalityHooks.useOptions();
   const columns = fields.filter((f) => f.column);
 
@@ -71,6 +85,7 @@ export function SimpleMasterPage<T extends Row>({ title, itemLabel, hooks, field
     if (field.type === "select") {
       return field.options?.find((o) => o.code === value)?.display ?? String(value ?? "");
     }
+    if (field.type === "checkbox") return value ? "○" : "";
     return String(value ?? "");
   }
 
@@ -100,6 +115,7 @@ export function SimpleMasterPage<T extends Row>({ title, itemLabel, hooks, field
             ))}
             <th className="rad-item__compact">表示順</th>
             <th className="rad-item__compact">状態</th>
+            {rowAction && <th className="rad-item__compact" />}
           </tr>
         </thead>
         <tbody>
@@ -116,11 +132,25 @@ export function SimpleMasterPage<T extends Row>({ title, itemLabel, hooks, field
               <td className="rad-item__compact">
                 {!item.enabled && <span className="dose-conversion__badge">無効</span>}
               </td>
+              {rowAction && (
+                <td className="rad-item__compact">
+                  <button
+                    type="button"
+                    className="rp-card__compact-button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActionId(item.id);
+                    }}
+                  >
+                    {rowAction.label}
+                  </button>
+                </td>
+              )}
             </tr>
           ))}
           {list.data && list.data.items.length === 0 && (
             <tr>
-              <td colSpan={columns.length + 4} className="master-search__empty">
+              <td colSpan={columns.length + (rowAction ? 5 : 4)} className="master-search__empty">
                 {itemLabel}がありません
               </td>
             </tr>
@@ -139,6 +169,7 @@ export function SimpleMasterPage<T extends Row>({ title, itemLabel, hooks, field
           onClose={() => setEditing(null)}
         />
       )}
+      {rowAction && actionRecord && rowAction.render(actionRecord, () => setActionId(null))}
     </div>
   );
 }
@@ -225,7 +256,7 @@ function EditModal<T extends Row>({
             />
           </label>
           {fields
-            .filter((field) => field.type !== "modalities")
+            .filter((field) => field.type !== "modalities" && field.type !== "checkbox")
             .map((field) => (
               <label key={field.key}>
                 {field.label}
@@ -234,6 +265,7 @@ function EditModal<T extends Row>({
                     value={String(draft[field.key] ?? "")}
                     onChange={(e) => set(field.key, e.target.value)}
                   >
+                    {field.optional && <option value=""></option>}
                     {field.options?.map((o) => (
                       <option key={o.code} value={o.code}>
                         {o.display}
@@ -286,6 +318,19 @@ function EditModal<T extends Row>({
               </fieldset>
             );
           })}
+
+        {fields
+          .filter((field) => field.type === "checkbox")
+          .map((field) => (
+            <label key={field.key} className="lab-order-item__check">
+              <input
+                type="checkbox"
+                checked={Boolean(draft[field.key])}
+                onChange={(e) => set(field.key, e.target.checked)}
+              />
+              {field.label}
+            </label>
+          ))}
 
         <label className="lab-order-item__check">
           <input

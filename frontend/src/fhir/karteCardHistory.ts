@@ -2,6 +2,7 @@ import { localDay } from "../lib/dates";
 import { karteItemKey, orderCardDay, type KarteTimelineItem } from "./karteTimeline";
 import { labOrderItemRequests } from "./labOrderHelpers";
 import { parseAdverseEvent } from "./adverseEventHelpers";
+import { immunizationDay, parseImmunization } from "./immunizationHelpers";
 import { parseLineDrain } from "./lineDrainHelpers";
 import { withEvaluationObservation } from "./pathwayKarteHelpers";
 import { VITAL_ENTRY_SYSTEM, groupVitalEntries } from "./vitalHelpers";
@@ -38,6 +39,7 @@ export function karteCardHistoryPlan(item: HistoryCardItem): KarteCardHistoryPla
   }
   if (item.kind === "adverse-event") return { main: { resourceType: "Observation", id: item.id } };
   if (item.kind === "line-drain") return { main: { resourceType: "Procedure", id: item.id } };
+  if (item.kind === "immunization") return { main: { resourceType: "Immunization", id: item.id } };
   const main = { resourceType: "ServiceRequest", id: item.id };
   if ("medicationRequests" in item) return { main, children: "MedicationRequest" };
   if ("itemRequests" in item) return { main, children: "ServiceRequest" };
@@ -150,6 +152,10 @@ function rebuildItem(
   if (item.kind === "line-drain") {
     const record = parseLineDrain(resource as fhir4.Procedure, item.record.observations.map((o) => o.observation));
     return record ? { ...item, record, day: localDay(record.insertedAt), dateTime: record.insertedAt } : null;
+  }
+  if (item.kind === "immunization") {
+    const record = parseImmunization(resource as fhir4.Immunization);
+    return record ? { ...item, record, day: immunizationDay(record), dateTime: record.occurredAt } : null;
   }
 
   const serviceRequest = resource as fhir4.ServiceRequest;

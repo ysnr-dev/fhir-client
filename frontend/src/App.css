@@ -474,6 +474,153 @@
   font-weight: 600;
 }
 
+/* 予防接種の登録フォーム。ワクチン 1 つを 1 枠にまとめ、短い項目は 2 つ並べる。 */
+.immunization-form__row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.immunization-form__legend {
+  padding: 0 6px;
+  font-size: 13px;
+}
+
+/* 行の削除ボタンは枠の内側の右上に置く。 */
+.immunization-form__remove.rp-card__icon-button {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+.immunization-form__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* 製品は販売名が長いので行の幅いっぱいに取る。 */
+.qp-field.immunization-form__wide select {
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+}
+
+.immunization-form__pair input,
+.immunization-form__pair select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* ラベルは行の幅いっぱいに広がるので、入力欄の右の余白を押しても入力欄が反応しないよう、
+   反応するのを項目名と入力欄そのものだけにする。 */
+.immunization-form .qp-field label {
+  pointer-events: none;
+}
+
+.immunization-form .qp-field label > * {
+  pointer-events: auto;
+}
+
+.immunization-form .qp-field__label {
+  align-self: flex-start;
+}
+
+/* 上段(接種の共通項目)と明細の間。 */
+.immunization-form__row:first-of-type {
+  margin-top: 14px;
+}
+
+.immunization-form__row + .immunization-form__row {
+  margin-top: 10px;
+}
+
+.immunization-form__add {
+  margin: 10px 0 14px;
+}
+
+.immunization-form__check {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  font-size: 13px;
+}
+
+/* プロファイルの予防接種歴。接種日は押すと編集が開く。 */
+.immunization-history {
+  margin-bottom: 12px;
+}
+
+.immunization-history__doses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.immunization-history__dose {
+  padding: 0;
+  height: auto;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.immunization-history__dose:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.immunization-history__overdue {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+/* ワクチン種類マスタの採用製品。 */
+.vaccine-product__list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.vaccine-product__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.vaccine-product__name {
+  flex: 1;
+}
+
+.vaccine-product__search {
+  display: flex;
+  gap: 8px;
+}
+
+.vaccine-product__search input {
+  flex: 1;
+  min-width: 0;
+}
+
+.vaccine-product__meta {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 /* 感染サーベイランスの判定の状態。感染ありは赤、未判定は控えめに出す。 */
 .hai__state--infected {
   color: var(--danger);

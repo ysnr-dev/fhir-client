@@ -30,6 +30,7 @@ import { today } from "../lib/dates";
 import { InfectionForm } from "./InfectionForm";
 import { PatientInfectionSection } from "./PatientInfectionSection";
 import { PatientAdverseEventSection } from "./PatientAdverseEventSection";
+import { ImmunizationSection } from "./ImmunizationSection";
 import { LineDrainSection } from "./LineDrainSection";
 import { HealthMaintenanceSection } from "./HealthMaintenanceSection";
 import { EncounterHistorySection } from "./EncounterHistorySection";
@@ -101,6 +102,7 @@ const SECTIONS = [
   { key: "adverse", label: "有害事象" },
   { key: "device", label: "留置物" },
   { key: "maintenance", label: "定期検査" },
+  { key: "immunization", label: "予防接種歴" },
   { key: "caution", label: "診療上の注意" },
 ] as const;
 
@@ -173,9 +175,17 @@ interface KarteProfileTabProps {
   onOpenDay: (day: string) => void;
   /** 留置物の編集を右ペインで開く。右ペインの無い場所(患者ドロワー)では渡さない。 */
   onEditLineDrain?: (procedureId: string) => void;
+  onEditImmunization?: (immunizationId: string) => void;
 }
 
-export function KarteProfileTab({ patientId, view, onViewChange, onOpenDay, onEditLineDrain }: KarteProfileTabProps) {
+export function KarteProfileTab({
+  patientId,
+  view,
+  onViewChange,
+  onOpenDay,
+  onEditLineDrain,
+  onEditImmunization,
+}: KarteProfileTabProps) {
   const [form, setForm] = useState<FormMode>(null);
   // 詳細やフォームから戻ったときに元の区画を開いたままにするため、ここで持つ。
   const [section, setSection] = useState<SectionKey>(() =>
@@ -306,6 +316,8 @@ export function KarteProfileTab({ patientId, view, onViewChange, onOpenDay, onEd
         <LineDrainSection patientId={patientId} onEdit={onEditLineDrain} />
       ) : section === "maintenance" ? (
         <HealthMaintenanceSection patientId={patientId} />
+      ) : section === "immunization" ? (
+        <ImmunizationSection patientId={patientId} onEdit={onEditImmunization} />
       ) : (
         <CautionSection
           patientId={patientId}

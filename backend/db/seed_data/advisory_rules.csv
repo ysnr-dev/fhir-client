@@ -11,3 +11,4 @@ biguanide-creatinine,ビグアナイド内服中の腎機能,false,90,info,patie
 diabetes-urine-albumin,糖尿病の尿アルブミン,false,100,info,patient-view,%diagnosisIcd10.exists($this.startsWith('E1')),糖尿病で尿アルブミン/クレアチニン比の期限を過ぎています,,糖尿病診療ガイドライン 2024(日本糖尿病学会),"{""kind"":""lab"",""code"":""160004810-01"",""name"":""尿中アルブミン/クレアチニン比"",""interval_days"":365}"
 cvc-over-14,中心静脈カテーテルの長期留置,false,110,info,patient-view,%devices.exists(kind='vascular-central' and daysInserted > 14),中心静脈カテーテルの留置が 14 日を超えています,CLABSI 予防のため必要性を毎日評価してください。,CDC CLABSI 予防ガイドライン,
 foley-over-7,尿道カテーテルの長期留置,false,120,info,patient-view,%devices.exists(kind='urinary' and daysInserted > 7),尿道留置カテーテルの留置が 7 日を超えています,CAUTI 予防のため抜去を検討してください。,CDC CAUTI 予防ガイドライン,
+influenza-elderly,65 歳以上のインフルエンザ予防接種,false,100,info,patient-view,%age >= 65,65 歳以上でインフルエンザの予防接種の期限を過ぎています,,,"{""kind"":""immunization"",""code"":""http://fhir-client.local/CodeSystem/vaccine-type|influenza"",""name"":""インフルエンザ"",""interval_days"":365}"

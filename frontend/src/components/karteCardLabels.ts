@@ -1,5 +1,6 @@
 import { KARTE_KIND_LABELS, isOrderItem, type KarteTimelineItem } from "../fhir/karteTimeline";
 import { adverseEventLabel, adverseEventTreatmentLabel } from "../fhir/adverseEventHelpers";
+import { immunizationLabel } from "../fhir/immunizationHelpers";
 import { lineDrainLabel } from "../fhir/lineDrainHelpers";
 import { statusLabel } from "../fhir/clinicalNoteHelpers";
 import { injectionSeriesLabel, summarizeInjectionServiceRequest } from "../fhir/injectionHelpers";
@@ -45,6 +46,7 @@ export function cardTitle(item: KarteTimelineItem): string {
   if (item.kind === "pathway-evaluation") return item.evaluation.unitName;
   if (item.kind === "adverse-event") return adverseEventLabel(item.record);
   if (item.kind === "line-drain") return lineDrainLabel(item.record);
+  if (item.kind === "immunization") return immunizationLabel(item.record);
   // バイタルは種別バッジだけで内容が分かるので、タイトルは持たない。
   if (item.kind === "vital") return "";
   if (item.kind === "prescription") {
@@ -107,6 +109,16 @@ function cardBaseMeta(item: KarteTimelineItem): string {
   // 留置物は挿入時刻・診療科・挿入者。
   if (item.kind === "line-drain") {
     return [time, departmentOf(item.record.procedure).departmentName, item.record.performer?.display]
+      .filter(Boolean)
+      .join(" | ");
+  }
+  // 予防接種は接種時刻(転記は日付だけなので出さない)・診療科・接種者。
+  if (item.kind === "immunization") {
+    return [
+      item.record.transcribed ? "" : time,
+      departmentOf(item.record.immunization).departmentName,
+      item.record.performer?.display,
+    ]
       .filter(Boolean)
       .join(" | ");
   }

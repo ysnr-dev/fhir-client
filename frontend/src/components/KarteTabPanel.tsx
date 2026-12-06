@@ -91,6 +91,7 @@ export function KarteTabPanel({ tab: key, patientId, view, onViewChange, baseDat
         {...props}
         onOpenDay={openDay}
         onEditLineDrain={(procedureId) => openForm({ kind: "line-drain-edit", procedureId })}
+        onEditImmunization={(immunizationId) => openForm({ kind: "immunization-edit", immunizationId })}
       />
     );
   }

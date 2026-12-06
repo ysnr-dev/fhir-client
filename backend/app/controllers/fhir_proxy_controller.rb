@@ -37,12 +37,13 @@ class FhirProxyController < ApplicationController
   # CareTeam はチーム医療のチーム(NST・ICT など。docs/care-team-design.md)。
   # Device は留置物の管の実体(docs/line-drain-design.md)。留置の Procedure が focalDevice で指し、
   # 編集フォームが読む。
+  # Immunization は予防接種の記録(docs/immunization-design.md)。
   ALLOWED_RESOURCE_TYPES = %w[
     Patient MedicationRequest ServiceRequest DiagnosticReport Observation Specimen Condition
     AllergyIntolerance Questionnaire QuestionnaireResponse Binary Organization Practitioner
     PractitionerRole Composition Task Procedure MedicationAdministration MedicationDispense
     MedicationStatement Location Schedule Slot Appointment Encounter Provenance Flag CarePlan Goal
-    DocumentReference ImagingStudy Coverage CareTeam Device
+    DocumentReference ImagingStudy Coverage CareTeam Device Immunization
   ].freeze
   FHIR_CONTENT_TYPE = "application/fhir+json".freeze
 

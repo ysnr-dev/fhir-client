@@ -57,6 +57,7 @@ export * from "./advisory";
 export * from "./populateVariable";
 export * from "./pharmacy";
 export * from "./lineDrain";
+export * from "./vaccine";
 export * from "./itemLayout";
 export * from "./performDataset";
 export * from "./holiday";

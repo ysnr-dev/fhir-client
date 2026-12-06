@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import type { AdvisoryRule, LabResultItem } from "../api/masterClient";
 import { advisoryRuleHooks } from "../api/masterQueries";
-import { useLabResultItem } from "../api/masterQueries";
+import { useLabResultItem, useVaccineTypes } from "../api/masterQueries";
 import { usePatientsByNumber } from "../api/queries";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LabResultItemSearchModal } from "../components/LabResultItemSearchModal";
@@ -28,6 +28,7 @@ import {
   type MaintenanceKind,
   maintenanceStatusOf,
 } from "../fhir/healthMaintenanceHelpers";
+import { VACCINE_TYPE_SYSTEM } from "../fhir/immunizationHelpers";
 import { displayName } from "../fhir/patientHelpers";
 import { useAdvisoryRuleEvaluation } from "../hooks/useAdvisoryRuleAdvisories";
 
@@ -154,6 +155,7 @@ function RuleEditModal({ rule, onClose }: { rule: AdvisoryRule | null; onClose: 
   const [variablesOpen, setVariablesOpen] = useState(false);
   const [labSearchOpen, setLabSearchOpen] = useState(false);
   const maintenance = maintenanceOf(draft);
+  const vaccineTypes = useVaccineTypes();
 
   function toggleContext(context: AdvisoryContext) {
     setDraft((prev) => ({
@@ -341,6 +343,33 @@ function RuleEditModal({ rule, onClose }: { rule: AdvisoryRule | null; onClose: 
                   </button>
                 </span>
               </div>
+            ) : draft.maintenanceKind === "immunization" ? (
+              <label>
+                種類
+                <select
+                  value={draft.maintenanceCode}
+                  onChange={(e) => {
+                    const code = e.target.value.split("|").pop();
+                    setDraft({
+                      ...draft,
+                      maintenanceCode: e.target.value,
+                      maintenanceName: vaccineTypes.find((t) => t.code === code)?.name ?? "",
+                    });
+                  }}
+                >
+                  <option value=""></option>
+                  {/* ワクチン種類マスタに無いコード(手で書いた規則)はそのまま出す。 */}
+                  {draft.maintenanceCode &&
+                    !vaccineTypes.some((t) => `${VACCINE_TYPE_SYSTEM}|${t.code}` === draft.maintenanceCode) && (
+                      <option value={draft.maintenanceCode}>{draft.maintenanceName || draft.maintenanceCode}</option>
+                    )}
+                  {vaccineTypes.map((t) => (
+                    <option key={t.code} value={`${VACCINE_TYPE_SYSTEM}|${t.code}`}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
             ) : draft.maintenanceKind ? (
               <>
                 <label>

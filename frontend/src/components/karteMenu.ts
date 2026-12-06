@@ -114,6 +114,8 @@ export const KARTE_MENU_ITEMS: KarteMenuItem[] = [
   { key: "dpc", label: "DPC", open: () => ({ kind: "dpc-form1-create" }) },
   // 処方・注射の薬剤による副作用の記録。
   { key: "adverse-event", label: "有害事象", open: () => ({ kind: "adverse-event-create" }) },
+  // 予防接種の記録(オーダーを介さず、接種時に書く)。
+  { key: "immunization", label: "予防接種", open: () => ({ kind: "immunization-create" }) },
   // 待合表示板への呼出。待合表示板を使っていない施設ではボタンが出ない。
   { key: "patient-call", label: "患者呼出", action: "patient-call" },
 ];

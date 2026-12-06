@@ -3,6 +3,7 @@ import { Fragment, memo, useCallback, useEffect, useRef, useState, type ReactNod
 import { insulinScaleSummary } from "../fhir/insulinScaleHelpers";
 import {
   useDeleteAdverseEvent,
+  useDeleteImmunization,
   useDeleteClinicalNote,
   useCancelInjectionPerforms,
   useDeletePrescription,
@@ -102,6 +103,7 @@ import { InjectionPerformSection } from "./karteCardBodies/InjectionPerformSecti
 import { PathwayEvaluationCardBody } from "./karteCardBodies/PathwayEvaluationCardBody";
 import { AdverseEventCardBody } from "./karteCardBodies/AdverseEventCardBody";
 import { isAdverseEventCause } from "../fhir/adverseEventHelpers";
+import { ImmunizationCardBody } from "./karteCardBodies/ImmunizationCardBody";
 import { LineDrainCardBody } from "./karteCardBodies/LineDrainCardBody";
 import { PotencyMark } from "./MedicineWarnings";
 import { PathoImportanceBadge } from "./PathoResultDetailPanel";
@@ -286,6 +288,7 @@ function useKarteItemDelete(onDeleted: (item: KarteTimelineItem) => void) {
     qr: useDeleteQuestionnaireResponse(),
     vital: useDeleteVitalEntry(),
     "adverse-event": useDeleteAdverseEvent(),
+    immunization: useDeleteImmunization(),
   };
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ key: string; error: unknown } | null>(null);
@@ -328,7 +331,8 @@ function useKarteItemDelete(onDeleted: (item: KarteTimelineItem) => void) {
         m.vital.mutate(item.entry.entryId, options);
         break;
       case "adverse-event":
-        m["adverse-event"].mutate(item.id, options);
+      case "immunization":
+        m[item.kind].mutate(item.id, options);
         break;
       // 注射は専用の確認モーダル(InjectionDeleteModal)が消す。
       case "injection":
@@ -1128,7 +1132,11 @@ function consultReplyId(sr: fhir4.ServiceRequest): string {
 
 type KarteDetailItem = Exclude<
   KarteTimelineItem,
-  { kind: "vital" } | { kind: "pathway-evaluation" } | { kind: "adverse-event" } | { kind: "line-drain" }
+  | { kind: "vital" }
+  | { kind: "pathway-evaluation" }
+  | { kind: "adverse-event" }
+  | { kind: "line-drain" }
+  | { kind: "immunization" }
 >;
 
 function hasDetailModal(item: KarteTimelineItem): item is KarteDetailItem {
@@ -1136,7 +1144,8 @@ function hasDetailModal(item: KarteTimelineItem): item is KarteDetailItem {
     item.kind !== "vital" &&
     item.kind !== "pathway-evaluation" &&
     item.kind !== "adverse-event" &&
-    item.kind !== "line-drain"
+    item.kind !== "line-drain" &&
+    item.kind !== "immunization"
   );
 }
 
@@ -1360,6 +1369,10 @@ export function KarteCardBody({ item }: { item: KarteTimelineItem }) {
 
   if (item.kind === "line-drain") {
     return <LineDrainCardBody record={item.record} />;
+  }
+
+  if (item.kind === "immunization") {
+    return <ImmunizationCardBody record={item.record} />;
   }
 
   if (!item.questionnaire) {

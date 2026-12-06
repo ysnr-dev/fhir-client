@@ -8,6 +8,7 @@ module Master
       scope = scope.where(hot_code: params[:hot_code]) if params[:hot_code].present?
       scope = scope.where(yakka_code: params[:yakka_code]) if params[:yakka_code].present?
       scope = scope.where("sales_name ILIKE ?", "%#{sanitize_like(params[:sales_name])}%") if params[:sales_name].present?
+      scope = scope.vaccines if params[:vaccine] == "true"
 
       render json: paginate(scope)
     end

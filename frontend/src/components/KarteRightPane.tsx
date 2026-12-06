@@ -52,6 +52,7 @@ import {
   QuestionnaireResponseEditPanel,
 } from "./QuestionnaireResponsePanels";
 import { VitalCreatePanel, VitalEditPanel } from "./VitalPanels";
+import { ImmunizationCreatePanel, ImmunizationEditPanel } from "./ImmunizationPanels";
 import { LineDrainCreatePanel, LineDrainEditPanel } from "./LineDrainPanels";
 import { AdverseEventCreatePanel, AdverseEventEditPanel } from "./AdverseEventPanels";
 import { PlannedAdmissionCreatePanel } from "./PlannedAdmissionPanel";
@@ -116,6 +117,9 @@ export type KartePaneState =
   // 留置物(docs/line-drain-design.md)。編集は挿入の Procedure を指す。
   | { kind: "line-drain-create" }
   | { kind: "line-drain-edit"; procedureId: string }
+  // 予防接種の記録(docs/immunization-design.md)。
+  | { kind: "immunization-create" }
+  | { kind: "immunization-edit"; immunizationId: string }
   // 薬剤(処方・注射)の有害事象。治療に付ける有害事象は治療の側の記録のモーダルで書く。
   | { kind: "adverse-event-create" }
   | { kind: "adverse-event-edit"; observationId: string }
@@ -308,6 +312,8 @@ const PANE_TITLES: Record<KartePaneState["kind"], string> = {
   "vital-edit": "バイタル編集",
   "line-drain-create": "留置物登録",
   "line-drain-edit": "留置物編集",
+  "immunization-create": "予防接種登録",
+  "immunization-edit": "予防接種編集",
   "adverse-event-create": "有害事象登録",
   "adverse-event-edit": "有害事象編集",
   "prescription-create": "処方登録",
@@ -609,6 +615,10 @@ function PaneContent({
       return <LineDrainCreatePanel patientId={patientId} onSaved={onSaved} />;
     case "line-drain-edit":
       return <LineDrainEditPanel patientId={patientId} procedureId={state.procedureId} onSaved={onSaved} />;
+    case "immunization-create":
+      return <ImmunizationCreatePanel patientId={patientId} onSaved={onSaved} />;
+    case "immunization-edit":
+      return <ImmunizationEditPanel patientId={patientId} immunizationId={state.immunizationId} onSaved={onSaved} />;
     case "adverse-event-create":
       return <AdverseEventCreatePanel patientId={patientId} onSaved={onSaved} />;
     case "adverse-event-edit":

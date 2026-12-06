@@ -415,7 +415,7 @@ athenahealth / eClinicalWorks / NHS England / 北欧の Cambio・DIPS / Alcidion
 | 15 | 口頭指示の区分と事後署名の期限 | 拡張 | 中 | 小 | §5.5 |
 | 16 | 予約リマインド(SMS / LINE / メール) | 新規 | 中 | 中 | §5.5 |
 | 17 | 創部・褥瘡の写真の部位への紐付けと経時表示 | 拡張 | 中 | 小 | §5.5 |
-| 18 | 予防接種(Immunization) | 新規 | 中 | 中(上流) | §5.5 |
+| 18 | 予防接種(Immunization) — **第 1 段階(記録・接種歴・種類マスタ)を実装済み(2026-12-06、`docs/immunization-design.md`)。残りは第 2・第 3 段階** | 新規 | 中 | 中 | §5.5 |
 | 19 | FHIR Subscription による一覧・ベルの自動更新 | 新規 | 中〜低 | 中(上流) | §5.5 |
 | 20 | IPS(`Patient/$summary`)と SMART Health Links の QR | 拡張 | 低〜中 | 中(上流) | §5.5 |
 
@@ -518,7 +518,9 @@ athenahealth / eClinicalWorks / NHS England / 北欧の Cambio・DIPS / Alcidion
   連絡先と送信の同意は `Patient.telecom` の拡張。NHS は紙の通知をアプリ通知に置き換えて 2,250 万通を減らした。
 - **創部・褥瘡の写真の部位への紐付けと経時表示**(拡張、中): ファイル取込の `DocumentReference` に部位(`bodySite`)と褥瘡の `Condition` 参照を足し、DESIGN-R の経過の横に写真の列。
   カメラでの撮影は §4.5 のモバイル対応と同時。
-- **予防接種**(新規、中・上流): 上流に `Immunization`(JP Core あり)。患者プロファイルの区画と、Health Maintenance(§5.3)の入力源。小児科・高齢者施設で効く。
+- **予防接種**(新規、中): 上流に `Immunization`(JP Core あり)。患者プロファイルの区画と、Health Maintenance(§5.3)の入力源。小児科・高齢者施設で効く。
+  — **設計済み(2026-12-06、`docs/immunization-design.md`。未実装)**。オーダーを介さず右ペインで記録し、ワクチンは種類(施設マスタ)と製品(HOT9)で持つ。
+  第 1 段階(記録の器)は上流の変更なし。第 1 段階は実装済み(2026-12-06)。
 - **FHIR Subscription による自動更新**(新規、中〜低・上流): 上流に Subscriptions Backport(Task の作成、パニック値の Observation を topic に)を足し、ベル・病棟の一覧をポーリングから更新通知に切り替える。
   規格の普及が萌芽期なので急がない。
 - **IPS と SMART Health Links**(拡張、低〜中・上流): `Patient/$summary`(IPS IG 2.0.1)を上流に足し、患者が持ち運ぶ QR(SMART Health Links)にする。
@@ -814,7 +816,7 @@ athenahealth / eClinicalWorks / NHS England / 北欧の Cambio・DIPS / Alcidion
 |---|---|---|---|---|---|---|
 | 1 | 安全性情報報告: レジメン外の薬剤の有害事象の構造化(被疑薬への参照) — **実装済み(2026-12-06、`docs/safety-report-design.md` §2.4。持参薬・他院の薬・実施記録からの被疑薬は残り)** | 拡張 | 中〜高 | 中 | 有害事象の登録を右ペインへ | §8.1 |
 | 2 | 安全性情報報告: 薬剤アレルギー・輸血副作用からの候補 — **実装済み(2026-12-06、`docs/safety-report-design.md` §2.2)** | 拡張 | 中 | 小〜中 | — | §8.1 |
-| 3 | 安全性情報報告: 予防接種後の副反応疑い報告 | 拡張 | 中 | 中 | 予防接種の記録(§5.2 #18) | §8.1 |
+| 3 | 安全性情報報告: 予防接種後の副反応疑い報告 | 拡張 | 中 | 中 | 予防接種の記録(§5.2 #18。`docs/immunization-design.md` の第 1 段階。報告は同 §6) | §8.1 |
 | 4 | 安全性情報報告: 医療機器の不具合報告 | 拡張 | 中 | 中 | 植込みデバイスの UDI 台帳(§6.1) | §8.1 |
 | 5 | 提出物の出力(様式の PDF・届出ファイル・提出ファイル) | 拡張 | 高 | 中(1 本ごと) | 各提出先の形式の確認 | §8.2 |
 | 6 | 感染症発生届: 検査結果からの検知・病名登録時の通知・疾患別の様式 | 拡張 | 中〜高 | 中 | — | §8.1 |
