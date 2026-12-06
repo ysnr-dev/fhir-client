@@ -278,6 +278,11 @@ class FacilitySettings < ApplicationRecord
     "template" => "http://fhir-client.local/Questionnaire/sur-anes-preop-01"
   }.freeze
 
+  # 予防接種(docs/immunization-design.md §5.1)。screening_template は予診票のテンプレートの url(版を問わない)。
+  DEFAULT_IMMUNIZATION = {
+    "screening_template" => "http://fhir-client.local/Questionnaire/immunization-screening-01"
+  }.freeze
+
   # 入退院文書の作成状況(docs/bed-management-design.md §4、docs/nutrition-care-plan-design.md、
   # docs/pressure-ulcer-plan-design.md)。
   # *_template はテンプレートの url(版を問わない。空なら対象にしない)、*_days は入院日(看護サマリーは退院日)からの期限。
@@ -560,6 +565,10 @@ class FacilitySettings < ApplicationRecord
     "anesthesia_preop" => {
       default: DEFAULT_ANESTHESIA_PREOP,
       shape: { fields: { "template" => QUESTIONNAIRE_URL } }
+    },
+    "immunization" => {
+      default: DEFAULT_IMMUNIZATION,
+      shape: { fields: { "screening_template" => QUESTIONNAIRE_URL } }
     },
     "early_warning" => {
       default: DEFAULT_EARLY_WARNING,

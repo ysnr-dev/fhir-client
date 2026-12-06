@@ -1,3 +1,4 @@
+import { questionnaireResponseFocus } from "./questionnaireResponseHelpers";
 import type { VaccineProduct, VaccineProgram, VaccineType } from "../api/masterClient/vaccine";
 import { csvBlob } from "../lib/csv";
 import { addDays, dateTimeLabel, diffDays, isDateOnly, localDay, toFhirDateTime } from "../lib/dates";
@@ -690,3 +691,171 @@ export function immunizationListCsv(rows: ImmunizationListRow[]): Blob {
     ]),
   );
 }
+
+// ---- 次回接種予定を過ぎた患者(docs/immunization-design.md §5.6) ----
+
+/** 次回接種予定日を過ぎた接種を探す範囲(日)。これより前の予定は追わない。 */
+export const OVERDUE_NEXT_DOSE_WINDOW_DAYS = 365;
+
+/**
+ * 次回接種予定日を過ぎていて、同じ種類の次の接種がまだ無い行。予定日の古い順。
+ * candidates は予定日が過ぎた接種、later はその患者たちのそれ以降の接種済みの記録。
+ */
+export function overdueNextDoseRows(candidates: ImmunizationListRow[], later: fhir4.Immunization[]): ImmunizationListRow[] {
+  const laterDays = new Map<string, string[]>();
+  for (const immunization of later) {
+    const record = parseImmunization(immunization);
+    if (!record || record.status !== "completed") continue;
+    const key = `${referenceIdOfType(immunization.patient?.reference, "Patient")}|${record.typeCode}`;
+    laterDays.set(key, [...(laterDays.get(key) ?? []), immunizationDay(record)]);
+  }
+  // 同じ患者・同じ種類で予定を過ぎた接種が複数あるときは、新しい接種の予定だけを残す。
+  const latest = new Map<string, ImmunizationListRow>();
+  for (const row of candidates) {
+    if (row.record.status !== "completed" || !row.record.nextDue) continue;
+    const key = `${row.patientId}|${row.record.typeCode}`;
+    const day = immunizationDay(row.record);
+    if ((laterDays.get(key) ?? []).some((other) => other > day)) continue;
+    const current = latest.get(key);
+    if (!current || immunizationDay(current.record) < day) latest.set(key, row);
+  }
+  return [...latest.values()].sort((a, b) => a.record.nextDue.localeCompare(b.record.nextDue));
+}
+
+// ---- 予診票(docs/immunization-design.md §5.1) ----
+
+/** 施設設定 immunization(backend の DEFAULT_IMMUNIZATION と同じ形)。 */
+export interface ImmunizationSettings {
+  /** 予診票のテンプレートの url(版を問わない)。 */
+  screening_template: string;
+}
+
+export const DEFAULT_IMMUNIZATION: ImmunizationSettings = {
+  screening_template: "http://fhir-client.local/Questionnaire/immunization-screening-01",
+};
+
+/** 接種記録 id → その接種を対象にした予診票の回答(複数あれば新しいもの)。 */
+export function screeningsByImmunizationId(
+  responses: fhir4.QuestionnaireResponse[],
+): Map<string, fhir4.QuestionnaireResponse> {
+  const byId = new Map<string, fhir4.QuestionnaireResponse>();
+  for (const response of responses) {
+    const id = referenceIdOfType(questionnaireResponseFocus(response), "Immunization");
+    if (!id) continue;
+    const current = byId.get(id);
+    if (!current || (current.authored ?? "") < (response.authored ?? "")) byId.set(id, response);
+  }
+  return byId;
+}
+
+/** 予診票の状態の表示。 */
+export function screeningStateLabel(response: fhir4.QuestionnaireResponse | undefined): string {
+  if (!response) return "";
+  return response.status === "in-progress" ? "記入中" : "記入済";
+}
+
+// ---- 接種スケジュール表(月齢 × 種類。docs/immunization-design.md §5.6) ----
+
+/** 表の列(月齢の帯。from 以上 to 未満)。乳児期は細かく、学童期以降は粗く刻む。 */
+export const IMMUNIZATION_AGE_BANDS: { label: string; from: number; to: number }[] = [
+  { label: "〜1か月", from: 0, to: 2 },
+  { label: "2か月", from: 2, to: 3 },
+  { label: "3か月", from: 3, to: 4 },
+  { label: "4か月", from: 4, to: 5 },
+  { label: "5か月", from: 5, to: 6 },
+  { label: "6〜8か月", from: 6, to: 9 },
+  { label: "9〜11か月", from: 9, to: 12 },
+  { label: "1歳", from: 12, to: 24 },
+  { label: "2歳", from: 24, to: 36 },
+  { label: "3歳", from: 36, to: 48 },
+  { label: "4歳", from: 48, to: 60 },
+  { label: "5歳", from: 60, to: 72 },
+  { label: "6歳", from: 72, to: 84 },
+  { label: "7〜12歳", from: 84, to: 156 },
+  { label: "13〜19歳", from: 156, to: 240 },
+  { label: "20〜64歳", from: 240, to: 780 },
+  { label: "65歳〜", from: 780, to: Infinity },
+];
+
+/** 生年月日から見た day の月齢(満)。日付が欠けている・生まれる前なら null。 */
+export function ageMonthsAt(birthDate: string | undefined, day: string): number | null {
+  if (!birthDate || birthDate.length < 10 || day.length < 10) return null;
+  const [by, bm, bd] = birthDate.split("-").map(Number);
+  const [y, m, d] = day.split("-").map(Number);
+  const months = (y - by) * 12 + (m - bm) - (d < bd ? 1 : 0);
+  return months < 0 ? null : months;
+}
+
+export interface ImmunizationScheduleCell {
+  /** この帯で打った接種(古い順)。 */
+  doses: ImmunizationRecord[];
+  /** 標準の接種時期に入る帯。 */
+  inWindow: boolean;
+}
+
+export interface ImmunizationScheduleRow {
+  typeCode: string;
+  typeName: string;
+  cells: ImmunizationScheduleCell[];
+  /** 標準の接種時期を過ぎていて、接種が 1 回も無い。 */
+  overdue: boolean;
+}
+
+export interface ImmunizationSchedule {
+  bands: typeof IMMUNIZATION_AGE_BANDS;
+  rows: ImmunizationScheduleRow[];
+  /** 月齢を出せず、表に置けなかった接種(年・年月だけの転記)の件数。 */
+  unplaced: number;
+}
+
+/**
+ * 接種スケジュール表。行は標準の接種時期を持つ種類と接種のある種類、列は今の月齢までの帯と、
+ * 標準の接種時期がかかる帯。
+ */
+export function immunizationSchedule(
+  records: ImmunizationRecord[],
+  types: VaccineType[],
+  birthDate: string | undefined,
+  day: string,
+): ImmunizationSchedule {
+  const currentAge = ageMonthsAt(birthDate, day) ?? 0;
+  const completed = records.filter((r) => r.status === "completed");
+  const windowed = types.filter((t) => t.enabled && t.age_from_months !== null);
+  const bands = IMMUNIZATION_AGE_BANDS.filter(
+    (band) =>
+      band.from <= currentAge ||
+      windowed.some((t) => (t.age_from_months ?? 0) < band.to && (t.age_to_months ?? Infinity) >= band.from),
+  );
+  let unplaced = 0;
+  const placed = new Map<string, { record: ImmunizationRecord; age: number }[]>();
+  for (const record of completed) {
+    const age = ageMonthsAt(birthDate, record.occurredAt.slice(0, 10));
+    if (age === null) {
+      unplaced += 1;
+      continue;
+    }
+    const key = record.typeCode || record.typeName;
+    placed.set(key, [...(placed.get(key) ?? []), { record, age }]);
+  }
+  const keys = [
+    ...types.filter((t) => placed.has(t.code) || windowed.includes(t)).map((t) => t.code),
+    ...[...placed.keys()].filter((key) => !types.some((t) => t.code === key)),
+  ];
+  const rows = keys.map((key) => {
+    const type = types.find((t) => t.code === key);
+    const doses = (placed.get(key) ?? []).sort((a, b) => immunizationDay(a.record).localeCompare(immunizationDay(b.record)));
+    const from = type?.age_from_months ?? null;
+    const to = type?.age_to_months ?? Infinity;
+    return {
+      typeCode: key,
+      typeName: type?.name ?? doses[0]?.record.typeName ?? key,
+      cells: bands.map((band) => ({
+        doses: doses.filter((d) => d.age >= band.from && d.age < band.to).map((d) => d.record),
+        inWindow: from !== null && from < band.to && to >= band.from,
+      })),
+      overdue: from !== null && doses.length === 0 && currentAge > to,
+    };
+  });
+  return { bands, rows, unplaced };
+}
+

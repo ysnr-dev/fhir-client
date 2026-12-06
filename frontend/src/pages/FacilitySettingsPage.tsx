@@ -73,6 +73,7 @@ import {
   type InfectiousDiseaseReportSettings,
 } from "../fhir/infectiousDiseaseReportHelpers";
 import { DEFAULT_ANESTHESIA_PREOP, type AnesthesiaPreopSettings } from "../fhir/anesthesiaPreopHelpers";
+import { DEFAULT_IMMUNIZATION, type ImmunizationSettings } from "../fhir/immunizationHelpers";
 import { DEFAULT_LAB_OUTSOURCE, type LabOutsourceSettings } from "../fhir/labOutsourceHelpers";
 import { DEFAULT_NCD_REGISTRATION, type NcdRegistrationSettings } from "../fhir/ncdHelpers";
 import { DEFAULT_SAFETY_REPORT, type SafetyReportSettings } from "../fhir/safetyReportHelpers";
@@ -204,6 +205,7 @@ const FACILITY_SECTIONS = [
   { key: "ncd_registration", label: "NCD症例登録" },
   { key: "safety_report", label: "安全性情報報告" },
   { key: "anesthesia_preop", label: "麻酔科術前診察" },
+  { key: "immunization", label: "予防接種" },
   { key: "lab_outsource", label: "検体検査の外注" },
   { key: "radiotherapy_review", label: "放射線治療の週次レビュー" },
   { key: "intake", label: "Web 問診" },
@@ -367,6 +369,10 @@ export function FacilitySettingsPage() {
   const [anesthesiaPreopDraft, setAnesthesiaPreopDraft] = useState<AnesthesiaPreopSettings | undefined>(undefined);
   const anesthesiaPreop = anesthesiaPreopDraft ?? settings.data?.anesthesia_preop ?? DEFAULT_ANESTHESIA_PREOP;
   const anesthesiaPreopValid = /^https?:\/\/[^\s|]+$/.test(anesthesiaPreop.template);
+  // 予防接種の予診票のテンプレート(url。版を問わない)。
+  const [immunizationDraft, setImmunizationDraft] = useState<ImmunizationSettings | undefined>(undefined);
+  const immunization = immunizationDraft ?? settings.data?.immunization ?? DEFAULT_IMMUNIZATION;
+  const immunizationValid = /^https?:\/\/[^\s|]+$/.test(immunization.screening_template);
   // 検体検査の既定の外注先(連携先のうち検査委託先)。
   const clinicalLabs = useClinicalLabOptions();
   const [labOutsourceDraft, setLabOutsourceDraft] = useState<LabOutsourceSettings | undefined>(undefined);
@@ -710,7 +716,7 @@ export function FacilitySettingsPage() {
     event.preventDefault();
     if (!scheduleValid || !mealValid || !thresholdsValid || !medicationValid || !reminderValid) return;
     if (!prescriptionCheckValid) return;
-    if (!admissionDocsValid || !acuityValid || !pressureUlcerValid || !cancerRegistryValid || !infectiousReportValid || !ncdValid || !safetyReportValid || !anesthesiaPreopValid) return;
+    if (!admissionDocsValid || !acuityValid || !pressureUlcerValid || !cancerRegistryValid || !infectiousReportValid || !ncdValid || !safetyReportValid || !anesthesiaPreopValid || !immunizationValid) return;
     if (!reviewValid || !receiptCodesOk || !coefficientsValid || !intakeValid || !ssmix2Valid) return;
     if (dialysisShiftsMessage || dialysisLabItemsMessage) return;
     update.mutate({
@@ -739,6 +745,7 @@ export function FacilitySettingsPage() {
       ncd_registration: ncdRegistration,
       safety_report: safetyReport,
       anesthesia_preop: anesthesiaPreop,
+      immunization,
       lab_outsource: labOutsource,
       early_warning: earlyWarning,
       rx_verification: rxVerification,
@@ -1615,6 +1622,25 @@ export function FacilitySettingsPage() {
                   onChange={(e) => setAnesthesiaPreopDraft({ ...anesthesiaPreop, template: e.target.value })}
                 >
                   {[...new Set([anesthesiaPreop.template, ...templateOptions.questionnaires.map((q) => q.url ?? "").filter(Boolean)])].map((url) => (
+                    <option key={url} value={url}>
+                      {templateOptions.questionnaires.find((q) => q.url === url)?.title ?? url}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+
+          {/* 予防接種。接種記録のカードから書き始める予診票のテンプレート(url は版を問わない)。 */}
+          {section === "immunization" && (
+            <div className="facility-settings__schedule-body">
+              <label>
+                予診票のテンプレート
+                <select
+                  value={immunization.screening_template}
+                  onChange={(e) => setImmunizationDraft({ ...immunization, screening_template: e.target.value })}
+                >
+                  {[...new Set([immunization.screening_template, ...templateOptions.questionnaires.map((q) => q.url ?? "").filter(Boolean)])].map((url) => (
                     <option key={url} value={url}>
                       {templateOptions.questionnaires.find((q) => q.url === url)?.title ?? url}
                     </option>
@@ -2507,6 +2533,7 @@ export function FacilitySettingsPage() {
                 !ncdValid ||
                 !safetyReportValid ||
                 !anesthesiaPreopValid ||
+                !immunizationValid ||
                 Boolean(dialysisShiftsMessage)
               }
             >

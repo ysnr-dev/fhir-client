@@ -1,6 +1,6 @@
 # 予防接種の記録(接種歴・ワクチン種類マスタ)の設計
 
-`docs/functional-gap-backlog.md` §5.2 #18・§5.5「予防接種」。**状態: 第 1 段階(§2〜§4)と第 2 段階の一部(§5.7 の表)を実装済み(2026-12-06)。第 3 段階は未実装。**
+`docs/functional-gap-backlog.md` §5.2 #18・§5.5「予防接種」。**状態: 第 1 段階(§2〜§4)と第 2 段階(§5.7)を実装済み(2026-12-06)。第 3 段階は未実装。**
 自院で打ったワクチンと、母子健康手帳・他院の記録から写した接種歴を 1 件ずつ `Immunization` で持ち、プロファイルタブに接種歴を出す。
 定期検査・検診(`docs/advisory-design.md` §2.10)の「予防接種」の入力源になり、予防接種後の副反応疑い報告
 (`docs/functional-gap-backlog.md` §8 #3、`docs/safety-report-design.md` §7-3)の前提になる。
@@ -203,12 +203,12 @@ Immunization
 
 | 項目 | 状態 | 実装 |
 |---|---|---|
-| 1 予診票 | 一部 | 標準テンプレート `IMM_SCREEN_01`「予防接種予診票(一般)」(`immunization-screening-01`)。Web 問診の制約(質問はグループの中、はい/いいえは choice、初期値の変数なし)に合わせてある。接種記録との結び付き(`questionnaire-response-focus`)は未実装 |
+| 1 予診票 | 実装 | 標準テンプレート `IMM_SCREEN_01`「予防接種予診票(一般)」(`immunization-screening-01`)。Web 問診の制約(質問はグループの中、はい/いいえは choice、初期値の変数なし)に合わせてある。接種記録のカードのメニュー「予診票」から書き、回答は拡張 `questionnaire-response-focus` で接種記録を指す(下) |
 | 2 次回接種予定と間隔 | 実装 | 種類マスタの `interval_days` を次回接種予定日の初期値にする(`rowWithType`)。注射の生ワクチン(`live`)の間隔は警告の共通の器に載せる(下) |
 | 3 接種記録の帳票 | 実装 | 紙に出す別タブ `/immunization-record/:patientId`「予防接種記録」(`ImmunizationRecordPrintPage`)。プロファイルの「予防接種歴」の「印刷」から開く |
 | 4 接種者一覧 | 実装 | `/immunization-list`「予防接種一覧」(診療業務。`ImmunizationListPage`、`useImmunizationList`) |
 | 5 ロットからの逆引き | 実装 | ロット管理のロット検索に種別「予防接種」の行を混ぜる(`immunizationLotRows`) |
-| 6 データ抽出・小児の接種スケジュール表・ホームのカード | 未実装 | 下の「残り」 |
+| 6 データ抽出・接種スケジュール表・ホームのカード | 実装 | データ抽出のタブ「予防接種」(`?tab=immunization`)、プロファイルの「予防接種歴」の「スケジュール」(`ImmunizationScheduleModal`)、ホームのカード「予防接種の予定超過」(`immunizationDue`)。下 |
 
 - **次回接種予定日の初期値**: 種類を選んだとき、接種日 + `interval_days`。転記では入れない。標準の回数(`doses`)を打ち終える回には入れず、
   年ごとの種類・回数を決めていない種類は毎回入れる。seed には間隔を入れていない(施設が決める)。
@@ -222,9 +222,26 @@ Immunization
   自治体の接種済証の様式ではない(［要確認］様式)。
 - **予防接種一覧**: 期間(既定は今日)の `Immunization?date=ge..&date=le..&status=completed,not-done&_include=Immunization:patient` を
   `searchAllPages` で読み、要約(接種の件数・接種者の人数・未接種の件数)、ワクチン別(種類・製品・ロットごとの本数)、接種者の一覧と CSV を出す。
-- **残り**: 予診票と接種記録の結び付き(カードから予診票を開く導線と、既定のテンプレートを決める施設設定)。データ抽出の種別「予防接種」
-  (期間の一覧と CSV は予防接種一覧で出せる)。ホームのカード(次回接種予定を過ぎた患者)は、次回接種予定日を上流で検索できないと
-  患者をまたいで引けない(`docs/server-improvement-backlog.md` に記録)。小児の接種スケジュール表は標準の接種時期の表が要る(［要確認］)。
+- **予診票と接種記録の結び付き**: 接種済みで転記でない接種記録のカードのメニューに「予診票」を出す(`ImmunizationScreeningLink`)。
+  無ければ施設設定 `immunization.screening_template`(既定は `IMM_SCREEN_01` の url、版を問わない)のテンプレートを選んだ状態で
+  テンプレート登録を開き(`?open=immunization-template:<接種記録 id>@<url>`)、回答に拡張 `questionnaire-response-focus`
+  (`Immunization/<id>`)を付ける。記入中なら続きを、記入済みなら詳細を開き、メニューに状態を添える。患者の予診票は
+  `QuestionnaireResponse?subject=&questionnaire=<全版>` で読み、拡張で接種記録に照らす(`usePatientImmunizationScreenings`)。
+  接種の前に Web 問診で答えた予診票は、接種記録がまだ無いので結び付かない(カルテには問診の取込として残る)。
+- **次回接種予定の超過**: 上流の検索 `next-dose-date`(JP Core の拡張 `JP_Immunization_DueDateOfNextDose` の日付。並べ替えも可)で、
+  予定日が今日より前・1 年以内(`OVERDUE_NEXT_DOSE_WINDOW_DAYS`)の接種を患者をまたいで引く(`useOverdueNextDoses`)。同じ種類の次の接種が
+  あるかは上流で結合できないので、当たった患者のそれ以降の接種を 50 人ずつ読んで照らし、次の接種がある行を落とす(`overdueNextDoseRows`)。
+  ホームのカード「予防接種の予定超過」(件数と上位 5 件)と、予防接種一覧の下の「次回接種予定の超過」の表に出す。
+- **データ抽出**: タブ「予防接種」。接種日の期間で `Immunization` を引き(種類は `vaccine-code` で上流に任せ、接種区分・転記は読んだ記録を
+  画面側で絞る)、接種記録 1 件 1 行の表と CSV にする。患者の絞り込み・比較・内訳・条件の保存は他のタブと同じ
+  (`immunizationRunner`、保存する条件は `types` / `program` / `include_not_done` / `exclude_transcribed`)。
+  共通の読み込み `searchExtractRecords` は患者を指す検索パラメータを `subject` / `patient` で受ける。
+- **接種スケジュール表**: 行は種類、列は月齢の帯(乳児期は月ごと、以降は年齢。`IMMUNIZATION_AGE_BANDS`)。打った接種を接種時の月齢の帯に
+  回数で置き、種類マスタの標準の接種時期(`age_from_months`〜`age_to_months`、両端を含む)の帯を塗る。時期を過ぎて 1 回も接種が無い
+  種類は名前を注意色にする。年・年月だけの転記は月齢を出せないので表に置かず、件数だけ添える。
+  ［要確認］標準の接種時期は seed に入れていない(現行の定期接種の対象年齢を資料で確かめてから施設が入れる)。1 種類に時期は 1 つだけで、
+  回ごとの時期(1 期・2 期)は表せない。
+- **残り**: 接種の前に答えた予診票(Web 問診)を後から接種記録に結ぶ操作。回ごとの標準の接種時期。接種済証の公式様式(［要確認］)。
 
 ## 6. 第 3 段階(予防接種後の副反応疑い報告)
 

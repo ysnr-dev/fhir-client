@@ -415,7 +415,7 @@ athenahealth / eClinicalWorks / NHS England / 北欧の Cambio・DIPS / Alcidion
 | 15 | 口頭指示の区分と事後署名の期限 | 拡張 | 中 | 小 | §5.5 |
 | 16 | 予約リマインド(SMS / LINE / メール) | 新規 | 中 | 中 | §5.5 |
 | 17 | 創部・褥瘡の写真の部位への紐付けと経時表示 | 拡張 | 中 | 小 | §5.5 |
-| 18 | 予防接種(Immunization) — **第 1 段階と第 2 段階の一部(間隔の確認・接種者一覧・ロット逆引き・記録の印刷・予診票テンプレート)を実装済み(2026-12-06、`docs/immunization-design.md` §5.7)。残りは同 §5.7「残り」と第 3 段階** | 新規 | 中 | 中 | §5.5 |
+| 18 | 予防接種(Immunization) — **第 1・第 2 段階を実装済み(2026-12-06、`docs/immunization-design.md` §5.7)。残りは同 §5.7「残り」と第 3 段階** | 新規 | 中 | 中 | §5.5 |
 | 19 | FHIR Subscription による一覧・ベルの自動更新 | 新規 | 中〜低 | 中(上流) | §5.5 |
 | 20 | IPS(`Patient/$summary`)と SMART Health Links の QR | 拡張 | 低〜中 | 中(上流) | §5.5 |
 

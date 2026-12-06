@@ -71,6 +71,7 @@ export * from "./microExtract";
 export * from "./surgeryExtract";
 export * from "./adverseEventExtract";
 export * from "./performExtract";
+export * from "./immunizationExtract";
 export * from "./interventionExtract";
 export * from "./pathwayExtract";
 export * from "./epathExport";

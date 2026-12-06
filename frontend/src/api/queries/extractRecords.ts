@@ -36,7 +36,8 @@ export function subjectIdOf(resource: fhir4.Resource): string {
 
 /**
  * params の検索を strict で全ページ読む。patientIds を渡したらその患者の記録だけを読む
- * (0 人なら何も読まない)。同じ記録が 2 度当たったら 1 件にする。
+ * (0 人なら何も読まない)。同じ記録が 2 度当たったら 1 件にする。患者を指す検索パラメータが `subject` でない
+ * 型(Immunization は `patient`)は subjectParam で渡す。
  */
 export async function searchExtractRecords<T extends fhir4.Resource>(
   type: T["resourceType"],
@@ -44,6 +45,7 @@ export async function searchExtractRecords<T extends fhir4.Resource>(
   patientIds: string[] | undefined,
   signal: AbortSignal,
   paging: ExtractRecordPaging = DEFAULT_PAGING,
+  subjectParam: "subject" | "patient" = "subject",
 ): Promise<ExtractRecordSearch<T>> {
   const chunks: (string[] | null)[] = [];
   if (patientIds) {
@@ -57,8 +59,8 @@ export async function searchExtractRecords<T extends fhir4.Resource>(
   let truncated = false;
   for (const chunk of chunks) {
     const chunkParams = new URLSearchParams(params);
-    chunkParams.append("_include", `${type}:subject`);
-    if (chunk) chunkParams.set("subject", chunk.map((id) => `Patient/${id}`).join(","));
+    chunkParams.append("_include", `${type}:${subjectParam}`);
+    if (chunk) chunkParams.set(subjectParam, chunk.map((id) => `Patient/${id}`).join(","));
     const page = await searchAllPages<T>(type, chunkParams, {
       page: paging.page,
       maxPages: paging.maxPages,

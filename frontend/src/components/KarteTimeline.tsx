@@ -94,6 +94,8 @@ import { orderKindDefOf, useOrderKindDeletes } from "./orderKindRegistry";
 import { PlainTextModal } from "./PlainTextModal";
 import { RichTextView } from "./RichTextView";
 import { ResponseSchemaImages, SchemaImageGallery } from "./SchemaImageGallery";
+import { referenceIdOfType } from "../fhir/shared";
+import { ImmunizationScreeningLink } from "./ImmunizationScreeningLink";
 import { RowMenu } from "./RowMenu";
 import { KarteImportantDayMark } from "./KarteImportantDayMark";
 import type { KarteImportantDay } from "../api/masterClient";
@@ -925,6 +927,13 @@ const KarteCard = memo(function KarteCard({
               >
                 中止取消
               </button>
+            )}
+            {item.kind === "immunization" && item.record.status === "completed" && !item.record.transcribed && (
+              <ImmunizationScreeningLink
+                className="row-menu__item"
+                patientId={referenceIdOfType(item.record.immunization.patient?.reference, "Patient")}
+                immunizationId={item.id}
+              />
             )}
             <button type="button" className="row-menu__item" onClick={() => setJsonOpen(true)}>
               FHIRリソース表示

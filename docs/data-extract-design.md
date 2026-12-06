@@ -411,7 +411,7 @@ basedOn=原因の治療のヘッダ)を表と CSV にする。設定は保存し
 月次の統計のように同じ条件を繰り返す使い方のため。
 
 - **保存先**: 「患者」タブと同じ `extract_queries` に、どのタブの条件かを表す `tab` 列(`patient` / `template` / `lab` /
-  `medication` / `micro` / `surgery` / `perform` / `adverse` / `pathway` / `intervention` / `encounter` / `condition` / `cluster`。既存は `patient`。migration
+  `medication` / `micro` / `surgery` / `perform` / `adverse` / `pathway` / `intervention` / `immunization` / `encounter` / `condition` / `cluster`。既存は `patient`。migration
   `20261009000000_add_tab_to_extract_queries.rb`)を足した。名前の重なりは持ち主 × タブごとに見る。タブは作るときだけ受け取り、
   保存した後は変えない(`attr_readonly`)。一覧は `?tab=` で絞る(画面はいつもタブを指定し、「患者」タブと患者の絞り込みの選択肢は
   `patient` だけを読む)。

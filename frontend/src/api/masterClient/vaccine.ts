@@ -31,6 +31,9 @@ export interface VaccineType extends SimpleMasterRow {
   interval_days: number | null;
   /** 注射の生ワクチン(次の注射の生ワクチンまで 27 日以上あける確認の対象)。 */
   live: boolean;
+  /** 標準の接種時期(月齢。両端を含む)。接種スケジュール表に塗る。 */
+  age_from_months: number | null;
+  age_to_months: number | null;
   products: VaccineProduct[];
 }
 

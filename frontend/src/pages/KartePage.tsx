@@ -459,6 +459,12 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
                 templateCanonical: openTarget.url,
                 extension: [questionnaireResponseFocusExtension(`AllergyIntolerance/${openTarget.allergyId}`)],
               }
+          : openTarget.kind === "immunization-template"
+            ? {
+                kind: "qr-create",
+                templateCanonical: openTarget.url,
+                extension: [questionnaireResponseFocusExtension(`Immunization/${openTarget.immunizationId}`)],
+              }
           : openTarget.kind === "order-template"
             ? {
                 kind: "qr-create",

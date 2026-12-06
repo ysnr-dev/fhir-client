@@ -7,6 +7,7 @@ import {
   fetchEncounterExtract,
   fetchEventExtract,
   fetchIndicatorExtract,
+  fetchImmunizationExtract,
   fetchInterventionExtract,
   fetchLabExtract,
   fetchMedicationExtract,
@@ -28,6 +29,8 @@ import {
   type EventExtractResult,
   type IndicatorExtractCriteria,
   type IndicatorExtractResult,
+  type ImmunizationExtractCriteria,
+  type ImmunizationExtractResult,
   type InterventionExtractCriteria,
   type InterventionExtractResult,
   type LabExtractCriteria,
@@ -51,6 +54,7 @@ import { metricHeader, metricName } from "./clusterExtractHelpers";
 import { conditionExtractHeader, conditionExtractRows } from "./conditionExtractHelpers";
 import { departmentCode } from "./departmentHelpers";
 import { encounterExtractHeader, encounterExtractRows } from "./encounterExtractHelpers";
+import { immunizationExtractHeader, immunizationExtractRows } from "./immunizationExtractHelpers";
 import { interventionExtractHeader, interventionExtractRows } from "./interventionExtractHelpers";
 import {
   patientColumnLabel,
@@ -78,6 +82,7 @@ import type {
   ExtractRecordDefinition,
   ExtractRecordTab,
   IndicatorExtractDefinition,
+  ImmunizationExtractDefinition,
   InterventionExtractDefinition,
   LabExtractDefinition,
   MedicationExtractDefinition,
@@ -661,6 +666,32 @@ export const interventionRunner: ExtractTabRunner<
   },
 };
 
+export const immunizationRunner: ExtractTabRunner<
+  ImmunizationExtractDefinition,
+  ImmunizationExtractCriteria,
+  ImmunizationExtractResult
+> = {
+  label: "予防接種",
+  emptyLabel: "該当する接種記録はありません",
+  truncatedMessage: "接種記録が多いため、新しいものから一部だけを読みました。期間を絞ってください。",
+  criteria(definition, { range, patientIds }) {
+    return {
+      ...fromTo(range),
+      types: definition.types ?? [],
+      includeNotDone: definition.include_not_done ?? false,
+      patientIds,
+    };
+  },
+  fetch: fetchImmunizationExtract,
+  table(result, definition) {
+    const rows = immunizationExtractRows(result.immunizations, result.patients, {
+      program: definition.program,
+      excludeTranscribed: definition.exclude_transcribed ?? false,
+    });
+    return { header: immunizationExtractHeader(definition.output), rows: rowsOf(rows), unit: "件", incomplete: false };
+  },
+};
+
 /** タブ → 実行の組。タブを足すときはここに 1 行足す。 */
 export const EXTRACT_TAB_RUNNERS: {
   [K in ExtractRecordTab]: ExtractTabRunner<ExtractRecordDefinition, unknown, unknown>;
@@ -676,6 +707,7 @@ export const EXTRACT_TAB_RUNNERS: {
   adverse: adverseEventRunner,
   pathway: pathwayRunner,
   intervention: interventionRunner,
+  immunization: immunizationRunner,
   cluster: clusterRunner,
   indicator: indicatorRunner,
   event: eventRunner,

@@ -1,11 +1,13 @@
 import { useMemo, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useVaccineTypes } from "../api/masterQueries";
-import { useImmunizationList } from "../api/queries";
+import { useImmunizationList, useOverdueNextDoses } from "../api/queries";
 import { ErrorBanner } from "../components/ErrorBanner";
+import { HelpTip } from "../components/HelpTip";
 import { StatCell, StatSection, StatSections, StatTile, StatTiles } from "../components/StatSummary";
 import { TruncatedNotice } from "../components/TruncatedNotice";
 import {
+  immunizationDay,
   immunizationLabel,
   immunizationListCsv,
   immunizationLotTotals,
@@ -23,6 +25,8 @@ export function ImmunizationListPage() {
   const to = searchParams.get("to") ?? from;
   const types = useVaccineTypes();
   const list = useImmunizationList(from, to);
+  const overdue = useOverdueNextDoses(today());
+  const overdueRows = overdue.data?.items ?? [];
   const rows = useMemo(() => list.data?.items ?? [], [list.data]);
   const totals = useMemo(() => immunizationLotTotals(rows, types), [rows, types]);
   const given = rows.filter((row) => row.record.status === "completed");
@@ -62,7 +66,8 @@ export function ImmunizationListPage() {
       </form>
 
       <ErrorBanner error={list.error} />
-      <TruncatedNotice show={list.data?.truncated} />
+      <ErrorBanner error={overdue.error} />
+      <TruncatedNotice show={list.data?.truncated || overdue.data?.truncated} />
 
       {list.isLoading ? (
         <p>読み込み中...</p>
@@ -153,6 +158,52 @@ export function ImmunizationListPage() {
                     <tr>
                       <td colSpan={9} className="master-search__empty">
                         接種の記録がありません
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </StatSection>
+            <StatSection
+              title={
+                <>
+                  次回接種予定の超過{" "}
+                  <HelpTip text="期間に関わらず、次回接種予定日を過ぎていて、同じ種類の次の接種がまだ無い患者。予定日が 1 年より前のものは出さない。" />
+                </>
+              }
+            >
+              <table className="lab-worklist">
+                <thead>
+                  <tr>
+                    <th>次回接種予定日</th>
+                    <th>患者番号</th>
+                    <th>氏名</th>
+                    <th>種類</th>
+                    <th>前回の接種日</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {overdueRows.map(({ record, patientId, patientNumber, patientName }) => (
+                    <tr key={record.id}>
+                      <td className="lot-management__nowrap">{record.nextDue}</td>
+                      <td className="lot-management__nowrap">{patientNumber || "-"}</td>
+                      <td className="lot-management__nowrap">{patientName || "-"}</td>
+                      <td>{immunizationLabel(record)}</td>
+                      <td className="lot-management__nowrap">{immunizationDay(record)}</td>
+                      <td className="master-search__actions">
+                        {patientId && (
+                          <Link className="button rp-card__compact-button" to={`/patients/${patientId}/karte?tab=profile`}>
+                            カルテ
+                          </Link>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {overdueRows.length === 0 && !overdue.isPending && (
+                    <tr>
+                      <td colSpan={6} className="master-search__empty">
+                        次回接種予定を過ぎた患者はいません
                       </td>
                     </tr>
                   )}

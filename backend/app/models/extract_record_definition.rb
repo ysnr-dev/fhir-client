@@ -6,7 +6,7 @@
 # 比較群と担当医・出力する患者の列。タブ固有の項目は TAB_FIELDS に足す。中身のコード(どの薬・どの検査か)は解釈しない。
 module ExtractRecordDefinition
   SCHEMA_VERSION = 1
-  TABS = %w[encounter condition template lab medication micro surgery perform adverse pathway intervention cluster indicator event].freeze
+  TABS = %w[encounter condition template lab medication micro surgery perform adverse pathway intervention immunization cluster indicator event].freeze
   MAX_ITEMS = 50
 
   CODE_SHAPE = ExtractQuery::CODE_SHAPE
@@ -189,6 +189,15 @@ module ExtractRecordDefinition
         "order_kind" => { enum: %w[prescription injection] },
         "types" => { list: :text, unique: true, max: MAX_ITEMS }
       }.merge(DEPARTMENT_FIELDS)
+    },
+    # 予防接種(docs/immunization-design.md §5.6)。types は種類のコード(ワクチン種類マスタの code)。
+    "immunization" => {
+      fields: {
+        "types" => { list: :text, unique: true, max: MAX_ITEMS },
+        "program" => { enum: Master::VaccineType::PROGRAMS },
+        "include_not_done" => :boolean,
+        "exclude_transcribed" => :boolean
+      }
     },
     "condition" => {
       fields: {

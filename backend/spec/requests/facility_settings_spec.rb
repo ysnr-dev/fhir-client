@@ -531,6 +531,24 @@ RSpec.describe "FacilitySettings", type: :request do
     end
   end
 
+  describe "PATCH /facility_settings (immunization)" do
+    it "予診票のテンプレートの url を保存し、既定は標準テンプレートの IMM_SCREEN_01" do
+      with_admin_token(nil) { get "/facility_settings" }
+      expect(JSON.parse(response.body)["immunization"]).to eq(
+        "screening_template" => "http://fhir-client.local/Questionnaire/immunization-screening-01",
+      )
+
+      with_admin_token(nil) do
+        patch "/facility_settings",
+              params: { immunization: { screening_template: "http://fhir-client.local/Questionnaire/imm-local" } }, as: :json
+      end
+      expect(response).to have_http_status(:ok)
+      expect(JSON.parse(response.body)["immunization"]).to eq(
+        "screening_template" => "http://fhir-client.local/Questionnaire/imm-local",
+      )
+    end
+  end
+
   describe "PATCH /facility_settings (document_reminder)" do
     it "stores the days and returns the merged defaults" do
       with_admin_token(nil) do

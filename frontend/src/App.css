@@ -572,6 +572,35 @@
   font-weight: 600;
 }
 
+.immunization-history__actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 接種スケジュール表(月齢 × 種類)。標準の接種時期の帯を塗り、打った接種を月齢の帯に置く。 */
+.immunization-schedule__wrap {
+  overflow-x: auto;
+}
+
+.immunization-schedule th {
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.immunization-schedule__cell {
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.immunization-schedule__cell--window {
+  background: var(--accent-bg);
+}
+
+.immunization-schedule__dose + .immunization-schedule__dose {
+  margin-left: 6px;
+}
+
 /* ワクチン種類マスタの採用製品。 */
 .vaccine-product__list {
   margin: 0 0 12px;

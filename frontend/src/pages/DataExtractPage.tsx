@@ -22,6 +22,7 @@ import { MedicationExtractPanel } from "../components/extract/MedicationExtractP
 import { MicroExtractPanel } from "../components/extract/MicroExtractPanel";
 import { PathwayExtractPanel } from "../components/extract/PathwayExtractPanel";
 import { PerformExtractPanel } from "../components/extract/PerformExtractPanel";
+import { ImmunizationExtractPanel } from "../components/extract/ImmunizationExtractPanel";
 import { InterventionExtractPanel } from "../components/extract/InterventionExtractPanel";
 import { SurgeryExtractPanel } from "../components/extract/SurgeryExtractPanel";
 import { PatientColumnsField } from "../components/extract/PatientColumnsField";
@@ -116,6 +117,7 @@ export function DataExtractPage() {
       {tab === "adverse" && <AdverseEventExtractPanel />}
       {tab === "pathway" && <PathwayExtractPanel />}
       {tab === "intervention" && <InterventionExtractPanel />}
+      {tab === "immunization" && <ImmunizationExtractPanel />}
       {guide && <DataExtractGuide topic={guide} onClose={() => setGuide(null)} />}
     </div>
   );

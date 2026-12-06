@@ -1,4 +1,4 @@
-import type { ExtractQuery } from "../api/masterClient";
+import type { ExtractQuery, VaccineProgram } from "../api/masterClient";
 import type { ConditionExtractCategory, ConditionExtractSuspected, EncounterExtractKind } from "../api/queries";
 import type { TreatmentType } from "./adverseEventHelpers";
 import type { AdverseEventRowMode } from "./adverseEventExtractHelpers";
@@ -29,6 +29,7 @@ export type ExtractRecordTab =
   | "adverse"
   | "pathway"
   | "intervention"
+  | "immunization"
   | "encounter"
   | "condition"
   | "cluster"
@@ -54,6 +55,7 @@ export const EXTRACT_TABS: { key: ExtractTab; label: string }[] = [
   { key: "adverse", label: "有害事象" },
   { key: "pathway", label: "パス" },
   { key: "intervention", label: "薬剤師介入" },
+  { key: "immunization", label: "予防接種" },
 ];
 
 export function extractTabLabel(tab: ExtractTab): string {
@@ -145,6 +147,15 @@ export interface InterventionExtractDefinition extends ExtractRecordDefinition {
   /** 介入種別のコード(マスタの code)。 */
   types?: string[];
   department_id?: string;
+}
+
+export interface ImmunizationExtractDefinition extends ExtractRecordDefinition {
+  /** 種類のコード(施設マスタの code)。 */
+  types?: string[];
+  /** 接種区分のコード。 */
+  program?: VaccineProgram;
+  include_not_done?: boolean;
+  exclude_transcribed?: boolean;
 }
 
 export interface PathwayExtractDefinition extends ExtractRecordDefinition {

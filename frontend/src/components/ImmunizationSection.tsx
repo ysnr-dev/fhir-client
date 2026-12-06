@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useVaccineTypes } from "../api/masterQueries";
 import { usePatientImmunizations } from "../api/queries";
 import { immunizationRecordPrintUrl } from "../api/reportsClient";
@@ -9,6 +9,7 @@ import {
 } from "../fhir/immunizationHelpers";
 import { today } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
+import { ImmunizationScheduleModal } from "./ImmunizationScheduleModal";
 import { TruncatedNotice } from "./TruncatedNotice";
 
 // プロファイルの「予防接種歴」区画(docs/immunization-design.md §4.3)。種類ごとに接種日を回数の順で並べる。
@@ -37,6 +38,7 @@ export function ImmunizationSection({
   const rows = useMemo(() => immunizationHistoryRows(data?.items ?? [], types), [data, types]);
   const notDone = (data?.items ?? []).filter((r) => r.status === "not-done");
   const todayValue = today();
+  const [scheduleOpen, setScheduleOpen] = useState(false);
 
   const doseButton = (record: ImmunizationRecord, label: string) => (
     <button
@@ -55,10 +57,16 @@ export function ImmunizationSection({
     <section className="karte-profile__section">
       <div className="karte-tabpanel__header">
         <h3>予防接種歴</h3>
-        <a className="button" href={immunizationRecordPrintUrl(patientId)} target="_blank" rel="noopener">
-          印刷
-        </a>
+        <span className="immunization-history__actions">
+          <button type="button" onClick={() => setScheduleOpen(true)}>
+            スケジュール
+          </button>
+          <a className="button" href={immunizationRecordPrintUrl(patientId)} target="_blank" rel="noopener">
+            印刷
+          </a>
+        </span>
       </div>
+      {scheduleOpen && <ImmunizationScheduleModal patientId={patientId} onClose={() => setScheduleOpen(false)} />}
 
       <ErrorBanner error={error} />
       <TruncatedNotice show={data?.truncated} />

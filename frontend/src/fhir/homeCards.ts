@@ -23,6 +23,7 @@ export type HomeCardKind =
   | "recordDeficiencies"
   | "resultFollowup"
   | "infectiousReports"
+  | "immunizationDue"
   | "nursingSummaryApprovals"
   | "dashboard"
   | "folder"
@@ -50,6 +51,7 @@ export interface HomeCardSettingsMap {
   recordDeficiencies: Record<never, never>;
   resultFollowup: Record<never, never>;
   infectiousReports: Record<never, never>;
+  immunizationDue: Record<never, never>;
   nursingSummaryApprovals: { wardId: string };
   dashboard: { code: string };
   folder: { folderId: number };
@@ -152,6 +154,7 @@ export const HOME_CARD_KINDS: { [K in HomeCardKind]: HomeCardDef<K> } = {
   recordDeficiencies: { label: "未完了記録", group: "診療", defaultSettings: NONE, multiple: false, fields: [] },
   resultFollowup: { label: "検査結果フォロー", group: "診療", defaultSettings: NONE, multiple: false, fields: [] },
   infectiousReports: { label: "感染症発生届", group: "診療", defaultSettings: NONE, multiple: false, fields: [] },
+  immunizationDue: { label: "予防接種の予定超過", group: "診療", defaultSettings: NONE, multiple: false, fields: [] },
   nursing: {
     label: "看護指示",
     group: "看護",

@@ -29,10 +29,15 @@ RSpec.describe "Master::VaccineTypes", type: :request do
   it "creates, updates by code and rejects a bad program" do
     with_admin_token(nil) do
       post "/master/vaccine_types",
-           params: { code: "hpv", name: "HPV", program: "routine-a", route: "IM", interval_days: 60, live: false }, as: :json
+           params: { code: "hpv", name: "HPV", program: "routine-a", route: "IM", interval_days: 60, live: false,
+                     age_from_months: 144, age_to_months: 192 }, as: :json
     end
     expect(response).to have_http_status(:created)
-    expect(response.parsed_body).to include("interval_days" => 60, "live" => false)
+    expect(response.parsed_body).to include("interval_days" => 60, "live" => false,
+                                            "age_from_months" => 144, "age_to_months" => 192)
+
+    with_admin_token(nil) { patch "/master/vaccine_types/hpv", params: { age_to_months: 100 }, as: :json }
+    expect(response).to have_http_status(:unprocessable_content)
 
     with_admin_token(nil) { patch "/master/vaccine_types/hpv", params: { program: nil, seasonal: true }, as: :json }
     expect(response).to have_http_status(:ok)

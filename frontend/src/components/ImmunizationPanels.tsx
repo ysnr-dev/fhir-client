@@ -238,6 +238,8 @@ function EditForm({ patientId, record, onSaved }: { patientId: string; record: I
             seasonal: false,
             interval_days: null,
             live: false,
+            age_from_months: null,
+            age_to_months: null,
             products: [],
           }
         : undefined);

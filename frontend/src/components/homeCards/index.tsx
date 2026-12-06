@@ -12,6 +12,7 @@ import { NursingSummaryApprovalsCard } from "./NursingSummaryApprovalsCard";
 import { OutpatientCard } from "./OutpatientCard";
 import { RecordDeficiencyCard } from "./RecordDeficiencyCard";
 import { ResultFollowupCard } from "./ResultFollowupCard";
+import { ImmunizationDueCard } from "./ImmunizationDueCard";
 import { InfectiousReportsCard } from "./InfectiousReportsCard";
 import { ShortcutsCard } from "./ShortcutsCard";
 import { WardStatusCard } from "./WardStatusCard";
@@ -35,6 +36,7 @@ const HOME_CARD_COMPONENTS: { [K in HomeCardKind]: ComponentType<HomeCardProps<K
   recordDeficiencies: RecordDeficiencyCard,
   resultFollowup: ResultFollowupCard,
   infectiousReports: InfectiousReportsCard,
+  immunizationDue: ImmunizationDueCard,
   nursingSummaryApprovals: NursingSummaryApprovalsCard,
   dashboard: DashboardCard,
   folder: FolderCard,

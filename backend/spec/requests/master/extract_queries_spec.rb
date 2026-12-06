@@ -273,6 +273,8 @@ RSpec.describe "Master::ExtractQueries", type: :request do
         "pathway" => { "pathway_code" => "900001" },
         "intervention" => { "result" => "intervened", "order_kind" => "prescription", "types" => %w[dose renal],
                             "department_id" => "d1" },
+        "immunization" => { "types" => %w[influenza mr], "program" => "routine-b", "include_not_done" => true,
+                            "exclude_transcribed" => true },
         "condition" => { "codes" => [{ "system" => "icd10", "code" => "E11" }], "clinical_status" => ["active"],
                          "category" => "billing", "suspected" => "exclude", "date_field" => "recorded" },
         "encounter" => { "kind" => "inpatient", "date_mode" => "discharged", "department_id" => "d1", "ward_id" => "w1" },

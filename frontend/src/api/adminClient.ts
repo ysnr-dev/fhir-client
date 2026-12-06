@@ -19,6 +19,7 @@ import type { PressureUlcerSettings } from "../fhir/pressureUlcerHelpers";
 import type { CancerRegistrySettings } from "../fhir/cancerRegistryHelpers";
 import type { InfectiousDiseaseReportSettings } from "../fhir/infectiousDiseaseReportHelpers";
 import type { AnesthesiaPreopSettings } from "../fhir/anesthesiaPreopHelpers";
+import type { ImmunizationSettings } from "../fhir/immunizationHelpers";
 import type { NcdRegistrationSettings } from "../fhir/ncdHelpers";
 import type { SafetyReportSettings } from "../fhir/safetyReportHelpers";
 import type { NursingAcuitySettings } from "../fhir/nursingAcuityHelpers";
@@ -120,6 +121,8 @@ export interface FacilitySettings {
   safety_report: SafetyReportSettings;
   /** 麻酔科術前診察(テンプレート)。 */
   anesthesia_preop: AnesthesiaPreopSettings;
+  /** 予防接種(予診票のテンプレート)。 */
+  immunization: ImmunizationSettings;
   /** 早期警告スコア(NEWS2)の算出と通知。 */
   early_warning: EarlyWarningSettings;
   /** Web 問診(既定の質問票・診療科ごとの質問票・有効時間)。 */
@@ -170,6 +173,7 @@ export type FacilitySettingsPayload = Partial<{
   ncd_registration: NcdRegistrationSettings;
   safety_report: SafetyReportSettings;
   anesthesia_preop: AnesthesiaPreopSettings;
+  immunization: ImmunizationSettings;
   early_warning: EarlyWarningSettings;
   intake: IntakeSettings;
   karte_card_order: KarteCardOrderSettings;

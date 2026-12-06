@@ -65,6 +65,8 @@ export type KarteOpenTarget =
   | { kind: "observation-template"; observationId: string; url: string }
   // 薬剤アレルギー(AllergyIntolerance)を回答の対象(拡張)に、テンプレートを選択済みでテンプレート登録を開く(安全性情報報告の一覧から)。
   | { kind: "allergy-template"; allergyId: string; url: string }
+  // 接種記録(Immunization)を回答の対象(拡張)に、テンプレートを選択済みでテンプレート登録を開く(予防接種のカードの予診票から)。
+  | { kind: "immunization-template"; immunizationId: string; url: string }
   // オーダーを basedOn に、テンプレートを選択済みでテンプレート登録を開く(麻酔科術前診察の一覧・手術一覧から)。
   | { kind: "order-template"; orderId: string; url: string }
   // 入院に紐付けて、テンプレートを選択済みでテンプレート登録を開く(入退院文書のテンプレートで書く文書から)。
@@ -98,6 +100,8 @@ export function formatKarteOpen(target: KarteOpenTarget): string {
               ? `${target.observationId}@${target.url}`
             : target.kind === "allergy-template"
               ? `${target.allergyId}@${target.url}`
+            : target.kind === "immunization-template"
+              ? `${target.immunizationId}@${target.url}`
             : target.kind === "order-template"
               ? `${target.orderId}@${target.url}`
             : target.kind === "encounter-template"
@@ -135,6 +139,7 @@ export function parseKarteOpen(value: string | null): KarteOpenTarget | null {
     kind === "procedure-template" ||
     kind === "observation-template" ||
     kind === "allergy-template" ||
+    kind === "immunization-template" ||
     kind === "order-template" ||
     kind === "encounter-template"
   ) {
@@ -146,11 +151,30 @@ export function parseKarteOpen(value: string | null): KarteOpenTarget | null {
     if (kind === "procedure-template") return { kind, procedureId: id.slice(0, at), url };
     if (kind === "observation-template") return { kind, observationId: id.slice(0, at), url };
     if (kind === "allergy-template") return { kind, allergyId: id.slice(0, at), url };
+    if (kind === "immunization-template") return { kind, immunizationId: id.slice(0, at), url };
     if (kind === "order-template") return { kind, orderId: id.slice(0, at), url };
     return { kind, encounterId: id.slice(0, at), url };
   }
   if (kind === "intake" && /^\d+$/.test(id)) return { kind, responseId: Number(id) };
   return null;
+}
+
+/** 接種記録の予診票を開くカルテの URL。無ければ書き始め、記入中は続きを、記入済みは詳細を開く。 */
+export function immunizationScreeningKarteHref(
+  patientId: string,
+  immunizationId: string,
+  response: fhir4.QuestionnaireResponse | undefined,
+  templateUrl: string,
+): string {
+  const params = new URLSearchParams();
+  if (response?.id && response.status !== "in-progress") {
+    params.set(KARTE_DETAIL_PARAM, formatKarteDetail({ kind: "qr", id: response.id }));
+  } else if (response?.id) {
+    params.set(KARTE_OPEN_PARAM, formatKarteOpen({ kind: "questionnaire-response", responseId: response.id }));
+  } else {
+    params.set(KARTE_OPEN_PARAM, formatKarteOpen({ kind: "immunization-template", immunizationId, url: templateUrl }));
+  }
+  return `/patients/${patientId}/karte?${params.toString()}`;
 }
 
 /**
