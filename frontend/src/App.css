@@ -543,28 +543,77 @@
 
 /* プロファイルの予防接種歴。接種日は押すと編集が開く。 */
 .immunization-history {
-  margin-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.immunization-history th,
+.immunization-history td {
+  vertical-align: middle;
+}
+
+/* 種類の列は 2 つの表(接種歴・未接種)で同じ幅にして、縦にそろえる。 */
+.immunization-history .immunization-history__type {
+  width: 170px;
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.immunization-history .immunization-history__next,
+.immunization-history .immunization-history__day {
+  width: 130px;
+}
+
+.immunization-history td.immunization-history__reason {
+  white-space: normal;
+}
+
+.immunization-history__subtitle {
+  margin: 0 0 4px;
+  font-size: 14px;
 }
 
 .immunization-history__doses {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 6px;
 }
 
+/* 接種 1 回のチップ。回数の印と接種日。 */
 .immunization-history__dose {
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px 2px 3px;
   height: auto;
-  border: none;
-  background: none;
-  color: var(--text);
-  font-size: inherit;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-card);
+  color: var(--text-h);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+/* 回数の印が無いチップ(年ごとの種類・未接種)は左右の余白をそろえる。 */
+.immunization-history__dose:not(:has(.immunization-history__dose-number)) {
+  padding-left: 10px;
+}
+
 .immunization-history__dose:hover:not(:disabled) {
-  text-decoration: underline;
+  border-color: var(--accent-border);
+}
+
+.immunization-history__dose-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .immunization-history__overdue {
@@ -586,15 +635,48 @@
   overflow-x: auto;
 }
 
-.immunization-schedule th {
+.immunization-schedule {
+  width: auto;
+}
+
+/* 見出しは全体の表の既定(14px)より小さくそろえる。 */
+.immunization-schedule thead th,
+.immunization-schedule tbody th {
   white-space: nowrap;
   font-size: 12px;
 }
 
-.immunization-schedule__cell {
+/* 月齢の帯の列は同じ幅にそろえる。見出しは上の段が月齢・年齢、下の段が数。 */
+.immunization-schedule th.immunization-schedule__band,
+.immunization-schedule td.immunization-schedule__cell {
+  width: 48px;
+  min-width: 48px;
+  max-width: 48px;
+  padding-left: 0;
+  padding-right: 0;
   text-align: center;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.immunization-schedule th.immunization-schedule__band {
+  padding-top: 2px;
+}
+
+.immunization-schedule th.immunization-schedule__unit {
+  padding-bottom: 2px;
+  border-bottom: none;
+  border-left: 1px solid var(--border);
+  text-align: center;
+}
+
+.immunization-schedule thead th[rowspan] {
+  vertical-align: bottom;
+}
+
+.immunization-schedule thead th[rowspan],
+.immunization-schedule tbody th {
+  padding-left: 4px;
 }
 
 .immunization-schedule__cell--window {
@@ -602,7 +684,7 @@
 }
 
 .immunization-schedule__dose + .immunization-schedule__dose {
-  margin-left: 6px;
+  margin-left: 4px;
 }
 
 /* ワクチン種類マスタの採用製品。 */

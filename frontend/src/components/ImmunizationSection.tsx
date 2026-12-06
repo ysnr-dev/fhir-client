@@ -39,7 +39,8 @@ export function ImmunizationSection({
   const notDone = (data?.items ?? []).filter((r) => r.status === "not-done");
   const todayValue = today();
 
-  const doseButton = (record: ImmunizationRecord, label: string) => (
+  // 接種 1 回のチップ。回数のある種類は回数の印を頭に付ける。押すと編集が開く。
+  const doseButton = (record: ImmunizationRecord, doseNumber?: number) => (
     <button
       key={record.id}
       type="button"
@@ -48,7 +49,12 @@ export function ImmunizationSection({
       onClick={() => onEdit?.(record.id)}
       disabled={!onEdit}
     >
-      {label}
+      {doseNumber !== undefined && (
+        <span className="immunization-history__dose-number" aria-label={`${doseNumber} 回目`}>
+          {doseNumber}
+        </span>
+      )}
+      {immunizationDay(record)}
     </button>
   );
 
@@ -74,24 +80,21 @@ export function ImmunizationSection({
             <table className="lab-worklist immunization-history">
               <thead>
                 <tr>
-                  <th>種類</th>
+                  <th className="immunization-history__type">種類</th>
                   <th>接種日</th>
-                  <th>次回接種予定</th>
+                  <th className="immunization-history__next">次回接種予定</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.typeCode}>
-                    <td>{row.typeName}</td>
+                    <th scope="row" className="immunization-history__type">
+                      {row.typeName}
+                    </th>
                     <td>
                       <span className="immunization-history__doses">
                         {row.doses.map((record, index) =>
-                          doseButton(
-                            record,
-                            row.seasonal
-                              ? immunizationDay(record)
-                              : `${record.doseNumber ?? index + 1} 回目 ${immunizationDay(record)}`,
-                          ),
+                          doseButton(record, row.seasonal ? undefined : (record.doseNumber ?? index + 1)),
                         )}
                       </span>
                     </td>
@@ -104,24 +107,29 @@ export function ImmunizationSection({
             </table>
           )}
           {notDone.length > 0 && (
-            <table className="lab-worklist immunization-history">
-              <thead>
-                <tr>
-                  <th>未接種</th>
-                  <th>種類</th>
-                  <th>理由</th>
-                </tr>
-              </thead>
-              <tbody>
-                {notDone.map((record) => (
-                  <tr key={record.id}>
-                    <td>{doseButton(record, immunizationDay(record))}</td>
-                    <td>{record.typeName}</td>
-                    <td>{record.reason}</td>
+            <>
+              <h4 className="immunization-history__subtitle">未接種</h4>
+              <table className="lab-worklist immunization-history">
+                <thead>
+                  <tr>
+                    <th className="immunization-history__type">種類</th>
+                    <th className="immunization-history__day">日付</th>
+                    <th>理由</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {notDone.map((record) => (
+                    <tr key={record.id}>
+                      <th scope="row" className="immunization-history__type">
+                        {record.typeName}
+                      </th>
+                      <td className="immunization-history__day">{doseButton(record)}</td>
+                      <td className="immunization-history__reason">{record.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
           <ImmunizationSchedule patientId={patientId} records={data?.items ?? []} />
         </>

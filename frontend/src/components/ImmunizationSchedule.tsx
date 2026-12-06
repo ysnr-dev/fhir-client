@@ -12,6 +12,17 @@ function doseLabel(record: ImmunizationRecord, seasonal: boolean): string {
   return seasonal || record.doseNumber === null ? "済" : `${record.doseNumber}`;
 }
 
+/** 帯の単位と、上の段に出す見出し。 */
+const BAND_UNITS = [
+  { unit: "か月", heading: "月齢" },
+  { unit: "歳", heading: "年齢" },
+] as const;
+
+/** 帯の見出しの数の部分(「9〜11か月」→「9~11」)。単位は上の段にまとめ、範囲の「〜」は幅を取らない半角にする。 */
+function bandNumber(label: string): string {
+  return BAND_UNITS.reduce((text, { unit }) => text.replace(unit, ""), label).replaceAll("〜", "~");
+}
+
 export function ImmunizationSchedule({ patientId, records }: { patientId: string; records: ImmunizationRecord[] }) {
   const patient = usePatient(patientId);
   const types = useVaccineTypes();
@@ -32,9 +43,23 @@ export function ImmunizationSchedule({ patientId, records }: { patientId: string
             <table className="lab-worklist immunization-schedule">
               <thead>
                 <tr>
-                  <th>種類</th>
+                  <th rowSpan={2}>種類</th>
+                  {BAND_UNITS.map(({ unit, heading }) => {
+                    const span = schedule.bands.filter((band) => band.label.includes(unit)).length;
+                    return (
+                      span > 0 && (
+                        <th key={unit} colSpan={span} className="immunization-schedule__unit">
+                          {heading}
+                        </th>
+                      )
+                    );
+                  })}
+                </tr>
+                <tr>
                   {schedule.bands.map((band) => (
-                    <th key={band.label}>{band.label}</th>
+                    <th key={band.label} className="immunization-schedule__band">
+                      {bandNumber(band.label)}
+                    </th>
                   ))}
                 </tr>
               </thead>
