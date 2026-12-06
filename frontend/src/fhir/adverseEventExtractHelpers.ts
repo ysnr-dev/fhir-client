@@ -29,6 +29,7 @@ export const TREATMENT_TYPE_OPTIONS: { value: TreatmentType; label: string }[] =
   { value: "rad", label: "放射線検査" },
   { value: "medication", label: "薬剤" },
   { value: "order", label: "部門オーダー" },
+  { value: "immunization", label: "予防接種" },
   { value: "other", label: "その他" },
 ];
 

@@ -567,6 +567,15 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
       "記入の対象の有害事象(薬剤の有害事象)の被疑薬を 1 剤ずつ持ちます(name 販売名・route 投与経路・dose 投与量・start 投与開始日・end 投与終了日・reason 使用理由)。[0] が 1 剤目で、3 剤までです。被疑薬の無い記録では空です。",
     sample: "ロキソニン錠60mg",
   },
+  {
+    group: "有害事象",
+    variable: "adverseEventVaccines",
+    label: "有害事象の原因のワクチン",
+    expression: "%adverseEventVaccines[0].name",
+    description:
+      "記入の対象の有害事象(原因が予防接種)の接種記録を 1 件ずつ持ちます(type 種類・name 販売名・manufacturer 製造販売業者・lot ロット番号・doseNumber 接種回数・occurredAt 接種日時・date 接種日・site 接種部位)。[0] が 1 件目で、4 件までです。予防接種が原因でない記録では空です。",
+    sample: "インフルエンザＨＡワクチン「ＫＭＢ」",
+  },
 
   // ---- リハビリ ----
   {

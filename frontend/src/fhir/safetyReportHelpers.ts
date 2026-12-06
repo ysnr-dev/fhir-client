@@ -20,11 +20,27 @@ import { isReactionObservation, isReactionPresent, reactionSymptomsLabel } from 
 export interface SafetyReportSettings {
   /** 医薬品安全性情報報告書のテンプレートの url(版を問わない)。 */
   template: string;
+  /** 予防接種後副反応疑い報告書のテンプレートの url(版を問わない)。原因が予防接種の有害事象の報告に使う。 */
+  vaccine_template: string;
 }
 
 export const DEFAULT_SAFETY_REPORT: SafetyReportSettings = {
   template: "http://fhir-client.local/Questionnaire/pmda-adr-01",
+  vaccine_template: "http://fhir-client.local/Questionnaire/vaccine-aefi-01",
 };
+
+/** 報告書の様式。医薬品安全性情報報告書か、予防接種後副反応疑い報告書か。 */
+export type SafetyReportForm = "drug" | "vaccine";
+
+export function safetyReportTemplateUrl(settings: SafetyReportSettings, form: SafetyReportForm): string {
+  return form === "vaccine" ? settings.vaccine_template : settings.template;
+}
+
+/** 回答の様式。回答の canonical(版つき)が予防接種のテンプレートの url で始まれば予防接種。 */
+export function safetyReportFormOfResponse(response: fhir4.QuestionnaireResponse, settings: SafetyReportSettings): SafetyReportForm {
+  const url = (response.questionnaire ?? "").split("|")[0];
+  return url === settings.vaccine_template ? "vaccine" : "drug";
+}
 
 /** 一覧の既定で候補に出す Grade の下限。CTCAE の Grade 3 以上を重篤の目安にする。 */
 export const SAFETY_REPORT_SERIOUS_GRADE = 3;
@@ -63,23 +79,30 @@ export function safetyReportStateOf(response: fhir4.QuestionnaireResponse | unde
 }
 
 /**
- * 報告の候補にする有害事象の記録。医薬品による有害事象(化学療法、造影剤を使う放射線検査、原因が薬剤の記録)だけ。
+ * 報告の候補にする有害事象の記録。医薬品による有害事象(化学療法、造影剤を使う放射線検査、原因が薬剤の記録)と、
+ * 予防接種を原因にした記録(副反応疑い。docs/immunization-design.md §6)。
  * 放射線治療・部門オーダー(処置・手術・輸血など)・その他を原因にした記録は除く。
  */
-const SAFETY_REPORT_TREATMENT_TYPES: readonly TreatmentType[] = ["chemo-regimen", "rad", "medication"];
+const SAFETY_REPORT_TREATMENT_TYPES: readonly TreatmentType[] = ["chemo-regimen", "rad", "medication", "immunization"];
 
 export function isSafetyReportCandidate(record: AdverseEventRecord): boolean {
   return SAFETY_REPORT_TREATMENT_TYPES.includes(record.treatmentType);
 }
 
 /** 候補の出どころ。 */
-export type SafetyReportSource = "adverse-event" | "allergy" | "transfusion";
+export type SafetyReportSource = "adverse-event" | "allergy" | "transfusion" | "immunization";
 
 export const SAFETY_REPORT_SOURCE_LABELS: Record<SafetyReportSource, string> = {
   "adverse-event": "有害事象",
   allergy: "薬剤アレルギー",
   transfusion: "輸血副作用",
+  immunization: "予防接種",
 };
+
+/** 候補を報告する様式。予防接種の副反応疑いだけ様式が別。 */
+export function safetyReportFormOfSource(source: SafetyReportSource): SafetyReportForm {
+  return source === "immunization" ? "vaccine" : "drug";
+}
 
 /** 報告の候補 1 件。 */
 export interface SafetyReportCandidate {
@@ -107,7 +130,7 @@ function referenceDisplayId(reference: fhir4.Reference | undefined): string {
 export function adverseEventCandidate(record: AdverseEventRecord): SafetyReportCandidate {
   return {
     reference: `Observation/${record.id}`,
-    source: "adverse-event",
+    source: record.treatmentType === "immunization" ? "immunization" : "adverse-event",
     patientId: referenceDisplayId(record.observation.subject),
     eventName: record.term,
     grade: record.grade,
@@ -216,6 +239,8 @@ export function safetyReportCandidates(sources: SafetyReportCandidateSources): S
 export interface SafetyReportRow {
   key: string;
   patientId: string;
+  /** 報告書の様式(候補の区分、報告書だけの行は回答のテンプレートから)。 */
+  form: SafetyReportForm;
   /** 報告の候補。記録を持たない報告の行では無い。 */
   candidate?: SafetyReportCandidate;
   /** 副作用の名称(候補の名称、無ければ報告書の副作用名)。 */
@@ -253,6 +278,7 @@ export function safetyReportRows(
   responses: fhir4.QuestionnaireResponse[],
   from: string,
   to: string,
+  settings: SafetyReportSettings = DEFAULT_SAFETY_REPORT,
 ): SafetyReportRow[] {
   const live = responses.filter((r) => r.status !== "entered-in-error" && r.status !== "stopped");
   const references = new Set(candidates.map((candidate) => candidate.reference));
@@ -269,6 +295,7 @@ export function safetyReportRows(
     return {
       key: candidate.reference,
       patientId: candidate.patientId,
+      form: safetyReportFormOfSource(candidate.source),
       candidate,
       eventName: candidate.eventName,
       grade: candidate.grade,
@@ -284,6 +311,7 @@ export function safetyReportRows(
     .map((response): SafetyReportRow => ({
       key: `QuestionnaireResponse/${response.id}`,
       patientId: response.subject?.reference?.split("/").pop() ?? "",
+      form: safetyReportFormOfResponse(response, settings),
       eventName: answerText(response, SAFETY_REPORT_EVENT_LINK_ID),
       grade: null,
       onset: answerText(response, SAFETY_REPORT_ONSET_LINK_ID) || localDay(response.authored ?? ""),
@@ -313,6 +341,7 @@ export const ADVERSE_EVENT_POPULATE_VARIABLES = [
   "adverseEventTreatment",
   "adverseEventNote",
   "adverseEventDrugs",
+  "adverseEventVaccines",
 ] as const;
 
 /** 変数 `%adverseEventDrugs` の 1 要素(被疑薬 1 剤)。 */
@@ -325,6 +354,20 @@ export interface AdverseEventDrugPopulateValue {
   reason: string;
 }
 
+/** 変数 `%adverseEventVaccines` の 1 要素(原因のワクチン 1 件)。 */
+export interface AdverseEventVaccinePopulateValue {
+  type: string;
+  name: string;
+  manufacturer: string;
+  lot: string;
+  doseNumber: string;
+  /** 接種日時(日付だけの記録は日付)。 */
+  occurredAt: string;
+  /** 接種日。 */
+  date: string;
+  site: string;
+}
+
 const EMPTY_POPULATE_VALUES = {
   adverseEventTerm: "",
   adverseEventGrade: undefined,
@@ -333,6 +376,7 @@ const EMPTY_POPULATE_VALUES = {
   adverseEventTreatment: "",
   adverseEventNote: "",
   adverseEventDrugs: [] as AdverseEventDrugPopulateValue[],
+  adverseEventVaccines: [] as AdverseEventVaccinePopulateValue[],
 };
 
 function adverseEventRecordValues(record: AdverseEventRecord): Record<string, unknown> {
@@ -351,6 +395,18 @@ function adverseEventRecordValues(record: AdverseEventRecord): Record<string, un
         start,
         end,
         reason,
+      }),
+    ),
+    adverseEventVaccines: record.vaccines.map(
+      ({ type, name, manufacturer, lot, doseNumber, occurredAt, site }): AdverseEventVaccinePopulateValue => ({
+        type,
+        name,
+        manufacturer,
+        lot,
+        doseNumber,
+        occurredAt,
+        date: occurredAt.slice(0, 10),
+        site,
       }),
     ),
   };

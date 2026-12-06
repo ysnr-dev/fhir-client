@@ -15,11 +15,14 @@ import { REGIMEN_ORDER_EXT_URL } from "./regimenOrderHelpers";
  * - **basedOn: 原因となった治療のヘッダ**(レジメン適用 / 放射線治療の治療処方 / 放射線検査)。
  *   カルテの右ペインで登録する有害事象(docs/safety-report-design.md §2.4)は原因で分かれる:
  *   薬剤(種別 `medication`)は被疑薬の処方・注射のヘッダと、その薬剤(MedicationRequest)の両方、
- *   部門オーダー(種別 `order`)はそのオーダーのヘッダ、その他(種別 `other`)は持たない
+ *   部門オーダー(種別 `order`)はそのオーダーのヘッダ、予防接種(種別 `immunization`)とその他(種別 `other`)は持たない
+ * - **partOf: 原因の接種記録(Immunization)**。種別 `immunization` の記録だけが持つ(`basedOn` は Immunization を指せない)
  * - extension `treatment-context`: 治療の種別と名前の写し、化学療法ならクール。部門オーダーは
  *   オーダー種別(`orderType`)と日付(`date`)も持つ
  * - extension `adverse-event-suspect-drug`: 被疑薬(薬剤への参照と、販売名・投与経路・投与量・
  *   投与期間・使用理由の写し)。種別 `medication` の記録だけが持つ
+ * - extension `adverse-event-vaccine`: 原因のワクチン(接種記録への参照と、種類・販売名・製造販売業者・ロット番号・
+ *   接種回数・接種日時・部位の写し)。種別 `immunization` の記録だけが持つ
  * - performer: 記録した医療従事者
  *
  * ［決定］記録者は Provenance ではなく `performer` に置く。オーダーではなく**臨床上の観察**で、
@@ -38,27 +41,60 @@ export const TREATMENT_CONTEXT_EXT_URL = "http://fhir-client.local/StructureDefi
 /** 被疑薬(種別 `medication` の記録が持つ。薬剤 1 つで 1 要素)。 */
 export const SUSPECT_DRUG_EXT_URL = "http://fhir-client.local/StructureDefinition/adverse-event-suspect-drug";
 
+/** 原因のワクチン(種別 `immunization` の記録が持つ。接種記録 1 件で 1 要素)。 */
+export const SUSPECT_VACCINE_EXT_URL = "http://fhir-client.local/StructureDefinition/adverse-event-vaccine";
+
 /**
  * 治療の種別。治療に付ける記録はオーダー種別(`order-type`)の code をそのまま使う。
  * 残りはカルテの右ペインで登録する有害事象の原因: `medication` は薬剤(処方・注射。被疑薬を持つ)、
- * `order` は部門オーダー(処置・手術・輸血など)、`other` はそれ以外・原因不明(名前は自由記載)。
+ * `order` は部門オーダー(処置・手術・輸血など)、`immunization` は予防接種(接種記録を持つ)、
+ * `other` はそれ以外・原因不明(名前は自由記載)。
  */
-export type TreatmentType = "chemo-regimen" | "radiotherapy" | "rad" | "medication" | "order" | "other";
+export type TreatmentType = "chemo-regimen" | "radiotherapy" | "rad" | "medication" | "order" | "immunization" | "other";
 
 /** カルテの右ペインで登録・編集する有害事象の原因(治療の側の記録モーダルを持たない種別)。 */
-export type AdverseEventCause = Extract<TreatmentType, "medication" | "order" | "other">;
+export type AdverseEventCause = Extract<TreatmentType, "medication" | "order" | "immunization" | "other">;
 
 export const ADVERSE_EVENT_CAUSE_OPTIONS: { value: AdverseEventCause; label: string }[] = [
   { value: "medication", label: "薬剤" },
   { value: "order", label: "オーダー" },
+  { value: "immunization", label: "予防接種" },
   { value: "other", label: "その他" },
 ];
 
 export function isAdverseEventCause(type: TreatmentType): type is AdverseEventCause {
-  return type === "medication" || type === "order" || type === "other";
+  return type === "medication" || type === "order" || type === "immunization" || type === "other";
 }
 
-const UNCYCLED_TREATMENT_TYPES: readonly TreatmentType[] = ["radiotherapy", "rad", "medication", "order", "other"];
+const UNCYCLED_TREATMENT_TYPES: readonly TreatmentType[] = [
+  "radiotherapy",
+  "rad",
+  "medication",
+  "order",
+  "immunization",
+  "other",
+];
+
+/** 原因のワクチンの数の上限。副反応疑い報告書のワクチンの枠の数に合わせる。 */
+export const MAX_SUSPECT_VACCINES = 4;
+
+/** 原因のワクチン。種類から部位までは記録した時点の接種記録の写しで、報告書の初期値に使う。 */
+export interface SuspectVaccine {
+  /** 接種記録(Immunization)。 */
+  immunizationId: string;
+  /** ワクチンの種類(「麻しん風しん混合」)。 */
+  type: string;
+  /** 販売名。 */
+  name: string;
+  manufacturer: string;
+  lot: string;
+  /** 接種回数(「2」)。 */
+  doseNumber: string;
+  /** 接種日時(FHIR の値)。 */
+  occurredAt: string;
+  /** 接種部位。 */
+  site: string;
+}
 
 /** 被疑薬の数の上限。医薬品安全性情報報告書の被疑薬の枠の数に合わせる。 */
 export const MAX_SUSPECT_DRUGS = 3;
@@ -112,6 +148,8 @@ export interface AdverseEventRecord {
   suspectDrugs: SuspectDrug[];
   /** 原因の部門オーダー。種別が `order` の記録だけが持つ。 */
   causeOrder: CauseOrder | undefined;
+  /** 原因のワクチン。種別が `immunization` の記録だけが持つ。 */
+  vaccines: SuspectVaccine[];
   /** 記録した医療従事者。編集で上書きしないよう読み書きする(§8.14 N-10)。 */
   performer: fhir4.Reference | undefined;
   /** 元の Observation(カルテのカードの FHIRリソース表示)。 */
@@ -181,6 +219,39 @@ function suspectDrugExtension(drug: SuspectDrug): fhir4.Extension {
   };
 }
 
+function suspectVaccineOf(ext: fhir4.Extension): SuspectVaccine | null {
+  const sub = (url: string) => ext.extension?.find((e) => e.url === url);
+  const immunizationId = sub("immunization")?.valueReference?.reference?.split("/").pop() ?? "";
+  if (!immunizationId) return null;
+  return {
+    immunizationId,
+    type: sub("type")?.valueString ?? "",
+    name: sub("name")?.valueString ?? "",
+    manufacturer: sub("manufacturer")?.valueString ?? "",
+    lot: sub("lot")?.valueString ?? "",
+    doseNumber: sub("doseNumber")?.valueString ?? "",
+    occurredAt: sub("occurredAt")?.valueDateTime ?? "",
+    site: sub("site")?.valueString ?? "",
+  };
+}
+
+function suspectVaccineExtension(vaccine: SuspectVaccine): fhir4.Extension {
+  const text = (url: string, value: string): fhir4.Extension[] => (value ? [{ url, valueString: value }] : []);
+  return {
+    url: SUSPECT_VACCINE_EXT_URL,
+    extension: [
+      { url: "immunization", valueReference: { reference: `Immunization/${vaccine.immunizationId}` } },
+      ...text("type", vaccine.type),
+      ...text("name", vaccine.name),
+      ...text("manufacturer", vaccine.manufacturer),
+      ...text("lot", vaccine.lot),
+      ...text("doseNumber", vaccine.doseNumber),
+      ...(vaccine.occurredAt ? [{ url: "occurredAt", valueDateTime: vaccine.occurredAt }] : []),
+      ...text("site", vaccine.site),
+    ],
+  };
+}
+
 export function parseAdverseEvent(observation: fhir4.Observation): AdverseEventRecord | null {
   if (!observation.id || !isAdverseEventObservation(observation)) return null;
   const context = observation.extension?.find((e) => e.url === TREATMENT_CONTEXT_EXT_URL);
@@ -195,8 +266,8 @@ export function parseAdverseEvent(observation: fhir4.Observation): AdverseEventR
   const typeCode = context?.extension?.find((e) => e.url === "type")?.valueCode;
   const treatmentType: TreatmentType =
     UNCYCLED_TREATMENT_TYPES.find((type) => type === typeCode) ?? "chemo-regimen";
-  // 原因が「その他」の記録だけは治療を指さない。
-  if (!treatmentSrId && treatmentType !== "other") return null;
+  // 原因が「予防接種」「その他」の記録は治療のヘッダを指さない。
+  if (!treatmentSrId && treatmentType !== "other" && treatmentType !== "immunization") return null;
   const cycle = subInt(context, "cycle") ?? subInt(legacy, "cycle");
   // 化学療法はクールが記録の単位なので、無ければ読めない記録として落とす。
   if (treatmentType === "chemo-regimen" && cycle === undefined) return null;
@@ -227,6 +298,12 @@ export function parseAdverseEvent(observation: fhir4.Observation): AdverseEventR
             date: context?.extension?.find((e) => e.url === "date")?.valueDate ?? "",
           }
         : undefined,
+    vaccines:
+      treatmentType === "immunization"
+        ? (observation.extension ?? [])
+            .filter((e) => e.url === SUSPECT_VACCINE_EXT_URL)
+            .flatMap((e) => suspectVaccineOf(e) ?? [])
+        : [],
     performer: observation.performer?.[0],
     observation,
   };
@@ -245,6 +322,18 @@ export interface AdverseEventRef {
   /** 原因の部門オーダーの種別(`order-type`)と日付。種別が `order` のときだけ渡す。 */
   orderType?: string;
   date?: string;
+  /** 原因のワクチン。種別が `immunization` のときだけ渡す。 */
+  vaccines?: SuspectVaccine[];
+}
+
+/** 原因のワクチンから記録の宛先を作る。治療のヘッダは持たず、名前は種類を並べたもの。 */
+export function immunizationAdverseEventRef(vaccines: SuspectVaccine[]): AdverseEventRef {
+  return {
+    treatmentSrId: "",
+    treatmentType: "immunization",
+    name: vaccines.map((vaccine) => vaccine.type || vaccine.name).join("、"),
+    vaccines,
+  };
 }
 
 /** 被疑薬から記録の宛先を作る。治療のヘッダは 1 剤目のオーダー、名前は販売名を並べたもの。 */
@@ -286,6 +375,7 @@ export function buildAdverseEvent(
   performer?: fhir4.Reference,
 ): fhir4.Observation {
   const drugs = ref.suspectDrugs ?? [];
+  const vaccines = ref.vaccines ?? [];
   const observation: fhir4.Observation = {
     resourceType: "Observation",
     status: "final",
@@ -316,9 +406,14 @@ export function buildAdverseEvent(
         ],
       },
       ...drugs.map(suspectDrugExtension),
+      ...vaccines.map(suspectVaccineExtension),
     ],
   };
   if (!observation.basedOn?.length) delete observation.basedOn;
+  // 原因の接種記録。basedOn は Immunization を指せないので partOf に置く(`part-of=Immunization/<id>` で引ける)。
+  if (vaccines.length > 0) {
+    observation.partOf = vaccines.map((vaccine) => ({ reference: `Immunization/${vaccine.immunizationId}` }));
+  }
   if (id) observation.id = id;
   if (performer) observation.performer = [performer];
   if (values.note.trim()) observation.note = [{ text: values.note.trim() }];
@@ -334,6 +429,7 @@ export function adverseEventRefOf(record: AdverseEventRecord): AdverseEventRef {
     cycle: record.cycle,
     ...(record.treatmentType === "medication" ? { suspectDrugs: record.suspectDrugs } : {}),
     ...(record.causeOrder ? { orderType: record.causeOrder.orderType, date: record.causeOrder.date } : {}),
+    ...(record.treatmentType === "immunization" ? { vaccines: record.vaccines } : {}),
   };
 }
 
@@ -349,6 +445,12 @@ export function validateAdverseEvent(values: AdverseEventFormValues): string | n
 export function validateSuspectDrugs(drugs: SuspectDrug[]): string | null {
   if (drugs.length === 0) return "被疑薬を選んでください";
   if (drugs.length > MAX_SUSPECT_DRUGS) return `被疑薬は ${MAX_SUSPECT_DRUGS} 剤までです`;
+  return null;
+}
+
+export function validateSuspectVaccines(vaccines: SuspectVaccine[]): string | null {
+  if (vaccines.length === 0) return "原因の接種記録を選んでください";
+  if (vaccines.length > MAX_SUSPECT_VACCINES) return `原因のワクチンは ${MAX_SUSPECT_VACCINES} 件までです`;
   return null;
 }
 

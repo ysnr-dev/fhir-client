@@ -176,7 +176,7 @@ module ExtractRecordDefinition
     },
     "adverse" => {
       fields: {
-        "treatment_type" => { enum: %w[chemo-regimen radiotherapy rad medication order other] },
+        "treatment_type" => { enum: %w[chemo-regimen radiotherapy rad medication order immunization other] },
         "terms" => { list: :text, unique: true, max: MAX_ITEMS },
         "mode" => { enum: %w[event treatment] }
       }

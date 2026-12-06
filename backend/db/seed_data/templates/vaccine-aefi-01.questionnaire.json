@@ -1,0 +1,1222 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "version": "1.0.0",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "25675b10-0ef3-4425-83c4-c1f8c3015cca",
+        "display": "検査"
+      }
+    }
+  ],
+  "url": "http://fhir-client.local/Questionnaire/vaccine-aefi-01",
+  "name": "VAC_AEFI_01",
+  "title": "予防接種後副反応疑い報告書",
+  "description": "予防接種後の副反応疑い報告(予防接種法 第 12 条、医薬品医療機器等法 第 68 条の 10 第 2 項)の報告書に書く内容の例。安全性情報報告の一覧から、原因が予防接種の有害事象の記録を選んで記入すると、症状名・発生日・転帰日と、原因のワクチン(種類・販売名・製造販売業者・ロット番号・接種回数・接種日・接種部位)が記録から入る。患者の性別・年齢・病名・既往歴・アレルギーと、報告者・施設は診療記録から初期値が入る。項目は一般的な内容で組んであり、国の様式(別紙様式)と報告基準は確かめていないので、使う前に現行の様式に合わせて直す。報告書には患者の氏名・患者番号を書かない(イニシャルのみ)。報告したら報告状況を「報告済」にすると一覧で報告済になる。",
+  "item": [
+    {
+      "linkId": "grp-patient",
+      "text": "患者(被接種者)",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "adr_initials",
+          "type": "string",
+          "text": "患者イニシャル",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "氏名・患者番号は書かない。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_sex",
+          "type": "choice",
+          "text": "性別",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%patient.gender='male','male',iif(%patient.gender='female','female',{}))"
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "male",
+                "display": "男"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "female",
+                "display": "女"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_age",
+          "type": "integer",
+          "text": "接種時年齢",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%age"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "初期値は今日の年齢。発現時の年齢に直す。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_pregnancy",
+          "type": "choice",
+          "text": "妊娠",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_conditions",
+          "type": "text",
+          "text": "基礎疾患",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%conditions"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "略語を避ける。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_history",
+          "type": "text",
+          "text": "既往歴",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%pastHistory"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_past-adr-detail",
+          "type": "text",
+          "text": "アレルギー・過去の副作用歴",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%allergies"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-vaccine1",
+      "text": "ワクチン 1",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "aefi_vac1-type",
+          "text": "ワクチンの種類",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[0].type"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac1-name",
+          "text": "販売名",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[0].name"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac1-maker",
+          "text": "製造販売業者の名称",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[0].manufacturer"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac1-lot",
+          "text": "ロット番号",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[0].lot"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac1-dose",
+          "text": "接種回数",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[0].doseNumber"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac1-date",
+          "text": "接種日",
+          "type": "date",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[0].date"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac1-site",
+          "text": "接種部位",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[0].site"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-vaccine2",
+      "text": "ワクチン 2",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "aefi_vac2-type",
+          "text": "ワクチンの種類",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[1].type"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac2-name",
+          "text": "販売名",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[1].name"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac2-maker",
+          "text": "製造販売業者の名称",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[1].manufacturer"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac2-lot",
+          "text": "ロット番号",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[1].lot"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac2-dose",
+          "text": "接種回数",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[1].doseNumber"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac2-date",
+          "text": "接種日",
+          "type": "date",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[1].date"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac2-site",
+          "text": "接種部位",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[1].site"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-vaccine3",
+      "text": "ワクチン 3",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "aefi_vac3-type",
+          "text": "ワクチンの種類",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[2].type"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac3-name",
+          "text": "販売名",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[2].name"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac3-maker",
+          "text": "製造販売業者の名称",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[2].manufacturer"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac3-lot",
+          "text": "ロット番号",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[2].lot"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac3-dose",
+          "text": "接種回数",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[2].doseNumber"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac3-date",
+          "text": "接種日",
+          "type": "date",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[2].date"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac3-site",
+          "text": "接種部位",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[2].site"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-vaccine4",
+      "text": "ワクチン 4",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "aefi_vac4-type",
+          "text": "ワクチンの種類",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[3].type"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac4-name",
+          "text": "販売名",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[3].name"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac4-maker",
+          "text": "製造販売業者の名称",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[3].manufacturer"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac4-lot",
+          "text": "ロット番号",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[3].lot"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac4-dose",
+          "text": "接種回数",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[3].doseNumber"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac4-date",
+          "text": "接種日",
+          "type": "date",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[3].date"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_vac4-site",
+          "text": "接種部位",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventVaccines[3].site"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-screen",
+      "text": "接種の状況",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "aefi_temp",
+          "text": "接種前の体温(℃)",
+          "type": "decimal"
+        },
+        {
+          "linkId": "aefi_concomitant",
+          "text": "同時接種",
+          "type": "choice",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_screen-flag",
+          "text": "予診票での留意点",
+          "type": "choice",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_screen-note",
+          "text": "留意点の内容",
+          "type": "text",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "基礎疾患、アレルギー、最近 1 か月以内のワクチン接種や病気、服薬中の薬、過去の副作用歴、発育状況など。"
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_family",
+          "text": "家族歴",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-event",
+      "text": "症状",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "adr_event",
+          "type": "string",
+          "text": "症状名",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventTerm"
+              }
+            }
+          ],
+          "required": true
+        },
+        {
+          "linkId": "adr_onset",
+          "type": "date",
+          "text": "発生日",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventOnset"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_onset-time",
+          "text": "発生時刻",
+          "type": "string"
+        },
+        {
+          "linkId": "aefi_criteria",
+          "text": "報告基準",
+          "type": "choice",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "listed",
+                "display": "報告基準に定める症状"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "報告基準以外(医師が報告の必要を認めた症状)"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_seriousness",
+          "type": "choice",
+          "text": "重篤性",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "重篤の判定基準 ①〜⑦ のいずれにも当たらなければ「非重篤」。CTCAE の Grade とは別の区分なので、記入者が判定する。"
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "serious",
+                "display": "重篤"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "non-serious",
+                "display": "非重篤"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_serious-criteria",
+          "type": "choice",
+          "text": "重篤の判定基準",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "drop-down"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "1",
+                "display": "①死亡"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "2",
+                "display": "②障害"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "3",
+                "display": "③死亡につながるおそれ"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "4",
+                "display": "④障害につながるおそれ"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "5",
+                "display": "⑤治療のために入院又は入院期間の延長"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "6",
+                "display": "⑥①〜⑤に準じて重篤である"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "7",
+                "display": "⑦後世代における先天性の疾病又は異常"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_causality",
+          "text": "接種との因果関係(報告者の評価)",
+          "type": "choice",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "related",
+                "display": "関連あり"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unassessable",
+                "display": "評価不能"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unrelated",
+                "display": "関連なし"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_other-cause",
+          "text": "他要因(他の疾患等)の可能性",
+          "type": "choice",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "aefi_other-cause-note",
+          "text": "他要因の内容",
+          "type": "string"
+        },
+        {
+          "linkId": "adr_course",
+          "type": "text",
+          "text": "概要(症状・徴候・臨床経過・診断・検査等)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%adverseEventTerm = '', {}, %adverseEventOnset + ' ' + %adverseEventTerm + iif(%adverseEventGrade.exists(), ' Grade ' + %adverseEventGrade.toString(), '') + iif(%adverseEventTreatment = '', '', '(' + %adverseEventTreatment + ')') + iif(%adverseEventNote = '', '', ' ' + %adverseEventNote))"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "被疑薬の投与前から発現後までの状態・症状、検査値の推移、診断根拠、副作用への治療・処置、被疑薬の投与状況を日付とともに経時的に書く。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_outcome",
+          "type": "choice",
+          "text": "転帰",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "recovered",
+                "display": "回復"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "improved",
+                "display": "軽快"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not-recovered",
+                "display": "未回復"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "death",
+                "display": "死亡"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "sequela",
+                "display": "後遺症あり"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_outcome-date",
+          "type": "date",
+          "text": "転帰日",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%adverseEventResolved"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_sequela",
+          "type": "string",
+          "text": "後遺症の症状"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-report",
+      "text": "報告",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "aefi_reporter-type",
+          "text": "報告者の区分",
+          "type": "choice",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "vaccinator",
+                "display": "接種者"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "attending",
+                "display": "主治医"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_reporter",
+          "type": "string",
+          "text": "報告者氏名",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%authorName"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_facility",
+          "type": "string",
+          "text": "施設名(所属部署まで)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityName + iif(%authorDepartment = '', '', ' ' + %authorDepartment)"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_postal-code",
+          "type": "string",
+          "text": "郵便番号",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityPostalCode"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_address",
+          "type": "string",
+          "text": "住所",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityAddress"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_phone",
+          "type": "string",
+          "text": "電話",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityPhone"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_fax",
+          "type": "string",
+          "text": "FAX",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityFax"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_status",
+          "type": "choice",
+          "text": "報告状況",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "'unreported'"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "PMDA へ報告したら「報告済」にして報告日を入れる。一覧はこの値で報告済を判定する。"
+            }
+          ],
+          "required": true,
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "unreported",
+                "display": "未報告"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "reported",
+                "display": "報告済"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_report-date",
+          "type": "date",
+          "text": "報告日"
+        },
+        {
+          "linkId": "adr_note",
+          "type": "text",
+          "text": "その他"
+        }
+      ]
+    }
+  ]
+}

@@ -8,7 +8,8 @@ import { fetchMissingPatients, searchExtractRecords, subjectIdOf, useRecordExtra
 // 有害事象の抽出(docs/data-extract-design.md §12)。有害事象の Observation を発現日(effectivePeriod.start)の
 // 期間で引く。治療の種別は原因の治療のヘッダ(basedOn)の order-type を、用語は code.text の完全一致で上流が絞る。
 // 右ペインで登録する有害事象は、原因が薬剤なら被疑薬の処方・注射のヘッダを、部門オーダーならそのヘッダを指すので
-// その order-type で引く。原因が「その他」の記録は何も指さないので `based-on:missing=true` で引く。
+// その order-type で引く。原因が予防接種の記録は接種記録を partOf で指し、「その他」の記録は何も指さないので、
+// `based-on:missing=true` に `part-of:missing=`(予防接種は false、その他は true)を合わせて引く。
 
 export interface AdverseEventExtractCriteria {
   from: string;
@@ -41,8 +42,9 @@ export async function fetchAdverseEventExtract(
   if (criteria.from) params.append("date", `ge${criteria.from}`);
   if (criteria.to) params.append("date", `le${criteria.to}`);
   params.set("status:not", "entered-in-error,cancelled");
-  if (criteria.treatmentType === "other") {
+  if (criteria.treatmentType === "other" || criteria.treatmentType === "immunization") {
     params.set("based-on:missing", "true");
+    params.set("part-of:missing", criteria.treatmentType === "other" ? "true" : "false");
   } else if (criteria.treatmentType) {
     params.set(
       "based-on.category",

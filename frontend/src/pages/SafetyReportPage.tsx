@@ -15,6 +15,7 @@ import {
   defaultSafetyReportFrom,
   safetyReportCandidates,
   safetyReportRows,
+  safetyReportTemplateUrl,
   type SafetyReportRow,
   type SafetyReportState,
 } from "../fhir/safetyReportHelpers";
@@ -24,7 +25,7 @@ import { today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
 import { useReturnLinkState } from "../returnTo";
 
-// 医薬品の安全性情報報告(docs/safety-report-design.md §4)。報告の候補(有害事象の記録・薬剤アレルギー・輸血副作用)を
+// 医薬品の安全性情報報告(docs/safety-report-design.md §4)と予防接種後の副反応疑い報告(docs/immunization-design.md §6)。報告の候補(有害事象の記録・薬剤アレルギー・輸血副作用)を
 // 発現日の期間で並べ、報告書のテンプレートの回答(候補の記録を指す)で報告の状況を出す。行の「報告」からカルテの右ペインで
 // 報告書を書き始める。記録を持たない副作用の報告書(カルテのテンプレート登録から書いたもの)も行に出す。
 
@@ -49,19 +50,30 @@ export function SafetyReportPage() {
   }, []);
 
   const facility = useFacilitySettings();
-  const templateUrl = (facility.data?.safety_report ?? DEFAULT_SAFETY_REPORT).template;
+  const settings = facility.data?.safety_report ?? DEFAULT_SAFETY_REPORT;
   const candidates = useSafetyReportCandidates(from, to);
-  const reports = useSafetyReports(templateUrl);
+  const drugReports = useSafetyReports(settings.template);
+  const vaccineReports = useSafetyReports(settings.vaccine_template);
+  const reports = {
+    isLoading: drugReports.isLoading || vaccineReports.isLoading,
+    error: drugReports.error ?? vaccineReports.error,
+    truncated: Boolean(drugReports.data?.truncated || vaccineReports.data?.truncated),
+  };
+  const responses = useMemo(
+    () => [...(drugReports.data?.responses ?? []), ...(vaccineReports.data?.responses ?? [])],
+    [drugReports.data, vaccineReports.data],
+  );
 
   const rows = useMemo(
     () =>
       safetyReportRows(
         candidates.data ? safetyReportCandidates(candidates.data) : [],
-        reports.data?.responses ?? [],
+        responses,
         from,
         to,
+        settings,
       ),
-    [candidates.data, reports.data, from, to],
+    [candidates.data, responses, from, to, settings],
   );
   // 重篤の目安の絞り込みは報告書の無い候補だけに掛ける(書き始めた報告は重篤の目安に関わらず出す)。
   const visible = rows.filter(
@@ -73,7 +85,7 @@ export function SafetyReportPage() {
   const loading = candidates.isLoading || reports.isLoading || facility.isLoading;
 
   function patientOf(id: string): fhir4.Patient | undefined {
-    return candidates.data?.patients.get(id) ?? reports.data?.patients.get(id);
+    return candidates.data?.patients.get(id) ?? drugReports.data?.patients.get(id) ?? vaccineReports.data?.patients.get(id);
   }
 
   function setRange(key: "from" | "to", value: string) {
@@ -84,11 +96,19 @@ export function SafetyReportPage() {
   }
 
   function exportCsv() {
-    const done = visible
-      .filter((row) => row.state === "done" && row.response)
-      .map((row) => row.response as fhir4.QuestionnaireResponse);
-    const { header, rows: body } = cancerRegistryCsv(reports.data?.questionnaires ?? [], done);
-    downloadBlob(csvBlob(header, body), `safety-reports-${from}-${to}.csv`);
+    // 様式ごとに項目が違うので、報告済の回答を様式で分けて出す。
+    const forms = [
+      { form: "drug", questionnaires: drugReports.data?.questionnaires ?? [], name: "safety-reports" },
+      { form: "vaccine", questionnaires: vaccineReports.data?.questionnaires ?? [], name: "vaccine-reports" },
+    ] as const;
+    for (const { form, questionnaires, name } of forms) {
+      const done = visible
+        .filter((row) => row.form === form && row.state === "done" && row.response)
+        .map((row) => row.response as fhir4.QuestionnaireResponse);
+      if (done.length === 0) continue;
+      const { header, rows: body } = cancerRegistryCsv(questionnaires, done);
+      downloadBlob(csvBlob(header, body), `${name}-${from}-${to}.csv`);
+    }
   }
 
   return (
@@ -142,7 +162,7 @@ export function SafetyReportPage() {
       <ErrorBanner error={candidates.error} />
       <ErrorBanner error={reports.error} />
       <ErrorBanner error={facility.error} />
-      <TruncatedNotice show={candidates.data?.truncated || reports.data?.truncated} />
+      <TruncatedNotice show={candidates.data?.truncated || reports.truncated} />
 
       {loading ? (
         <p>読み込み中...</p>
@@ -193,7 +213,11 @@ export function SafetyReportPage() {
                       </td>
                       <td className="lab-worklist__compact">{row.onset || "-"}</td>
                       <td className="lab-worklist__compact">
-                        {row.candidate ? SAFETY_REPORT_SOURCE_LABELS[row.candidate.source] : ""}
+                        {row.candidate
+                          ? SAFETY_REPORT_SOURCE_LABELS[row.candidate.source]
+                          : row.form === "vaccine"
+                            ? SAFETY_REPORT_SOURCE_LABELS.immunization
+                            : ""}
                       </td>
                       <td>{row.eventName}</td>
                       <td className="lab-worklist__compact">{row.grade ?? "-"}</td>
@@ -208,7 +232,7 @@ export function SafetyReportPage() {
                         {row.response ? containedPractitionerName(row.response) : ""}
                       </td>
                       <td className="master-search__actions cancer-registry__actions">
-                        <Link className="button" to={reportHref(row, templateUrl)} state={returnLinkState}>
+                        <Link className="button" to={reportHref(row, safetyReportTemplateUrl(settings, row.form))} state={returnLinkState}>
                           {row.state === "missing" ? "報告" : "開く"}
                         </Link>
                       </td>

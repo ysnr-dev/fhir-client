@@ -269,8 +269,10 @@ class FacilitySettings < ApplicationRecord
   }.freeze
 
   # 医薬品の安全性情報報告(docs/safety-report-design.md)。template は報告書のテンプレートの url(版を問わない)。
+  # vaccine_template は予防接種後副反応疑い報告書のテンプレート(docs/immunization-design.md §6)。
   DEFAULT_SAFETY_REPORT = {
-    "template" => "http://fhir-client.local/Questionnaire/pmda-adr-01"
+    "template" => "http://fhir-client.local/Questionnaire/pmda-adr-01",
+    "vaccine_template" => "http://fhir-client.local/Questionnaire/vaccine-aefi-01"
   }.freeze
 
   # 麻酔科術前診察(docs/anesthesia-preop-design.md)。template は術前診察のテンプレートの url(版を問わない)。
@@ -560,7 +562,7 @@ class FacilitySettings < ApplicationRecord
     },
     "safety_report" => {
       default: DEFAULT_SAFETY_REPORT,
-      shape: { fields: { "template" => QUESTIONNAIRE_URL } }
+      shape: { fields: { "template" => QUESTIONNAIRE_URL, "vaccine_template" => QUESTIONNAIRE_URL } }
     },
     "anesthesia_preop" => {
       default: DEFAULT_ANESTHESIA_PREOP,

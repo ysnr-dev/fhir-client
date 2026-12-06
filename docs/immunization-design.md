@@ -252,19 +252,26 @@ Immunization
   回ごとの時期(1 期・2 期)は表せない。
 - **残り**: 回ごとの標準の接種時期。接種済証の公式様式(［要確認］)。
 
-## 6. 第 3 段階(予防接種後の副反応疑い報告)
+## 6. 第 3 段階(予防接種後の副反応疑い報告) — 実装済み(2026-12-06)
 
-`docs/safety-report-design.md` の骨組みに載せる。様式は医薬品の報告書と別なので、テンプレートと施設設定を足す。
+`docs/safety-report-design.md` の骨組みに載せる。様式は医薬品の報告書と別なので、テンプレートと施設設定を足した。
 
-- ［設計］有害事象(右ペイン)の原因に「予防接種」を足す(`treatment-context` の `type = immunization`)。原因として患者の接種記録を
-  1〜数件選ぶ(同時接種)。候補は発現日の前の接種。
-- ［事実］`Observation.basedOn` は Immunization を指せないが、`Observation.partOf` は指せる(R4)。上流の `part-of` 検索は Procedure
-  だけを対象にしているので、対象に Immunization を足す(上流の変更。`docs/server-improvement-backlog.md` に記録)。
-- ［設計］安全性情報報告の一覧に区分「予防接種」を足し、報告書は施設設定 `safety_report.vaccine_template`(既定は標準テンプレート)で開く。
-  初期値変数 `%adverseEventVaccines`(種類・販売名・製造販売業者・ロット番号・接種回数・接種日時・部位)を足す。
-- ［要確認］予防接種後副反応疑い報告書の様式の項目、報告基準(ワクチンごとの症状と接種からの期間)、提出先と提出方法。
-  報告基準の表を seed に持たせるかは、様式を確かめてから決める。
-- 第 1 段階の登録項目(製品・製造販売業者・ロット・回数・接種日時・部位)は、この報告書の材料になるように決めてある。
+- **原因「予防接種」**: 有害事象(右ペイン)の原因の種別に「予防接種」(`treatment-context` の `type = immunization`)。
+  「接種記録追加」で患者の接種記録から選ぶ(`SuspectVaccinePickerModal`。候補は発現日までに打った接種済みの記録、新しい順。4 件まで)。
+- **記録の形**: `Observation.partOf` に接種記録(Immunization)を並べ、拡張 `adverse-event-vaccine` に接種記録への参照と
+  記録した時点の写し(種類・販売名・製造販売業者・ロット番号・接種回数・接種日時・部位)を 1 件ずつ持つ。`basedOn` は持たない。
+  カルテのカードには原因のワクチンの接種日時・製品・ロット・部位が出る。
+- **上流の検索**: `part-of=Immunization/<id>`(型つきの参照)と `part-of:missing` はそのまま使える(上流の変更は不要)。
+  データ抽出の有害事象タブは治療の種別「予防接種」を `based-on:missing=true` + `part-of:missing=false` で、
+  「その他」を `part-of:missing=true` で引く。
+- **報告**: 安全性情報報告の一覧に区分「予防接種」。行の「報告」は施設設定 `safety_report.vaccine_template`
+  (既定は標準テンプレート `VAC_AEFI_01`「予防接種後副反応疑い報告書」)で開く。一覧は医薬品とワクチンの両方のテンプレートの回答を読み、
+  CSV は様式ごとに分けて出す(`safety-reports-*.csv` / `vaccine-reports-*.csv`)。
+- **初期値変数** `%adverseEventVaccines`: 原因のワクチンを 1 件ずつ持つ(`type`・`name`・`manufacturer`・`lot`・`doseNumber`・
+  `occurredAt`・`date`・`site`)。
+- ［要確認］`VAC_AEFI_01` の項目は一般的な内容で組んだもので、国の様式(別紙様式)と突き合わせていない。報告基準
+  (ワクチンごとの症状と接種からの期間)、提出先と提出方法も未確認。報告基準の表は持っていない(様式を確かめてから決める)。
+- 残り: 接種記録の側から副反応の登録を始める導線(今は右ペインの「有害事象」から)、報告基準に当たるかの判定、ホームのカード・通知。
 
 ## 7. 申し送り
 

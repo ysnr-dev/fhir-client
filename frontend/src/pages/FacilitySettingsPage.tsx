@@ -364,7 +364,7 @@ export function FacilitySettingsPage() {
   // 医薬品の安全性情報報告のテンプレート(url。版を問わない)。
   const [safetyReportDraft, setSafetyReportDraft] = useState<SafetyReportSettings | undefined>(undefined);
   const safetyReport = safetyReportDraft ?? settings.data?.safety_report ?? DEFAULT_SAFETY_REPORT;
-  const safetyReportValid = /^https?:\/\/[^\s|]+$/.test(safetyReport.template);
+  const safetyReportValid = [safetyReport.template, safetyReport.vaccine_template].every((url) => /^https?:\/\/[^\s|]+$/.test(url));
   // 麻酔科術前診察のテンプレート(url。版を問わない)。
   const [anesthesiaPreopDraft, setAnesthesiaPreopDraft] = useState<AnesthesiaPreopSettings | undefined>(undefined);
   const anesthesiaPreop = anesthesiaPreopDraft ?? settings.data?.anesthesia_preop ?? DEFAULT_ANESTHESIA_PREOP;
@@ -1603,6 +1603,19 @@ export function FacilitySettingsPage() {
                   onChange={(e) => setSafetyReportDraft({ ...safetyReport, template: e.target.value })}
                 >
                   {[...new Set([safetyReport.template, ...templateOptions.questionnaires.map((q) => q.url ?? "").filter(Boolean)])].map((url) => (
+                    <option key={url} value={url}>
+                      {templateOptions.questionnaires.find((q) => q.url === url)?.title ?? url}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                予防接種後副反応疑い報告書のテンプレート
+                <select
+                  value={safetyReport.vaccine_template}
+                  onChange={(e) => setSafetyReportDraft({ ...safetyReport, vaccine_template: e.target.value })}
+                >
+                  {[...new Set([safetyReport.vaccine_template, ...templateOptions.questionnaires.map((q) => q.url ?? "").filter(Boolean)])].map((url) => (
                     <option key={url} value={url}>
                       {templateOptions.questionnaires.find((q) => q.url === url)?.title ?? url}
                     </option>

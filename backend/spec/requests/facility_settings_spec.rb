@@ -480,6 +480,7 @@ RSpec.describe "FacilitySettings", type: :request do
       with_admin_token(nil) { get "/facility_settings" }
       expect(JSON.parse(response.body)["safety_report"]).to eq(
         "template" => "http://fhir-client.local/Questionnaire/pmda-adr-01",
+        "vaccine_template" => "http://fhir-client.local/Questionnaire/vaccine-aefi-01",
       )
 
       with_admin_token(nil) do
@@ -489,6 +490,7 @@ RSpec.describe "FacilitySettings", type: :request do
       expect(response).to have_http_status(:ok)
       expect(JSON.parse(response.body)["safety_report"]).to eq(
         "template" => "http://fhir-client.local/Questionnaire/adr-local",
+        "vaccine_template" => "http://fhir-client.local/Questionnaire/vaccine-aefi-01",
       )
     end
   end

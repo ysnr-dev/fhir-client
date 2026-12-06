@@ -3,9 +3,11 @@ import { useAdverseEvent, useSaveAdverseEvent } from "../api/queries";
 import {
   ADVERSE_EVENT_CAUSE_OPTIONS,
   MAX_SUSPECT_DRUGS,
+  MAX_SUSPECT_VACCINES,
   buildAdverseEvent,
   emptyAdverseEventForm,
   formValuesOf,
+  immunizationAdverseEventRef,
   isAdverseEventCause,
   medicationAdverseEventRef,
   orderAdverseEventRef,
@@ -13,14 +15,18 @@ import {
   suspectDrugPeriod,
   validateAdverseEvent,
   validateSuspectDrugs,
+  validateSuspectVaccines,
   type AdverseEventCause,
   type AdverseEventFormValues,
   type AdverseEventRecord,
   type AdverseEventRef,
   type CauseOrder,
   type SuspectDrug,
+  type SuspectVaccine,
 } from "../fhir/adverseEventHelpers";
+import { immunizationOccurredLabel } from "../fhir/immunizationHelpers";
 import { isPatientMismatch } from "../fhir/patientHelpers";
+import { suspectVaccineMeta } from "../fhir/suspectVaccineHelpers";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { useValidationError } from "../hooks/useValidationError";
 import { today } from "../lib/dates";
@@ -29,10 +35,12 @@ import { CauseOrderPickerModal } from "./CauseOrderPickerModal";
 import { ErrorBanner } from "./ErrorBanner";
 import { TrashIcon } from "./icons/TrashIcon";
 import { SuspectDrugPickerModal } from "./SuspectDrugPickerModal";
+import { SuspectVaccinePickerModal } from "./SuspectVaccinePickerModal";
 
 // 有害事象の登録・編集(カルテ右ペイン。docs/safety-report-design.md §2.4)。化学療法・放射線治療・放射線検査の
 // 有害事象は治療の側の記録のモーダルで書き、ここではそれ以外を原因とともに記録する。原因は薬剤(被疑薬を患者の
-// 処方・注射から選ぶ)・オーダー(処置・手術・輸血などを患者のオーダーから選ぶ)・その他(自由記載。空なら原因不明)。
+// 処方・注射から選ぶ)・オーダー(処置・手術・輸血などを患者のオーダーから選ぶ)・予防接種(患者の接種記録から選ぶ。
+// docs/immunization-design.md §6)・その他(自由記載。空なら原因不明)。
 
 export function AdverseEventCreatePanel({ patientId, onSaved }: { patientId: string; onSaved: () => void }) {
   return <AdverseEventForm patientId={patientId} onSaved={onSaved} />;
@@ -89,7 +97,8 @@ function AdverseEventForm({
   const [otherCause, setOtherCause] = useState(() =>
     record?.treatmentType === "other" ? record.treatmentName : "",
   );
-  const [picking, setPicking] = useState<"drug" | "order" | null>(null);
+  const [vaccines, setVaccines] = useState<SuspectVaccine[]>(() => record?.vaccines ?? []);
+  const [picking, setPicking] = useState<"drug" | "order" | "vaccine" | null>(null);
 
   function update<K extends keyof AdverseEventFormValues>(key: K, value: AdverseEventFormValues[K]) {
     setValues((v) => ({ ...v, [key]: value }));
@@ -98,12 +107,19 @@ function AdverseEventForm({
   function causeError(): string | null {
     if (cause === "medication") return validateSuspectDrugs(drugs);
     if (cause === "order") return causeOrder ? null : "原因のオーダーを選んでください";
+    if (cause === "immunization") {
+      return (
+        validateSuspectVaccines(vaccines) ??
+        (vaccines.some((v) => v.occurredAt.slice(0, 10) > values.onset) ? "発現日より後の接種記録が選ばれています" : null)
+      );
+    }
     return null;
   }
 
   function causeRef(): AdverseEventRef {
     if (cause === "medication") return medicationAdverseEventRef(drugs);
     if (cause === "order" && causeOrder) return orderAdverseEventRef(causeOrder);
+    if (cause === "immunization") return immunizationAdverseEventRef(vaccines);
     return otherAdverseEventRef(otherCause);
   }
 
@@ -224,8 +240,56 @@ function AdverseEventForm({
             </div>
           </>
         )}
+
+        {cause === "immunization" && (
+          <>
+            <ul className="regimen-adverse__list">
+              {vaccines.map((vaccine) => (
+                <li key={vaccine.immunizationId} className="regimen-adverse__item">
+                  <span className="regimen-adverse__term">{vaccine.type || vaccine.name}</span>
+                  <span className="regimen-adverse__period">{immunizationOccurredLabel(vaccine)}</span>
+                  <span className="regimen-adverse__actions">
+                    <button
+                      type="button"
+                      className="rp-card__icon-button"
+                      title={`${vaccine.type || vaccine.name}を削除`}
+                      aria-label={`${vaccine.type || vaccine.name}を削除`}
+                      onClick={() => setVaccines((list) => list.filter((v) => v.immunizationId !== vaccine.immunizationId))}
+                    >
+                      <TrashIcon />
+                    </button>
+                  </span>
+                  <span className="regimen-adverse__meta">{suspectVaccineMeta(vaccine)}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="lab-order-item__actions">
+              <button
+                type="button"
+                className="rp-card__compact-button"
+                // 候補は発現日までに打った接種なので、発現日が無いと引けない。
+                disabled={!values.onset || vaccines.length >= MAX_SUSPECT_VACCINES}
+                onClick={() => setPicking("vaccine")}
+              >
+                接種記録追加
+              </button>
+            </div>
+          </>
+        )}
       </fieldset>
 
+      {picking === "vaccine" && (
+        <SuspectVaccinePickerModal
+          patientId={patientId}
+          onset={values.onset}
+          selected={vaccines}
+          onSelect={(vaccine) => {
+            setVaccines((list) => [...list, vaccine]);
+            setPicking(null);
+          }}
+          onClose={() => setPicking(null)}
+        />
+      )}
       {picking === "drug" && (
         <SuspectDrugPickerModal
           patientId={patientId}
