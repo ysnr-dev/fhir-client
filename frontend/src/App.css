@@ -520,20 +520,6 @@
   box-sizing: border-box;
 }
 
-/* ラベルは行の幅いっぱいに広がるので、入力欄の右の余白を押しても入力欄が反応しないよう、
-   反応するのを項目名と入力欄そのものだけにする。 */
-.immunization-form .qp-field label {
-  pointer-events: none;
-}
-
-.immunization-form .qp-field label > * {
-  pointer-events: auto;
-}
-
-.immunization-form .qp-field__label {
-  align-self: flex-start;
-}
-
 /* 上段(接種の共通項目)と明細の間。 */
 .immunization-form__row:first-of-type {
   margin-top: 14px;
@@ -7430,6 +7416,36 @@ button.populate-expression__option--active {
   gap: 4px;
   font-size: 13px;
   color: var(--text);
+}
+
+/* ラベルは行の幅いっぱいに広がるので、入力欄の右の余白を押しても入力欄が反応しないよう、
+   反応するのを項目名と入力欄そのものだけにする。 */
+.qp-field > label {
+  pointer-events: none;
+}
+
+.qp-field > label > * {
+  pointer-events: auto;
+}
+
+.qp-field > label > .qp-field__label,
+.qp-field > label > .qp-number,
+.qp-field > label > .qp-calculated {
+  align-self: flex-start;
+}
+
+/* 選択肢の並びも、反応するのは選択肢そのものだけにする(並びの余白は外側のラベルの一部で、
+   押すと先頭の選択肢が選ばれてしまう)。 */
+.qp-field > label > .qp-choices {
+  pointer-events: none;
+}
+
+.qp-choices > .qp-choices__option {
+  pointer-events: auto;
+}
+
+.qp-choices:not(.qp-choices--horizontal) > .qp-choices__option {
+  align-self: flex-start;
 }
 
 .qp-field input,

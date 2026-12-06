@@ -94,7 +94,7 @@ export function ImmunizationForm({
 
   return (
     <form
-      className="vital-form immunization-form"
+      className="vital-form"
       onSubmit={(e) => {
         e.preventDefault();
         onSubmit();
