@@ -572,12 +572,16 @@
   font-weight: 600;
 }
 
-.immunization-history__actions {
-  display: flex;
-  gap: 8px;
+/* 接種スケジュール表(月齢 × 種類)。標準の接種時期の帯を塗り、打った接種を月齢の帯に置く。 */
+.immunization-schedule__block {
+  margin-top: 16px;
 }
 
-/* 接種スケジュール表(月齢 × 種類)。標準の接種時期の帯を塗り、打った接種を月齢の帯に置く。 */
+.immunization-schedule__title {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
 .immunization-schedule__wrap {
   overflow-x: auto;
 }

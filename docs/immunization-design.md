@@ -208,7 +208,7 @@ Immunization
 | 3 接種記録の帳票 | 実装 | 紙に出す別タブ `/immunization-record/:patientId`「予防接種記録」(`ImmunizationRecordPrintPage`)。プロファイルの「予防接種歴」の「印刷」から開く |
 | 4 接種者一覧 | 実装 | `/immunization-list`「予防接種一覧」(診療業務。`ImmunizationListPage`、`useImmunizationList`) |
 | 5 ロットからの逆引き | 実装 | ロット管理のロット検索に種別「予防接種」の行を混ぜる(`immunizationLotRows`) |
-| 6 データ抽出・接種スケジュール表・ホームのカード | 実装 | データ抽出のタブ「予防接種」(`?tab=immunization`)、プロファイルの「予防接種歴」の「スケジュール」(`ImmunizationScheduleModal`)、ホームのカード「予防接種の予定超過」(`immunizationDue`)。下 |
+| 6 データ抽出・接種スケジュール表・ホームのカード | 実装 | データ抽出のタブ「予防接種」(`?tab=immunization`)、プロファイルの「予防接種歴」の区画に直接出す接種スケジュール表(`ImmunizationSchedule`)、ホームのカード「予防接種の予定超過」(`immunizationDue`)。下 |
 
 - **次回接種予定日の初期値**: 種類を選んだとき、接種日 + `interval_days`。転記では入れない。標準の回数(`doses`)を打ち終える回には入れず、
   年ごとの種類・回数を決めていない種類は毎回入れる。seed には間隔を入れていない(施設が決める)。

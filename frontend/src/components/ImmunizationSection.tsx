@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useVaccineTypes } from "../api/masterQueries";
 import { usePatientImmunizations } from "../api/queries";
 import { immunizationRecordPrintUrl } from "../api/reportsClient";
@@ -9,11 +9,11 @@ import {
 } from "../fhir/immunizationHelpers";
 import { today } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
-import { ImmunizationScheduleModal } from "./ImmunizationScheduleModal";
+import { ImmunizationSchedule } from "./ImmunizationSchedule";
 import { TruncatedNotice } from "./TruncatedNotice";
 
 // プロファイルの「予防接種歴」区画(docs/immunization-design.md §4.3)。種類ごとに接種日を回数の順で並べる。
-// 年ごとに打つ種類は新しい順。登録は右ペインから行い、ここでは読むことと編集を開くことだけをする。
+// 年ごとに打つ種類は新しい順。下に接種スケジュール表(月齢 × 種類)を出す。登録は右ペインから行い、ここでは読むことと編集を開くことだけをする。
 
 function doseTitle(record: ImmunizationRecord): string {
   return [
@@ -38,7 +38,6 @@ export function ImmunizationSection({
   const rows = useMemo(() => immunizationHistoryRows(data?.items ?? [], types), [data, types]);
   const notDone = (data?.items ?? []).filter((r) => r.status === "not-done");
   const todayValue = today();
-  const [scheduleOpen, setScheduleOpen] = useState(false);
 
   const doseButton = (record: ImmunizationRecord, label: string) => (
     <button
@@ -57,16 +56,10 @@ export function ImmunizationSection({
     <section className="karte-profile__section">
       <div className="karte-tabpanel__header">
         <h3>予防接種歴</h3>
-        <span className="immunization-history__actions">
-          <button type="button" onClick={() => setScheduleOpen(true)}>
-            スケジュール
-          </button>
-          <a className="button" href={immunizationRecordPrintUrl(patientId)} target="_blank" rel="noopener">
-            印刷
-          </a>
-        </span>
+        <a className="button" href={immunizationRecordPrintUrl(patientId)} target="_blank" rel="noopener">
+          印刷
+        </a>
       </div>
-      {scheduleOpen && <ImmunizationScheduleModal patientId={patientId} onClose={() => setScheduleOpen(false)} />}
 
       <ErrorBanner error={error} />
       <TruncatedNotice show={data?.truncated} />
@@ -130,6 +123,7 @@ export function ImmunizationSection({
               </tbody>
             </table>
           )}
+          <ImmunizationSchedule patientId={patientId} records={data?.items ?? []} />
         </>
       )}
     </section>

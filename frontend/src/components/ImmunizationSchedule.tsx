@@ -1,40 +1,32 @@
 import { useMemo } from "react";
 import { useVaccineTypes } from "../api/masterQueries";
-import { usePatient, usePatientImmunizations } from "../api/queries";
+import { usePatient } from "../api/queries";
 import { immunizationDay, immunizationSchedule, type ImmunizationRecord } from "../fhir/immunizationHelpers";
 import { today } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
-import { Modal } from "./Modal";
-import { TruncatedNotice } from "./TruncatedNotice";
 
 // 接種スケジュール表(月齢 × 種類。docs/immunization-design.md §5.6)。種類マスタの標準の接種時期を塗り、
-// 打った接種をその月齢の帯に置く。
+// 打った接種をその月齢の帯に置く。プロファイルの「予防接種歴」区画に、接種歴の表と並べて出す。
 
 function doseLabel(record: ImmunizationRecord, seasonal: boolean): string {
   return seasonal || record.doseNumber === null ? "済" : `${record.doseNumber}`;
 }
 
-export function ImmunizationScheduleModal({ patientId, onClose }: { patientId: string; onClose: () => void }) {
+export function ImmunizationSchedule({ patientId, records }: { patientId: string; records: ImmunizationRecord[] }) {
   const patient = usePatient(patientId);
-  const history = usePatientImmunizations(patientId);
   const types = useVaccineTypes();
   const birthDate = patient.data?.data?.birthDate;
-  const schedule = useMemo(
-    () => immunizationSchedule(history.data?.items ?? [], types, birthDate, today()),
-    [history.data, types, birthDate],
-  );
+  const schedule = useMemo(() => immunizationSchedule(records, types, birthDate, today()), [records, types, birthDate]);
 
   return (
-    <Modal title="接種スケジュール" onClose={onClose} className="modal--wide">
-      <ErrorBanner error={patient.error ?? history.error} />
-      <TruncatedNotice show={history.data?.truncated} />
-      {patient.isPending || history.isPending ? (
+    <div className="immunization-schedule__block">
+      <h4 className="immunization-schedule__title">接種スケジュール</h4>
+      <ErrorBanner error={patient.error} />
+      {patient.isPending ? (
         <p>読み込み中...</p>
       ) : !birthDate ? (
         <p className="patient-table__empty">生年月日が登録されていないため表示できません。</p>
-      ) : schedule.rows.length === 0 ? (
-        <p className="patient-table__empty">予防接種の記録がありません。</p>
-      ) : (
+      ) : schedule.rows.length === 0 ? null : (
         <>
           <div className="immunization-schedule__wrap">
             <table className="lab-worklist immunization-schedule">
@@ -81,6 +73,6 @@ export function ImmunizationScheduleModal({ patientId, onClose }: { patientId: s
           )}
         </>
       )}
-    </Modal>
+    </div>
   );
 }
