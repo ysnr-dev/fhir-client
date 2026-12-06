@@ -150,6 +150,13 @@ export function radIrradiationRecordUrl(date: string): string {
   return `${RAD_IRRADIATION_RECORD_PATH}?date=${encodeURIComponent(date)}`;
 }
 
+/** 患者 1 人の予防接種の記録を紙に出す画面(pages/ImmunizationRecordPrintPage)。 */
+export const IMMUNIZATION_RECORD_PRINT_PATH = "/immunization-record";
+
+export function immunizationRecordPrintUrl(patientId: string): string {
+  return `${IMMUNIZATION_RECORD_PRINT_PATH}/${encodeURIComponent(patientId)}`;
+}
+
 /** 外注伝票を紙に出す画面(pages/LabOutsourceSlipPage)。外注先 1 つ・提出日 1 日ぶん。 */
 export const LAB_OUTSOURCE_SLIP_PATH = "/lab-outsource-slip";
 

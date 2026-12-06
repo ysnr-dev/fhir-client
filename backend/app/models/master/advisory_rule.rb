@@ -8,12 +8,12 @@ module Master
     # 施設の規則に付けられる重さ。止める(block)は付けさせない(式の誤りで登録が止まらないように)。
     SEVERITIES = %w[info warning].freeze
 
-    # 規則を出す場所。正はフロントエンドの frontend/src/fhir/advisoryRuleHelpers.ts の
-    # ADVISORY_RULE_CONTEXTS で、ここは打ち間違いを弾くための写し。場所を増やすときは両方に足す。
+    # 規則を出す場所。正はフロントエンドの frontend/src/fhir/advisoryHelpers.ts の
+    # ADVISORY_CONTEXTS で、ここは打ち間違いを弾くための写し。場所を増やすときは両方に足す。
     CONTEXTS = %w[
       patient-view prescription injection rad-order radiotherapy physio endoscopy meal-order
       transfusion-order transfusion-dispense transfusion-perform autologous-collection medical-management
-      regimen-apply regimen-cycle
+      regimen-apply regimen-cycle immunization
     ].freeze
 
     # 定期項目の最終実施日を引くリソース。lab は Observation(結果項目コード)、procedure は Procedure、

@@ -26,6 +26,7 @@ export const ADVISORY_CONTEXTS = [
   "medical-management",
   "regimen-apply",
   "regimen-cycle",
+  "immunization",
 ] as const;
 export type AdvisoryContext = (typeof ADVISORY_CONTEXTS)[number];
 
@@ -45,6 +46,7 @@ export const ADVISORY_CONTEXT_LABELS: Record<AdvisoryContext, string> = {
   "medical-management": "指導・管理料",
   "regimen-apply": "レジメンの適用",
   "regimen-cycle": "レジメンのクール登録",
+  immunization: "予防接種",
 };
 
 export const ADVISORY_SEVERITIES = ["info", "warning", "block"] as const;
@@ -117,6 +119,7 @@ export const ADVISORY_KINDS = [
   "autologous-mismatch",
   "autologous-expiry",
   "autologous-hb",
+  "immunization-live-interval",
   "cds-critical",
   "cds-warning",
   "cds-info",
@@ -183,6 +186,7 @@ export const ADVISORY_KIND_DEFS: Record<AdvisoryKind, AdvisoryKindDef> = {
   "autologous-mismatch": { label: "自己血: 本人の血かの確認", group: "輸血", defaultSeverity: "warning" },
   "autologous-expiry": { label: "自己血: 有効期限", group: "輸血", defaultSeverity: "warning" },
   "autologous-hb": { label: "自己血: 採血前の Hb", group: "輸血", defaultSeverity: "warning" },
+  "immunization-live-interval": { label: "予防接種: 注射の生ワクチンの間隔", group: "薬剤", defaultSeverity: "warning" },
   "cds-critical": { label: "判断支援(重要)", group: "外部", defaultSeverity: "warning" },
   "cds-warning": { label: "判断支援(注意)", group: "外部", defaultSeverity: "info" },
   "cds-info": { label: "判断支援(情報)", group: "外部", defaultSeverity: "info" },

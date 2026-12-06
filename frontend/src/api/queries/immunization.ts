@@ -1,5 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { parseImmunization, type ImmunizationRecord } from "../../fhir/immunizationHelpers";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  immunizationListRows,
+  parseImmunization,
+  type ImmunizationListRow,
+  type ImmunizationRecord,
+} from "../../fhir/immunizationHelpers";
 import { deleteResource, postBundle, readResource } from "../fhirClient";
 import { searchAllPages, type PagedItems } from "./core";
 
@@ -28,6 +33,32 @@ export function usePatientImmunizations(patientId: string | undefined) {
       };
     },
     enabled: Boolean(patientId),
+  });
+}
+
+/**
+ * 期間に打った(または見合わせた)接種の一覧。患者をまたいで読み、接種者一覧とワクチン別の本数に使う。
+ * 転記は接種日が過去なので、期間に入るものだけが混ざる。
+ */
+export function useImmunizationList(from: string, to: string) {
+  return useQuery({
+    queryKey: ["Immunization", "list", from, to],
+    queryFn: async (): Promise<PagedItems<ImmunizationListRow>> => {
+      const params = new URLSearchParams();
+      params.append("date", `ge${from}`);
+      params.append("date", `le${to}`);
+      params.set("status", "completed,not-done");
+      params.set("_include", "Immunization:patient");
+      params.set("_sort", "date");
+      const { matches, bundles, truncated } = await searchAllPages<fhir4.Immunization>("Immunization", params, {
+        page: 500,
+        maxPages: 4,
+        strict: true,
+      });
+      return { items: immunizationListRows(matches, bundles), truncated };
+    },
+    enabled: Boolean(from && to && from <= to),
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -98,6 +98,7 @@ interface Advisory {
 | `transplant-blood-type` | 移植後の血液型 | 輸血 | info | `transplantAdvisory` |
 | `autologous-mismatch` / `autologous-expiry` | 自己血: 本人の血かの確認 / 有効期限 | 輸血 | warning | `dispenseAdvisories` / `autologousExpiryAdvisory` / `firstCollectionExpiryAdvisory`(採血予定) |
 | `autologous-hb` | 自己血: 採血前の Hb | 輸血 | warning | `autologousHbAdvisory`(採血入力。施設設定 `transfusion.autologous_hb_min`) |
+| `immunization-live-interval` | 予防接種: 注射の生ワクチンの間隔 | 薬剤 | warning | `liveIntervalAdvisories`(予防接種の登録・編集。`docs/immunization-design.md` §5.2) |
 | `cds-critical` / `cds-warning` / `cds-info` | 判断支援(重要 / 注意 / 情報) | 外部 | warning / info / info | `cdsCardAdvisories` |
 | `facility-rule` | 施設の規則 | 施設 | warning | `evaluateAdvisoryRules`(§2.9。規則ごとの重さはマスタ) |
 
@@ -134,7 +135,7 @@ interface Advisory {
 - **［設計］** `enabled = false`(オーダーセットの内容入力など患者が決まらない画面)では警告を出さず、何も送らない。
 - 入口の `context`(台帳の列。一覧と表示名は `ADVISORY_CONTEXTS` / `ADVISORY_CONTEXT_LABELS`): `prescription` / `injection` / `rad-order` / `radiotherapy` /
   `physio` / `endoscopy` / `meal-order` / `transfusion-order` / `transfusion-dispense` / `transfusion-perform` / `autologous-collection` /
-  `medical-management` / `regimen-apply` / `regimen-cycle`、およびカルテを開いたときの `patient-view`(§2.9。確認は無く発火だけ)。
+  `medical-management` / `regimen-apply` / `regimen-cycle` / `immunization`、およびカルテを開いたときの `patient-view`(§2.9。確認は無く発火だけ)。
   処方の order-select のカード(登録を止めない、閉じたときに記録)は `PrescriptionOrderSelectCards` が自前の `session_id` で送る。
 
 ### 2.6 登録前の確認(`components/AdvisoryConfirmModal.tsx`)

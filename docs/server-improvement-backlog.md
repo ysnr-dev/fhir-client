@@ -593,6 +593,7 @@ lenient の検索(感染症)は条件が黙殺されて検体検査の結果が�
 - **`Immunization`**(§5.5、中)— **上流は実装済み**(`config/routes.rb`。Device / RelatedPerson / Group も同時に入っている)。client は予防接種の記録で使用(2026-12-06)。削除の来歴のため `Provenance.target` の対象に `Immunization` を追加済み(同日。本番は fhir-server を先に)。Health Maintenance の入力源。
   設計は `docs/immunization-design.md`(2026-12-06)。第 1 段階は上流の変更なし。足したいもの: 接種者・場所で絞る `performer`・`location` の検索(同 §5-4、任意)、
   副反応疑い報告のための `Observation.part-of` の対象への Immunization の追加(同 §6、第 3 段階の前提)。
+  次回接種予定日(拡張 `JP_Immunization_DueDateOfNextDose` の `valueDate`)の日付検索(同 §5.7「残り」。次回予定を過ぎた患者を患者をまたいで引くホームのカードの前提)。
 - **Subscriptions Backport IG 1.1**(§5.5、中〜低): SubscriptionTopic(Task の作成・更新、パニック値の Observation)と rest-hook / websocket 通知。
   ベル・病棟一覧のポーリングを置き換える。規格の普及が萌芽期なので急がない。
 - **`Patient/$summary`(IPS IG 2.0.1)**(§5.5、低〜中): 電子カルテ情報共有サービス(JP-CLINS)の文書生成の後に、その派生として扱う。

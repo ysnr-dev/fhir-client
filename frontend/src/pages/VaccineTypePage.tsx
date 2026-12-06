@@ -16,13 +16,15 @@ export function VaccineTypePage() {
       title="ワクチン種類マスタ"
       itemLabel="種類"
       hooks={vaccineTypeHooks}
-      defaults={{ program: null, route: null, dose_ml: null, doses: null, seasonal: false }}
+      defaults={{ program: null, route: null, dose_ml: null, doses: null, seasonal: false, interval_days: null, live: false }}
       fields={[
         { key: "program", label: "接種区分", type: "select", options: VACCINE_PROGRAM_OPTIONS, optional: true, column: true, compact: true },
         { key: "route", label: "経路", type: "select", options: VACCINE_ROUTE_OPTIONS, optional: true, column: true, compact: true },
         { key: "dose_ml", label: "接種量(mL)", type: "text", column: true, compact: true },
         { key: "doses", label: "標準回数", type: "text", column: true, compact: true },
+        { key: "interval_days", label: "間隔(日)", type: "text", column: true, compact: true },
         { key: "seasonal", label: "毎年接種", type: "checkbox", column: true, compact: true },
+        { key: "live", label: "注射生ワクチン", type: "checkbox", column: true, compact: true },
       ]}
       rowAction={{
         label: "製品",

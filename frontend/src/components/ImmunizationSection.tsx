@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useVaccineTypes } from "../api/masterQueries";
 import { usePatientImmunizations } from "../api/queries";
+import { immunizationRecordPrintUrl } from "../api/reportsClient";
 import {
   immunizationDay,
   immunizationHistoryRows,
@@ -54,6 +55,9 @@ export function ImmunizationSection({
     <section className="karte-profile__section">
       <div className="karte-tabpanel__header">
         <h3>予防接種歴</h3>
+        <a className="button" href={immunizationRecordPrintUrl(patientId)} target="_blank" rel="noopener">
+          印刷
+        </a>
       </div>
 
       <ErrorBanner error={error} />

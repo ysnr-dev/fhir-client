@@ -92,7 +92,7 @@ function LotSearchTab() {
         <LotRecordTable
           rows={rows}
           loading={search.isFetching}
-          emptyLabel="該当する投与がありません"
+          emptyLabel="該当する投与・接種がありません"
         />
       )}
     </>
@@ -170,7 +170,7 @@ function LotRecordTable({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.administration.id}>
+            <tr key={row.key}>
               <td className="lot-management__nowrap">{row.performedAt}</td>
               <td className="lot-management__nowrap">{row.patientNumber || "-"}</td>
               <td className="lot-management__nowrap">{row.patientName || "-"}</td>
@@ -214,6 +214,7 @@ function LotEntryModal({ row, onClose }: { row: LotRecordRow; onClose: () => voi
     e.preventDefault();
     const lot = normalizeLotNumber(lotNumber);
     if (!lot) return;
+    if (!row.administration) return;
     register.mutate({ administration: row.administration, lotNumber: lot }, { onSuccess: onClose });
   }
 

@@ -1655,7 +1655,7 @@ simple_csv_masters = [
   [Master::AdvisoryOverrideReason, "advisory_override_reasons.csv", %w[name]],
   [Master::PharmacistInterventionType, "pharmacist_intervention_types.csv", %w[name]],
   [Master::LineDrainType, "line_drain_types.csv", %w[name kind warn_days]],
-  [Master::VaccineType, "vaccine_types.csv", %w[name program route seasonal]]
+  [Master::VaccineType, "vaccine_types.csv", %w[name program route seasonal live]]
 ]
 simple_csv_masters.each do |model, file, columns|
   path = Rails.root.join("db/seed_data", file)

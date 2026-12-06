@@ -27,6 +27,10 @@ export interface VaccineType extends SimpleMasterRow {
   doses: number | null;
   /** 年ごとに打つ種類(接種回数を通し番号にしない)。 */
   seasonal: boolean;
+  /** 次の接種までの標準の間隔(日)。次回接種予定日の初期値に使う。 */
+  interval_days: number | null;
+  /** 注射の生ワクチン(次の注射の生ワクチンまで 27 日以上あける確認の対象)。 */
+  live: boolean;
   products: VaccineProduct[];
 }
 

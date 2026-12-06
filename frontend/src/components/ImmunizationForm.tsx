@@ -177,7 +177,12 @@ export function ImmunizationForm({
                   value={row.typeCode}
                   onChange={(e) =>
                     updateRow(row.key, (current) =>
-                      rowWithType(current, types.find((t) => t.code === e.target.value), history),
+                      rowWithType(
+                        current,
+                        types.find((t) => t.code === e.target.value),
+                        history,
+                        values.transcribed ? undefined : values.occurredAt.slice(0, 10),
+                      ),
                     )
                   }
                 >

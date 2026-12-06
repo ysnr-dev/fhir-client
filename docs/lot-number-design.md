@@ -110,6 +110,8 @@
 - **ロット検索**:`MedicationAdministration?lot-number=…`(前方一致。「完全一致」で `:exact`)に
   `_include=…:subject` と `_include=…:part-of` を添え、実施日時・患者・種別(ハブの Procedure の
   order-type)・薬・量・ロットを並べる。CSV(BOM 付き UTF-8)で出せる。輸血の製剤番号も同じ検索で引ける。
+  予防接種の記録も同時に `Immunization?lot-number=…&status=completed`(`_include=Immunization:patient`)で引き、
+  種別「予防接種」の行として新しい順に混ぜる(`docs/immunization-design.md` §5.5)。
 - **ロット未入力**:期間(既定は直近 30 日)の実施記録(注射・処置・手術・内視鏡・放射線のハブ Procedure)を
   `_revinclude=MedicationAdministration:part-of` で薬ごと引き、ロットの無い投与を薬剤付加情報に照会して
   ロット管理の薬だけ残す。行の「ロット入力」で、読んだ版に拡張だけを足して PUT する(版違いは 412)。

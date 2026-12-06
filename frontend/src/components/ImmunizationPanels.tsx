@@ -8,6 +8,7 @@ import {
   usePatientImmunizations,
   useSaveImmunization,
 } from "../api/queries";
+import type { VaccineType } from "../api/masterClient";
 import { useVaccineTypes } from "../api/masterQueries";
 import { FhirError } from "../api/fhirClient";
 import {
@@ -15,16 +16,21 @@ import {
   buildImmunizationUpdateBundle,
   emptyImmunizationForm,
   formValuesOf,
+  liveIntervalAdvisories,
+  liveIntervalConflicts,
   validateImmunization,
   type ImmunizationFormValues,
   type ImmunizationRecord,
 } from "../fhir/immunizationHelpers";
 import { isPatientMismatch } from "../fhir/patientHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
+import { useAdvisorySession } from "../hooks/useAdvisorySession";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { useValidationError } from "../hooks/useValidationError";
 import { nowDateTimeInput, nowFhirDateTime, toDateTimeInputValue } from "../lib/dates";
+import { AdvisoryConfirmModal } from "./AdvisoryConfirmModal";
+import { AdvisoryNotice } from "./AdvisoryNotice";
 import { ErrorBanner } from "./ErrorBanner";
 import { ImmunizationForm } from "./ImmunizationForm";
 
@@ -60,6 +66,45 @@ function useImmunizationStaff() {
   };
 }
 
+// 注射の生ワクチンの間隔の確認(docs/immunization-design.md §5.2)。警告の共通の器に載せ、
+// 確認の警告が残っていれば理由を入れるモーダルを挟んでから保存する。
+function useLiveIntervalGate(values: ImmunizationFormValues, types: VaccineType[], records: ImmunizationRecord[]) {
+  const input = useMemo(
+    () => liveIntervalAdvisories(liveIntervalConflicts(values, types, records)),
+    [values, types, records],
+  );
+  const session = useAdvisorySession(input, "immunization");
+  const [confirmSubmit, setConfirmSubmit] = useState<(() => void) | null>(null);
+
+  /** 止める警告があれば文言を返す。無ければ submit を(必要なら確認のあとで)呼んで null を返す。 */
+  function guard(submit: () => void): string | null {
+    if (session.blocked.length > 0) return session.blocked.map((a) => a.message).join(" / ");
+    if (session.pending.length > 0) {
+      setConfirmSubmit(() => submit);
+      return null;
+    }
+    session.confirm([]);
+    submit();
+    return null;
+  }
+
+  const notice = <AdvisoryNotice advisories={session.advisories} />;
+  const modal = (submitting: boolean) =>
+    confirmSubmit && (
+      <AdvisoryConfirmModal
+        advisories={session.pending}
+        submitting={submitting}
+        onConfirm={(overrides) => {
+          session.confirm(overrides);
+          setConfirmSubmit(null);
+          confirmSubmit();
+        }}
+        onCancel={() => setConfirmSubmit(null)}
+      />
+    );
+  return { guard, notice, modal };
+}
+
 export function ImmunizationCreatePanel({ patientId, onSaved }: { patientId: string; onSaved: () => void }) {
   const enterer = useOrderEnterer();
   const [entered, setValues] = useState<ImmunizationFormValues>(() => ({
@@ -80,6 +125,8 @@ export function ImmunizationCreatePanel({ patientId, onSaved }: { patientId: str
   const orderContext = useOrderContext();
   const admission = usePatientAdmission(patientId);
   const save = useSaveImmunization();
+  const records = history.data?.items ?? NO_HISTORY;
+  const gate = useLiveIntervalGate(values, types, records);
 
   function handleSubmit() {
     const error = validateImmunization(values);
@@ -87,15 +134,18 @@ export function ImmunizationCreatePanel({ patientId, onSaved }: { patientId: str
     const missing = rowTypes.some((t) => !t);
     setValidationError(error ?? (missing ? "種類を選んでください" : null));
     if (error || missing) return;
-    save.mutate(
-      buildImmunizationCreateBundle(values, rowTypes as NonNullable<(typeof rowTypes)[number]>[], {
-        patientId,
-        department: orderContext,
-        encounterId: admission.data?.encounter?.id,
-        recorded: nowFhirDateTime(),
-      }),
-      { onSuccess: onSaved },
+    const blocked = gate.guard(() =>
+      save.mutate(
+        buildImmunizationCreateBundle(values, rowTypes as NonNullable<(typeof rowTypes)[number]>[], {
+          patientId,
+          department: orderContext,
+          encounterId: admission.data?.encounter?.id,
+          recorded: nowFhirDateTime(),
+        }),
+        { onSuccess: onSaved },
+      ),
     );
+    if (blocked) setValidationError(blocked);
   }
 
   return (
@@ -104,18 +154,20 @@ export function ImmunizationCreatePanel({ patientId, onSaved }: { patientId: str
       <ErrorBanner error={staff.error} />
       <ErrorBanner error={history.error} />
       <ValidationBanner message={validationError} errorRef={errorRef} />
+      {gate.notice}
       <ImmunizationForm
         values={values}
         onChange={setValues}
         types={types}
         performers={staff.performers}
         screeners={staff.screeners}
-        history={history.data?.items ?? NO_HISTORY}
+        history={records}
         multiple
         onSubmit={handleSubmit}
         submitLabel="登録"
         submitting={save.isPending || admission.isPending}
       />
+      {gate.modal(save.isPending)}
     </>
   );
 }
@@ -161,6 +213,11 @@ function EditForm({ patientId, record, onSaved }: { patientId: string; record: I
   const staff = useImmunizationStaff();
   const history = usePatientImmunizations(patientId);
   const save = useSaveImmunization();
+  const others = useMemo(
+    () => (history.data?.items ?? NO_HISTORY).filter((r) => r.id !== record.id),
+    [history.data, record.id],
+  );
+  const gate = useLiveIntervalGate(values, types, others);
 
   function handleSubmit() {
     const error = validateImmunization(values);
@@ -179,18 +236,23 @@ function EditForm({ patientId, record, onSaved }: { patientId: string; record: I
             dose_ml: null,
             doses: null,
             seasonal: false,
+            interval_days: null,
+            live: false,
             products: [],
           }
         : undefined);
     setValidationError(error ?? (type ? null : "種類を選んでください"));
     if (error || !type) return;
     setConflict(false);
-    save.mutate(buildImmunizationUpdateBundle(values, type, record), {
-      onSuccess: onSaved,
-      onError: (err) => {
-        if (err instanceof FhirError && err.status === 412) setConflict(true);
-      },
-    });
+    const blocked = gate.guard(() =>
+      save.mutate(buildImmunizationUpdateBundle(values, type, record), {
+        onSuccess: onSaved,
+        onError: (err) => {
+          if (err instanceof FhirError && err.status === 412) setConflict(true);
+        },
+      }),
+    );
+    if (blocked) setValidationError(blocked);
   }
 
   return (
@@ -206,18 +268,20 @@ function EditForm({ patientId, record, onSaved }: { patientId: string; record: I
       )}
       <ErrorBanner error={staff.error} />
       <ValidationBanner message={validationError} errorRef={errorRef} />
+      {gate.notice}
       <ImmunizationForm
         values={values}
         onChange={setValues}
         types={types}
         performers={staff.performers}
         screeners={staff.screeners}
-        history={(history.data?.items ?? NO_HISTORY).filter((r) => r.id !== record.id)}
+        history={others}
         multiple={false}
         onSubmit={handleSubmit}
         submitLabel="更新"
         submitting={save.isPending}
       />
+      {gate.modal(save.isPending)}
     </>
   );
 }

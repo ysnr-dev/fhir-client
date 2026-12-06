@@ -1,8 +1,10 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LOT_RECORD_ORDER_TYPES,
+  immunizationLotRows,
   lotRecordRows,
   medicineCodeOf,
+  mergeLotRows,
   type LotRecordRow,
 } from "../../fhir/lotManagementHelpers";
 import { lotNumberOf, normalizeLotNumber, withLotNumber } from "../../fhir/lotNumberHelpers";
@@ -13,7 +15,8 @@ import { updateResource } from "../fhirClient";
 import { searchAllPages, type PagedItems } from "./core";
 
 // ロット管理(docs/lot-number-design.md)。ロットからの逆引きは上流の
-// MedicationAdministration?lot-number(薬剤と輸血の製剤番号の両方の拡張を索引)で引く。
+// MedicationAdministration?lot-number(薬剤と輸血の製剤番号の両方の拡張を索引)と、
+// 予防接種の Immunization?lot-number で引く。
 
 const LOT_MANAGEMENT_KEY = "lot-management";
 const LOT_PAGE = 500;
@@ -24,12 +27,22 @@ async function fetchLotRecords(lotNumber: string, exact: boolean): Promise<Paged
   params.set(exact ? "lot-number:exact" : "lot-number", lotNumber);
   params.append("_include", "MedicationAdministration:subject");
   params.append("_include", "MedicationAdministration:part-of");
-  const { matches, bundles, truncated } = await searchAllPages<fhir4.MedicationAdministration>(
-    "MedicationAdministration",
-    params,
-    { page: LOT_PAGE, maxPages: LOT_MAX_PAGES },
-  );
-  return { items: lotRecordRows(matches, bundles), truncated };
+  const vaccineParams = new URLSearchParams();
+  vaccineParams.set(exact ? "lot-number:exact" : "lot-number", lotNumber);
+  vaccineParams.set("status", "completed");
+  vaccineParams.set("_include", "Immunization:patient");
+  const paging = { page: LOT_PAGE, maxPages: LOT_MAX_PAGES };
+  const [administrations, immunizations] = await Promise.all([
+    searchAllPages<fhir4.MedicationAdministration>("MedicationAdministration", params, paging),
+    searchAllPages<fhir4.Immunization>("Immunization", vaccineParams, paging),
+  ]);
+  return {
+    items: mergeLotRows(
+      lotRecordRows(administrations.matches, administrations.bundles),
+      immunizationLotRows(immunizations.matches, immunizations.bundles),
+    ),
+    truncated: administrations.truncated || immunizations.truncated,
+  };
 }
 
 /** ロット番号(前方一致、exact で完全一致)で投与と患者を引く。 */

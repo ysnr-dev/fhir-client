@@ -1,8 +1,18 @@
 import type { VaccineProduct, VaccineProgram, VaccineType } from "../api/masterClient/vaccine";
-import { isDateOnly, localDay, toFhirDateTime } from "../lib/dates";
+import { csvBlob } from "../lib/csv";
+import { addDays, dateTimeLabel, diffDays, isDateOnly, localDay, toFhirDateTime } from "../lib/dates";
+import { advisoryKey, severityOf, type Advisory } from "./advisoryHelpers";
 import { ROUTE_SYSTEM, SITE_OPTIONS } from "./injectionHelpers";
 import { departmentExtension, type DepartmentRef } from "./orderHeader";
-import { displayOf, transactionBundle, withVersionLock, type CodeOption } from "./shared";
+import { displayName, patientNumberOf } from "./patientHelpers";
+import {
+  displayOf,
+  referenceIdOfType,
+  resourcesOfType,
+  transactionBundle,
+  withVersionLock,
+  type CodeOption,
+} from "./shared";
 
 // 予防接種の記録(docs/immunization-design.md)。
 //
@@ -227,16 +237,22 @@ export function rowWithType(
   row: ImmunizationRowValues,
   type: VaccineType | undefined,
   records: ImmunizationRecord[],
+  /** 接種日。次回接種予定日の初期値に使う(転記では渡さない)。 */
+  day?: string,
 ): ImmunizationRowValues {
   const cleared = { ...row, typeCode: type?.code ?? "", productId: "", productCode: "", productName: "", manufacturer: "" };
   if (!type) return cleared;
   const products = type.products.filter((p) => p.enabled);
+  const doseNumber = nextDoseNumber(records, type);
+  // 標準の回数を打ち終える回には次回を入れない。年ごとの種類・回数を決めていない種類は毎回入れる。
+  const hasNext = type.seasonal || type.doses === null || Number(doseNumber) < type.doses;
   const withDefaults = {
     ...cleared,
     program: type.program ?? "",
     routeCode: type.route ?? "",
     doseMl: type.dose_ml !== null ? String(type.dose_ml) : "",
-    doseNumber: nextDoseNumber(records, type),
+    doseNumber,
+    nextDue: day && type.interval_days && hasNext ? addDays(day, type.interval_days) : "",
   };
   return products.length === 1 ? rowWithProduct(withDefaults, products[0]) : withDefaults;
 }
@@ -249,6 +265,64 @@ export function rowWithProduct(row: ImmunizationRowValues, product: VaccineProdu
     productName: product?.name ?? "",
     manufacturer: product?.manufacturer ?? "",
   };
+}
+
+/** 注射の生ワクチン同士であける日数(接種した日の翌日から数えて 27 日以上 = 日付の差が 28 日以上)。 */
+export const LIVE_VACCINE_MIN_GAP_DAYS = 28;
+
+export interface LiveIntervalConflict {
+  /** 入力中の行の種類。 */
+  typeName: string;
+  /** 近すぎる接種記録の種類と接種日。 */
+  otherTypeName: string;
+  otherDay: string;
+  /** 接種できるようになる日(入力中の接種が後のとき)。前の日付への登録なら空。 */
+  allowedFrom: string;
+}
+
+/**
+ * 入力中の注射の生ワクチンと、患者の別の日の注射の生ワクチンの接種が近すぎる組。
+ * 同じ日の同時接種は対象外。records は接種済みの記録(編集中の 1 件は除いて渡す)。
+ */
+export function liveIntervalConflicts(
+  values: ImmunizationFormValues,
+  types: VaccineType[],
+  records: ImmunizationRecord[],
+): LiveIntervalConflict[] {
+  const day = values.occurredAt.slice(0, 10);
+  if (!day) return [];
+  const liveCodes = new Set(types.filter((t) => t.live).map((t) => t.code));
+  const conflicts: LiveIntervalConflict[] = [];
+  for (const row of values.rows) {
+    if (row.notDone || !liveCodes.has(row.typeCode)) continue;
+    const typeName = types.find((t) => t.code === row.typeCode)?.name ?? row.typeCode;
+    for (const record of records) {
+      if (record.status !== "completed" || !liveCodes.has(record.typeCode)) continue;
+      // 年・年月だけの転記は日が分からないので比べない。
+      if (record.occurredAt.length < 10) continue;
+      const otherDay = immunizationDay(record);
+      if (otherDay === day) continue;
+      if (Math.abs(diffDays(otherDay, day)) >= LIVE_VACCINE_MIN_GAP_DAYS) continue;
+      conflicts.push({
+        typeName,
+        otherTypeName: record.typeName,
+        otherDay,
+        allowedFrom: otherDay < day ? addDays(otherDay, LIVE_VACCINE_MIN_GAP_DAYS) : "",
+      });
+    }
+  }
+  return conflicts;
+}
+
+/** 生ワクチンの間隔の確認を警告の共通の器に載せる形(docs/advisory-design.md §2.1)。 */
+export function liveIntervalAdvisories(conflicts: LiveIntervalConflict[]): Advisory[] {
+  return conflicts.map((conflict) => ({
+    key: advisoryKey("immunization-live-interval", conflict.typeName, conflict.otherTypeName, conflict.otherDay),
+    kind: "immunization-live-interval",
+    severity: severityOf("immunization-live-interval", true),
+    message: `${conflict.typeName}: ${conflict.otherDay} の ${conflict.otherTypeName} から 27 日以上あいていません`,
+    ...(conflict.allowedFrom ? { detail: `${conflict.allowedFrom} から接種できます` } : {}),
+  }));
 }
 
 export function validateImmunization(values: ImmunizationFormValues): string | null {
@@ -516,4 +590,103 @@ export function immunizationHistoryRows(records: ImmunizationRecord[], types: Va
       },
     ];
   });
+}
+
+// ---- 接種者一覧(期間の接種を患者をまたいで並べる。docs/immunization-design.md §5.4) ----
+
+export interface ImmunizationListRow {
+  record: ImmunizationRecord;
+  patientId: string;
+  patientNumber: string;
+  patientName: string;
+}
+
+/** 検索の応答(接種記録と _include の患者)から一覧の行を作る。接種日時の古い順。 */
+export function immunizationListRows(immunizations: fhir4.Immunization[], bundles: fhir4.Bundle[]): ImmunizationListRow[] {
+  const patients = new Map(
+    bundles.flatMap((b) => resourcesOfType<fhir4.Patient>(b, "Patient")).map((p) => [p.id ?? "", p]),
+  );
+  return immunizations
+    .flatMap((immunization) => {
+      const record = parseImmunization(immunization);
+      if (!record) return [];
+      const patientId = referenceIdOfType(immunization.patient?.reference, "Patient");
+      const patient = patients.get(patientId);
+      return [
+        {
+          record,
+          patientId,
+          patientNumber: (patient && patientNumberOf(patient)) ?? "",
+          patientName: patient ? displayName(patient) : "",
+        },
+      ];
+    })
+    .sort((a, b) => a.record.occurredAt.localeCompare(b.record.occurredAt));
+}
+
+/** ワクチン(種類・製品・ロット)ごとの本数。 */
+export interface ImmunizationLotTotal {
+  key: string;
+  typeName: string;
+  productName: string;
+  lotNumber: string;
+  count: number;
+}
+
+/** 接種済みの行を種類・製品・ロットで数える。並びは種類マスタの順、その中は製品・ロットの順。 */
+export function immunizationLotTotals(rows: ImmunizationListRow[], types: VaccineType[]): ImmunizationLotTotal[] {
+  const order = new Map(types.map((t, index) => [t.code, index]));
+  const totals = new Map<string, ImmunizationLotTotal & { typeOrder: number }>();
+  for (const { record } of rows) {
+    if (record.status !== "completed") continue;
+    const key = [record.typeCode, record.productCode, record.productName, record.lotNumber].join("|");
+    const current = totals.get(key);
+    if (current) current.count += 1;
+    else {
+      totals.set(key, {
+        key,
+        typeName: record.typeName,
+        productName: record.productName,
+        lotNumber: record.lotNumber,
+        count: 1,
+        typeOrder: order.get(record.typeCode) ?? Number.MAX_SAFE_INTEGER,
+      });
+    }
+  }
+  return [...totals.values()].sort(
+    (a, b) =>
+      a.typeOrder - b.typeOrder ||
+      a.typeName.localeCompare(b.typeName, "ja") ||
+      a.productName.localeCompare(b.productName, "ja") ||
+      a.lotNumber.localeCompare(b.lotNumber),
+  );
+}
+
+/** 接種日時の表示(転記は日付だけ)。 */
+export function immunizationOccurredLabel(record: Pick<ImmunizationRecord, "occurredAt">): string {
+  return record.occurredAt.length > 10 ? dateTimeLabel(record.occurredAt) : record.occurredAt;
+}
+
+/** 一覧の CSV(BOM 付き UTF-8)。 */
+export function immunizationListCsv(rows: ImmunizationListRow[]): Blob {
+  const header = ["接種日時", "患者番号", "氏名", "種類", "回数", "製品", "製造販売業者", "ロット番号", "部位", "経路", "接種量(mL)", "接種者", "区分", "未接種の理由"];
+  return csvBlob(
+    header,
+    rows.map(({ record, patientNumber, patientName }) => [
+      immunizationOccurredLabel(record),
+      patientNumber,
+      patientName,
+      record.typeName,
+      record.doseNumber,
+      record.productName,
+      record.manufacturer,
+      record.lotNumber,
+      record.siteName,
+      record.routeName,
+      record.doseMl,
+      record.performer?.display ?? "",
+      record.status === "not-done" ? "未接種" : record.transcribed ? "転記" : "接種",
+      record.reason,
+    ]),
+  );
 }

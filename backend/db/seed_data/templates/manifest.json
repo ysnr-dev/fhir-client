@@ -6,6 +6,7 @@
     {"file": "plan-01.questionnaire.json"},
     {"file": "admission-plan-01.questionnaire.json", "tlf": "admission-plan-01.tlf", "mapping": "admission-plan-01.mapping.json"},
     {"file": "intake-general-01.questionnaire.json"},
+    {"file": "immunization-screening-01.questionnaire.json"},
     {"file": "consult-purpose-01.questionnaire.json"},
     {"file": "consult-purpose-radiotherapy-01.questionnaire.json"},
     {"file": "endoscopy-purpose-egd-01.questionnaire.json"},

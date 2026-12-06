@@ -48,6 +48,7 @@ import { PathwayPrintPage } from "./pages/PathwayPrintPage";
 import { LabOutsourcePage } from "./pages/LabOutsourcePage";
 import { LabOutsourceSlipPage } from "./pages/LabOutsourceSlipPage";
 import { RadIrradiationRecordPage } from "./pages/RadIrradiationRecordPage";
+import { ImmunizationRecordPrintPage } from "./pages/ImmunizationRecordPrintPage";
 import { PhysioWorklistPage } from "./pages/PhysioWorklistPage";
 import { PhysioExamTypePage } from "./pages/PhysioExamTypePage";
 import { PhysioItemPage } from "./pages/PhysioItemPage";
@@ -128,6 +129,7 @@ import { AstWorklistPage } from "./pages/AstWorklistPage";
 import { NursingAssignmentPage } from "./pages/NursingAssignmentPage";
 import { BedSchedulePage } from "./pages/BedSchedulePage";
 import { BedStatusPage } from "./pages/BedStatusPage";
+import { ImmunizationListPage } from "./pages/ImmunizationListPage";
 import { AdmissionDocumentsPage } from "./pages/AdmissionDocumentsPage";
 import { ResultFollowupPage } from "./pages/ResultFollowupPage";
 import { ReferralPage } from "./pages/ReferralPage";
@@ -205,6 +207,7 @@ import {
   LAB_OUTSOURCE_SLIP_PATH,
   PATHWAY_PRINT_PATH,
   RAD_IRRADIATION_RECORD_PATH,
+  IMMUNIZATION_RECORD_PRINT_PATH,
 } from "./api/reportsClient";
 import { InjectionPrintPage } from "./pages/InjectionPrintPage";
 import { InjectionWorklistPage } from "./pages/InjectionWorklistPage";
@@ -253,6 +256,7 @@ function App() {
     pathname.startsWith(PATHWAY_PRINT_PATH) ||
     pathname.startsWith(LAB_OUTSOURCE_SLIP_PATH) ||
     pathname.startsWith(RAD_IRRADIATION_RECORD_PATH) ||
+    pathname.startsWith(IMMUNIZATION_RECORD_PRINT_PATH) ||
     pathname.startsWith(DIALYSIS_CHART_PRINT_PATH) ||
     pathname.startsWith(ANESTHESIA_CHART_PRINT_PATH);
   // Web 問診の患者画面。ログインの外(AuthGate の外)で、トークンだけで開く。
@@ -416,6 +420,7 @@ function App() {
           <Route path="/lab-outsource" element={<LabOutsourcePage />} />
           <Route path={LAB_OUTSOURCE_SLIP_PATH} element={<LabOutsourceSlipPage />} />
           <Route path={RAD_IRRADIATION_RECORD_PATH} element={<RadIrradiationRecordPage />} />
+          <Route path={`${IMMUNIZATION_RECORD_PRINT_PATH}/:patientId`} element={<ImmunizationRecordPrintPage />} />
           <Route path="/lab-result-imports" element={<LabResultImportPage />} />
           <Route path="/lab-result-imports/:id" element={<LabResultImportDetailPage />} />
           <Route path="/micro-worklist" element={<MicroWorklistPage />} />
@@ -466,6 +471,7 @@ function App() {
           <Route path="/nursing-assignments" element={<NursingAssignmentPage />} />
           <Route path="/bed-schedule" element={<BedSchedulePage />} />
           <Route path="/bed-status" element={<BedStatusPage />} />
+          <Route path="/immunization-list" element={<ImmunizationListPage />} />
           <Route path="/admission-documents" element={<AdmissionDocumentsPage />} />
           <Route path="/result-followup" element={<ResultFollowupPage />} />
           <Route path="/referrals" element={<ReferralPage />} />

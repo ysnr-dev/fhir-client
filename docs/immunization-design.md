@@ -1,6 +1,6 @@
 # 予防接種の記録(接種歴・ワクチン種類マスタ)の設計
 
-`docs/functional-gap-backlog.md` §5.2 #18・§5.5「予防接種」。**状態: 第 1 段階(§2〜§4)を実装済み(2026-12-06)。第 2・第 3 段階は未実装。**
+`docs/functional-gap-backlog.md` §5.2 #18・§5.5「予防接種」。**状態: 第 1 段階(§2〜§4)と第 2 段階の一部(§5.7 の表)を実装済み(2026-12-06)。第 3 段階は未実装。**
 自院で打ったワクチンと、母子健康手帳・他院の記録から写した接種歴を 1 件ずつ `Immunization` で持ち、プロファイルタブに接種歴を出す。
 定期検査・検診(`docs/advisory-design.md` §2.10)の「予防接種」の入力源になり、予防接種後の副反応疑い報告
 (`docs/functional-gap-backlog.md` §8 #3、`docs/safety-report-design.md` §7-3)の前提になる。
@@ -123,7 +123,7 @@ Immunization
 ### 3.1 ワクチン種類 `master_vaccine_types`
 
 - ［設計］単純マスタ(留置物の種別と同じ作り)。列は `code`(unique)・`name`・`program`(既定の接種区分。§2.1 の 4 値)・
-  `route`(既定の経路)・`dose_ml`(既定の接種量)・`doses`(標準の回数。null 可)・`seasonal`(年ごとに打つ)・
+  `route`(既定の経路)・`dose_ml`(既定の接種量)・`doses`(標準の回数。null 可)・`seasonal`(年ごとに打つ)・`interval_days`(次の接種までの標準の間隔)・`live`(注射の生ワクチン)・
   `enabled`・`display_order`。
 - ［設計］seed に同梱する種類(code / name):
   `bcg` BCG、`hepb` B 型肝炎、`rota` ロタウイルス、`hib` ヒブ、`pcv` 小児用肺炎球菌、`dpt-ipv-hib` 五種混合、`dpt-ipv` 四種混合、
@@ -198,6 +198,33 @@ Immunization
 5. **ロット管理からの逆引き**: ロット管理画面(`/lot-management`、`docs/lot-number-design.md`)の検索に `Immunization?lot-number=` を足す。
    ［事実］上流の検索は対応済み。
 6. **データ抽出の種別「予防接種」**、**小児の接種スケジュール表**(月齢 × 種類)、**ホームのカード**(次回接種予定を過ぎた患者)。
+
+### 5.7 第 2 段階の実装状況(2026-12-06)
+
+| 項目 | 状態 | 実装 |
+|---|---|---|
+| 1 予診票 | 一部 | 標準テンプレート `IMM_SCREEN_01`「予防接種予診票(一般)」(`immunization-screening-01`)。Web 問診の制約(質問はグループの中、はい/いいえは choice、初期値の変数なし)に合わせてある。接種記録との結び付き(`questionnaire-response-focus`)は未実装 |
+| 2 次回接種予定と間隔 | 実装 | 種類マスタの `interval_days` を次回接種予定日の初期値にする(`rowWithType`)。注射の生ワクチン(`live`)の間隔は警告の共通の器に載せる(下) |
+| 3 接種記録の帳票 | 実装 | 紙に出す別タブ `/immunization-record/:patientId`「予防接種記録」(`ImmunizationRecordPrintPage`)。プロファイルの「予防接種歴」の「印刷」から開く |
+| 4 接種者一覧 | 実装 | `/immunization-list`「予防接種一覧」(診療業務。`ImmunizationListPage`、`useImmunizationList`) |
+| 5 ロットからの逆引き | 実装 | ロット管理のロット検索に種別「予防接種」の行を混ぜる(`immunizationLotRows`) |
+| 6 データ抽出・小児の接種スケジュール表・ホームのカード | 未実装 | 下の「残り」 |
+
+- **次回接種予定日の初期値**: 種類を選んだとき、接種日 + `interval_days`。転記では入れない。標準の回数(`doses`)を打ち終える回には入れず、
+  年ごとの種類・回数を決めていない種類は毎回入れる。seed には間隔を入れていない(施設が決める)。
+- **生ワクチンの間隔**: 入力中の行が注射の生ワクチン(`live`)で、患者の別の日の注射の生ワクチンとの日付の差が 28 日未満
+  (27 日以上あいていない)とき、種別 `immunization-live-interval`(既定は確認)の警告を出す(`liveIntervalConflicts` → `liveIntervalAdvisories`、
+  入口の context は `immunization`)。同じ日の同時接種と、年・年月だけの転記は比べない。確認では理由を入れて登録でき、台帳に残る。
+  接種記録の Bundle はオーダーではないので、無視理由の Provenance は付かない(台帳だけ)。
+  ［要確認］`live` の seed(BCG・麻しん風しん混合・麻しん・風しん・水痘・おたふくかぜ・黄熱)と 27 日の規定は一般的な知識で入れた。
+  帯状疱疹は生ワクチンと組換えワクチンの製品があるので、種類の単位では印を付けていない。
+- **予防接種記録(紙)**: 接種済みを接種日の古い順に並べる。転記は出所を添え、未接種は載せない。読み切れないときは印刷させない。
+  自治体の接種済証の様式ではない(［要確認］様式)。
+- **予防接種一覧**: 期間(既定は今日)の `Immunization?date=ge..&date=le..&status=completed,not-done&_include=Immunization:patient` を
+  `searchAllPages` で読み、要約(接種の件数・接種者の人数・未接種の件数)、ワクチン別(種類・製品・ロットごとの本数)、接種者の一覧と CSV を出す。
+- **残り**: 予診票と接種記録の結び付き(カードから予診票を開く導線と、既定のテンプレートを決める施設設定)。データ抽出の種別「予防接種」
+  (期間の一覧と CSV は予防接種一覧で出せる)。ホームのカード(次回接種予定を過ぎた患者)は、次回接種予定日を上流で検索できないと
+  患者をまたいで引けない(`docs/server-improvement-backlog.md` に記録)。小児の接種スケジュール表は標準の接種時期の表が要る(［要確認］)。
 
 ## 6. 第 3 段階(予防接種後の副反応疑い報告)
 

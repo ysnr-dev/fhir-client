@@ -58,6 +58,8 @@ export const APP_MENU: AppMenuEntry[] = [
       { label: "通知", to: "/notifications" },
       // 検査レポートのフォロー推奨と、確認されないまま日数が経った検査結果(docs/result-followup-design.md)。
       { label: "検査結果フォロー", to: "/result-followup" },
+      // 期間に打った予防接種を患者をまたいで見る画面(ワクチン・ロットごとの本数)。
+      { label: "予防接種一覧", to: "/immunization-list" },
       // 研修医・学生の記録とオーダーのカウンターサイン(指導医向け。docs/countersign-design.md)。
       { label: "カルテ承認", to: "/countersigns" },
       // 下書きの診療記録・承認待ち・差戻し・作成待ちの文書・未確認の結果などを担当者 × 種別で数える

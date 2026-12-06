@@ -1,0 +1,592 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "url": "http://fhir-client.local/Questionnaire/immunization-screening-01",
+  "version": "1.0.0",
+  "name": "IMM_SCREEN_01",
+  "title": "予防接種予診票(一般)",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "予防接種の前に体調と既往を確かめる予診票の例(docs/immunization-design.md §5.1)。Web 問診でも答えられる形にしてある。定期接種の予診票はワクチン・自治体ごとに様式が決まっているので、実際に使う様式に合わせて項目を直すこと。",
+  "item": [
+    {
+      "linkId": "grp-today",
+      "type": "group",
+      "text": "今日の体調",
+      "item": [
+        {
+          "linkId": "vaccine",
+          "type": "string",
+          "text": "今日受ける予防接種"
+        },
+        {
+          "linkId": "temperature",
+          "type": "decimal",
+          "text": "体温(℃)"
+        },
+        {
+          "linkId": "unwell",
+          "type": "choice",
+          "text": "今日、体の具合が悪いところはありますか",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "はい"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "いいえ"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "unwell-detail",
+              "type": "group",
+              "text": "",
+              "enableWhen": [
+                {
+                  "question": "unwell",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "yes"
+                  }
+                }
+              ],
+              "item": [
+                {
+                  "linkId": "unwell-text",
+                  "type": "text",
+                  "text": "具合の悪いところ"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "recent-illness",
+          "type": "choice",
+          "text": "この 1 か月の間に病気にかかりましたか",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "はい"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "いいえ"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "recent-illness-detail",
+              "type": "group",
+              "text": "",
+              "enableWhen": [
+                {
+                  "question": "recent-illness",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "yes"
+                  }
+                }
+              ],
+              "item": [
+                {
+                  "linkId": "recent-illness-text",
+                  "type": "text",
+                  "text": "病名"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "recent-vaccine",
+          "type": "choice",
+          "text": "この 1 か月の間に予防接種を受けましたか",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "はい"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "いいえ"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "recent-vaccine-detail",
+              "type": "group",
+              "text": "",
+              "enableWhen": [
+                {
+                  "question": "recent-vaccine",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "yes"
+                  }
+                }
+              ],
+              "item": [
+                {
+                  "linkId": "recent-vaccine-text",
+                  "type": "text",
+                  "text": "予防接種の種類と受けた日"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-history",
+      "type": "group",
+      "text": "これまでの病気と予防接種",
+      "item": [
+        {
+          "linkId": "treatment",
+          "type": "choice",
+          "text": "治療中の病気や飲んでいる薬はありますか",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "はい"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "いいえ"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "treatment-detail",
+              "type": "group",
+              "text": "",
+              "enableWhen": [
+                {
+                  "question": "treatment",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "yes"
+                  }
+                }
+              ],
+              "item": [
+                {
+                  "linkId": "treatment-text",
+                  "type": "text",
+                  "text": "病名と薬の名前"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "reaction",
+          "type": "choice",
+          "text": "これまでに予防接種を受けて具合が悪くなったことはありますか",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "はい"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "いいえ"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "reaction-detail",
+              "type": "group",
+              "text": "",
+              "enableWhen": [
+                {
+                  "question": "reaction",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "yes"
+                  }
+                }
+              ],
+              "item": [
+                {
+                  "linkId": "reaction-text",
+                  "type": "text",
+                  "text": "予防接種の種類と症状"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "allergy",
+          "type": "choice",
+          "text": "薬や食べ物で発疹・じんましん・息苦しさが出たことはありますか",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "はい"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "いいえ"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "allergy-detail",
+              "type": "group",
+              "text": "",
+              "enableWhen": [
+                {
+                  "question": "allergy",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "yes"
+                  }
+                }
+              ],
+              "item": [
+                {
+                  "linkId": "allergy-text",
+                  "type": "text",
+                  "text": "原因と症状"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "seizure",
+          "type": "choice",
+          "text": "けいれん(ひきつけ)を起こしたことはありますか",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "はい"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "いいえ"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "seizure-detail",
+              "type": "group",
+              "text": "",
+              "enableWhen": [
+                {
+                  "question": "seizure",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "yes"
+                  }
+                }
+              ],
+              "item": [
+                {
+                  "linkId": "seizure-text",
+                  "type": "text",
+                  "text": "起こした時期と発熱の有無"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "immunity",
+          "type": "choice",
+          "text": "免疫の病気と言われたこと、または免疫を抑える治療を受けたことはありますか",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "はい"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "いいえ"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "immunity-detail",
+              "type": "group",
+              "text": "",
+              "enableWhen": [
+                {
+                  "question": "immunity",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "yes"
+                  }
+                }
+              ],
+              "item": [
+                {
+                  "linkId": "immunity-text",
+                  "type": "text",
+                  "text": "病名・治療の内容"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-other",
+      "type": "group",
+      "text": "その他",
+      "item": [
+        {
+          "linkId": "pregnancy",
+          "type": "choice",
+          "text": "妊娠の可能性・授乳中",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "pregnant",
+                "display": "妊娠中・可能性あり"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "nursing",
+                "display": "授乳中"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "どちらでもない"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "question",
+          "type": "choice",
+          "text": "今日の予防接種について質問はありますか",
+          "required": false,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "はい"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "いいえ"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "question-detail",
+              "type": "group",
+              "text": "",
+              "enableWhen": [
+                {
+                  "question": "question",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "yes"
+                  }
+                }
+              ],
+              "item": [
+                {
+                  "linkId": "question-text",
+                  "type": "text",
+                  "text": "質問の内容"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
