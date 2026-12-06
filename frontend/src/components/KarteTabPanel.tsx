@@ -30,6 +30,7 @@ import { EncounterHistorySection } from "./EncounterHistorySection";
 import { HealthMaintenanceSection } from "./HealthMaintenanceSection";
 import { ImmunizationSection } from "./ImmunizationSection";
 import { LineDrainSection } from "./LineDrainSection";
+import { ImplantSection } from "./ImplantSection";
 import { PatientAdverseEventSection } from "./PatientAdverseEventSection";
 import { ReferralSection } from "./ReferralSection";
 import { LabResultTimelinePanel } from "./LabResultTimelinePanel";
@@ -99,7 +100,14 @@ export function KarteTabPanel({ tab: key, patientId, view, onViewChange, baseDat
       </div>
     );
   }
-  // 留置物・予防接種の編集は、登録と同じ右ペインで開く。
+  // 留置物・植込み機器・予防接種の編集は、登録と同じ右ペインで開く。
+  if (key === "implant") {
+    return (
+      <div className="karte-tabpanel">
+        <ImplantSection patientId={patientId} onEdit={(procedureId) => openForm({ kind: "implant-edit", procedureId })} />
+      </div>
+    );
+  }
   if (key === "line-drain") {
     return (
       <div className="karte-tabpanel">

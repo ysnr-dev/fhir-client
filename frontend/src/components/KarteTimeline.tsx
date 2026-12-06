@@ -107,6 +107,7 @@ import { AdverseEventCardBody } from "./karteCardBodies/AdverseEventCardBody";
 import { isAdverseEventCause } from "../fhir/adverseEventHelpers";
 import { ImmunizationCardBody } from "./karteCardBodies/ImmunizationCardBody";
 import { LineDrainCardBody } from "./karteCardBodies/LineDrainCardBody";
+import { ImplantCardBody } from "./karteCardBodies/ImplantCardBody";
 import { PotencyMark } from "./MedicineWarnings";
 import { PathoImportanceBadge } from "./PathoResultDetailPanel";
 import { MicroCollectionModal } from "./MicroCollectionModal";
@@ -945,9 +946,10 @@ const KarteCard = memo(function KarteCard({
                 パス表示
               </button>
             ) : (item.kind === "adverse-event" && !isAdverseEventCause(item.record.treatmentType)) ||
-              item.kind === "line-drain" ? (
+              item.kind === "line-drain" ||
+              item.kind === "implant" ? (
               // 治療の有害事象は治療の側の記録パネルで直す(削除もそこで行う)。留置物の抜去・誤登録は
-              // 留置物タブで行う。
+              // 留置物タブ、植込み機器の取り出し・誤登録は植込み機器タブで行う。
               <button type="button" className="row-menu__item" onClick={() => onEdit(item)}>
                 編集
               </button>
@@ -1145,6 +1147,7 @@ type KarteDetailItem = Exclude<
   | { kind: "pathway-evaluation" }
   | { kind: "adverse-event" }
   | { kind: "line-drain" }
+  | { kind: "implant" }
   | { kind: "immunization" }
 >;
 
@@ -1154,6 +1157,7 @@ function hasDetailModal(item: KarteTimelineItem): item is KarteDetailItem {
     item.kind !== "pathway-evaluation" &&
     item.kind !== "adverse-event" &&
     item.kind !== "line-drain" &&
+    item.kind !== "implant" &&
     item.kind !== "immunization"
   );
 }
@@ -1378,6 +1382,10 @@ export function KarteCardBody({ item }: { item: KarteTimelineItem }) {
 
   if (item.kind === "line-drain") {
     return <LineDrainCardBody record={item.record} />;
+  }
+
+  if (item.kind === "implant") {
+    return <ImplantCardBody record={item.record} />;
   }
 
   if (item.kind === "immunization") {

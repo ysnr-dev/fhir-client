@@ -23,6 +23,8 @@ import { AdvisoryRulePage } from "./pages/AdvisoryRulePage";
 import { PopulateVariablePage } from "./pages/PopulateVariablePage";
 import { PharmacistInterventionTypePage } from "./pages/PharmacistInterventionTypePage";
 import { LineDrainTypePage } from "./pages/LineDrainTypePage";
+import { ImplantTypePage } from "./pages/ImplantTypePage";
+import { ImplantProductPage } from "./pages/ImplantProductPage";
 import { VaccineTypePage } from "./pages/VaccineTypePage";
 import { HolidayPage } from "./pages/HolidayPage";
 import { AdvisoryReviewPage } from "./pages/AdvisoryReviewPage";
@@ -445,6 +447,8 @@ function App() {
           <Route path="/populate-variables" element={<PopulateVariablePage />} />
           <Route path="/pharmacist-intervention-types" element={<PharmacistInterventionTypePage />} />
           <Route path="/line-drain-types" element={<LineDrainTypePage />} />
+          <Route path="/implant-types" element={<ImplantTypePage />} />
+          <Route path="/implant-products" element={<ImplantProductPage />} />
           <Route path="/vaccine-types" element={<VaccineTypePage />} />
           <Route path="/holidays" element={<HolidayPage />} />
           <Route

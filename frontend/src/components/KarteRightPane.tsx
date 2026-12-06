@@ -54,6 +54,7 @@ import {
 import { VitalCreatePanel, VitalEditPanel } from "./VitalPanels";
 import { ImmunizationCreatePanel, ImmunizationEditPanel } from "./ImmunizationPanels";
 import { LineDrainCreatePanel, LineDrainEditPanel } from "./LineDrainPanels";
+import { ImplantCreatePanel, ImplantEditPanel } from "./ImplantPanels";
 import { AdverseEventCreatePanel, AdverseEventEditPanel } from "./AdverseEventPanels";
 import { PlannedAdmissionCreatePanel } from "./PlannedAdmissionPanel";
 import { OrderSetApplyPanel } from "./OrderSetApplyPanel";
@@ -117,6 +118,9 @@ export type KartePaneState =
   // 留置物(docs/line-drain-design.md)。編集は挿入の Procedure を指す。
   | { kind: "line-drain-create" }
   | { kind: "line-drain-edit"; procedureId: string }
+  // 植込み機器(docs/implant-device-design.md)。編集は植込みの Procedure を指す。
+  | { kind: "implant-create" }
+  | { kind: "implant-edit"; procedureId: string }
   // 予防接種の記録(docs/immunization-design.md)。
   | { kind: "immunization-create" }
   | { kind: "immunization-edit"; immunizationId: string }
@@ -312,6 +316,8 @@ const PANE_TITLES: Record<KartePaneState["kind"], string> = {
   "vital-edit": "バイタル編集",
   "line-drain-create": "留置物登録",
   "line-drain-edit": "留置物編集",
+  "implant-create": "植込み機器登録",
+  "implant-edit": "植込み機器編集",
   "immunization-create": "予防接種登録",
   "immunization-edit": "予防接種編集",
   "adverse-event-create": "有害事象登録",
@@ -379,6 +385,7 @@ function paneKey(state: KartePaneState): string {
     case "vital-edit":
       return `${state.kind}:${state.entryId}`;
     case "line-drain-edit":
+    case "implant-edit":
       return `${state.kind}:${state.procedureId}`;
     case "adverse-event-edit":
       return `${state.kind}:${state.observationId}`;
@@ -615,6 +622,10 @@ function PaneContent({
       return <LineDrainCreatePanel patientId={patientId} onSaved={onSaved} />;
     case "line-drain-edit":
       return <LineDrainEditPanel patientId={patientId} procedureId={state.procedureId} onSaved={onSaved} />;
+    case "implant-create":
+      return <ImplantCreatePanel patientId={patientId} onSaved={onSaved} />;
+    case "implant-edit":
+      return <ImplantEditPanel patientId={patientId} procedureId={state.procedureId} onSaved={onSaved} />;
     case "immunization-create":
       return <ImmunizationCreatePanel patientId={patientId} onSaved={onSaved} />;
     case "immunization-edit":

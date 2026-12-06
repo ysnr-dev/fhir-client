@@ -464,6 +464,11 @@
   color: var(--danger);
 }
 
+/* 体内にある植込み機器に MRI 不可・不明があるとき。 */
+.patient-header__caution--implant-blocking {
+  color: var(--danger);
+}
+
 /* 留置物の区画・一覧の留置日数。警告日数超は赤。 */
 .line-drain__days {
   white-space: nowrap;
@@ -474,7 +479,26 @@
   font-weight: 600;
 }
 
-/* 予防接種の登録フォーム。ワクチン 1 つを 1 枠にまとめ、短い項目は 2 つ並べる。 */
+/* 植込み機器の MRI 対応。不可・不明は危険色、条件付きは注意色。 */
+.implant__mri {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.implant__mri--danger {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.implant__mri--warning {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+/* 予防接種・植込み機器の登録フォーム。ワクチン・機器 1 つを 1 枠にまとめ、短い項目は 2 つ並べる。 */
 .immunization-form__row {
   position: relative;
   display: flex;
@@ -508,7 +532,8 @@
 }
 
 /* 製品は販売名が長いので行の幅いっぱいに取る。 */
-.qp-field.immunization-form__wide select {
+.qp-field.immunization-form__wide select,
+.qp-field.immunization-form__wide input {
   width: 100%;
   max-width: none;
   box-sizing: border-box;
@@ -531,6 +556,11 @@
 
 .immunization-form__add {
   margin: 10px 0 14px;
+}
+
+/* 追加ボタンを出さない編集では、明細の枠の直後に続く入力欄との間を空ける。 */
+.immunization-form__row + .qp-field {
+  margin-top: 14px;
 }
 
 .immunization-form__check {
@@ -3063,6 +3093,11 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
 .prescription-form__submit {
   display: flex;
   gap: 8px;
+}
+
+/* 入力欄の直後に置いた登録ボタン(植込み機器・留置物)は、入力欄に詰めず間を空ける。 */
+.vital-form > .qp-field + .prescription-form__submit {
+  margin-top: 16px;
 }
 
 /* コメント欄は任意入力なので、未入力時はボタンだけを置き、押されたら入力欄を出す。 */
@@ -10732,6 +10767,11 @@ body.karte-wide {
   min-width: 4em;
 }
 
+/* 植込み機器の製品台帳。販売名と MRI の条件は長いので広く取る。 */
+.lab-order-item__fields .implant-product__wide {
+  width: 24em;
+}
+
 .lab-order-item__fields .drug-check__code {
   width: 8em;
 }
@@ -11096,12 +11136,20 @@ input.lot-number-cell__input.is-invalid {
 }
 
 /* ロット管理(ロット検索・ロット未入力)。 */
+.lot-management__table th,
 .lot-management__table td.lot-management__nowrap {
   white-space: nowrap;
 }
 
 .lot-management__table td.master-search__actions {
   white-space: nowrap;
+}
+
+/* 植込み機器の種別の下に添える製品名と、状態の下に添える取り出し日。 */
+.lot-management__sub {
+  display: block;
+  font-size: 12px;
+  opacity: 0.7;
 }
 
 .lot-management__table td.master-search__actions > * + * {
@@ -14704,10 +14752,12 @@ body.page-wide-md-toc .app__main {
 
 /* 当日受付モーダル。患者を選んだ後の受付内容。入院予定の入力
    (カルテ右ペインにも出る)も同じ形なのでこの一式に乗せる。 */
+/* 対象の要約は項目の単位で次の行へ送り、語の途中で折らない。 */
 .walk-in__patient {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   margin-bottom: 16px;
 }
 

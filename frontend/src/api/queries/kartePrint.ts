@@ -42,6 +42,7 @@ import {
 import { usePatientAdverseEvents } from "./adverseEvent";
 import { usePatientImmunizations } from "./immunization";
 import { usePatientLineDrains } from "./lineDrain";
+import { usePatientImplants } from "./implant";
 import { readAllTypeHistory } from "./karteCardHistory";
 import { useFacilitySettings } from "./organization";
 
@@ -314,13 +315,14 @@ export function useKartePrintTimeline(
   const adverseEvents = usePatientAdverseEvents(patientId);
   // 留置は誤登録で残す(DELETE しない)ので、削除分の履歴は読まない。
   const lineDrains = usePatientLineDrains(patientId);
+  const implants = usePatientImplants(patientId);
   // 予防接種は今ある記録だけを出す(削除分の履歴は読まない)。
   const immunizations = usePatientImmunizations(patientId);
   const cardOrder = useFacilitySettings().data?.karte_card_order ?? DEFAULT_KARTE_CARD_ORDER;
 
   const { groups, deletions } = useMemo(() => {
     const empty = { groups: [] as KarteDayGroup[], deletions: new Map<string, DeleteRecord>() };
-    if (!source.data || !pathwayEvaluations.data || !adverseEvents.data || !lineDrains.data || !immunizations.data) {
+    if (!source.data || !pathwayEvaluations.data || !adverseEvents.data || !lineDrains.data || !implants.data || !immunizations.data) {
       return empty;
     }
     if (withDeleted && !deleted.data) return empty;
@@ -334,6 +336,7 @@ export function useKartePrintTimeline(
       pathwayEvaluations: pathwayEvaluations.data,
       adverseEvents: [...adverseEvents.data, ...(extra?.adverseEvents ?? [])],
       lineDrains: lineDrains.data,
+      implants: implants.data,
       immunizations: immunizations.data.items,
       noteHasNext: false,
       prescriptionHasNext: false,
@@ -348,9 +351,9 @@ export function useKartePrintTimeline(
       }))
       .sort((a, b) => a.day.localeCompare(b.day));
     return { groups, deletions: extra ? itemDeletions(groups, extra.deletions) : empty.deletions };
-  }, [source.data, deleted.data, withDeleted, pathwayEvaluations.data, adverseEvents.data, lineDrains.data, immunizations.data, from, to, cardOrder]);
+  }, [source.data, deleted.data, withDeleted, pathwayEvaluations.data, adverseEvents.data, lineDrains.data, implants.data, immunizations.data, from, to, cardOrder]);
 
-  const queries = [source, ...(withDeleted ? [deleted] : []), pathwayEvaluations, adverseEvents, lineDrains, immunizations];
+  const queries = [source, ...(withDeleted ? [deleted] : []), pathwayEvaluations, adverseEvents, lineDrains, implants, immunizations];
   return {
     groups,
     deletions,

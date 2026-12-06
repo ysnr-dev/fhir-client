@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_300000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_100001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -1125,6 +1125,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_300000) do
     t.index ["sales_name"], name: "idx_master_hot_codes_sales_name_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["sales_name"], name: "index_master_hot_codes_on_sales_name"
     t.index ["yakka_code"], name: "index_master_hot_codes_on_yakka_code"
+  end
+
+  create_table "master_implant_products", force: :cascade do |t|
+    t.string "gtin", null: false
+    t.string "name", null: false
+    t.string "manufacturer"
+    t.string "model_number"
+    t.string "implant_type_code"
+    t.string "mri_safety"
+    t.string "mri_condition"
+    t.string "material_code"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["gtin"], name: "index_master_implant_products_on_gtin", unique: true
+  end
+
+  create_table "master_implant_types", force: :cascade do |t|
+    t.string "code", null: false
+    t.string "name", null: false
+    t.string "kind", null: false
+    t.string "default_mri_safety"
+    t.boolean "enabled", default: true, null: false
+    t.integer "display_order"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["code"], name: "index_master_implant_types_on_code", unique: true
   end
 
   create_table "master_insulin_scale_sets", force: :cascade do |t|

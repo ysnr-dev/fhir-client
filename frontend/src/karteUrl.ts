@@ -209,6 +209,8 @@ export const KARTE_TABS = [
   { key: "brought-medication", label: "持参薬" },
   // 留置物(ライン・ドレーン・カテーテル)。挿入から抜去までを読み、刺入部観察と抜去を書く。
   { key: "line-drain", label: "留置物" },
+  // 植込み機器(製品・ロット・シリアル・MRI 対応)。取り出しをタブの中で書き、登録・編集は右ペイン。
+  { key: "implant", label: "植込み機器" },
   // 予防接種歴と接種スケジュール。登録・編集は右ペイン。
   { key: "immunization", label: "予防接種歴" },
   // 施設の規則から出した定期検査・検診の期限。
@@ -290,6 +292,7 @@ export const KARTE_TAB_GROUPS: ReadonlyArray<{ label: string; keys: readonly Kar
       "adverse-event",
       "brought-medication",
       "line-drain",
+      "implant",
       "immunization",
       "health-maintenance",
       "oral-exam",
@@ -373,7 +376,7 @@ export function parseKarteTab(value: string | null): KarteTabKey {
  */
 // バイタル・パス評価・有害事象はカードに中身が全部出るので詳細モーダルを持たない。
 export type KarteDetailKind =
-  | Exclude<KarteItemKind, "vital" | "pathway-evaluation" | "adverse-event" | "line-drain" | "immunization">
+  | Exclude<KarteItemKind, "vital" | "pathway-evaluation" | "adverse-event" | "line-drain" | "implant" | "immunization">
   | "lab-result"
   | "micro-result"
   | "patho-result"
@@ -623,6 +626,7 @@ const CARD_KINDS: KarteItemKind[] = [
   "pathway-evaluation",
   "adverse-event",
   "line-drain",
+  "implant",
   "immunization",
 ];
 

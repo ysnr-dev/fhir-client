@@ -694,6 +694,7 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
               pathwayEvaluations: feed.pathwayEvaluations,
               adverseEvents: feed.adverseEvents,
               lineDrains: feed.lineDrains,
+              implants: feed.implants,
               immunizations: feed.immunizations,
             },
             cardFilter,
@@ -711,6 +712,7 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
       feed.pathwayEvaluations,
       feed.adverseEvents,
       feed.lineDrains,
+      feed.implants,
       feed.immunizations,
       scopeFilter,
       scopeTarget,
@@ -944,6 +946,7 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
       }
     }
     else if (item.kind === "line-drain") openForm({ kind: "line-drain-edit", procedureId: item.id });
+    else if (item.kind === "implant") openForm({ kind: "implant-edit", procedureId: item.id });
     else if (item.kind === "immunization") openForm({ kind: "immunization-edit", immunizationId: item.id });
     else if (item.kind === "qr" && documentIdOfResponse(item.response)) {
       // 様式文書は文書の側(右ペインの文書編集)で直す。回答だけを直すと PDF と食い違うため。
@@ -1119,6 +1122,7 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
         <ErrorBanner error={feed.errors.pathwayEvaluations} />
         <ErrorBanner error={feed.errors.adverseEvents} />
         <ErrorBanner error={feed.errors.lineDrains} />
+        <ErrorBanner error={feed.errors.implants} />
         <ErrorBanner error={feed.errors.immunizations} />
         <ErrorBanner error={conditionsError} />
         <KarteTimeline

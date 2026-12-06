@@ -1646,7 +1646,7 @@ end
 # オーダーには焼かない。定位照射・全身照射は mCODE の値セットに無いので空。
 # 治療装置は施設ごとに違うので初期値を持たない(画面から登録する)。既存行は上書きしない。
 # 警告の確認理由(docs/advisory-design.md §3.1)・処方監査の介入種別(docs/rx-verification-design.md §4.1)・
-# ライン・ドレーン種別(docs/line-drain-design.md §3)・ワクチン種類(docs/immunization-design.md §3.1)も同じ形の CSV。
+# ライン・ドレーン種別(docs/line-drain-design.md §3)・植込み機器の種別(docs/implant-device-design.md §3)・ワクチン種類(docs/immunization-design.md §3.1)も同じ形の CSV。
 simple_csv_masters = [
   [Master::RadiotherapyModality, "radiotherapy_modalities.csv", %w[name dose_unit reference_system reference_code]],
   [Master::RadiotherapyTechnique, "radiotherapy_techniques.csv",
@@ -1655,6 +1655,7 @@ simple_csv_masters = [
   [Master::AdvisoryOverrideReason, "advisory_override_reasons.csv", %w[name]],
   [Master::PharmacistInterventionType, "pharmacist_intervention_types.csv", %w[name]],
   [Master::LineDrainType, "line_drain_types.csv", %w[name kind warn_days]],
+  [Master::ImplantType, "implant_types.csv", %w[name kind default_mri_safety]],
   [Master::VaccineType, "vaccine_types.csv", %w[name program route seasonal live]]
 ]
 simple_csv_masters.each do |model, file, columns|

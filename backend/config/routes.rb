@@ -363,6 +363,11 @@ Rails.application.routes.draw do
     # 処方監査の介入種別(docs/rx-verification-design.md §4.1)。
     resources :pharmacist_intervention_types, only: %i[index show create update destroy]
     resources :line_drain_types, only: %i[index show create update destroy]
+    # 植込み機器の種別と院内の製品台帳(docs/implant-device-design.md)。
+    resources :implant_types, only: %i[index show create update destroy]
+    resources :implant_products, only: %i[index show create update destroy] do
+      post :upsert, on: :collection
+    end
     # 予防接種のワクチン種類と採用製品(docs/immunization-design.md §3)。
     resources :vaccine_types, only: %i[index show create update destroy]
     resources :vaccine_products, only: %i[index create update destroy]

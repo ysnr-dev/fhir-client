@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type { PatientCaution } from "../api/masterClient";
 import { summarizeAllergy } from "../fhir/allergyHelpers";
 import { summarizeFlag } from "../fhir/flagHelpers";
+import { implantLabel, implantSummary, isMriBlocking, MRI_SAFETY_LABELS, type ImplantRecord } from "../fhir/implantHelpers";
 import type { InfectionRow } from "../fhir/infectionHelpers";
 import { CautionPictogram } from "./icons/cautionPictograms";
 import { PictogramPopover, PopoverRows, type PopoverRow } from "./PictogramPopover";
@@ -25,6 +26,9 @@ interface CautionBadge {
   order: number;
 }
 
+/** 植込み機器の台帳から出す図柄(注意区分「体内金属・ペースメーカー」と同じ図柄にまとめる)。 */
+const IMPLANT_PICTOGRAM = "implant";
+
 /**
  * 有効な注意のピクトグラム。文言は帯に出さず、押して開く吹き出しで読む。
  * 帯の行を増やさないための作りなので、ここに文字は置かない。
@@ -38,6 +42,7 @@ export function CautionPictogramBadges({
   patientId,
   size = HEADER_PICTOGRAM_SIZE,
   portal = false,
+  implants = [],
 }: {
   flags: fhir4.Flag[];
   cautionsByCode: Map<string, PatientCaution>;
@@ -45,8 +50,13 @@ export function CautionPictogramBadges({
   size?: number;
   /** true なら吹き出しを body 直下に出す(PictogramPopover を参照)。 */
   portal?: boolean;
+  /**
+   * 体内にある植込み機器(docs/implant-device-design.md §4.5)。注意区分の「体内金属」と同じ図柄に
+   * まとめて 1 つにし、MRI 不可・不明があれば危険色にする。
+   */
+  implants?: ImplantRecord[];
 }) {
-  if (flags.length === 0) return null;
+  if (flags.length === 0 && implants.length === 0) return null;
 
   // 同じ図柄はひとつにまとめ、件数を右肩に添える。
   const badges = new Map<string, CautionBadge>();
@@ -68,6 +78,16 @@ export function CautionPictogramBadges({
     });
   }
 
+  if (implants.length > 0 && !badges.has(IMPLANT_PICTOGRAM)) {
+    const caution = [...cautionsByCode.values()].find((c) => c.pictogram === IMPLANT_PICTOGRAM);
+    badges.set(IMPLANT_PICTOGRAM, {
+      pictogram: IMPLANT_PICTOGRAM,
+      category: caution?.category ?? "clinical",
+      lines: [],
+      order: caution?.display_order ?? Number.MAX_SAFE_INTEGER,
+    });
+  }
+
   if (badges.size === 0) return null;
 
   const sorted = [...badges.values()].sort(
@@ -76,21 +96,50 @@ export function CautionPictogramBadges({
 
   return (
     <span className="patient-header__item patient-header__cautions">
-      {sorted.map((badge) => (
-        <PictogramPopover
-          key={badge.pictogram}
-          label={badge.lines.map((line) => (line.text ? `${line.name}: ${line.text}` : line.name)).join(" / ")}
-          className={`patient-header__caution--${badge.category}`}
-          icon={<CautionPictogram pictogram={badge.pictogram} size={size} />}
-          count={badge.lines.length}
-          portal={portal}
-        >
-          <PopoverRows rows={groupLinesByName(badge.lines)} />
-          <ProfileLink patientId={patientId} />
-        </PictogramPopover>
-      ))}
+      {sorted.map((badge) => {
+        const devices = badge.pictogram === IMPLANT_PICTOGRAM ? implants : [];
+        const blocking = devices.some((r) => isMriBlocking(r.mriSafety));
+        const label = [
+          ...badge.lines.map((line) => (line.text ? `${line.name}: ${line.text}` : line.name)),
+          ...devices.map(implantSummary),
+        ].join(" / ");
+        return (
+          <PictogramPopover
+            key={badge.pictogram}
+            label={label}
+            className={blocking ? "patient-header__caution--implant-blocking" : `patient-header__caution--${badge.category}`}
+            icon={<CautionPictogram pictogram={badge.pictogram} size={size} />}
+            count={badge.lines.length + devices.length}
+            portal={portal}
+          >
+            <PopoverRows rows={[...groupLinesByName(badge.lines), ...devices.map(implantRow)]} />
+            {badge.lines.length > 0 && <ProfileLink patientId={patientId} />}
+            {devices.length > 0 && (
+              <Link to={`/patients/${patientId}/karte?tab=implant`} className="patient-header__popover-link">
+                植込み機器を開く
+              </Link>
+            )}
+          </PictogramPopover>
+        );
+      })}
     </span>
   );
+}
+
+/** 植込み機器の 1 行。MRI 対応を目印にし、不可・不明は赤、条件付きは橙。 */
+function implantRow(record: ImplantRecord): PopoverRow {
+  return {
+    key: `implant-${record.id}`,
+    name: implantLabel(record),
+    tags: [
+      {
+        label: MRI_SAFETY_LABELS[record.mriSafety],
+        tone: isMriBlocking(record.mriSafety) ? "danger" : record.mriSafety === "conditional" ? "warning" : undefined,
+        title: record.mriCondition || undefined,
+      },
+    ],
+    details: [record.deviceLabel],
+  };
 }
 
 /** 同じ注意区分の注意は名前を 1 回だけ出し、内容を下に並べる。 */

@@ -5,6 +5,7 @@ import {
   useActiveFlags,
   useActiveMedications,
   usePatient,
+  usePatientImplants,
   useRecentLabResults,
 } from "../api/queries";
 import type { Advisory } from "../fhir/advisoryHelpers";
@@ -15,6 +16,7 @@ import {
   buildRadSafetyNotes,
   contrastAllergenCodes,
   isContrastExam,
+  isMriExam,
   matchContrastAllergies,
   radSafetyAdvisories,
   type RadSafetyItem,
@@ -31,6 +33,7 @@ const NONE: Advisory[] = [];
  */
 export function useRadSafetyAdvisories(patientId: string, items: RadSafetyItem[]): Advisory[] {
   const contrast = items.some(isContrastExam);
+  const mri = items.some(isMriExam);
   const flags = useActiveFlags(patientId || undefined);
   const cautions = usePatientCautions();
   const { allergies } = useActiveAllergies(contrast ? patientId : undefined);
@@ -38,6 +41,7 @@ export function useRadSafetyAdvisories(patientId: string, items: RadSafetyItem[]
   const { medications } = useActiveMedications(contrast ? patientId : undefined, today());
   const patient = usePatient(contrast ? patientId : undefined).data?.data;
   const labResults = useRecentLabResults(contrast ? patientId : undefined);
+  const implants = usePatientImplants(mri ? patientId : undefined);
 
   const notes = useMemo(() => {
     const byCode = new Map((cautions.data?.items ?? []).map((c) => [c.code, c]));
@@ -51,14 +55,25 @@ export function useRadSafetyAdvisories(patientId: string, items: RadSafetyItem[]
       ),
       renal: summarizeRenal(labResults.observations, { age, gender: patient?.gender }),
       medications,
+      implants: (implants.data ?? []).filter((r) => r.status === "in-progress"),
     });
-  }, [items, flags.flags, cautions.data, allergies, contrastMedicines.data, patient, labResults.observations, medications]);
+  }, [
+    items,
+    flags.flags,
+    cautions.data,
+    allergies,
+    contrastMedicines.data,
+    patient,
+    labResults.observations,
+    medications,
+    implants.data,
+  ]);
 
   // 読み込み中に「クレアチニンの結果がありません」と出さない。
   return useMemo(() => {
-    if (!patientId || (contrast && (labResults.isPending || !patient))) return NONE;
+    if (!patientId || (contrast && (labResults.isPending || !patient)) || (mri && implants.isPending)) return NONE;
     return radSafetyAdvisories(notes);
-  }, [patientId, contrast, labResults.isPending, patient, notes]);
+  }, [patientId, contrast, mri, labResults.isPending, patient, implants.isPending, notes]);
 }
 
 /**

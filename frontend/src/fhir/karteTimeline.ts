@@ -38,6 +38,7 @@ import type { PathwayEvaluationCard } from "./pathwayKarteHelpers";
 import { adverseEventLabel, type AdverseEventRecord } from "./adverseEventHelpers";
 import { immunizationDay, immunizationLabel, type ImmunizationRecord } from "./immunizationHelpers";
 import { lineDrainLabel, type LineDrainRecord } from "./lineDrainHelpers";
+import { implantLabel, type ImplantRecord } from "./implantHelpers";
 import { departmentOf, ORDER_TYPE_SYSTEM } from "./orderHeader";
 import { isPrescriptionServiceRequest, prescriptionProblem } from "./prescriptionHelpers";
 import { categoryCoding } from "./shared";
@@ -223,6 +224,7 @@ export type KarteItemKind =
   | "pathway-evaluation"
   | "adverse-event"
   | "line-drain"
+  | "implant"
   | "immunization";
 
 export const KARTE_KIND_LABELS: Record<KarteItemKind, string> = {
@@ -235,6 +237,7 @@ export const KARTE_KIND_LABELS: Record<KarteItemKind, string> = {
   "pathway-evaluation": "パス評価",
   "adverse-event": "有害事象",
   "line-drain": "留置物",
+  implant: "植込み機器",
   immunization: "予防接種",
 };
 
@@ -246,6 +249,7 @@ const KARTE_RECORD_KINDS = [
   "pathway-evaluation",
   "adverse-event",
   "line-drain",
+  "implant",
   "immunization",
 ] as const;
 type KarteRecordKind = (typeof KARTE_RECORD_KINDS)[number];
@@ -560,6 +564,8 @@ export type KarteTimelineItem = KarteItemBase &
     | { kind: "adverse-event"; record: AdverseEventRecord }
     // 留置物(挿入の Procedure)。
     | { kind: "line-drain"; record: LineDrainRecord }
+    // 植込み機器(植込みの Procedure)。
+    | { kind: "implant"; record: ImplantRecord }
     // 予防接種(接種 1 件)。
     | { kind: "immunization"; record: ImmunizationRecord }
   );
@@ -591,6 +597,8 @@ export interface KarteTimelineInput {
   adverseEvents: AdverseEventRecord[];
   /** 留置物。有害事象と同じく患者ぶんを全部読んであり、カットオフには加わらない。 */
   lineDrains: LineDrainRecord[];
+  /** 植込み機器。有害事象と同じく患者ぶんを全部読んであり、カットオフには加わらない。 */
+  implants: ImplantRecord[];
   /** 予防接種。有害事象と同じく患者ぶんを全部読んであり、カットオフには加わらない。 */
   immunizations: ImmunizationRecord[];
   noteHasNext: boolean;
@@ -643,6 +651,7 @@ export function karteItemMainReferences(item: KarteTimelineItem): string[] {
     case "adverse-event":
       return [`Observation/${item.id}`];
     case "line-drain":
+    case "implant":
       return [`Procedure/${item.id}`];
     case "immunization":
       return [`Immunization/${item.id}`];
@@ -778,6 +787,18 @@ function pathwayEvaluationItem(evaluation: PathwayEvaluationCard): KarteTimeline
     dateTime: evaluation.recordedAt,
     label: KARTE_KIND_LABELS["pathway-evaluation"],
     evaluation,
+  };
+}
+
+// 植込み機器は植込み日に置く(取り出しはカードの本文に出す)。
+function implantItem(record: ImplantRecord): KarteTimelineItem {
+  return {
+    kind: "implant",
+    id: record.id,
+    day: localDay(record.implantedAt),
+    dateTime: record.implantedAt,
+    label: implantLabel(record),
+    record,
   };
 }
 
@@ -1406,6 +1427,7 @@ export function buildKarteTimeline(input: KarteTimelineInput): KarteTimelineResu
   const pathwayEvaluationItems = input.pathwayEvaluations.map(pathwayEvaluationItem);
   const adverseEventItems = input.adverseEvents.filter((r) => r.onset).map(adverseEventItem);
   const lineDrainItems = input.lineDrains.filter((r) => r.insertedAt).map(lineDrainItem);
+  const implantItems = input.implants.filter((r) => r.implantedAt).map(implantItem);
   const immunizationItems = input.immunizations.map(immunizationItem);
 
   // オーダーの代行入力者は、代行の活動にだけ作られる承認の通知から読む。
@@ -1420,6 +1442,7 @@ export function buildKarteTimeline(input: KarteTimelineInput): KarteTimelineResu
     ...pathwayEvaluationItems,
     ...adverseEventItems,
     ...lineDrainItems,
+    ...implantItems,
     ...immunizationItems,
   ].filter(
     // 日付未定は先読みで全件持っているので、カットオフで隠さない。
@@ -1548,6 +1571,7 @@ function itemDepartmentId(item: KarteTimelineItem): string {
     case "adverse-event":
       return "";
     case "line-drain":
+    case "implant":
       return departmentOf(item.record.procedure).departmentId;
     case "immunization":
       return departmentOf(item.record.immunization).departmentId;
@@ -1577,6 +1601,8 @@ function itemRecorder(item: KarteTimelineItem): { practitionerId: string; name: 
     case "adverse-event":
       return fromReference(item.record.performer);
     case "line-drain":
+      return fromReference(item.record.performer);
+    case "implant":
       return fromReference(item.record.performer);
     case "immunization":
       return fromReference(item.record.performer);
@@ -1623,6 +1649,7 @@ export function preloadedItemDays(
     pathwayEvaluations: PathwayEvaluationCard[];
     adverseEvents: AdverseEventRecord[];
     lineDrains: LineDrainRecord[];
+    implants: ImplantRecord[];
     immunizations: ImmunizationRecord[];
   },
   cardFilter: KarteCardFilter | null,
@@ -1633,6 +1660,7 @@ export function preloadedItemDays(
     ...preloaded.pathwayEvaluations.map(pathwayEvaluationItem),
     ...preloaded.adverseEvents.filter((r) => r.onset).map(adverseEventItem),
     ...preloaded.lineDrains.filter((r) => r.insertedAt).map(lineDrainItem),
+    ...preloaded.implants.filter((r) => r.implantedAt).map(implantItem),
     ...preloaded.immunizations.map(immunizationItem),
   ]
     .filter((item) => !cardFilter || item.kind === cardFilter.kind)

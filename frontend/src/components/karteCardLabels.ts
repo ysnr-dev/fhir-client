@@ -2,6 +2,7 @@ import { KARTE_KIND_LABELS, isOrderItem, type KarteTimelineItem } from "../fhir/
 import { adverseEventLabel, adverseEventTreatmentLabel } from "../fhir/adverseEventHelpers";
 import { immunizationLabel } from "../fhir/immunizationHelpers";
 import { lineDrainLabel } from "../fhir/lineDrainHelpers";
+import { implantLabel } from "../fhir/implantHelpers";
 import { statusLabel } from "../fhir/clinicalNoteHelpers";
 import { injectionSeriesLabel, summarizeInjectionServiceRequest } from "../fhir/injectionHelpers";
 import { injectionTaskStatusDisplay } from "../fhir/injectionTaskHelpers";
@@ -46,6 +47,7 @@ export function cardTitle(item: KarteTimelineItem): string {
   if (item.kind === "pathway-evaluation") return item.evaluation.unitName;
   if (item.kind === "adverse-event") return adverseEventLabel(item.record);
   if (item.kind === "line-drain") return lineDrainLabel(item.record);
+  if (item.kind === "implant") return implantLabel(item.record);
   if (item.kind === "immunization") return immunizationLabel(item.record);
   // バイタルは種別バッジだけで内容が分かるので、タイトルは持たない。
   if (item.kind === "vital") return "";
@@ -109,6 +111,12 @@ function cardBaseMeta(item: KarteTimelineItem): string {
   // 留置物は挿入時刻・診療科・挿入者。
   if (item.kind === "line-drain") {
     return [time, departmentOf(item.record.procedure).departmentName, item.record.performer?.display]
+      .filter(Boolean)
+      .join(" | ");
+  }
+  // 植込み機器は植込み時刻(他院は日付だけなので出さない)・診療科・植え込んだ医師。
+  if (item.kind === "implant") {
+    return [item.record.reported ? "" : time, departmentOf(item.record.procedure).departmentName, item.record.performer?.display]
       .filter(Boolean)
       .join(" | ");
   }

@@ -116,6 +116,8 @@ export const KARTE_MENU_ITEMS: KarteMenuItem[] = [
   { key: "adverse-event", label: "有害事象", open: () => ({ kind: "adverse-event-create" }) },
   // 予防接種の記録(オーダーを介さず、接種時に書く)。
   { key: "immunization", label: "予防接種", open: () => ({ kind: "immunization-create" }) },
+  // 植込み機器(docs/implant-device-design.md)。手術の後や、他院で植え込んだ機器の申告を受けて登録する。
+  { key: "implant", label: "植込み機器", open: () => ({ kind: "implant-create" }) },
   // 待合表示板への呼出。待合表示板を使っていない施設ではボタンが出ない。
   { key: "patient-call", label: "患者呼出", action: "patient-call" },
 ];

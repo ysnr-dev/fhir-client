@@ -10,6 +10,7 @@ import {
 } from "./allergyHelpers";
 import type { RenalSummary } from "./bodyMeasureHelpers";
 import type { FlagSummary } from "./flagHelpers";
+import { implantLabel, isMriBlocking, MRI_SAFETY_LABELS, type ImplantRecord } from "./implantHelpers";
 import type { ActiveMedication } from "./medicationSafetyHelpers";
 
 // 放射線オーダーの造影・MRI の注意(docs/rad-backlog.md B-1 / B-2)。
@@ -123,6 +124,8 @@ export function buildRadSafetyNotes(args: {
   contrastAllergies: AllergyMatch[];
   renal: RenalSummary;
   medications: ActiveMedication[];
+  /** 体内にある植込み機器(docs/implant-device-design.md §4.5)。 */
+  implants?: ImplantRecord[];
 }): RadSafetyNote[] {
   const notes: RadSafetyNote[] = [];
   const contrast = args.items.some(isContrastExam);
@@ -162,6 +165,17 @@ export function buildRadSafetyNotes(args: {
   if (mri) {
     for (const [index, text] of flagNote("implant").entries()) {
       notes.push({ key: `flag-implant-${index}`, kind: "implant", text, high: true });
+    }
+    // 不可・不明は止めて確かめる。条件付きは条件を添えて知らせ、MR Safe は出さない。
+    for (const record of args.implants ?? []) {
+      if (record.mriSafety === "safe") continue;
+      const condition = record.mriSafety === "conditional" && record.mriCondition ? `(${record.mriCondition})` : "";
+      notes.push({
+        key: `implant-${record.id}`,
+        kind: "implant",
+        text: `${MRI_SAFETY_LABELS[record.mriSafety]}: ${[implantLabel(record), record.deviceLabel].filter(Boolean).join(" ")}${condition}`,
+        high: isMriBlocking(record.mriSafety),
+      });
     }
   }
 

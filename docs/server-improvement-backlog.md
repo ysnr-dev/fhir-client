@@ -594,6 +594,9 @@ lenient の検索(感染症)は条件が黙殺されて検体検査の結果が�
   設計は `docs/immunization-design.md`(2026-12-06)。第 1 段階は上流の変更なし。足したいもの: 接種者・場所で絞る `performer`・`location` の検索(同 §5-4、任意)、
   副反応疑い報告のための `Observation.part-of` の対象への Immunization の追加(同 §6、第 3 段階の前提)。
   次回接種予定日の日付検索 `next-dose-date`(拡張 `JP_Immunization_DueDateOfNextDose` の `valueDate`。`_sort` 可)は **実装済み**(2026-12-06。migration で既存の記録も索引。client の予防接種一覧とホームのカードが strict で使うので、本番は fhir-server を先に)。
+- **`Device` の UDI・ロット・シリアルの検索**(植込み機器の回収時の逆引き)— **実装済み**(2026-12-06)。`udi-di`(R4 標準、string。
+  `udiCarrier[0].deviceIdentifier`)と、ローカルの `lot-number` / `serial-number`(string)。migration `AddUdiLotSerialToDevices` で既存の機器も索引。
+  client のロット管理「植込み機器」タブが strict で使うので、本番は fhir-server を先に。設計は `docs/implant-device-design.md` §5。
 - **Subscriptions Backport IG 1.1**(§5.5、中〜低): SubscriptionTopic(Task の作成・更新、パニック値の Observation)と rest-hook / websocket 通知。
   ベル・病棟一覧のポーリングを置き換える。規格の普及が萌芽期なので急がない。
 - **`Patient/$summary`(IPS IG 2.0.1)**(§5.5、低〜中): 電子カルテ情報共有サービス(JP-CLINS)の文書生成の後に、その派生として扱う。

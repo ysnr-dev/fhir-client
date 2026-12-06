@@ -14,6 +14,7 @@ import {
   useActiveDialysisOrders,
   useLatestDryWeight,
   usePatientLineDrains,
+  usePatientImplants,
   useEarlyWarningSettings,
   useLatestEarlyWarning,
 } from "../api/queries";
@@ -174,13 +175,15 @@ export function PatientPictogramStrip(props: PictogramProps) {
 
 /**
  * 有効な注意のピクトグラム。取得だけここで行い、描画は PatientPictograms に任せる
- * (病棟マップと同じ見た目にするため)。
+ * (病棟マップと同じ見た目にするため)。体内にある植込み機器は「体内金属」の図柄にまとめる。
  */
 function CautionPictograms({ patientId, size, portal }: PictogramProps) {
   const { flags } = useActiveFlags(patientId);
   const cautions = usePatientCautions();
+  const implants = usePatientImplants(patientId);
+  const currentImplants = (implants.data ?? []).filter((r) => r.status === "in-progress");
 
-  if (!patientId || flags.length === 0) return null;
+  if (!patientId || (flags.length === 0 && currentImplants.length === 0)) return null;
 
   const cautionsByCode = new Map<string, PatientCaution>(
     (cautions.data?.items ?? []).map((c) => [c.code, c]),
@@ -192,6 +195,7 @@ function CautionPictograms({ patientId, size, portal }: PictogramProps) {
       patientId={patientId}
       size={size}
       portal={portal}
+      implants={currentImplants}
     />
   );
 }

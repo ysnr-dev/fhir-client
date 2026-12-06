@@ -57,6 +57,7 @@ import { labExpression, type PopulateLabRow } from "./populateLab";
 import { oralExamPopulateValues, type OralExamPopulateSources } from "./populateOralExam";
 import { surgeryPopulateValues, type SurgeryPopulateSources } from "./populateSurgery";
 import { lineDrainPopulateValues } from "./lineDrainHelpers";
+import { implantPopulateValues, parseImplantBundle } from "./implantHelpers";
 import { rehabOrderPopulateValue } from "./rehabOrderHelpers";
 import { oralFunctionPopulateValue } from "./populateOralFunction";
 import { withCustomVariables, type CustomVariableSources } from "./populateCustomVariables";
@@ -118,6 +119,8 @@ export interface PopulateSources {
   recentLabs?: fhir4.Observation[];
   /** 留置中の留置物(挿入の Procedure)。式が %devices を参照するときだけ揃う。 */
   lineDrains?: fhir4.Procedure[];
+  /** 体内にある植込み機器(植込みの Procedure と機器の Device)。式が %implants を参照するときだけ揃う。 */
+  implants?: fhir4.Resource[];
   /**
    * 記入の対象の記録(有害事象の記録・輸血副作用・薬剤アレルギー)。輸血副作用は同じ実施記録のハブ・バッグ・オーダーも並ぶ。
    * 式が有害事象の変数を参照し、対象があるときだけ揃う。
@@ -133,6 +136,9 @@ export interface PopulateSources {
 
 /** 留置中の管の変数。参照するときだけ留置台帳を読む。 */
 export const LINE_DRAIN_POPULATE_VARIABLES = ["devices"] as const;
+
+/** 体内にある植込み機器の変数。参照するときだけ植込み機器の台帳を読む。 */
+export const IMPLANT_POPULATE_VARIABLES = ["implants"] as const;
 
 /** 腎機能の変数。参照するときだけ直近の検体検査の結果を読む。 */
 export const RENAL_POPULATE_VARIABLES = ["egfr", "ccr"] as const;
@@ -504,6 +510,17 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
     expression: "%devices.exists(kind='vascular-central' and daysInserted > 14)",
     description:
       "留置中の留置物(ライン・ドレーン・カテーテル)を 1 本ずつ持ちます(code・name・kind・bodySite・insertedAt・daysInserted)。kind は vascular-central / vascular-peripheral / arterial / urinary / airway / gi / drain / other。警告の規則の条件式に使います。",
+    sample: "true",
+  },
+
+  // ---- 植込み機器 ----
+  {
+    group: "植込み機器",
+    variable: "implants",
+    label: "体内にある植込み機器",
+    expression: "%implants.exists(mriSafety = 'unsafe' or mriSafety = 'unknown')",
+    description:
+      "体内にある植込み機器を 1 個ずつ持ちます(code・name・kind・product・mriSafety・implantedAt)。mriSafety は safe / conditional / unsafe / unknown。MRI 安全確認の問診の初期値や、警告の規則の条件式に使います。",
     sample: "true",
   },
 
@@ -1694,6 +1711,7 @@ export function buildPopulateContext(sources: PopulateSources): Record<string, u
     admissionAnswers: admissionAnswerValues(sources.admissionResponses),
     mealDiet: sources.mealOrders?.[0] ? mealOrderOneLine(sources.mealOrders[0]) : "",
     devices: lineDrainPopulateValues(sources.lineDrains ?? [], today),
+    implants: implantPopulateValues(parseImplantBundle(sources.implants ?? [])),
     rehabOrder: sources.rehabOrders?.[0] ? rehabOrderPopulateValue(sources.rehabOrders[0]) : undefined,
     oralFunction: sources.oralFunctionObservations
       ? oralFunctionPopulateValue(sources.oralFunctionObservations)

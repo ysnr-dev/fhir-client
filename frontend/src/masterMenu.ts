@@ -158,6 +158,9 @@ export const MASTER_MENU: MasterMenuGroup[] = [
       // 術式の分類。点数表 第10部の「款 → 区分」に合わせて入れ子にできる。
       { label: "術式種別", to: "/surgery-categories" },
       { label: "手術室 ブロックスケジュール", to: "/surgery-room-blocks" },
+      // 植込み機器(docs/implant-device-design.md)。製品台帳は登録のたびに GTIN ごとに作られる。
+      { label: "植込み機器種別マスタ", to: "/implant-types" },
+      { label: "植込み機器製品台帳", to: "/implant-products" },
     ],
   },
   // 食事。食種(種別・食止め・主成分量を持つ)と、主食・副食形態のリスト。

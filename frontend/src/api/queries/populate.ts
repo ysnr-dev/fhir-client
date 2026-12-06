@@ -8,12 +8,14 @@ import { usePatientCautions, usePopulateVariables } from "../masterQueries";
 import { answerTargetKey, resolveCustomReferences } from "../../fhir/populateCustomVariables";
 import { HAS_LAB_MAPPED_TYPES, summarizeInfections } from "../../fhir/infectionHelpers";
 import {
+  IMPLANT_POPULATE_VARIABLES,
   LINE_DRAIN_POPULATE_VARIABLES,
   RENAL_POPULATE_VARIABLES,
   usesVariables,
   type PopulateSources,
 } from "../../fhir/populateContext";
 import { LINE_DRAIN_CATEGORY, LINE_DRAIN_CATEGORY_SYSTEM } from "../../fhir/lineDrainHelpers";
+import { IMPLANT_CATEGORY, IMPLANT_CATEGORY_SYSTEM } from "../../fhir/implantHelpers";
 import { ADVERSE_EVENT_POPULATE_VARIABLES } from "../../fhir/safetyReportHelpers";
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
 import { PRESCRIPTION_ORDER_TYPE } from "../../fhir/prescriptionHelpers";
@@ -117,6 +119,7 @@ export function usePopulateSources(
   const mealDiet = useMemo(() => usesVariables(expressions ?? [], ["mealDiet"]), [expressions]);
   const renal = useMemo(() => usesVariables(expressions ?? [], RENAL_POPULATE_VARIABLES), [expressions]);
   const devices = useMemo(() => usesVariables(expressions ?? [], LINE_DRAIN_POPULATE_VARIABLES), [expressions]);
+  const implantsUsed = useMemo(() => usesVariables(expressions ?? [], IMPLANT_POPULATE_VARIABLES), [expressions]);
   const rehab = useMemo(() => usesVariables(expressions ?? [], REHAB_POPULATE_VARIABLES), [expressions]);
   const adverseEvent = useMemo(() => usesVariables(expressions ?? [], ADVERSE_EVENT_POPULATE_VARIABLES), [expressions]);
   const oralFunction = useMemo(() => usesVariables(expressions ?? [], ORAL_FUNCTION_POPULATE_VARIABLES), [expressions]);
@@ -388,6 +391,19 @@ export function usePopulateSources(
     enabled: Boolean(patientId && devices),
   });
 
+  // ---- 体内にある植込み機器(式が参照するときだけ。MRI 対応は機器が持つので _include で添える) ----
+  const implantParams = new URLSearchParams();
+  implantParams.set("patient", `Patient/${patientId}`);
+  implantParams.set("category", `${IMPLANT_CATEGORY_SYSTEM}|${IMPLANT_CATEGORY.code}`);
+  implantParams.set("status", "in-progress");
+  implantParams.append("_include", "Procedure:focal-device");
+  implantParams.set("_count", "100");
+  const implants = useQuery({
+    queryKey: ["Procedure", "search", patientId, "implant", "populate"],
+    queryFn: () => searchResource<fhir4.Procedure>("Procedure", implantParams, { strict: true }),
+    enabled: Boolean(patientId && implantsUsed),
+  });
+
   // ---- 記入の対象の有害事象・輸血副作用・薬剤アレルギー(式が参照し、対象があるときだけ) ----
   // 輸血副作用は被疑薬(製剤)と使用目的のために、実施記録のハブ・バッグ・オーダーを添える。
   const focusObservationId = options.focusObservationId ?? "";
@@ -534,6 +550,7 @@ export function usePopulateSources(
     admissionResponses.isLoading ||
     mealOrders.isLoading ||
     lineDrains.isLoading ||
+    implants.isLoading ||
     focusAdverseEvent.isLoading ||
     rehabOrders.isLoading ||
     oralFunctionObservations.isLoading ||
@@ -616,6 +633,9 @@ export function usePopulateSources(
         : undefined,
       recentLabs: renal ? resourcesOfType<fhir4.Observation>(recentLabs.data?.data, "Observation") : undefined,
       lineDrains: devices ? resourcesOfType<fhir4.Procedure>(lineDrains.data?.data, "Procedure") : undefined,
+      implants: implantsUsed
+        ? (implants.data?.data.entry ?? []).flatMap((entry) => (entry.resource ? [entry.resource] : []))
+        : undefined,
       adverseEvent: (focusAdverseEvent.data?.data.entry ?? [])
         .map((entry) => entry.resource)
         .filter((resource): resource is fhir4.Resource => Boolean(resource)),
@@ -674,6 +694,8 @@ export function usePopulateSources(
     mealOrders.data,
     devices,
     lineDrains.data,
+    implantsUsed,
+    implants.data,
     focusAdverseEvent.data,
     rehab,
     rehabOrders.data,
@@ -696,6 +718,7 @@ export function usePopulateSources(
       admissionResponses.error ??
       mealOrders.error ??
       lineDrains.error ??
+      implants.error ??
       focusAdverseEvent.error ??
       rehabOrders.error ??
       oralFunctionObservations.error ??
