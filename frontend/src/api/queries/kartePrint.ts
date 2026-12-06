@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ADVERSE_EVENT_CATEGORY, parseAdverseEvent, type AdverseEventRecord } from "../../fhir/adverseEventHelpers";
+import { parseImmunization, type ImmunizationRecord } from "../../fhir/immunizationHelpers";
 import { parseImplantBundle, type ImplantRecord } from "../../fhir/implantHelpers";
 import {
   LINE_DRAIN_CATEGORY,
@@ -109,15 +110,17 @@ function kartePrintCriteria(patientId: string, from: string, to: string) {
   adverseEvents.set("patient", `Patient/${patientId}`);
   adverseEvents.set("category", ADVERSE_EVENT_CATEGORY.code);
 
-  // 留置物・植込み機器も患者ぶんを全部読み、挿入日・植込み日で並べる(タイムラインと同じ)。
+  // 留置物・植込み機器・予防接種も患者ぶんを全部読み、挿入日・植込み日・接種日で並べる(タイムラインと同じ)。
   const lineDrains = new URLSearchParams();
   lineDrains.set("patient", `Patient/${patientId}`);
   lineDrains.set("category", `${LINE_DRAIN_CATEGORY_SYSTEM}|${LINE_DRAIN_CATEGORY.code}`);
   const implants = new URLSearchParams();
   implants.set("patient", `Patient/${patientId}`);
   implants.set("category", IMPLANT_CATEGORY_TOKEN);
+  const immunizations = new URLSearchParams();
+  immunizations.set("patient", `Patient/${patientId}`);
 
-  return { notes, orders, undatedOrders, responses, vitals, adverseEvents, lineDrains, implants };
+  return { notes, orders, undatedOrders, responses, vitals, adverseEvents, lineDrains, implants, immunizations };
 }
 
 async function readKartePrintSource(patientId: string, from: string, to: string): Promise<KartePrintSource> {
@@ -164,6 +167,7 @@ interface KartePrintDeleted {
   adverseEvents: AdverseEventRecord[];
   lineDrains: LineDrainRecord[];
   implants: ImplantRecord[];
+  immunizations: ImmunizationRecord[];
   /** 削除されたリソースの参照 → 削除の記録(来歴が無い削除は時刻だけ)。 */
   deletions: Map<string, DeleteRecord>;
   truncated: boolean;
@@ -243,8 +247,9 @@ async function readSurvivingVitalEntries(patientId: string, entryIds: string[]):
 async function readKartePrintDeleted(patientId: string, from: string, to: string): Promise<KartePrintDeleted> {
   const criteria = kartePrintCriteria(patientId, from, to);
   // 記録とオーダーは、残っているものの版も見る(編集で外した回答を拾うため)。回答・バイタル・有害事象・
-  // 留置物・植込み機器は削除したものだけで足りるので、上流で絞って読む。
-  const [notes, orders, undatedOrders, responses, vitals, adverseEvents, lineDrains, implants] = await Promise.all([
+  // 留置物・植込み機器・予防接種は削除したものだけで足りるので、上流で絞って読む。
+  const [notes, orders, undatedOrders, responses, vitals, adverseEvents, lineDrains, implants, immunizations] =
+    await Promise.all([
     readTypeHistoryPages("Composition", criteria.notes),
     readTypeHistoryPages("ServiceRequest", criteria.orders),
     readTypeHistoryPages("ServiceRequest", criteria.undatedOrders),
@@ -253,6 +258,7 @@ async function readKartePrintDeleted(patientId: string, from: string, to: string
     readTypeHistoryPages("Observation", deletedOnly(criteria.adverseEvents)),
     readTypeHistoryPages("Procedure", deletedOnly(criteria.lineDrains)),
     readTypeHistoryPages("Procedure", deletedOnly(criteria.implants)),
+    readTypeHistoryPages("Immunization", deletedOnly(criteria.immunizations)),
   ]);
 
   // 確定前の下書きは記録になる前のものなので出さない。
@@ -293,6 +299,7 @@ async function readKartePrintDeleted(patientId: string, from: string, to: string
   const deletedAdverseEvents = deletedStates(finalStates(adverseEvents.versions));
   const deletedLineDrains = deletedStates(finalStates(lineDrains.versions));
   const deletedImplants = deletedStates(finalStates(implants.versions));
+  const deletedImmunizations = deletedStates(finalStates(immunizations.versions));
   // 植込み機器の製品・ロットは Device にあり、Procedure と一緒に消えているので最後の内容を版から引く。
   const implantDeviceIds = deletedImplants.flatMap((state) => {
     const reference = (state.resource as fhir4.Procedure).focalDevice?.[0]?.manipulated?.reference ?? "";
@@ -310,6 +317,7 @@ async function readKartePrintDeleted(patientId: string, from: string, to: string
     ...deletedAdverseEvents,
     ...deletedLineDrains,
     ...deletedImplants,
+    ...deletedImmunizations,
   ];
   const records = deleted.length > 0 ? await readDeleteRecords(deleted.map((state) => state.reference)) : new Map();
   const deletions = new Map<string, DeleteRecord>();
@@ -325,8 +333,9 @@ async function readKartePrintDeleted(patientId: string, from: string, to: string
     adverseEvents: deletedAdverseEvents.flatMap((state) => parseAdverseEvent(state.resource as fhir4.Observation) ?? []),
     lineDrains: deletedLineDrains.flatMap((state) => parseLineDrain(state.resource as fhir4.Procedure, []) ?? []),
     implants: parseImplantBundle([...deletedImplants.map((state) => state.resource), ...implantDevices]),
+    immunizations: deletedImmunizations.flatMap((state) => parseImmunization(state.resource as fhir4.Immunization) ?? []),
     deletions,
-    truncated: [notes, orders, undatedOrders, responses, vitals, adverseEvents, lineDrains, implants].some(
+    truncated: [notes, orders, undatedOrders, responses, vitals, adverseEvents, lineDrains, implants, immunizations].some(
       (r) => r.truncated,
     ),
   };
@@ -356,7 +365,6 @@ export function useKartePrintTimeline(
   const adverseEvents = usePatientAdverseEvents(patientId);
   const lineDrains = usePatientLineDrains(patientId);
   const implants = usePatientImplants(patientId);
-  // 予防接種は今ある記録だけを出す(削除分の履歴は読まない)。
   const immunizations = usePatientImmunizations(patientId);
   const cardOrder = useFacilitySettings().data?.karte_card_order ?? DEFAULT_KARTE_CARD_ORDER;
 
@@ -377,7 +385,7 @@ export function useKartePrintTimeline(
       adverseEvents: [...adverseEvents.data, ...(extra?.adverseEvents ?? [])],
       lineDrains: [...lineDrains.data, ...(extra?.lineDrains ?? [])],
       implants: [...implants.data, ...(extra?.implants ?? [])],
-      immunizations: immunizations.data.items,
+      immunizations: [...immunizations.data.items, ...(extra?.immunizations ?? [])],
       noteHasNext: false,
       prescriptionHasNext: false,
       responseHasNext: false,
