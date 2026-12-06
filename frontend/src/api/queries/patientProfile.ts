@@ -69,7 +69,7 @@ export function useFlagSearch(
   const params = new URLSearchParams();
   if (patientId) params.set("patient", `Patient/${patientId}`);
   if (activeOnly) params.set("status", "active");
-  // 定期検査・検診の延期・対象外は注意ではないので、一覧と帯から除く(プロファイルの「定期検査」区画で見る)。
+  // 定期検査・検診の延期・対象外は注意ではないので、一覧と帯から除く(カルテの「定期検査」タブで見る)。
   excludeHealthMaintenanceFlags(params);
   params.set("_count", String(FLAG_COUNT));
   params.set("_offset", String(offset));

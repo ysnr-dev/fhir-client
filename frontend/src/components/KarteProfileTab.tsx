@@ -29,12 +29,6 @@ import {
 import { today } from "../lib/dates";
 import { InfectionForm } from "./InfectionForm";
 import { PatientInfectionSection } from "./PatientInfectionSection";
-import { PatientAdverseEventSection } from "./PatientAdverseEventSection";
-import { ImmunizationSection } from "./ImmunizationSection";
-import { LineDrainSection } from "./LineDrainSection";
-import { HealthMaintenanceSection } from "./HealthMaintenanceSection";
-import { EncounterHistorySection } from "./EncounterHistorySection";
-import { ReferralSection } from "./ReferralSection";
 import {
   buildPregnancyObservations,
   parsePregnancyForm,
@@ -83,7 +77,7 @@ import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { resourcesOfType } from "../fhir/shared";
 
 /**
- * カルテ画面の「プロファイル」タブ。時系列ではなく、患者の「現在の状態」を
+ * カルテ画面の「プロファイル」タブ。時系列ではなく、患者の属性と「現在の状態」を
  * 区画ごとに読む。区画はタブで切り替え、一度に一つだけ出す。
  *
  * URL の view は区画ごとの接頭辞つき("caution:<flagId>")。後から足す区画が
@@ -95,14 +89,8 @@ const CAUTION_VIEW_PREFIX = "caution:";
 const SECTIONS = [
   { key: "basic", label: "基本情報" },
   { key: "coverage", label: "保険・公費" },
-  { key: "encounters", label: "受診歴" },
-  { key: "referrals", label: "紹介" },
   { key: "body", label: "身体情報" },
   { key: "infection", label: "感染症" },
-  { key: "adverse", label: "有害事象" },
-  { key: "device", label: "留置物" },
-  { key: "maintenance", label: "定期検査" },
-  { key: "immunization", label: "予防接種歴" },
   { key: "caution", label: "診療上の注意" },
 ] as const;
 
@@ -171,20 +159,12 @@ interface KarteProfileTabProps {
   /** URL から渡される表示対象。空なら区画の一覧。 */
   view: string;
   onViewChange: (view: string | null) => void;
-  /** カルテのタイムラインでその日を開く。 */
-  onOpenDay: (day: string) => void;
-  /** 留置物の編集を右ペインで開く。右ペインの無い場所(患者ドロワー)では渡さない。 */
-  onEditLineDrain?: (procedureId: string) => void;
-  onEditImmunization?: (immunizationId: string) => void;
 }
 
 export function KarteProfileTab({
   patientId,
   view,
   onViewChange,
-  onOpenDay,
-  onEditLineDrain,
-  onEditImmunization,
 }: KarteProfileTabProps) {
   const [form, setForm] = useState<FormMode>(null);
   // 詳細やフォームから戻ったときに元の区画を開いたままにするため、ここで持つ。
@@ -292,10 +272,6 @@ export function KarteProfileTab({
           onCreate={(kind, parentId) => setForm({ kind: "create-coverage", coverageKind: kind, parentId })}
           onEdit={(coverageId, kind) => setForm({ kind: "edit-coverage", coverageId, coverageKind: kind })}
         />
-      ) : section === "encounters" ? (
-        <EncounterHistorySection patientId={patientId} onOpenDay={onOpenDay} />
-      ) : section === "referrals" ? (
-        <ReferralSection patientId={patientId} />
       ) : section === "body" ? (
         <PatientBodySection
           patientId={patientId}
@@ -310,14 +286,6 @@ export function KarteProfileTab({
           onAdd={() => setForm({ kind: "create-infection" })}
           onEdit={(observationId) => setForm({ kind: "edit-infection", observationId })}
         />
-      ) : section === "adverse" ? (
-        <PatientAdverseEventSection patientId={patientId} />
-      ) : section === "device" ? (
-        <LineDrainSection patientId={patientId} onEdit={onEditLineDrain} />
-      ) : section === "maintenance" ? (
-        <HealthMaintenanceSection patientId={patientId} />
-      ) : section === "immunization" ? (
-        <ImmunizationSection patientId={patientId} onEdit={onEditImmunization} />
       ) : (
         <CautionSection
           patientId={patientId}

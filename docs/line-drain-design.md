@@ -110,7 +110,7 @@ Observation
 
 | 用途 | 式 |
 |---|---|
-| 患者の台帳(プロファイル区画・カード・患者帯・警告) | `Procedure?patient=&category=procedure-category\|line-drain&status:not=entered-in-error&_revinclude=Observation:part-of&_sort=-date&_count=500` |
+| 患者の台帳(留置物タブ・カード・患者帯・警告) | `Procedure?patient=&category=procedure-category\|line-drain&status:not=entered-in-error&_revinclude=Observation:part-of&_sort=-date&_count=500` |
 | 患者の留置中 | 上の結果を `status === "in-progress"` で絞る(1 患者で有限。別クエリを足さない) |
 | 病棟横断・留置中 | `searchExtractRecords("Procedure", params, patientIds)`(患者 100 人ずつ `subject=`、`_include=Procedure:subject` 自動)に `category=…\|line-drain&status=in-progress&_revinclude=Observation:part-of`(最終観察を出す) |
 | デバイス日数(病棟 × 月) | 同関数に `category=…\|line-drain&status:not=entered-in-error&date=ge{月初}&date=le{月末}`(期間と重なる留置。`end` 無しは進行中として重なる) |
@@ -182,12 +182,12 @@ Observation
 ### 4.2 カルテのカード
 
 - 記録種別 `line-drain`(`karteTimeline.ts` の `KARTE_RECORD_KINDS`)。日付は挿入日。見出しは「種別 部位」、本文に デバイス・
-  「留置 n 日目」または「n 日間(抜去日時・区分)」・直近の観察 1 行。ケバブは「編集」のみ(抜去・観察・誤登録はプロファイル区画で行う)。
+  「留置 n 日目」または「n 日間(抜去日時・区分)」・直近の観察 1 行。ケバブは「編集」のみ(抜去・観察・誤登録は留置物タブで行う)。
 - 観察 Observation はカードにしない(留置のカードと区画の履歴表で読む)。
 
-### 4.3 プロファイル区画「留置物」
+### 4.3 カルテの「留置物」タブ
 
-- `KarteProfileTab` の区画(有害事象の隣)。既定は留置中だけ表示し、「抜去したものも表示」で切り替える。
+- タブ行の「患者情報」の中の独立したタブ(`LineDrainSection`)。既定は留置中だけ表示し、「抜去したものも表示」で切り替える。
 - 行 = 種別・部位・デバイス・挿入日時・挿入者・「留置 n 日目」(`warn_days` 超は赤)・最終観察。
   行のボタン「観察」「抜去」(compact)、ケバブに「観察履歴」「編集」「抜去取消」(抜去済のみ)「誤登録」。
 - 抜去モーダル: 抜去日時(既定いま)・区分・コメント。ボタン「抜去」。抜去日時 ≥ 挿入日時を検証する。
@@ -201,7 +201,7 @@ Observation
 ### 4.4 患者帯のピクトグラム
 
 - `cautionPictograms.tsx` に `line-drain`(注意区分マスタでは選ばせない。患者帯が台帳から直接使う)。留置中が 1 件以上で出し、件数を添える。
-  吹き出しは「種別 部位 留置 n 日目」の一覧で、`warn_days` 超があれば警告色。リンクはプロファイル区画。
+  吹き出しは「種別 部位 留置 n 日目」の一覧で、`warn_days` 超があれば警告色。リンクは留置物タブ。
 - 一覧の患者ドロワーも同じ帯なので自動で出る。
 
 ### 4.5 病棟横断の一覧(`/line-drains`、「看護業務」メニュー)

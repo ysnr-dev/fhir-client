@@ -1472,7 +1472,7 @@ ThinReports の同梱レイアウト 2 枚(`regimen_plan.tlf` / `regimen_schedul
 有害事象(§8.7)を、化学療法タブを開かない人にも届ける。先に出ていた場所は、マルチチャートの「有害事象」の行
 (`docs/patient-chart-design.md` §5.3)、データ抽出の「有害事象」タブ、放射線治療のサマリーと週次レビュー。
 
-- **プロファイルの「有害事象」区画**(`PatientAdverseEventSection`): 既定は継続中だけ、「回復したものも表示」で全件。
+- **カルテの「有害事象」タブ**(`PatientAdverseEventSection`): 既定は継続中だけ、「回復したものも表示」で全件。
   並びは継続中 → Grade の高い順 → 発現日の新しい順(`sortAdverseEventsForReview`)。
   継続中の行の「回復」で、回復日と対処・経過だけをモーダル(`AdverseEventRecoveryModal`)で入れる。用語・Grade・発現日の
   編集と削除は治療の側の記録パネル。

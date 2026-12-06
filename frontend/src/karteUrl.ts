@@ -36,7 +36,7 @@ export const KARTE_CARD_PARAM = "card";
  */
 export const KARTE_OPEN_PARAM = "open";
 /**
- * 開いた直後にタイムラインで飛ぶ日(YYYY-MM-DD)。カルテの外(患者プロファイルのドロワー)から
+ * 開いた直後にタイムラインで飛ぶ日(YYYY-MM-DD)。カルテの外から
  * その日を開くための一回限りの引数で、KartePage が読んだら URL から消す。
  */
 export const KARTE_DAY_PARAM = "day";
@@ -200,13 +200,25 @@ export function anesthesiaPreopKarteHref(
 export const KARTE_TABS = [
   { key: "karte", label: "カルテ" },
   { key: "condition", label: "病名" },
-  // 患者の「現在の状態」を区画(基本・保険・身体・感染症・注意)ごとに読むタブ(時系列ではない)。
+  // 患者の属性と「現在の状態」を区画(基本・保険・身体・感染症・注意)ごとに読むタブ(時系列ではない)。
   { key: "profile", label: "プロファイル" },
   { key: "allergy", label: "アレルギー" },
+  // 治療をまたいだ有害事象(CTCAE Grade)。既定は継続中だけ。
+  { key: "adverse-event", label: "有害事象" },
   // 入院時の持参薬。登録・鑑別・継続/中止の判断をタブの中で行う(docs/brought-medication-design.md)。
   { key: "brought-medication", label: "持参薬" },
+  // 留置物(ライン・ドレーン・カテーテル)。挿入から抜去までを読み、刺入部観察と抜去を書く。
+  { key: "line-drain", label: "留置物" },
+  // 予防接種歴と接種スケジュール。登録・編集は右ペイン。
+  { key: "immunization", label: "予防接種歴" },
+  // 施設の規則から出した定期検査・検診の期限。
+  { key: "health-maintenance", label: "定期検査" },
   // 口腔診査情報(JDAOES の口腔状態スナップショット)。診査ごとに残し、最新を歯式図で読む。
   { key: "oral-exam", label: "口腔診査情報" },
+  // 入院・外来・救急の受診の履歴。行からタイムラインのその日へ飛ぶ。
+  { key: "encounter-history", label: "受診歴" },
+  // 紹介・逆紹介の履歴。
+  { key: "referral", label: "紹介" },
   // 投薬歴。処方・注射・持参薬を「薬剤 × 日付」の表にして、いつ何をどれだけ使っていたかを読む。
   { key: "medication-history", label: "投薬歴" },
   // 注射カレンダー。連日の注射は日ごとのカードに散らばるので、「RP × 日付」の表で
@@ -270,7 +282,21 @@ export type KarteTabKey = (typeof KARTE_TABS)[number]["key"];
  * 並ぶ位置は配下の先頭のタブの位置で、メニューの順もこの keys の順。
  */
 export const KARTE_TAB_GROUPS: ReadonlyArray<{ label: string; keys: readonly KarteTabKey[] }> = [
-  { label: "患者情報", keys: ["profile", "allergy", "brought-medication", "oral-exam"] },
+  {
+    label: "患者情報",
+    keys: [
+      "profile",
+      "allergy",
+      "adverse-event",
+      "brought-medication",
+      "line-drain",
+      "immunization",
+      "health-maintenance",
+      "oral-exam",
+      "encounter-history",
+      "referral",
+    ],
+  },
   { label: "診療情報", keys: ["medication-history", "injection", "chemo", "pathway", "meal", "chart", "clinical-dashboard"] },
   {
     label: "検査結果",

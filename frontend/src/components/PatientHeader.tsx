@@ -275,8 +275,8 @@ function LineDrainPictogram({ patientId, size = HEADER_PICTOGRAM_SIZE, portal }:
             details: [record.deviceLabel],
           }))}
         />
-        <Link className="patient-header__popover-link" to={`/patients/${patientId}/karte?tab=profile`}>
-          プロファイルを開く
+        <Link className="patient-header__popover-link" to={`/patients/${patientId}/karte?tab=line-drain`}>
+          留置物を開く
         </Link>
       </PictogramPopover>
     </span>

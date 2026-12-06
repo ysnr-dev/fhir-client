@@ -43,7 +43,7 @@ export function ImmunizationDueCard({ date }: HomeCardProps<"immunizationDue">) 
                     <tr key={record.id}>
                       <td className="home__cell-compact">{record.nextDue}</td>
                       <td>
-                        <Link className="home__row-link" to={`/patients/${patientId}/karte?tab=profile`} state={linkState}>
+                        <Link className="home__row-link" to={`/patients/${patientId}/karte?tab=immunization`} state={linkState}>
                           {patientName || patientId}
                         </Link>
                       </td>

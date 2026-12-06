@@ -26,6 +26,12 @@ import { KartePrintTab } from "./KartePrintTab";
 import { KarteProfileTab } from "./KarteProfileTab";
 import type { KartePaneState } from "./KarteRightPane";
 import { KarteSmartAppsTab } from "./KarteSmartAppsTab";
+import { EncounterHistorySection } from "./EncounterHistorySection";
+import { HealthMaintenanceSection } from "./HealthMaintenanceSection";
+import { ImmunizationSection } from "./ImmunizationSection";
+import { LineDrainSection } from "./LineDrainSection";
+import { PatientAdverseEventSection } from "./PatientAdverseEventSection";
+import { ReferralSection } from "./ReferralSection";
 import { LabResultTimelinePanel } from "./LabResultTimelinePanel";
 import { VitalFlowsheetPanel } from "./VitalFlowsheetPanel";
 
@@ -85,14 +91,54 @@ export function KarteTabPanel({ tab: key, patientId, view, onViewChange, baseDat
       />
     );
   }
-  if (key === "profile") {
+  if (key === "profile") return <KarteProfileTab {...props} />;
+  if (key === "adverse-event") {
     return (
-      <KarteProfileTab
-        {...props}
-        onOpenDay={openDay}
-        onEditLineDrain={(procedureId) => openForm({ kind: "line-drain-edit", procedureId })}
-        onEditImmunization={(immunizationId) => openForm({ kind: "immunization-edit", immunizationId })}
-      />
+      <div className="karte-tabpanel">
+        <PatientAdverseEventSection patientId={patientId} />
+      </div>
+    );
+  }
+  // 留置物・予防接種の編集は、登録と同じ右ペインで開く。
+  if (key === "line-drain") {
+    return (
+      <div className="karte-tabpanel">
+        <LineDrainSection
+          patientId={patientId}
+          onEdit={(procedureId) => openForm({ kind: "line-drain-edit", procedureId })}
+        />
+      </div>
+    );
+  }
+  if (key === "immunization") {
+    return (
+      <div className="karte-tabpanel">
+        <ImmunizationSection
+          patientId={patientId}
+          onEdit={(immunizationId) => openForm({ kind: "immunization-edit", immunizationId })}
+        />
+      </div>
+    );
+  }
+  if (key === "health-maintenance") {
+    return (
+      <div className="karte-tabpanel">
+        <HealthMaintenanceSection patientId={patientId} />
+      </div>
+    );
+  }
+  if (key === "encounter-history") {
+    return (
+      <div className="karte-tabpanel">
+        <EncounterHistorySection patientId={patientId} onOpenDay={openDay} />
+      </div>
+    );
+  }
+  if (key === "referral") {
+    return (
+      <div className="karte-tabpanel">
+        <ReferralSection patientId={patientId} />
+      </div>
     );
   }
   if (key === "oral-exam") return <KarteOralExamTab {...props} />;

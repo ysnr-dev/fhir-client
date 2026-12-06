@@ -19,7 +19,7 @@ import { LineDrainSiteModal } from "./LineDrainSiteModal";
 import { RowMenu } from "./RowMenu";
 
 /**
- * プロファイルタブの「留置物」区画(docs/line-drain-design.md §4.3)。既定は留置中だけ。
+ * カルテの「留置物」タブ(docs/line-drain-design.md §4.3)。既定は留置中だけ。
  * 行から刺入部観察と抜去をモーダルで書き、ケバブに編集(右ペイン)・抜去取消・誤登録を畳む。
  */
 export function LineDrainSection({
@@ -27,7 +27,7 @@ export function LineDrainSection({
   onEdit,
 }: {
   patientId: string;
-  /** 右ペインの編集を開く。開けない場所(患者ドロワー)では渡さない。 */
+  /** 右ペインの編集を開く。 */
   onEdit?: (procedureId: string) => void;
 }) {
   const [currentOnly, setCurrentOnly] = useState(true);

@@ -12,7 +12,7 @@ import { ErrorBanner } from "./ErrorBanner";
 import { ImmunizationSchedule } from "./ImmunizationSchedule";
 import { TruncatedNotice } from "./TruncatedNotice";
 
-// プロファイルの「予防接種歴」区画(docs/immunization-design.md §4.3)。種類ごとに接種日を回数の順で並べる。
+// カルテの「予防接種歴」タブ(docs/immunization-design.md §4.3)。種類ごとに接種日を回数の順で並べる。
 // 年ごとに打つ種類は新しい順。下に接種スケジュール表(月齢 × 種類)を出す。登録は右ペインから行い、ここでは読むことと編集を開くことだけをする。
 
 function doseTitle(record: ImmunizationRecord): string {

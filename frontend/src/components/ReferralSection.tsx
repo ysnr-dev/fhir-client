@@ -12,7 +12,7 @@ import { ErrorBanner } from "./ErrorBanner";
 import { ReferralFormModal } from "./ReferralModals";
 import { TruncatedNotice } from "./TruncatedNotice";
 
-/** プロファイルタブの「紹介」区画。患者の紹介受・紹介を新しい順に並べ、行から内容を編集する(docs/referral-design.md)。 */
+/** カルテの「紹介」タブ。患者の紹介受・紹介を新しい順に並べ、行から内容を編集する(docs/referral-design.md)。 */
 export function ReferralSection({ patientId }: { patientId: string }) {
   const { data, isLoading, error } = usePatientReferrals(patientId);
   const [creating, setCreating] = useState<ReferralDirection | null>(null);

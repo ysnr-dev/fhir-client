@@ -644,7 +644,7 @@ function DeviceRow({
     <tr>
       <td>
         {patient ? (
-          <Link to={`/patients/${row.patientId}/karte?tab=profile`} state={returnLinkState}>
+          <Link to={`/patients/${row.patientId}/karte?tab=line-drain`} state={returnLinkState}>
             {displayName(patient)}
           </Link>
         ) : (

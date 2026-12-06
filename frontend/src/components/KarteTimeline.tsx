@@ -947,7 +947,7 @@ const KarteCard = memo(function KarteCard({
             ) : (item.kind === "adverse-event" && !isAdverseEventCause(item.record.treatmentType)) ||
               item.kind === "line-drain" ? (
               // 治療の有害事象は治療の側の記録パネルで直す(削除もそこで行う)。留置物の抜去・誤登録は
-              // プロファイルの区画で行う。
+              // 留置物タブで行う。
               <button type="button" className="row-menu__item" onClick={() => onEdit(item)}>
                 編集
               </button>

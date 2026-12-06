@@ -11,7 +11,7 @@ interface EncounterHistorySectionProps {
   onOpenDay: (day: string) => void;
 }
 
-/** プロファイルタブの「受診歴」区画。入院・外来・救急の受診を新しい順に読み、行からタイムラインのその日へ飛ぶ。 */
+/** カルテの「受診歴」タブ。入院・外来・救急の受診を新しい順に読み、行からタイムラインのその日へ飛ぶ。 */
 export function EncounterHistorySection({ patientId, onOpenDay }: EncounterHistorySectionProps) {
   const [filter, setFilter] = useState<(typeof ENCOUNTER_HISTORY_FILTERS)[number]["key"]>("all");
   const { data, isLoading, error } = usePatientEncounterHistory(patientId);

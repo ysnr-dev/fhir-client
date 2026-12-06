@@ -15,7 +15,7 @@ import { addDays, today } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { Modal } from "./Modal";
 
-// プロファイルの「定期検査」区画(docs/advisory-design.md §2.10)。定期項目を持つ施設の規則のうち、
+// カルテの「定期検査」タブ(docs/advisory-design.md §2.10)。定期項目を持つ施設の規則のうち、
 // 条件式がこの患者で真になるものを並べ、最終実施日・期限・状態を出す。延期・対象外は Flag に残し、解除で終了にする。
 
 interface Row {

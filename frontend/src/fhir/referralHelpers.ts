@@ -7,7 +7,7 @@ import { categoryCoding, displayOf, referenceId, transactionBundle, withVersionL
 //
 // 他院から受けた紹介(紹介受)と、他院へ出した紹介(紹介・逆紹介・転院)を 1 件ずつ ServiceRequest で持つ。
 // 部門オーダーではないのでカルテのカードにはせず(fhir/orderKinds.ts に入れない)、地域連携の一覧と
-// プロファイルタブで見る。
+// カルテの「紹介」タブで見る。
 //
 //   紹介受 … requester = 紹介元の医療機関、performer = 自院の担当医
 //   紹介   … requester = 自院の担当医、performer = 紹介先の医療機関

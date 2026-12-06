@@ -193,7 +193,7 @@ export function ImmunizationListPage() {
                       <td className="lot-management__nowrap">{immunizationDay(record)}</td>
                       <td className="master-search__actions">
                         {patientId && (
-                          <Link className="button rp-card__compact-button" to={`/patients/${patientId}/karte?tab=profile`}>
+                          <Link className="button rp-card__compact-button" to={`/patients/${patientId}/karte?tab=immunization`}>
                             カルテ
                           </Link>
                         )}

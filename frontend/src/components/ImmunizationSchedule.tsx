@@ -6,7 +6,7 @@ import { today } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 
 // 接種スケジュール表(月齢 × 種類。docs/immunization-design.md §5.6)。種類マスタの標準の接種時期を塗り、
-// 打った接種をその月齢の帯に置く。プロファイルの「予防接種歴」区画に、接種歴の表と並べて出す。
+// 打った接種をその月齢の帯に置く。カルテの「予防接種歴」タブに、接種歴の表と並べて出す。
 
 function doseLabel(record: ImmunizationRecord, seasonal: boolean): string {
   return seasonal || record.doseNumber === null ? "済" : `${record.doseNumber}`;

@@ -218,7 +218,7 @@ function CurrentTab({ date, wardId, kind }: { date: string; wardId: string; kind
                     <td className="sticky-table__fix-1">{row?.bedLabel ?? "-"}</td>
                     <td className="sticky-table__fix-2">
                       {row?.patient ? (
-                        <Link to={`/patients/${patientId}/karte?tab=profile`}>{displayName(row.patient)}</Link>
+                        <Link to={`/patients/${patientId}/karte?tab=line-drain`}>{displayName(row.patient)}</Link>
                       ) : (
                         patientId
                       )}

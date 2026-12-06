@@ -9,7 +9,7 @@ import { AdverseEventRecoveryModal } from "./AdverseEventRecoveryModal";
 import { ErrorBanner } from "./ErrorBanner";
 
 /**
- * プロファイルタブの「有害事象」区画。化学療法・放射線治療・放射線検査と、処方・注射の薬剤で記録した
+ * カルテの「有害事象」タブ。化学療法・放射線治療・放射線検査と、処方・注射の薬剤で記録した
  * 有害事象(CTCAE Grade)を治療をまたいで読む(docs/chemo-regimen-design.md §8.27)。
  *
  * 既定は継続中(回復日が無い)だけ。ここで入れられるのは継続中の記録の回復(モーダル)だけで、
