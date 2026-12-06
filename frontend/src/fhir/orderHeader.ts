@@ -23,7 +23,7 @@ export function isRegimenDayOrder(sr: fhir4.ServiceRequest): boolean {
 // 依頼科(診療科 Organization)。ServiceRequest / MedicationRequest には診療科を持つ
 // 標準要素が無い(FHIR では Encounter 経由で表現する)ため、参照をローカル拡張で持たせる。
 // 依頼医師は標準の requester に入れる。
-const ORDER_DEPARTMENT_EXT_URL = "http://fhir-client.local/StructureDefinition/order-department";
+export const ORDER_DEPARTMENT_EXT_URL = "http://fhir-client.local/StructureDefinition/order-department";
 // オーダー時点の入院病棟(病棟 Location)。標準要素が無いのは依頼科と同じ理由(FHIR では
 // Encounter 経由で表す)。部門の一覧が 1 行ずつ入院を引き直さずに済むよう、オーダー側に
 // 焼き付ける(入外区分を category に焼き付けているのと同じ考え方)。転棟しても書き換えない

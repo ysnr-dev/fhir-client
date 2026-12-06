@@ -3,7 +3,7 @@
 // https://jaspehr.jp/wp-content/docs/full-ig_v1.0.0/site/index.html
 import { nowFhirDateTime } from "../lib/dates";
 import { problemRefFromReference, type ProblemRef } from "./conditionHelpers";
-import { departmentExtension, departmentOf, type DepartmentRef } from "./orderHeader";
+import { departmentExtension, departmentOf, ORDER_DEPARTMENT_EXT_URL, type DepartmentRef } from "./orderHeader";
 import { annotationOf, binaryIdFromAttachment } from "./schemaImage";
 
 export const JASPEHR_QUESTIONNAIRE_RESPONSE_PROFILE_URL =
@@ -106,6 +106,21 @@ export function questionnaireResponseProblem(
 ): ProblemRef | null {
   const reference = response?.extension?.find((e) => e.url === QR_PROBLEM_EXT_URL)?.valueReference;
   return problemRefFromReference(reference);
+}
+
+/**
+ * 回答が対象とする記録のうち、`partOf`(Observation | Procedure)で指せないもの。安全性情報報告の報告書が
+ * 薬剤アレルギー(AllergyIntolerance)を指すのに使う。
+ */
+export const QR_FOCUS_EXT_URL = "http://fhir-client.local/StructureDefinition/questionnaire-response-focus";
+
+export function questionnaireResponseFocusExtension(reference: string): fhir4.Extension {
+  return { url: QR_FOCUS_EXT_URL, valueReference: { reference } };
+}
+
+/** 回答の対象の記録の参照(「AllergyIntolerance/<id>」)。無ければ空。 */
+export function questionnaireResponseFocus(response: Pick<fhir4.QuestionnaireResponse, "extension"> | undefined): string {
+  return response?.extension?.find((e) => e.url === QR_FOCUS_EXT_URL)?.valueReference?.reference ?? "";
 }
 
 /**
@@ -216,7 +231,11 @@ export function buildQuestionnaireResponse(
   const partOf = args.partOf ?? existing?.partOf;
   if (partOf?.length) response.partOf = partOf;
   if (items.length) response.item = items;
-  const extension: fhir4.Extension[] = [...(args.extension ?? [])];
+  // 更新では、ここで組み直す拡張(プロブレム・診療科)以外の元の拡張(出どころ・対象の記録)を引き継ぐ。
+  const extension: fhir4.Extension[] = [
+    ...(args.extension ??
+      (existing?.extension ?? []).filter((e) => e.url !== QR_PROBLEM_EXT_URL && e.url !== ORDER_DEPARTMENT_EXT_URL)),
+  ];
   if (problem) {
     extension.push({
       url: QR_PROBLEM_EXT_URL,

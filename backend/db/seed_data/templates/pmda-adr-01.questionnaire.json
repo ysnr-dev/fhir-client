@@ -13,7 +13,7 @@
   "subjectType": [
     "Patient"
   ],
-  "description": "医薬品・医療機器等安全性情報報告制度(医薬品医療機器等法 第 68 条の 10 第 2 項)の医薬品安全性情報報告書(別紙1 様式①)の項目。安全性情報報告の一覧から有害事象の記録を選んで記入すると、副作用の名称・発現日・回復日が記録から入る。薬剤の有害事象の記録なら、被疑薬(販売名・投与経路・投与量・投与期間・使用理由)も記録から入る。患者の性別・年齢・身長・体重・病名・既往歴・アレルギー・投与中の薬剤と、報告者・施設は診療記録から初期値が入る。報告書には患者の氏名・患者番号を書かない(イニシャルのみ)。経過・報告者意見・検査値にも個人を特定できる情報を書かない。PMDA へ報告したら報告状況を「報告済」にすると一覧で報告済になる。",
+  "description": "医薬品・医療機器等安全性情報報告制度(医薬品医療機器等法 第 68 条の 10 第 2 項)の医薬品安全性情報報告書(別紙1 様式①)の項目。安全性情報報告の一覧から有害事象の記録を選んで記入すると、副作用の名称・発現日・回復日が記録から入る。薬剤の有害事象の記録なら、被疑薬(販売名・投与経路・投与量・投与期間・使用理由)も記録から入る。輸血副作用なら症状と被疑薬(製剤・投与日・使用目的)、薬剤アレルギーなら症状・発現日と被疑薬の販売名が入る。患者の性別・年齢・身長・体重・病名・既往歴・アレルギー・投与中の薬剤と、報告者・施設は診療記録から初期値が入る。報告書には患者の氏名・患者番号を書かない(イニシャルのみ)。経過・報告者意見・検査値にも個人を特定できる情報を書かない。PMDA へ報告したら報告状況を「報告済」にすると一覧で報告済になる。",
   "extension": [
     {
       "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
@@ -1353,7 +1353,7 @@
               "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
               "valueExpression": {
                 "language": "text/fhirpath",
-                "expression": "iif(%adverseEventTerm = '', {}, %adverseEventOnset + ' ' + %adverseEventTerm + ' Grade ' + %adverseEventGrade.toString() + iif(%adverseEventTreatment = '', '', '(' + %adverseEventTreatment + ')') + iif(%adverseEventNote = '', '', ' ' + %adverseEventNote))"
+                "expression": "iif(%adverseEventTerm = '', {}, %adverseEventOnset + ' ' + %adverseEventTerm + iif(%adverseEventGrade.exists(), ' Grade ' + %adverseEventGrade.toString(), '') + iif(%adverseEventTreatment = '', '', '(' + %adverseEventTreatment + ')') + iif(%adverseEventNote = '', '', ' ' + %adverseEventNote))"
               }
             },
             {

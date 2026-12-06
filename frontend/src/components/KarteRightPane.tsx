@@ -150,6 +150,7 @@ export type KartePaneState =
   // partOf を渡すと回答がその記録の一部になる(NCD の症例登録は手術の実施記録を指す)。
   // basedOn を渡すと回答がそのオーダーに結び付く(麻酔科術前診察は手術オーダーを指す)。
   // encounterId を渡すと回答がその入院に紐付く(入退院文書の栄養スクリーニング・栄養管理計画書から)。
+  // extension を渡すと回答に付く(安全性情報報告の報告書が薬剤アレルギーを指す)。
   | {
       kind: "qr-create";
       problem?: ProblemRef;
@@ -157,6 +158,7 @@ export type KartePaneState =
       partOf?: fhir4.Reference[];
       basedOn?: fhir4.Reference[];
       encounterId?: string;
+      extension?: fhir4.Extension[];
     }
   // 入院診療計画書。施設設定のテンプレートで、その入院に紐付けて書き始める(入退院文書の作成状況から)。
   | { kind: "admission-plan-create"; encounterId: string }
@@ -670,6 +672,7 @@ function PaneContent({
           partOf={state.partOf}
           basedOn={state.basedOn}
           encounterId={state.encounterId}
+          extension={state.extension}
           allowDraft
           onSaved={onSaved}
         />

@@ -69,7 +69,7 @@ const LOT_NUMBER_EXT_URL = "http://fhir-client.local/StructureDefinition/transfu
 /** 実施記録の Observation の code。手術の surgery-observation と同じ役割。 */
 export const OBSERVATION_SYSTEM = "http://fhir-client.local/CodeSystem/transfusion-observation";
 /** 副作用の値(なし / あり)。code の体系とは別に持つ。 */
-const REACTION_SYSTEM = "http://fhir-client.local/CodeSystem/transfusion-reaction";
+export const REACTION_SYSTEM = "http://fhir-client.local/CodeSystem/transfusion-reaction";
 /** 副作用の症状項目(日本輸血・細胞治療学会 ヘモビジランス委員会「輸血副反応の症状項目」)。 */
 export const REACTION_SYMPTOM_SYSTEM = "http://fhir-client.local/CodeSystem/transfusion-reaction-symptom";
 /** 副作用の時期。即時(輸血中〜直後)か遅発性(輸血後 24 時間以降)か。 */
@@ -774,6 +774,23 @@ export function isReactionObservation(observation: fhir4.Observation): boolean {
 
 function isDelayedReaction(observation: fhir4.Observation): boolean {
   return observation.extension?.find((e) => e.url === REACTION_TIMING_EXT_URL)?.valueCode === "delayed";
+}
+
+/** 副作用「あり」の Observation か。 */
+export function isReactionPresent(observation: fhir4.Observation): boolean {
+  return (
+    isReactionObservation(observation) &&
+    Boolean(observation.valueCodeableConcept?.coding?.some((c) => c.system === REACTION_SYSTEM && c.code === "present"))
+  );
+}
+
+/** 副作用の症状(「発熱、悪寒・戦慄」)。症状を選んでいなければ内容の自由記述。 */
+export function reactionSymptomsLabel(observation: fhir4.Observation): string {
+  const symptoms = (observation.component ?? [])
+    .map((c) => conceptLabel(c.code))
+    .filter(Boolean)
+    .join("、");
+  return symptoms || (observation.note?.map((n) => n.text).filter(Boolean).join(" ") ?? "");
 }
 
 /** 「YYYY-MM-DD HH:mm〜HH:mm」。日をまたぐときは終了側も日付ごと出す。 */

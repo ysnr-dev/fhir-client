@@ -86,8 +86,10 @@ export function usePopulateSources(
     focusConditionId?: string;
     /** 記入を始めた手術(ハブ Procedure)の id。無ければ患者の最新の手術が手術の変数の対象。 */
     focusProcedureId?: string;
-    /** 記入を始めた有害事象の記録(Observation)の id。有害事象の変数の対象。 */
+    /** 記入を始めた有害事象の記録・輸血副作用(Observation)の id。有害事象の変数の対象。 */
     focusObservationId?: string;
+    /** 記入を始めた薬剤アレルギー(AllergyIntolerance)の id。有害事象の変数の対象。 */
+    focusAllergyId?: string;
     /** 記入を始めたオーダーの id(回答の basedOn)。手術の前に書く記録が予定の変数に使う。 */
     focusOrderId?: string;
     /** 記入しているテンプレートの canonical(版付きと版なし)。記入回数に使う。 */
@@ -386,14 +388,22 @@ export function usePopulateSources(
     enabled: Boolean(patientId && devices),
   });
 
-  // ---- 記入の対象の有害事象(式が参照し、対象があるときだけ) ----
+  // ---- 記入の対象の有害事象・輸血副作用・薬剤アレルギー(式が参照し、対象があるときだけ) ----
+  // 輸血副作用は被疑薬(製剤)と使用目的のために、実施記録のハブ・バッグ・オーダーを添える。
   const focusObservationId = options.focusObservationId ?? "";
+  const focusAllergyId = options.focusAllergyId ?? "";
+  const focusType = focusAllergyId ? "AllergyIntolerance" : "Observation";
   const adverseEventParams = new URLSearchParams();
-  adverseEventParams.set("_id", focusObservationId);
+  adverseEventParams.set("_id", focusAllergyId || focusObservationId);
+  if (!focusAllergyId) {
+    adverseEventParams.set("_include", "Observation:part-of");
+    adverseEventParams.append("_revinclude:iterate", "MedicationAdministration:part-of");
+    adverseEventParams.append("_include:iterate", "Procedure:based-on");
+  }
   const focusAdverseEvent = useQuery({
-    queryKey: ["Observation", "search", patientId, "adverse-event", "populate", focusObservationId],
-    queryFn: () => searchResource<fhir4.Observation>("Observation", adverseEventParams, { strict: true }),
-    enabled: Boolean(patientId && adverseEvent && focusObservationId),
+    queryKey: [focusType, "search", patientId, "adverse-event", "populate", focusAllergyId || focusObservationId],
+    queryFn: () => searchResource<fhir4.Resource>(focusType, adverseEventParams, { strict: true }),
+    enabled: Boolean(patientId && adverseEvent && (focusAllergyId || focusObservationId)),
   });
 
   // ---- 最新のリハビリオーダー(式が参照するときだけ) ----
@@ -606,7 +616,9 @@ export function usePopulateSources(
         : undefined,
       recentLabs: renal ? resourcesOfType<fhir4.Observation>(recentLabs.data?.data, "Observation") : undefined,
       lineDrains: devices ? resourcesOfType<fhir4.Procedure>(lineDrains.data?.data, "Procedure") : undefined,
-      adverseEvent: resourcesOfType<fhir4.Observation>(focusAdverseEvent.data?.data, "Observation")[0],
+      adverseEvent: (focusAdverseEvent.data?.data.entry ?? [])
+        .map((entry) => entry.resource)
+        .filter((resource): resource is fhir4.Resource => Boolean(resource)),
       rehabOrders: rehab
         ? resourcesOfType<fhir4.ServiceRequest>(rehabOrders.data?.data, "ServiceRequest").filter(isRehabServiceRequest)
         : undefined,

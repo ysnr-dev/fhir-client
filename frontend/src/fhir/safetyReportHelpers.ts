@@ -5,12 +5,16 @@ import {
   type AdverseEventRecord,
   type TreatmentType,
 } from "./adverseEventHelpers";
+import { summarizeAllergy } from "./allergyHelpers";
 import { responseAnswer, templateRecordState, type TemplateRecordState } from "./conditionTemplateHelpers";
-import { plainAnswerText } from "./questionnaireResponseHelpers";
+import { plainAnswerText, questionnaireResponseFocus } from "./questionnaireResponseHelpers";
+import { conceptLabel, referenceIdOfType } from "./shared";
+import { isReactionObservation, isReactionPresent, reactionSymptomsLabel } from "./transfusionResultHelpers";
 
-// 医薬品の安全性情報報告(docs/safety-report-design.md)。報告書はテンプレートの回答 1 件で、有害事象の記録
-// (Observation)から書き始めた報告は `partOf` でその記録を指す。薬剤の有害事象の記録は被疑薬を持ち、報告書の被疑薬の欄に入る。記録を持たない副作用の報告は `partOf` 無しで書く。
-// ここには報告の状態(一覧の行)と、初期値の変数「有害事象」を置く。
+// 医薬品の安全性情報報告(docs/safety-report-design.md)。報告書はテンプレートの回答 1 件で、報告の候補の記録から書き始めた
+// 報告はその記録を指す。候補は有害事象の記録(Observation)・輸血副作用(Observation)・薬剤アレルギー(AllergyIntolerance)で、
+// Observation は `partOf`、AllergyIntolerance は `partOf` で指せないので回答の拡張(QR_FOCUS_EXT_URL)で指す。
+// 記録を持たない副作用の報告はどちらも無しで書く。ここには報告の状態(一覧の行)と、初期値の変数「有害事象」を置く。
 
 /** 施設設定 safety_report(backend の DEFAULT_SAFETY_REPORT と同じ形)。 */
 export interface SafetyReportSettings {
@@ -43,13 +47,10 @@ export const SAFETY_REPORT_STATE_LABELS: Record<SafetyReportState, string> = {
   done: "報告済",
 };
 
-/** 回答が指す有害事象の記録(Observation)の id。無ければ空。 */
-export function safetyReportObservationIdOf(response: Pick<fhir4.QuestionnaireResponse, "partOf">): string {
-  return (
-    response.partOf
-      ?.map((reference) => reference.reference?.match(/^Observation\/(.+)$/)?.[1] ?? "")
-      .find(Boolean) ?? ""
-  );
+/** 回答が指す報告の候補の記録(「Observation/<id>」「AllergyIntolerance/<id>」)。無ければ空。 */
+export function safetyReportFocusOf(response: Pick<fhir4.QuestionnaireResponse, "partOf" | "extension">): string {
+  const observation = response.partOf?.map((reference) => reference.reference ?? "").find((r) => r.startsWith("Observation/"));
+  return observation ?? questionnaireResponseFocus(response);
 }
 
 /** 報告の状態。回答が確定していても、報告状況が「報告済」でなければ「記入済」。 */
@@ -62,7 +63,7 @@ export function safetyReportStateOf(response: fhir4.QuestionnaireResponse | unde
 }
 
 /**
- * 報告の候補にする記録。医薬品による有害事象(化学療法、造影剤を使う放射線検査、原因が薬剤の記録)だけ。
+ * 報告の候補にする有害事象の記録。医薬品による有害事象(化学療法、造影剤を使う放射線検査、原因が薬剤の記録)だけ。
  * 放射線治療・部門オーダー(処置・手術・輸血など)・その他を原因にした記録は除く。
  */
 const SAFETY_REPORT_TREATMENT_TYPES: readonly TreatmentType[] = ["chemo-regimen", "rad", "medication"];
@@ -71,17 +72,158 @@ export function isSafetyReportCandidate(record: AdverseEventRecord): boolean {
   return SAFETY_REPORT_TREATMENT_TYPES.includes(record.treatmentType);
 }
 
+/** 候補の出どころ。 */
+export type SafetyReportSource = "adverse-event" | "allergy" | "transfusion";
+
+export const SAFETY_REPORT_SOURCE_LABELS: Record<SafetyReportSource, string> = {
+  "adverse-event": "有害事象",
+  allergy: "薬剤アレルギー",
+  transfusion: "輸血副作用",
+};
+
+/** 報告の候補 1 件。 */
+export interface SafetyReportCandidate {
+  /** 報告書が指す記録(「Observation/<id>」「AllergyIntolerance/<id>」)。 */
+  reference: string;
+  source: SafetyReportSource;
+  patientId: string;
+  /** 副作用の名称(有害事象の用語、アレルギーの症状、輸血副作用の症状)。 */
+  eventName: string;
+  /** CTCAE の Grade。有害事象の記録だけが持つ。 */
+  grade: number | null;
+  onset: string;
+  resolved: string;
+  /** 原因(「mFOLFOX6 第 2 クール」、アレルギーの医薬品、輸血の製剤)。 */
+  treatment: string;
+  /** 一覧の既定の絞り込み(重篤の目安)に当たるか。 */
+  serious: boolean;
+}
+
+function referenceDisplayId(reference: fhir4.Reference | undefined): string {
+  return reference?.reference?.split("/").pop() ?? "";
+}
+
+/** 有害事象の記録の候補。Grade 3 以上を重篤の目安にする(Grade の無い記録も出す)。 */
+export function adverseEventCandidate(record: AdverseEventRecord): SafetyReportCandidate {
+  return {
+    reference: `Observation/${record.id}`,
+    source: "adverse-event",
+    patientId: referenceDisplayId(record.observation.subject),
+    eventName: record.term,
+    grade: record.grade,
+    onset: record.onset,
+    resolved: record.resolved,
+    treatment: adverseEventTreatmentLabel(record),
+    serious: record.grade === null || record.grade >= SAFETY_REPORT_SERIOUS_GRADE,
+  };
+}
+
+/** 発現日。無ければ記録日(登録した日に出た副作用として扱う)。 */
+function allergyOnset(allergy: fhir4.AllergyIntolerance): string {
+  const summary = summarizeAllergy(allergy);
+  return summary.onsetDate || summary.recordedDate;
+}
+
+/** 薬剤アレルギーの候補。重篤度「高」を重篤の目安にする。 */
+export function allergyCandidate(allergy: fhir4.AllergyIntolerance): SafetyReportCandidate {
+  const summary = summarizeAllergy(allergy);
+  return {
+    reference: `AllergyIntolerance/${allergy.id ?? ""}`,
+    source: "allergy",
+    patientId: referenceDisplayId(allergy.patient),
+    eventName: summary.reaction || (allergy.type === "intolerance" ? "不耐症" : "アレルギー"),
+    grade: null,
+    onset: allergyOnset(allergy),
+    resolved: "",
+    treatment: summary.name,
+    serious: allergy.criticality === "high",
+  };
+}
+
+/** 輸血副作用の Observation と同じ実施記録(ハブ)にぶら下がる、入れたバッグ。 */
+function transfusedBags(
+  reaction: fhir4.Observation,
+  administrations: fhir4.MedicationAdministration[],
+): fhir4.MedicationAdministration[] {
+  const hubs = new Set((reaction.partOf ?? []).map((reference) => referenceIdOfType(reference.reference, "Procedure")));
+  return administrations.filter(
+    (administration) =>
+      administration.status === "completed" &&
+      (administration.partOf ?? []).some((reference) => hubs.has(referenceIdOfType(reference.reference, "Procedure"))),
+  );
+}
+
+function uniqueProductNames(bags: fhir4.MedicationAdministration[]): string[] {
+  return [...new Set(bags.map((bag) => conceptLabel(bag.medicationCodeableConcept)).filter(Boolean))];
+}
+
+/** 原因の表示(「輸血 赤血球液-LR「日赤」2単位」)。 */
+function transfusionTreatmentLabel(bags: fhir4.MedicationAdministration[]): string {
+  return ["輸血", uniqueProductNames(bags).join("、")].filter(Boolean).join(" ");
+}
+
+/** 輸血副作用(あり)の候補。輸血副作用は Grade を持たないので、重篤の目安の絞り込みでも出す。 */
+export function transfusionReactionCandidate(
+  reaction: fhir4.Observation,
+  administrations: fhir4.MedicationAdministration[],
+): SafetyReportCandidate {
+  return {
+    reference: `Observation/${reaction.id ?? ""}`,
+    source: "transfusion",
+    patientId: referenceDisplayId(reaction.subject),
+    eventName: reactionSymptomsLabel(reaction) || "輸血副作用",
+    grade: null,
+    onset: localDay(reaction.effectiveDateTime),
+    resolved: "",
+    treatment: transfusionTreatmentLabel(transfusedBags(reaction, administrations)),
+    serious: true,
+  };
+}
+
+/** 候補の元の記録(一覧で読んだもの)。 */
+export interface SafetyReportCandidateSources {
+  /** 有害事象の記録(category = adverse-event の Observation)。 */
+  adverseEvents: fhir4.Observation[];
+  /** 医薬品のアレルギー。 */
+  allergies: fhir4.AllergyIntolerance[];
+  /** 輸血副作用の Observation と、同じ実施記録のバッグ(MedicationAdministration)。 */
+  transfusion: fhir4.Resource[];
+}
+
+/**
+ * 報告の候補。同じ副作用を有害事象の記録とアレルギーの両方に登録したとき(造影剤の副作用の記録から
+ * アレルギーを登録したときなど)は、同じ患者・同じ発現日の有害事象の記録があるアレルギーを候補にしない。
+ */
+export function safetyReportCandidates(sources: SafetyReportCandidateSources): SafetyReportCandidate[] {
+  const events = sources.adverseEvents
+    .map(parseAdverseEvent)
+    .filter((record): record is AdverseEventRecord => record !== null && isSafetyReportCandidate(record))
+    .map(adverseEventCandidate);
+  const eventDays = new Set(events.map((event) => `${event.patientId}|${event.onset}`));
+  const allergies = sources.allergies
+    .map(allergyCandidate)
+    .filter((candidate) => !eventDays.has(`${candidate.patientId}|${candidate.onset}`));
+  const administrations = sources.transfusion.filter(
+    (r): r is fhir4.MedicationAdministration => r.resourceType === "MedicationAdministration",
+  );
+  const reactions = sources.transfusion
+    .filter((r): r is fhir4.Observation => r.resourceType === "Observation")
+    .filter(isReactionPresent)
+    .map((reaction) => transfusionReactionCandidate(reaction, administrations));
+  return [...events, ...allergies, ...reactions];
+}
+
 export interface SafetyReportRow {
   key: string;
   patientId: string;
-  /** 有害事象の記録。記録を持たない報告の行では無い。 */
-  event?: AdverseEventRecord;
-  /** 副作用の名称(記録の用語、無ければ報告書の副作用名)。 */
+  /** 報告の候補。記録を持たない報告の行では無い。 */
+  candidate?: SafetyReportCandidate;
+  /** 副作用の名称(候補の名称、無ければ報告書の副作用名)。 */
   eventName: string;
   grade: number | null;
   /** 発現日。 */
   onset: string;
-  /** 原因の治療(「mFOLFOX6 第 2 クール」)。記録を持たない報告では空。 */
+  /** 原因(「mFOLFOX6 第 2 クール」)。記録を持たない報告では空。 */
   treatment: string;
   /** 報告書の重篤性(「重篤」「非重篤」)。 */
   seriousness: string;
@@ -103,36 +245,35 @@ function pickResponse(responses: fhir4.QuestionnaireResponse[]): fhir4.Questionn
 }
 
 /**
- * 有害事象の記録と報告書を `partOf` で突き合わせて行にする。記録に当たらない報告書(記録を持たない副作用の報告と、
+ * 報告の候補と報告書を、報告書が指す記録で突き合わせて行にする。候補に当たらない報告書(記録を持たない副作用の報告と、
  * 期間の外の記録を指す報告)は、発現日(無ければ記入日)が from〜to のものを報告書だけの行にする。行は発現日の新しい順。
  */
 export function safetyReportRows(
-  events: AdverseEventRecord[],
+  candidates: SafetyReportCandidate[],
   responses: fhir4.QuestionnaireResponse[],
   from: string,
   to: string,
 ): SafetyReportRow[] {
-  const candidates = events.filter(isSafetyReportCandidate);
   const live = responses.filter((r) => r.status !== "entered-in-error" && r.status !== "stopped");
-  const eventIds = new Set(candidates.map((event) => event.id));
-  const byEvent = new Map<string, fhir4.QuestionnaireResponse[]>();
+  const references = new Set(candidates.map((candidate) => candidate.reference));
+  const byCandidate = new Map<string, fhir4.QuestionnaireResponse[]>();
   const standalone: fhir4.QuestionnaireResponse[] = [];
   for (const response of live) {
-    const id = safetyReportObservationIdOf(response);
-    if (id && eventIds.has(id)) byEvent.set(id, [...(byEvent.get(id) ?? []), response]);
+    const reference = safetyReportFocusOf(response);
+    if (reference && references.has(reference)) byCandidate.set(reference, [...(byCandidate.get(reference) ?? []), response]);
     else standalone.push(response);
   }
 
-  const eventRows = candidates.map((event): SafetyReportRow => {
-    const response = pickResponse(byEvent.get(event.id) ?? []);
+  const candidateRows = candidates.map((candidate): SafetyReportRow => {
+    const response = pickResponse(byCandidate.get(candidate.reference) ?? []);
     return {
-      key: `Observation/${event.id}`,
-      patientId: event.observation.subject?.reference?.split("/").pop() ?? "",
-      event,
-      eventName: event.term,
-      grade: event.grade,
-      onset: event.onset,
-      treatment: adverseEventTreatmentLabel(event),
+      key: candidate.reference,
+      patientId: candidate.patientId,
+      candidate,
+      eventName: candidate.eventName,
+      grade: candidate.grade,
+      onset: candidate.onset,
+      treatment: candidate.treatment,
       seriousness: answerText(response, SAFETY_REPORT_SERIOUSNESS_LINK_ID),
       state: safetyReportStateOf(response),
       response,
@@ -153,7 +294,7 @@ export function safetyReportRows(
       reportedOn: answerText(response, SAFETY_REPORT_DATE_LINK_ID),
     }))
     .filter((row) => (!from || row.onset >= from) && (!to || row.onset <= to));
-  return [...eventRows, ...standaloneRows].sort((a, b) => b.onset.localeCompare(a.onset));
+  return [...candidateRows, ...standaloneRows].sort((a, b) => b.onset.localeCompare(a.onset));
 }
 
 /** 一覧の既定の期間(今日までの 90 日)。 */
@@ -184,20 +325,25 @@ export interface AdverseEventDrugPopulateValue {
   reason: string;
 }
 
-/**
- * 記入の対象の有害事象(回答の partOf が指す Observation)の値。対象が無ければ空
- * (記録を持たない副作用の報告に、関係の無い記録を写さない)。
- */
-export function adverseEventPopulateValues(observation: fhir4.Observation | undefined): Record<string, unknown> {
-  const record = observation ? parseAdverseEvent(observation) : null;
+const EMPTY_POPULATE_VALUES = {
+  adverseEventTerm: "",
+  adverseEventGrade: undefined,
+  adverseEventOnset: "",
+  adverseEventResolved: "",
+  adverseEventTreatment: "",
+  adverseEventNote: "",
+  adverseEventDrugs: [] as AdverseEventDrugPopulateValue[],
+};
+
+function adverseEventRecordValues(record: AdverseEventRecord): Record<string, unknown> {
   return {
-    adverseEventTerm: record?.term ?? "",
-    adverseEventGrade: record?.grade,
-    adverseEventOnset: record?.onset ?? "",
-    adverseEventResolved: record?.resolved ?? "",
-    adverseEventTreatment: record ? adverseEventTreatmentLabel(record) : "",
-    adverseEventNote: record?.note ?? "",
-    adverseEventDrugs: (record?.suspectDrugs ?? []).map(
+    adverseEventTerm: record.term,
+    adverseEventGrade: record.grade,
+    adverseEventOnset: record.onset,
+    adverseEventResolved: record.resolved,
+    adverseEventTreatment: adverseEventTreatmentLabel(record),
+    adverseEventNote: record.note,
+    adverseEventDrugs: record.suspectDrugs.map(
       ({ name, route, dose, start, end, reason }): AdverseEventDrugPopulateValue => ({
         name,
         route,
@@ -208,4 +354,82 @@ export function adverseEventPopulateValues(observation: fhir4.Observation | unde
       }),
     ),
   };
+}
+
+/** 薬剤アレルギーの値。被疑薬はアレルゲンの医薬品 1 剤(投与経路・期間は記録に無い)。 */
+function allergyValues(allergy: fhir4.AllergyIntolerance): Record<string, unknown> {
+  const summary = summarizeAllergy(allergy);
+  return {
+    ...EMPTY_POPULATE_VALUES,
+    adverseEventTerm: summary.reaction,
+    adverseEventOnset: allergyOnset(allergy),
+    adverseEventTreatment: summary.name,
+    adverseEventNote: summary.note,
+    adverseEventDrugs: allergy.category?.includes("medication")
+      ? [{ name: summary.name, route: "", dose: "", start: "", end: "", reason: "" }]
+      : [],
+  };
+}
+
+/**
+ * 輸血副作用の値。被疑薬は入れた製剤(製剤ごとに 1 剤、単位数は足し合わせる)。投与経路は静脈内、
+ * 投与期間はバッグの投与日、使用理由はオーダーの使用目的。
+ */
+function transfusionReactionValues(reaction: fhir4.Observation, included: fhir4.Resource[]): Record<string, unknown> {
+  const administrations = included.filter(
+    (r): r is fhir4.MedicationAdministration => r.resourceType === "MedicationAdministration",
+  );
+  const bags = transfusedBags(reaction, administrations);
+  const hubs = included.filter((r): r is fhir4.Procedure => r.resourceType === "Procedure");
+  const orderIds = new Set(
+    hubs.flatMap((hub) => (hub.basedOn ?? []).map((reference) => referenceIdOfType(reference.reference, "ServiceRequest"))),
+  );
+  const reason =
+    included
+      .filter((r): r is fhir4.ServiceRequest => r.resourceType === "ServiceRequest" && orderIds.has(r.id ?? ""))
+      .map((order) => order.reasonCode?.map(conceptLabel).filter(Boolean).join("、") ?? "")
+      .find(Boolean) ?? "";
+  const drugs = uniqueProductNames(bags).map((name): AdverseEventDrugPopulateValue => {
+    const same = bags.filter((bag) => conceptLabel(bag.medicationCodeableConcept) === name);
+    const units = same.reduce((sum, bag) => sum + (bag.dosage?.dose?.value ?? 0), 0);
+    const unit = same.find((bag) => bag.dosage?.dose?.unit)?.dosage?.dose?.unit ?? "";
+    const days = same
+      .flatMap((bag) => [bag.effectivePeriod?.start, bag.effectivePeriod?.end ?? bag.effectivePeriod?.start])
+      .map(localDay)
+      .filter(Boolean)
+      .sort();
+    return {
+      name,
+      route: "静脈内",
+      dose: units > 0 ? `${units}${unit}` : "",
+      start: days[0] ?? "",
+      end: days[days.length - 1] ?? "",
+      reason,
+    };
+  });
+  return {
+    ...EMPTY_POPULATE_VALUES,
+    adverseEventTerm: reactionSymptomsLabel(reaction),
+    adverseEventOnset: localDay(reaction.effectiveDateTime),
+    adverseEventTreatment: transfusionTreatmentLabel(bags),
+    // 症状を選んでいなければ内容が用語に入るので、コメントには症状を選んだときだけ内容を入れる。
+    adverseEventNote: reaction.component?.length
+      ? (reaction.note?.map((n) => n.text).filter(Boolean).join(" ") ?? "")
+      : "",
+    adverseEventDrugs: drugs,
+  };
+}
+
+/**
+ * 記入の対象の記録(回答の partOf が指す有害事象の記録・輸血副作用、拡張が指す薬剤アレルギー)の値。
+ * resources は対象と、輸血副作用なら同じ実施記録のハブ・バッグ・オーダー。対象が無ければ空
+ * (記録を持たない副作用の報告に、関係の無い記録を写さない)。
+ */
+export function adverseEventPopulateValues(resources: fhir4.Resource[] | undefined): Record<string, unknown> {
+  const allergy = resources?.find((r): r is fhir4.AllergyIntolerance => r.resourceType === "AllergyIntolerance");
+  if (allergy) return allergyValues(allergy);
+  const observation = resources?.find((r): r is fhir4.Observation => r.resourceType === "Observation");
+  if (observation && isReactionObservation(observation)) return transfusionReactionValues(observation, resources ?? []);
+  const record = observation ? parseAdverseEvent(observation) : null;
+  return record ? adverseEventRecordValues(record) : EMPTY_POPULATE_VALUES;
 }

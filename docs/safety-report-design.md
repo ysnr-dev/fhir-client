@@ -17,8 +17,8 @@ PMDA へ報告する(医薬品医療機器等法 第 68 条の 10 第 2 項、�
 
 含めるもの:
 
-- 有害事象の記録を発現日の期間で並べ、報告の状況を見る一覧(届出・症例登録 > 安全性情報報告、`/safety-reports`)
-- 一覧の行からカルテの右ペインで報告書(テンプレート回答)を書き始める。回答は `partOf` で有害事象の記録を指す
+- 報告の候補(有害事象の記録・薬剤アレルギー・輸血副作用)を発現日の期間で並べ、報告の状況を見る一覧(届出・症例登録 > 安全性情報報告、`/safety-reports`)
+- 一覧の行からカルテの右ペインで報告書(テンプレート回答)を書き始める。回答は候補の記録を指す(§2.1)
 - 治療に紐づかない有害事象の記録。カルテの右ペインの「有害事象」で、原因(薬剤・オーダー・その他)とともに登録する。
   薬剤なら被疑薬を患者の処方・注射から選ぶ(§2.4)
 - 有害事象の記録を持たない副作用(院外で出た薬・市販薬など)の報告書。カルテのテンプレート登録から書き、一覧に報告書だけの行で出る
@@ -27,8 +27,7 @@ PMDA へ報告する(医薬品医療機器等法 第 68 条の 10 第 2 項、�
 
 含めないもの(§7):
 
-- 報告受付サイトへの送信・様式の PDF、医療機器安全性情報報告書(別紙1 様式2)、予防接種後副反応疑い報告書、
-  薬剤アレルギーの登録・輸血副作用からの候補、ホームのカード・通知
+- 報告受付サイトへの送信・様式の PDF、医療機器安全性情報報告書(別紙1 様式2)、予防接種後副反応疑い報告書、ホームのカード・通知
 
 ## 2. データの持ち方
 
@@ -41,13 +40,18 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 |---|---|
 | `questionnaire` | テンプレートの canonical |
 | `subject` | 患者 |
-| `partOf` | **有害事象の記録(Observation)**。記録を持たない副作用の報告では無い |
+| `partOf` | **有害事象の記録・輸血副作用(Observation)**。記録を持たない副作用の報告では無い |
+| extension `questionnaire-response-focus` | **薬剤アレルギー(AllergyIntolerance)**への参照(`valueReference`)。`partOf` で指せない記録のための拡張 |
 | `status` | `in-progress`(記入中)/ `completed` `amended`(記入済・報告済) |
 | item `adr_status` | 報告状況(`unreported` 未報告 / `reported` 報告済)。一覧の「報告済」はこの値で決める |
 | item `adr_report-date` | 報告日 |
 | item `adr_event` `adr_onset` `adr_seriousness` | 副作用の名称・発現日・重篤性。報告書だけの行と「重篤性」の列に使う |
 
-- ［事実］`QuestionnaireResponse.partOf` は Reference(Observation | Procedure)なので、有害事象の Observation を標準要素で指せる。
+- ［事実］`QuestionnaireResponse.partOf` は Reference(Observation | Procedure)なので、有害事象・輸血副作用の Observation を標準要素で指せる。
+  AllergyIntolerance は指せず、R4 の QuestionnaireResponse には対象を表す要素(R5 の `focus` 相当)も無いので、ローカル拡張で指す
+  (プロブレムの `questionnaire-response-problem` と同じ扱い)。上流の JASPEHR 検証はこの拡張を受け付ける。
+- ［設計］回答の更新(`buildQuestionnaireResponse` の `existing`)は、組み直すプロブレム・診療科以外の元の拡張を引き継ぐ。
+  編集で対象の記録との結び付きが外れないようにするため。
 - ［設計］回答が確定していても報告状況が「報告済」でなければ一覧は「記入済」(発生届・NCD と同じ)。
 - ［設計］様式の「副作用等」2 行・「被疑薬」3 行は、繰り返しグループにせず番号付きの固定の項目にする
   (`adr_event` / `adr_event2`、`adr_drug1`〜`adr_drug3`)。様式の枠と同じ数で、CSV も 1 行に並ぶ。
@@ -57,11 +61,20 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 
 ### 2.2 報告の候補
 
-［設計］有害事象の記録(`category = adverse-event` の Observation。`fhir/adverseEventHelpers.ts`)のうち、原因の治療が
-放射線治療でないもの(化学療法、造影剤を使う放射線検査、処方・注射の薬剤)。取得はデータ抽出の「有害事象」と同じ検索で、発現日の期間で引く。
+［設計］候補は 3 区分。一覧で発現日の期間で引き、区分の列に出す。
 
-- ［設計］一覧の既定は Grade 3 以上。CTCAE の Grade と様式の「重篤」(死亡・障害・入院など 7 基準)は別の区分なので、
-  Grade は候補を絞る目安にとどめ、重篤性は記入者が報告書で判定する。書き始めた報告は Grade に関わらず出す。
+| 区分 | 記録 | 検索 | 発現日 | 原因の列 | 重篤の目安 |
+|---|---|---|---|---|---|
+| 有害事象 | `category = adverse-event` の Observation(`fhir/adverseEventHelpers.ts`)のうち、原因が放射線治療・オーダー・その他でないもの(化学療法、造影剤を使う放射線検査、処方・注射の薬剤) | データ抽出の「有害事象」と同じ検索 | 発現日 | 原因の治療 | Grade 3 以上(Grade の無い記録も) |
+| 薬剤アレルギー | `category = medication` の AllergyIntolerance(否定・誤登録を除く) | `onset` が期間内、または `onset:missing=true` で `date`(記録日)が期間内の 2 回 | 発症日、無ければ記録日 | アレルゲンの医薬品 | 重篤度(criticality)「高」 |
+| 輸血副作用 | 輸血の実施記録の副作用 Observation(`transfusion-reaction`)のうち値が「あり」(即時・遅発性とも) | `code` + `value-concept=…|present` + `date`。`_include=Observation:part-of` と `_revinclude:iterate=MedicationAdministration:part-of` で実施記録のハブとバッグを添える | 発症日時の日 | 「輸血 」+ 入れた製剤 | すべて(輸血副作用は重症度を記録していない) |
+
+- ［設計］一覧の既定は「Grade 3 以上・重篤度 高」。CTCAE の Grade・アレルギーの重篤度と、様式の「重篤」(死亡・障害・入院など 7 基準)は
+  別の区分なので、候補を絞る目安にとどめ、重篤性は記入者が報告書で判定する。書き始めた報告は重症度に関わらず出す。
+- ［設計］同じ副作用を有害事象の記録とアレルギーの両方に登録することがある(放射線検査の副作用の記録から造影剤のアレルギーを登録するなど)。
+  同じ患者・同じ発現日に有害事象の候補があるアレルギーは候補にしない(有害事象の行の方が原因の治療・Grade を持つ)。
+- ［事実］上流の Observation に `value-concept` が無かったので足した(2026-12-06、既存データは migration で索引を起こす。§5)。
+  輸血の実施ごとに「なし」の記録もできるので、値で絞らないと期間内の輸血の件数ぶん読むことになる。
 - ［設計］報告書は患者で絞らずテンプレートの全版の canonical で引く(記録を持たない報告書も出すため)。件数は少ない前提で、
   上限で欠けたら `TruncatedNotice` を出す。候補に当たらない報告書は、発現日(無ければ記入日)が期間内のものを行にする。
 
@@ -99,7 +112,8 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 - ［設計］原因のオーダーの候補(`fhir/causeOrderHelpers.ts`)は、発現日の 30 日前から発現日までの部門オーダー(中止を除く)。種別は
   検体検査・細菌検査・病理検査・生理検査・内視鏡・処置・手術・食事・輸血・リハビリ・透析。放射線検査・放射線治療は治療の側の記録で書き、
   指導・管理料・他科依頼・チーム依頼・栄養指導・服薬指導は原因にならないので除く。日付は `occurrenceDateTime` で引く(期間だけのオーダーは出ない)。
-- ［設計］安全性情報報告(医薬品の副作用)の候補は、化学療法・放射線検査と原因が薬剤の記録だけ。原因がオーダー・その他の記録は候補に出ない。
+- ［設計］安全性情報報告(医薬品の副作用)の候補になる有害事象の記録は、化学療法・放射線検査と原因が薬剤の記録だけ。原因がオーダー・その他の記録は
+  候補に出ない(輸血の副作用は輸血の実施記録の副作用が候補になる。§2.2)。
   院外の薬・市販薬の副作用を報告するときは、報告書をテンプレート登録から書く(報告書だけの行)。
 
 ## 3. 初期値変数「有害事象」(`fhir/safetyReportHelpers.ts`)
@@ -113,9 +127,24 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 | `%adverseEventNote` | コメント |
 | `%adverseEventDrugs` | 被疑薬の一覧(`name` `route` `dose` `start` `end` `reason`)。`%adverseEventDrugs[0].name` が 1 剤目の販売名 |
 
-- ［設計］対象は記入を始めた `partOf` の Observation(`usePopulateSources` の `focusObservationId`)。対象が無ければ空にする。
+- ［設計］対象は記入を始めた記録。`partOf` の Observation(`usePopulateSources` の `focusObservationId`)か、拡張が指す
+  AllergyIntolerance(`focusAllergyId`)。対象が無ければ空にする。
   手術の変数と違い「患者の最新の記録」には倒さない(記録を持たない副作用の報告に、関係の無い記録を写さないため)。
-- ［設計］式が変数を参照し、対象があるときだけ `Observation?_id=` で読む。
+- ［設計］式が変数を参照し、対象があるときだけ `Observation?_id=`(輸血副作用のために `_include=Observation:part-of`・
+  `_revinclude:iterate=MedicationAdministration:part-of`・`_include:iterate=Procedure:based-on` を添える)か `AllergyIntolerance?_id=` で読む。
+- ［設計］区分ごとの値:
+
+| 変数 | 有害事象 | 輸血副作用 | 薬剤アレルギー |
+|---|---|---|---|
+| 用語 | 用語 | 症状(選んでいなければ内容) | 症状(`reaction.manifestation.text`) |
+| Grade | Grade | 空 | 空 |
+| 発現日 | 発現日 | 発症日時の日 | 発症日、無ければ記録日 |
+| 回復日 | 回復日 | 空 | 空 |
+| 原因の治療 | レジメン・検査・被疑薬 | 「輸血 」+ 製剤 | アレルゲンの医薬品 |
+| コメント | コメント | 症状を選んだときの内容 | 備考 |
+| 被疑薬 | 記録の被疑薬 | 入れた製剤ごとに 1 剤(投与経路は静脈内、投与量は単位数の合計、投与期間はバッグの投与日、使用理由はオーダーの使用目的) | アレルゲンの医薬品 1 剤(販売名だけ) |
+
+- ［設計］経過(`adr_course`)の式は Grade が空なら「Grade」を書かない。
 - ［設計］患者・病名・既往歴・アレルギー・投与中の薬剤・自院・記入者は既存の変数で埋める。年齢は今日の年齢、併用薬は
   今日の時点で投与中の処方なので、記入者が発現時に合わせて直す(テンプレートの注記に書く)。
 - ［設計］被疑薬 1〜3 の販売名・投与経路・1 日投与量・投与開始日・投与終了日・使用理由は `%adverseEventDrugs` から入る(薬剤の有害事象だけ)。
@@ -125,24 +154,30 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 
 ［設計］`pages/SafetyReportPage.tsx`。NCD 症例登録と同じ作り。
 
-- **絞り込み**: 発現日の期間(既定は今日までの 90 日)、Grade(3 以上 / すべて)、状態(未報告 / 記入中 / 記入済 / 報告済)。
-- **行** = 有害事象の記録 1 件、または記録に当たらない報告書 1 件。患者・性別・年齢・発現日・副作用・Grade・原因の治療・回復日・
+- **絞り込み**: 発現日の期間(既定は今日までの 90 日)、重症度(Grade 3 以上・重篤度 高 / すべて。§2.2)、状態(未報告 / 記入中 / 記入済 / 報告済)。
+- **行** = 報告の候補 1 件、または候補に当たらない報告書 1 件。患者・性別・年齢・発現日・区分・副作用・Grade・原因・回復日・
   重篤性(報告書の値)・報告(状態)・報告日・記入者・操作(「報告」/「開く」)。
-- **報告を始める**: 「報告」でカルテを `?open=observation-template:<Observation id>@<テンプレートの url>` で開き、右ペインの
-  「テンプレート登録」にテンプレートを選択済み・`partOf` に記録を入れた状態で入る。「開く」はその回答の詳細。
+- **報告を始める**: 「報告」でカルテを `?open=observation-template:<Observation id>@<テンプレートの url>`(有害事象・輸血副作用)か
+  `?open=allergy-template:<AllergyIntolerance id>@<url>`(薬剤アレルギー)で開き、右ペインの「テンプレート登録」に
+  テンプレートを選択済み・記録を `partOf` か拡張に入れた状態で入る。「開く」はその回答の詳細。
 - **CSV**: 表示中の行のうち報告済の回答を項目順に出す(院内がん登録の `cancerRegistryCsv` を共用)。報告受付サイトの
   取込形式ではない。
 
 ## 5. 実装したもの
 
-- `fhir/safetyReportHelpers.ts`: 設定・状態・候補・行・初期値変数
+- `fhir/safetyReportHelpers.ts`: 設定・状態・候補(3 区分)・行・初期値変数
+- `fhir/questionnaireResponseHelpers.ts`: 回答の対象の拡張 `QR_FOCUS_EXT_URL`、更新で元の拡張を引き継ぐこと
+- `fhir/transfusionResultHelpers.ts`: 副作用「あり」の判定と症状の表示
 - 右ペインの有害事象: `fhir/adverseEventHelpers.ts`(原因 `medication` / `order` / `other` と被疑薬)、`fhir/suspectDrugHelpers.ts`・
   `fhir/causeOrderHelpers.ts`(候補)、`components/AdverseEventPanels.tsx`・`SuspectDrugPickerModal.tsx`・`CauseOrderPickerModal.tsx`・
   `AdverseEventFields.tsx`、`KarteRightPane.tsx`・`karteMenu.ts`、データ抽出の治療の種別「薬剤」「部門オーダー」「その他」
   (`api/queries/adverseEventExtract.ts`、backend `ExtractRecordDefinition`)
 - `api/queries/safetyReport.ts`、`pages/SafetyReportPage.tsx`、`appMenu.ts`(届出・症例登録 > 安全性情報報告)、`App.tsx`
-- `karteUrl.ts` / `pages/KartePage.tsx`: `open=observation-template:<Observation id>@<url>`
-- `components/QuestionnaireResponsePanels.tsx`・`api/queries/populate.ts`・`fhir/populateContext.ts`: `focusObservationId` と変数一覧「有害事象」
+- `karteUrl.ts` / `pages/KartePage.tsx` / `KarteRightPane.tsx`: `open=observation-template:<Observation id>@<url>` と
+  `open=allergy-template:<AllergyIntolerance id>@<url>`(右ペインの `qr-create` に `extension`)
+- `components/QuestionnaireResponsePanels.tsx`・`api/queries/populate.ts`・`fhir/populateContext.ts`: `focusObservationId`・`focusAllergyId` と変数一覧「有害事象」
+- 上流(`../fhir-server`): Observation の検索パラメータ `value-concept`(`valueCodeableConcept` の token)と、既存の索引を起こす migration
+  (`20261206000001_backfill_observation_value_concept_tokens`)。client より先にデプロイする
 - backend `FacilitySettings::SETTINGS` の `safety_report`、spec、`FacilitySettingsPage`
 - `backend/db/seed_data/templates/pmda-adr-01.questionnaire.json`(`PMDA_ADR_01`)
 
@@ -161,13 +196,21 @@ QuestionnaireResponse 1 件 = 報告 1 件。
   登録し、カードの見出しに原因が出て「編集」で原因ごと開き直せること、安全性情報報告の一覧に出ないこと、`based-on.category=…|transfusion` と
   `based-on:missing=true` でそれぞれ引けること。
 
+- 薬剤アレルギー・輸血副作用(2026-12-06): 一覧の既定でテスト太郎の輸血副作用 2 件(11-02 発熱・悪寒、11-04 遅発性の赤褐色尿)、
+  重篤度「高」の薬剤アレルギー 3 件(見本 花子のロキソプロフェン 11-01 など)が出て、「すべて」でもテスト太郎の 10-15 の造影剤アレルギーは
+  同じ日の有害事象(蕁麻疹 G2)の行だけになること。輸血副作用の「報告」で副作用名・発現日・被疑薬 1(赤血球液-LR「日赤」2単位・静脈内・2単位・
+  11-02〜11-02・術前貧血)・経過(Grade 無し)が入ること。見本 花子のアレルギーの「報告」で副作用名・発現日・被疑薬の販売名が入り、下書き保存で
+  回答に `questionnaire-response-focus` が付いて一覧が「記入中」になること、編集して保存しても拡張が残ること。既存の薬剤の有害事象
+  (11-03)の経過に Grade 3 が入ること。上流 rspec(search_modifiers)。
+
 ## 7. 申し送り
 
 1. **被疑薬の広がり**: 被疑薬に選べるのは自院の処方・注射だけ。持参薬(鑑別だけで処方に切り替えていないもの)・他院の処方・市販薬は
    報告書に直接書く。注射は施行日(オーダー)で期間を出しており、実施記録(MedicationAdministration)の実際の投与日・ロット番号は見ていない。
    化学療法の記録から、レジメンの薬剤を被疑薬の初期値に出すこともしていない。
-2. **薬剤アレルギー・輸血副作用からの候補**: 薬剤アレルギーの登録(AllergyIntolerance)と輸血実施の副作用を候補に足す。
-   `partOf` は AllergyIntolerance を指せないので、アレルギーは拡張か別の結び付けが要る。
+2. **アレルギー・輸血副作用の候補の細部**: アレルギーは回復日を持たず、重篤度は「高 / 低」だけで判定している。輸血副作用は重症度を記録して
+   いないのですべてを既定で出す(ヘモビジランスの重症度・転帰を記録するなら目安に使う)。有害事象とアレルギーの重複は同じ日かどうかで
+   見ているので、日をまたいで登録したものは 2 行になる。報告書の被疑薬に製剤番号(ロットに当たる)は入れていない。
 3. **医療機器の不具合・予防接種後の副反応疑い**: 様式が別(別紙1 様式2、予防接種後副反応疑い報告書)。機器は植込みデバイスの
    台帳(バックログ §6.1)、副反応は予防接種の記録(Immunization)が先。テンプレートを足し、施設設定を様式ごとに持つ形。
 4. **様式の PDF・報告受付サイトへの送信**: いまは画面で書いて、報告受付サイトへ転記するか別途様式に写す。PDF は様式テンプレート

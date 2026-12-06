@@ -107,6 +107,7 @@ import { pendingExamOrderLabels } from "../fhir/outpatientOrderProgressHelpers";
 import { displayName } from "../fhir/patientHelpers";
 import { isDateOnly, localDay, nowFhirDateTime, today } from "../lib/dates";
 import { isAdverseEventCause } from "../fhir/adverseEventHelpers";
+import { questionnaireResponseFocusExtension } from "../fhir/questionnaireResponseHelpers";
 import { useKarteTimelineFeed } from "../hooks/useKarteTimelineFeed";
 import { useKarteReturnTo } from "../returnTo";
 import {
@@ -451,6 +452,12 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
                 kind: "qr-create",
                 templateCanonical: openTarget.url,
                 partOf: [{ reference: `Observation/${openTarget.observationId}` }],
+              }
+          : openTarget.kind === "allergy-template"
+            ? {
+                kind: "qr-create",
+                templateCanonical: openTarget.url,
+                extension: [questionnaireResponseFocusExtension(`AllergyIntolerance/${openTarget.allergyId}`)],
               }
           : openTarget.kind === "order-template"
             ? {

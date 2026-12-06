@@ -118,8 +118,11 @@ export interface PopulateSources {
   recentLabs?: fhir4.Observation[];
   /** 留置中の留置物(挿入の Procedure)。式が %devices を参照するときだけ揃う。 */
   lineDrains?: fhir4.Procedure[];
-  /** 記入の対象の有害事象の記録。式が有害事象の変数を参照し、対象があるときだけ揃う。 */
-  adverseEvent?: fhir4.Observation;
+  /**
+   * 記入の対象の記録(有害事象の記録・輸血副作用・薬剤アレルギー)。輸血副作用は同じ実施記録のハブ・バッグ・オーダーも並ぶ。
+   * 式が有害事象の変数を参照し、対象があるときだけ揃う。
+   */
+  adverseEvent?: fhir4.Resource[];
   /** リハビリオーダー(新しい順)。式が %rehabOrder を参照するときだけ揃う。 */
   rehabOrders?: fhir4.ServiceRequest[];
   /** 口腔機能の検査の Observation(新しい順)。式が %oralFunction を参照するときだけ揃う。 */

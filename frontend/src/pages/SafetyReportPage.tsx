@@ -4,15 +4,16 @@ import { useFacilitySettings, useSafetyReportCandidates, useSafetyReports } from
 import { ErrorBanner } from "../components/ErrorBanner";
 import { PatientKana } from "../components/PatientRowCells";
 import { TruncatedNotice } from "../components/TruncatedNotice";
-import { parseAdverseEvent, type AdverseEventRecord } from "../fhir/adverseEventHelpers";
 import { cancerRegistryCsv } from "../fhir/cancerRegistryHelpers";
 import { calculateAge, displayName, genderLabel, patientNumberOf } from "../fhir/patientHelpers";
 import { containedPractitionerName } from "../fhir/questionnaireResponseHelpers";
 import {
   DEFAULT_SAFETY_REPORT,
   SAFETY_REPORT_SERIOUS_GRADE,
+  SAFETY_REPORT_SOURCE_LABELS,
   SAFETY_REPORT_STATE_LABELS,
   defaultSafetyReportFrom,
+  safetyReportCandidates,
   safetyReportRows,
   type SafetyReportRow,
   type SafetyReportState,
@@ -23,9 +24,9 @@ import { today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
 import { useReturnLinkState } from "../returnTo";
 
-// 医薬品の安全性情報報告(docs/safety-report-design.md §4)。有害事象の記録を発現日の期間で並べ、報告書のテンプレートの
-// 回答(partOf で記録を指す)で報告の状況を出す。行の「報告」からカルテの右ペインで報告書を書き始める。
-// 記録を持たない副作用の報告書(カルテのテンプレート登録から書いたもの)も行に出す。
+// 医薬品の安全性情報報告(docs/safety-report-design.md §4)。報告の候補(有害事象の記録・薬剤アレルギー・輸血副作用)を
+// 発現日の期間で並べ、報告書のテンプレートの回答(候補の記録を指す)で報告の状況を出す。行の「報告」からカルテの右ペインで
+// 報告書を書き始める。記録を持たない副作用の報告書(カルテのテンプレート登録から書いたもの)も行に出す。
 
 interface Filters {
   grade: "serious" | "";
@@ -52,17 +53,21 @@ export function SafetyReportPage() {
   const candidates = useSafetyReportCandidates(from, to);
   const reports = useSafetyReports(templateUrl);
 
-  const rows = useMemo(() => {
-    const events = (candidates.data?.observations ?? [])
-      .map(parseAdverseEvent)
-      .filter((record): record is AdverseEventRecord => record !== null);
-    return safetyReportRows(events, reports.data?.responses ?? [], from, to);
-  }, [candidates.data, reports.data, from, to]);
-  // Grade の絞り込みは報告書の無い記録だけに掛ける(書き始めた報告は Grade に関わらず出す)。
+  const rows = useMemo(
+    () =>
+      safetyReportRows(
+        candidates.data ? safetyReportCandidates(candidates.data) : [],
+        reports.data?.responses ?? [],
+        from,
+        to,
+      ),
+    [candidates.data, reports.data, from, to],
+  );
+  // 重篤の目安の絞り込みは報告書の無い候補だけに掛ける(書き始めた報告は重篤の目安に関わらず出す)。
   const visible = rows.filter(
     (row) =>
       (!filters.state || row.state === filters.state) &&
-      (filters.grade !== "serious" || row.response || row.grade === null || row.grade >= SAFETY_REPORT_SERIOUS_GRADE),
+      (filters.grade !== "serious" || row.response || !row.candidate || row.candidate.serious),
   );
   const doneCount = visible.filter((row) => row.state === "done").length;
   const loading = candidates.isLoading || reports.isLoading || facility.isLoading;
@@ -107,9 +112,9 @@ export function SafetyReportPage() {
           </span>
         </label>
         <label>
-          Grade
+          重症度
           <select value={filters.grade} onChange={(e) => setFilters({ ...filters, grade: e.target.value as Filters["grade"] })}>
-            <option value="serious">{SAFETY_REPORT_SERIOUS_GRADE} 以上</option>
+            <option value="serious">Grade {SAFETY_REPORT_SERIOUS_GRADE} 以上・重篤度 高</option>
             <option value="">すべて</option>
           </select>
         </label>
@@ -152,9 +157,10 @@ export function SafetyReportPage() {
                   <th className="lab-worklist__compact">性別</th>
                   <th className="lab-worklist__compact">年齢</th>
                   <th className="lab-worklist__compact">発現日</th>
+                  <th className="lab-worklist__compact">区分</th>
                   <th>副作用</th>
                   <th className="lab-worklist__compact">Grade</th>
-                  <th>原因の治療</th>
+                  <th>原因</th>
                   <th className="lab-worklist__compact">回復日</th>
                   <th className="lab-worklist__compact">重篤性</th>
                   <th className="lab-worklist__compact">報告</th>
@@ -186,10 +192,13 @@ export function SafetyReportPage() {
                         {patient?.birthDate ? calculateAge(patient.birthDate, new Date(`${todayValue}T00:00:00`)) : ""}
                       </td>
                       <td className="lab-worklist__compact">{row.onset || "-"}</td>
+                      <td className="lab-worklist__compact">
+                        {row.candidate ? SAFETY_REPORT_SOURCE_LABELS[row.candidate.source] : ""}
+                      </td>
                       <td>{row.eventName}</td>
                       <td className="lab-worklist__compact">{row.grade ?? "-"}</td>
                       <td>{row.treatment}</td>
-                      <td className="lab-worklist__compact">{row.event?.resolved ?? ""}</td>
+                      <td className="lab-worklist__compact">{row.candidate?.resolved ?? ""}</td>
                       <td className="lab-worklist__compact">{row.seriousness}</td>
                       <td className={`lab-worklist__compact admission-documents__cell--${row.state === "written" ? "draft" : row.state}`}>
                         {SAFETY_REPORT_STATE_LABELS[row.state]}
@@ -208,8 +217,8 @@ export function SafetyReportPage() {
                 })}
                 {visible.length === 0 && (
                   <tr>
-                    <td colSpan={14} className="master-search__empty">
-                      {rows.length === 0 ? "有害事象の記録と報告書はありません。" : "絞り込みに一致する行がありません。"}
+                    <td colSpan={15} className="master-search__empty">
+                      {rows.length === 0 ? "報告の候補と報告書はありません。" : "絞り込みに一致する行がありません。"}
                     </td>
                   </tr>
                 )}
@@ -231,9 +240,14 @@ function reportHref(row: SafetyReportRow, templateUrl: string): string {
   if (row.response?.id) {
     params.set(KARTE_DETAIL_PARAM, formatKarteDetail({ kind: "qr", id: row.response.id }));
   } else {
+    const [type, id] = (row.candidate?.reference ?? "").split("/");
     params.set(
       KARTE_OPEN_PARAM,
-      formatKarteOpen({ kind: "observation-template", observationId: row.event?.id ?? "", url: templateUrl }),
+      formatKarteOpen(
+        type === "AllergyIntolerance"
+          ? { kind: "allergy-template", allergyId: id ?? "", url: templateUrl }
+          : { kind: "observation-template", observationId: id ?? "", url: templateUrl },
+      ),
     );
   }
   return `/patients/${row.patientId}/karte?${params.toString()}`;

@@ -34,9 +34,11 @@ import {
   parseQuestionnaireResponseMeta,
   questionnaireCanonical,
   questionnaireCanonicalVariants,
+  questionnaireResponseFocus,
   questionnaireResponseProblem,
   validateQuestionnaireResponseMeta,
 } from "../fhir/questionnaireResponseHelpers";
+import { referenceIdOfType } from "../fhir/shared";
 import { stripResponseAnnotations } from "../fhir/schemaImage";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
 
@@ -201,6 +203,7 @@ export function QuestionnaireResponseCreatePanel({
   const focusObservationId = partOf
     ?.map((reference) => reference.reference?.match(/^Observation\/(.+)$/)?.[1] ?? "")
     .find(Boolean);
+  const focusAllergyId = referenceIdOfType(questionnaireResponseFocus({ extension }), "AllergyIntolerance");
   const focusOrderId = basedOn
     ?.map((reference) => reference.reference?.match(/^ServiceRequest\/(.+)$/)?.[1] ?? "")
     .find(Boolean);
@@ -209,6 +212,7 @@ export function QuestionnaireResponseCreatePanel({
     focusConditionId: defaultProblem?.conditionId,
     focusProcedureId,
     focusObservationId,
+    focusAllergyId,
     focusOrderId,
     canonicals,
     encounterId,
