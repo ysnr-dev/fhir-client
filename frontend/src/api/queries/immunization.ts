@@ -6,12 +6,13 @@ import {
   overdueNextDoseRows,
   parseImmunization,
   screeningsByImmunizationId,
+  unlinkedScreenings,
   type ImmunizationListRow,
   type ImmunizationRecord,
 } from "../../fhir/immunizationHelpers";
 import { questionnaireCanonical } from "../../fhir/questionnaireResponseHelpers";
 import { deleteResource, postBundle, readResource, searchResource } from "../fhirClient";
-import { addDays } from "../../lib/dates";
+import { addDays, today } from "../../lib/dates";
 import { searchAllPages, type PagedItems } from "./core";
 
 /** 患者 id をまとめて渡す検索の 1 回ぶんの人数。 */
@@ -111,11 +112,18 @@ export function useOverdueNextDoses(today: string) {
   });
 }
 
-/** 患者の予診票(テンプレートの全版への回答)を、対象の接種記録 id で引けるようにしたもの。 */
+export interface PatientImmunizationScreenings {
+  /** 接種記録 id → その接種を対象にした予診票。 */
+  byImmunizationId: Map<string, fhir4.QuestionnaireResponse>;
+  /** まだ接種記録に結び付いていない最近の予診票(新しい順)。 */
+  unlinked: fhir4.QuestionnaireResponse[];
+}
+
+/** 患者の予診票(テンプレートの全版への回答)。対象の接種記録 id で引けるものと、まだ結び付いていないもの。 */
 export function usePatientImmunizationScreenings(patientId: string | undefined, templateUrl: string) {
   return useQuery({
     queryKey: ["QuestionnaireResponse", "search", "immunization-screening", patientId, templateUrl],
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }): Promise<PatientImmunizationScreenings> => {
       const versionParams = new URLSearchParams({ url: templateUrl, _elements: "url,version", _count: "100" });
       const { data } = await searchResource<fhir4.Questionnaire>("Questionnaire", versionParams, { strict: true, signal });
       const canonicals = [
@@ -126,7 +134,7 @@ export function usePatientImmunizationScreenings(patientId: string | undefined, 
             .map(questionnaireCanonical),
         ),
       ];
-      if (canonicals.length === 0) return new Map<string, fhir4.QuestionnaireResponse>();
+      if (canonicals.length === 0) return { byImmunizationId: new Map(), unlinked: [] };
       const params = new URLSearchParams();
       params.set("subject", `Patient/${patientId}`);
       params.set("questionnaire", canonicals.join(","));
@@ -138,7 +146,10 @@ export function usePatientImmunizationScreenings(patientId: string | undefined, 
         complete: true,
         signal,
       });
-      return screeningsByImmunizationId(result.matches);
+      return {
+        byImmunizationId: screeningsByImmunizationId(result.matches),
+        unlinked: unlinkedScreenings(result.matches, today()),
+      };
     },
     enabled: Boolean(patientId && templateUrl),
   });
@@ -158,6 +169,8 @@ export function useImmunization(immunizationId: string | undefined) {
 
 function invalidateImmunizations(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: ["Immunization"] });
+  // 登録で予診票(回答)を接種記録に結ぶ。
+  queryClient.invalidateQueries({ queryKey: ["QuestionnaireResponse"] });
   // 定期検査の最終実施日(種類「予防接種」)。
   queryClient.invalidateQueries({ queryKey: ["health-maintenance"] });
 }

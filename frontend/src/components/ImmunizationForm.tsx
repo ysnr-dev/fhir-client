@@ -7,6 +7,7 @@ import {
   emptyImmunizationRow,
   rowWithProduct,
   rowWithType,
+  screeningOptionLabel,
   type ImmunizationFormValues,
   type ImmunizationOrigin,
   type ImmunizationRecord,
@@ -29,6 +30,12 @@ interface ImmunizationFormProps {
   screeners: fhir4.Practitioner[];
   /** 患者の接種記録(回数の初期値に使う)。 */
   history: ImmunizationRecord[];
+  /** 先に書いた予診票の候補。選ぶと保存のときに接種記録に結び付く。編集では今の予診票も候補に入る。 */
+  screening?: {
+    candidates: fhir4.QuestionnaireResponse[];
+    value: string;
+    onChange: (id: string) => void;
+  };
   /** 同時接種の行を足せるか(編集は 1 件だけ)。 */
   multiple: boolean;
   onSubmit: () => void;
@@ -43,6 +50,7 @@ export function ImmunizationForm({
   performers,
   screeners,
   history,
+  screening,
   multiple,
   onSubmit,
   submitLabel,
@@ -146,6 +154,21 @@ export function ImmunizationForm({
               {practitionerSelect(screeners, "screenerId", "screenerName")}
             </label>
           </div>
+          {screening && (
+            <div className="qp-field">
+              <label>
+                <span className="qp-field__label">予診票</span>
+                <select value={screening.value} onChange={(e) => screening.onChange(e.target.value)}>
+                  <option value=""></option>
+                  {screening.candidates.map((response) => (
+                    <option key={response.id} value={response.id}>
+                      {screeningOptionLabel(response)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
         </>
       )}
 

@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import {
   useDoctorOptions,
+  useFacilitySettings,
   useImmunization,
   useNurseOptions,
   useOrderEnterer,
   usePatientAdmission,
   usePatientImmunizations,
+  usePatientImmunizationScreenings,
   useSaveImmunization,
 } from "../api/queries";
 import type { VaccineType } from "../api/masterClient";
@@ -14,8 +16,11 @@ import { FhirError } from "../api/fhirClient";
 import {
   buildImmunizationCreateBundle,
   buildImmunizationUpdateBundle,
+  DEFAULT_IMMUNIZATION,
+  defaultScreeningId,
   emptyImmunizationForm,
   formValuesOf,
+  immunizationDay,
   liveIntervalAdvisories,
   liveIntervalConflicts,
   validateImmunization,
@@ -38,6 +43,7 @@ import { ImmunizationForm } from "./ImmunizationForm";
 // 1 つの transaction で書き、編集は読んだ版を ifMatch に添えて 1 件を組み直す。
 
 const NO_HISTORY: ImmunizationRecord[] = [];
+const NO_SCREENINGS: fhir4.QuestionnaireResponse[] = [];
 
 function ValidationBanner({ message, errorRef }: { message: string | null; errorRef: React.Ref<HTMLDivElement> }) {
   if (!message) return null;
@@ -127,6 +133,17 @@ export function ImmunizationCreatePanel({ patientId, onSaved }: { patientId: str
   const save = useSaveImmunization();
   const records = history.data?.items ?? NO_HISTORY;
   const gate = useLiveIntervalGate(values, types, records);
+  // 先に書いた予診票(テンプレート・Web 問診の取込)。接種日に書いたものがあれば初期値にし、選び直したらそれを使う。
+  const facility = useFacilitySettings();
+  const screenings = usePatientImmunizationScreenings(
+    patientId,
+    (facility.data?.immunization ?? DEFAULT_IMMUNIZATION).screening_template,
+  );
+  const screeningCandidates = screenings.data?.unlinked ?? NO_SCREENINGS;
+  const [screeningChoice, setScreeningChoice] = useState<string | null>(null);
+  const screeningId = values.transcribed
+    ? ""
+    : (screeningChoice ?? defaultScreeningId(screeningCandidates, values.occurredAt.slice(0, 10)));
 
   function handleSubmit() {
     const error = validateImmunization(values);
@@ -136,12 +153,17 @@ export function ImmunizationCreatePanel({ patientId, onSaved }: { patientId: str
     if (error || missing) return;
     const blocked = gate.guard(() =>
       save.mutate(
-        buildImmunizationCreateBundle(values, rowTypes as NonNullable<(typeof rowTypes)[number]>[], {
-          patientId,
-          department: orderContext,
-          encounterId: admission.data?.encounter?.id,
-          recorded: nowFhirDateTime(),
-        }),
+        buildImmunizationCreateBundle(
+          values,
+          rowTypes as NonNullable<(typeof rowTypes)[number]>[],
+          {
+            patientId,
+            department: orderContext,
+            encounterId: admission.data?.encounter?.id,
+            recorded: nowFhirDateTime(),
+          },
+          screeningCandidates.find((r) => r.id === screeningId),
+        ),
         { onSuccess: onSaved },
       ),
     );
@@ -153,6 +175,7 @@ export function ImmunizationCreatePanel({ patientId, onSaved }: { patientId: str
       <ErrorBanner error={save.error} />
       <ErrorBanner error={staff.error} />
       <ErrorBanner error={history.error} />
+      <ErrorBanner error={screenings.error} />
       <ValidationBanner message={validationError} errorRef={errorRef} />
       {gate.notice}
       <ImmunizationForm
@@ -162,6 +185,7 @@ export function ImmunizationCreatePanel({ patientId, onSaved }: { patientId: str
         performers={staff.performers}
         screeners={staff.screeners}
         history={records}
+        screening={{ candidates: screeningCandidates, value: screeningId, onChange: setScreeningChoice }}
         multiple
         onSubmit={handleSubmit}
         submitLabel="登録"
@@ -218,6 +242,27 @@ function EditForm({ patientId, record, onSaved }: { patientId: string; record: I
     [history.data, record.id],
   );
   const gate = useLiveIntervalGate(values, types, others);
+  // 予診票の結び直し。今の予診票と、まだ結び付いていない予診票から選ぶ(空にすると外す)。
+  const facility = useFacilitySettings();
+  const screenings = usePatientImmunizationScreenings(
+    patientId,
+    (facility.data?.immunization ?? DEFAULT_IMMUNIZATION).screening_template,
+  );
+  const currentScreening = screenings.data?.byImmunizationId.get(record.id);
+  // 同じ日に打ったほかの接種(同時接種)の予診票も候補にする(1 枚の予診票を複数の接種記録が共有する)。
+  const screeningCandidates = useMemo(() => {
+    const day = immunizationDay(record);
+    const sameDay = others
+      .filter((other) => immunizationDay(other) === day)
+      .map((other) => screenings.data?.byImmunizationId.get(other.id));
+    const all = [currentScreening, ...sameDay, ...(screenings.data?.unlinked ?? NO_SCREENINGS)];
+    const byId = new Map(all.filter((r) => r?.id).map((r) => [r?.id, r as fhir4.QuestionnaireResponse]));
+    return [...byId.values()];
+  }, [currentScreening, screenings.data, others, record]);
+  const [screeningChoice, setScreeningChoice] = useState<string | null>(null);
+  const screeningId = screeningChoice ?? currentScreening?.id ?? "";
+  // 未接種・転記にした記録では欄を出さず、結び付きも変えない。
+  const screeningEditable = !values.transcribed && !values.rows[0].notDone;
 
   function handleSubmit() {
     const error = validateImmunization(values);
@@ -247,12 +292,22 @@ function EditForm({ patientId, record, onSaved }: { patientId: string; record: I
     if (error || !type) return;
     setConflict(false);
     const blocked = gate.guard(() =>
-      save.mutate(buildImmunizationUpdateBundle(values, type, record), {
-        onSuccess: onSaved,
-        onError: (err) => {
-          if (err instanceof FhirError && err.status === 412) setConflict(true);
+      save.mutate(
+        buildImmunizationUpdateBundle(
+          values,
+          type,
+          record,
+          screeningEditable
+            ? { previous: currentScreening, next: screeningCandidates.find((r) => r.id === screeningId) }
+            : undefined,
+        ),
+        {
+          onSuccess: onSaved,
+          onError: (err) => {
+            if (err instanceof FhirError && err.status === 412) setConflict(true);
+          },
         },
-      }),
+      ),
     );
     if (blocked) setValidationError(blocked);
   }
@@ -269,6 +324,7 @@ function EditForm({ patientId, record, onSaved }: { patientId: string; record: I
         <ErrorBanner error={save.error} />
       )}
       <ErrorBanner error={staff.error} />
+      <ErrorBanner error={screenings.error} />
       <ValidationBanner message={validationError} errorRef={errorRef} />
       {gate.notice}
       <ImmunizationForm
@@ -278,6 +334,11 @@ function EditForm({ patientId, record, onSaved }: { patientId: string; record: I
         performers={staff.performers}
         screeners={staff.screeners}
         history={others}
+        screening={
+          screeningEditable
+            ? { candidates: screeningCandidates, value: screeningId, onChange: setScreeningChoice }
+            : undefined
+        }
         multiple={false}
         onSubmit={handleSubmit}
         submitLabel="更新"

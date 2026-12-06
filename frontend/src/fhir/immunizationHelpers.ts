@@ -1,4 +1,8 @@
-import { questionnaireResponseFocus } from "./questionnaireResponseHelpers";
+import {
+  QR_FOCUS_EXT_URL,
+  questionnaireResponseFocuses,
+  questionnaireResponseFocusExtension,
+} from "./questionnaireResponseHelpers";
 import type { VaccineProduct, VaccineProgram, VaccineType } from "../api/masterClient/vaccine";
 import { csvBlob } from "../lib/csv";
 import { addDays, dateTimeLabel, diffDays, isDateOnly, localDay, toFhirDateTime } from "../lib/dates";
@@ -469,14 +473,30 @@ export function buildImmunizationCreateBundle(
   values: ImmunizationFormValues,
   types: VaccineType[],
   context: ImmunizationBuildContext,
+  screening?: fhir4.QuestionnaireResponse,
 ): fhir4.Bundle {
-  return transactionBundle(
-    values.rows.map((row, index) => ({
-      fullUrl: `urn:uuid:${crypto.randomUUID()}`,
-      resource: buildImmunization(values, row, types[index], context),
-      request: { method: "POST" as const, url: "Immunization" },
-    })),
-  );
+  const entries: fhir4.BundleEntry[] = values.rows.map((row, index) => ({
+    fullUrl: `urn:uuid:${crypto.randomUUID()}`,
+    resource: buildImmunization(values, row, types[index], context),
+    request: { method: "POST" as const, url: "Immunization" },
+  }));
+  // 先に書いた予診票を選んでいれば、接種済みの行の接種記録を回答の対象に足す(読んだ版が ifMatch に付く)。
+  const given = entries.filter((_, index) => !values.rows[index].notDone);
+  if (screening?.id && !values.transcribed && given.length > 0) {
+    const linked: fhir4.QuestionnaireResponse = {
+      ...screening,
+      extension: [
+        ...(screening.extension ?? []),
+        ...given.map((entry) => questionnaireResponseFocusExtension(entry.fullUrl ?? "")),
+      ],
+    };
+    entries.push({
+      fullUrl: `QuestionnaireResponse/${screening.id}`,
+      resource: linked,
+      request: { method: "PUT" as const, url: `QuestionnaireResponse/${screening.id}` },
+    });
+  }
+  return transactionBundle(entries);
 }
 
 /**
@@ -487,6 +507,7 @@ export function buildImmunizationUpdateBundle(
   values: ImmunizationFormValues,
   type: VaccineType,
   record: ImmunizationRecord,
+  screening?: ImmunizationScreeningChange,
 ): fhir4.Bundle {
   const original = record.immunization;
   const built = buildImmunization(values, values.rows[0], type, {
@@ -513,9 +534,42 @@ export function buildImmunizationUpdateBundle(
         resource,
         request: { method: "PUT", url: `Immunization/${record.id}` },
       },
+      ...screeningChangeEntries(record.id, screening),
     ]),
     original,
   );
+}
+
+/** 編集で予診票を結び直すときの、前の予診票と次の予診票(同じなら何も書かない)。 */
+export interface ImmunizationScreeningChange {
+  previous?: fhir4.QuestionnaireResponse;
+  next?: fhir4.QuestionnaireResponse;
+}
+
+// 前の予診票からこの接種記録への対象(拡張)を外し、次の予診票に足す。同時接種のほかの接種記録への対象は残す。
+// 読んだ回答を書き換えて送るので、版は withVersionLock が回答自身の meta から添える。
+function screeningChangeEntries(immunizationId: string, change: ImmunizationScreeningChange | undefined): fhir4.BundleEntry[] {
+  const { previous, next } = change ?? {};
+  if (previous?.id === next?.id) return [];
+  const reference = `Immunization/${immunizationId}`;
+  const entries: fhir4.BundleEntry[] = [];
+  const put = (response: fhir4.QuestionnaireResponse, extension: fhir4.Extension[]) => {
+    const { extension: _extension, ...rest } = response;
+    const updated: fhir4.QuestionnaireResponse = { ...rest, ...(extension.length ? { extension } : {}) };
+    entries.push({
+      fullUrl: `QuestionnaireResponse/${response.id}`,
+      resource: updated,
+      request: { method: "PUT", url: `QuestionnaireResponse/${response.id}` },
+    });
+  };
+  if (previous?.id) {
+    put(
+      previous,
+      (previous.extension ?? []).filter((e) => !(e.url === QR_FOCUS_EXT_URL && e.valueReference?.reference === reference)),
+    );
+  }
+  if (next?.id) put(next, [...(next.extension ?? []), questionnaireResponseFocusExtension(reference)]);
+  return entries;
 }
 
 /** 編集フォームの初期値。製品は採用製品の中から HOT9 と販売名で探し、無ければ記録の写しをそのまま持つ。 */
@@ -734,18 +788,44 @@ export const DEFAULT_IMMUNIZATION: ImmunizationSettings = {
   screening_template: "http://fhir-client.local/Questionnaire/immunization-screening-01",
 };
 
-/** 接種記録 id → その接種を対象にした予診票の回答(複数あれば新しいもの)。 */
+/** 接種記録 id → その接種を対象にした予診票の回答(複数あれば新しいもの)。同時接種の予診票は複数の接種記録を指す。 */
 export function screeningsByImmunizationId(
   responses: fhir4.QuestionnaireResponse[],
 ): Map<string, fhir4.QuestionnaireResponse> {
   const byId = new Map<string, fhir4.QuestionnaireResponse>();
   for (const response of responses) {
-    const id = referenceIdOfType(questionnaireResponseFocus(response), "Immunization");
-    if (!id) continue;
-    const current = byId.get(id);
-    if (!current || (current.authored ?? "") < (response.authored ?? "")) byId.set(id, response);
+    for (const focus of questionnaireResponseFocuses(response)) {
+      const id = referenceIdOfType(focus, "Immunization");
+      if (!id) continue;
+      const current = byId.get(id);
+      if (!current || (current.authored ?? "") < (response.authored ?? "")) byId.set(id, response);
+    }
   }
   return byId;
+}
+
+/** 登録フォームで選べる予診票を探す範囲(日)。これより前に書いた予診票は候補にしない。 */
+export const SCREENING_CANDIDATE_DAYS = 30;
+
+/**
+ * まだ接種記録に結び付いていない予診票(接種の前に書いたもの・Web 問診から取り込んだもの)。新しい順。
+ * day からさかのぼって SCREENING_CANDIDATE_DAYS 日以内に書いたものだけ。
+ */
+export function unlinkedScreenings(responses: fhir4.QuestionnaireResponse[], day: string): fhir4.QuestionnaireResponse[] {
+  const since = addDays(day, -SCREENING_CANDIDATE_DAYS);
+  return responses
+    .filter((r) => r.id && questionnaireResponseFocuses(r).length === 0 && localDay(r.authored ?? "") >= since)
+    .sort((a, b) => (b.authored ?? "").localeCompare(a.authored ?? ""));
+}
+
+/** 登録フォームの予診票の初期値。接種日に書いた未結び付きの予診票があればその新しいもの。 */
+export function defaultScreeningId(candidates: fhir4.QuestionnaireResponse[], occurredDay: string): string {
+  return candidates.find((r) => localDay(r.authored ?? "") === occurredDay)?.id ?? "";
+}
+
+/** 予診票の選択肢の表示(記入日時と状態)。 */
+export function screeningOptionLabel(response: fhir4.QuestionnaireResponse): string {
+  return [dateTimeLabel(response.authored ?? ""), screeningStateLabel(response)].filter(Boolean).join(" ");
 }
 
 /** 予診票の状態の表示。 */

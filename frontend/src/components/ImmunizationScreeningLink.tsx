@@ -19,7 +19,7 @@ export function ImmunizationScreeningLink({
   const facility = useFacilitySettings();
   const templateUrl = (facility.data?.immunization ?? DEFAULT_IMMUNIZATION).screening_template;
   const screenings = usePatientImmunizationScreenings(patientId, templateUrl);
-  const response = screenings.data?.get(immunizationId);
+  const response = screenings.data?.byImmunizationId.get(immunizationId);
   const state = screeningStateLabel(response);
   return (
     <Link className={className} to={immunizationScreeningKarteHref(patientId, immunizationId, response, templateUrl)}>

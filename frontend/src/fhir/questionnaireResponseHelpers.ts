@@ -118,6 +118,14 @@ export function questionnaireResponseFocusExtension(reference: string): fhir4.Ex
   return { url: QR_FOCUS_EXT_URL, valueReference: { reference } };
 }
 
+/** 回答の対象の記録の参照すべて(同時接種の予診票は接種記録を複数指す)。 */
+export function questionnaireResponseFocuses(response: Pick<fhir4.QuestionnaireResponse, "extension"> | undefined): string[] {
+  return (response?.extension ?? [])
+    .filter((e) => e.url === QR_FOCUS_EXT_URL)
+    .map((e) => e.valueReference?.reference ?? "")
+    .filter(Boolean);
+}
+
 /** 回答の対象の記録の参照(「AllergyIntolerance/<id>」)。無ければ空。 */
 export function questionnaireResponseFocus(response: Pick<fhir4.QuestionnaireResponse, "extension"> | undefined): string {
   return response?.extension?.find((e) => e.url === QR_FOCUS_EXT_URL)?.valueReference?.reference ?? "";

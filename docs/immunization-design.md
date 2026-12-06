@@ -222,12 +222,21 @@ Immunization
   自治体の接種済証の様式ではない(［要確認］様式)。
 - **予防接種一覧**: 期間(既定は今日)の `Immunization?date=ge..&date=le..&status=completed,not-done&_include=Immunization:patient` を
   `searchAllPages` で読み、要約(接種の件数・接種者の人数・未接種の件数)、ワクチン別(種類・製品・ロットごとの本数)、接種者の一覧と CSV を出す。
-- **予診票と接種記録の結び付き**: 接種済みで転記でない接種記録のカードのメニューに「予診票」を出す(`ImmunizationScreeningLink`)。
-  無ければ施設設定 `immunization.screening_template`(既定は `IMM_SCREEN_01` の url、版を問わない)のテンプレートを選んだ状態で
-  テンプレート登録を開き(`?open=immunization-template:<接種記録 id>@<url>`)、回答に拡張 `questionnaire-response-focus`
-  (`Immunization/<id>`)を付ける。記入中なら続きを、記入済みなら詳細を開き、メニューに状態を添える。患者の予診票は
-  `QuestionnaireResponse?subject=&questionnaire=<全版>` で読み、拡張で接種記録に照らす(`usePatientImmunizationScreenings`)。
-  接種の前に Web 問診で答えた予診票は、接種記録がまだ無いので結び付かない(カルテには問診の取込として残る)。
+- **予診票と接種記録の結び付き**: 回答の拡張 `questionnaire-response-focus`(`Immunization/<id>`)で持つ。同時接種の予診票は
+  接種記録の数だけ拡張を並べる(`questionnaireResponseFocuses`)。使うテンプレートは施設設定 `immunization.screening_template`
+  (既定は `IMM_SCREEN_01` の url、版を問わない)。患者の予診票は `QuestionnaireResponse?subject=&questionnaire=<全版>` で読み、
+  接種記録ごとの回答と、まだ結び付いていない回答に分ける(`usePatientImmunizationScreenings`)。入口は 2 つ。
+  - **先に予診票、後で接種記録**(通常の流れ): 予診票は右ペインの「テンプレート」か Web 問診の取込で先に書く。接種の登録フォームに、
+    結び付いていない最近(30 日以内。`SCREENING_CANDIDATE_DAYS`)の予診票を選ぶ欄「予診票」が出て、接種日に書いたものがあれば
+    初期値になる。登録の transaction に回答の PUT(読んだ版を ifMatch)を足し、接種済みの行の接種記録を `urn:uuid` で指す
+    (`buildImmunizationCreateBundle`)。欄は候補が無くても出す(転記のときは出さない)。未接種の行には結ばない。
+  - **編集で結び直す**: 編集フォームにも同じ欄を出す。候補は今の予診票、同じ日に打ったほかの接種(同時接種)の予診票、
+    結び付いていない最近の予診票。選び直すと、前の予診票からこの接種記録への拡張だけを外し(同時接種のほかの接種記録への拡張は残す)、
+    次の予診票に足す。空にすると外すだけ(`buildImmunizationUpdateBundle` の `ImmunizationScreeningChange`)。未接種・転記の記録では
+    欄を出さず、結び付きも変えない。
+  - **後から写す**: 接種済みで転記でない接種記録のカードのメニュー「予診票」(`ImmunizationScreeningLink`)。無ければテンプレートを
+    選んだ状態でテンプレート登録を開き(`?open=immunization-template:<接種記録 id>@<url>`)、記入中なら続きを、記入済みなら詳細を開く。
+    メニューに状態を添える。
 - **次回接種予定の超過**: 上流の検索 `next-dose-date`(JP Core の拡張 `JP_Immunization_DueDateOfNextDose` の日付。並べ替えも可)で、
   予定日が今日より前・1 年以内(`OVERDUE_NEXT_DOSE_WINDOW_DAYS`)の接種を患者をまたいで引く(`useOverdueNextDoses`)。同じ種類の次の接種が
   あるかは上流で結合できないので、当たった患者のそれ以降の接種を 50 人ずつ読んで照らし、次の接種がある行を落とす(`overdueNextDoseRows`)。
@@ -241,7 +250,7 @@ Immunization
   種類は名前を注意色にする。年・年月だけの転記は月齢を出せないので表に置かず、件数だけ添える。
   ［要確認］標準の接種時期は seed に入れていない(現行の定期接種の対象年齢を資料で確かめてから施設が入れる)。1 種類に時期は 1 つだけで、
   回ごとの時期(1 期・2 期)は表せない。
-- **残り**: 接種の前に答えた予診票(Web 問診)を後から接種記録に結ぶ操作。回ごとの標準の接種時期。接種済証の公式様式(［要確認］)。
+- **残り**: 回ごとの標準の接種時期。接種済証の公式様式(［要確認］)。
 
 ## 6. 第 3 段階(予防接種後の副反応疑い報告)
 
