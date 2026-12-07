@@ -26,19 +26,21 @@ function resourcesOf(bundle: fhir4.Bundle): fhir4.Resource[] {
 export function usePatientImplants(patientId: string | undefined) {
   return useQuery({
     queryKey: ["Procedure", "search", patientId, "implant"],
-    queryFn: async (): Promise<ImplantRecord[]> => {
-      const params = new URLSearchParams();
-      params.set("patient", `Patient/${patientId}`);
-      params.set("category", IMPLANT_CATEGORY_TOKEN);
-      params.set("status:not", "entered-in-error");
-      params.append("_include", "Procedure:focal-device");
-      params.set("_sort", "-date");
-      params.set("_count", "500");
-      const { data } = await searchResource<fhir4.Procedure>("Procedure", params, { strict: true });
-      return parseImplantBundle(resourcesOf(data));
-    },
+    queryFn: () => fetchPatientImplants(patientId as string),
     enabled: Boolean(patientId),
   });
+}
+
+export async function fetchPatientImplants(patientId: string): Promise<ImplantRecord[]> {
+  const params = new URLSearchParams();
+  params.set("patient", `Patient/${patientId}`);
+  params.set("category", IMPLANT_CATEGORY_TOKEN);
+  params.set("status:not", "entered-in-error");
+  params.append("_include", "Procedure:focal-device");
+  params.set("_sort", "-date");
+  params.set("_count", "500");
+  const { data } = await searchResource<fhir4.Procedure>("Procedure", params, { strict: true });
+  return parseImplantBundle(resourcesOf(data));
 }
 
 /** 編集フォームが読む植込みの Procedure と機器(版を持つ)。 */

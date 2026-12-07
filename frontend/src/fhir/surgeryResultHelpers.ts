@@ -7,7 +7,15 @@ import {
 } from "./shared";
 import { toDateTimeInput, toFhirDateTime } from "./clinicalNoteHelpers";
 import { ROUTE_SYSTEM, type CodeOption } from "./injectionHelpers";
-import { ORDER_TYPE_SYSTEM } from "./orderHeader";
+import type { ImplantType } from "../api/masterClient/implant";
+import {
+  buildImplantCreateEntries,
+  implantProductPayloads,
+  validateImplantDevices,
+  type ImplantDeviceValues,
+  type ImplantRecord,
+} from "./implantHelpers";
+import { departmentOf, ORDER_TYPE_SYSTEM } from "./orderHeader";
 import { MEDICINE_CODE_SYSTEM, YJ_CODE_SYSTEM } from "./prescriptionHelpers";
 import {
   STAFF_ROLE_SYSTEM,
@@ -33,6 +41,10 @@ import { lotNumberLabel, withLotNumber } from "./lotNumberHelpers";
 //         ├ partOf ← Procedure               (2件目以降の術式・麻酔の手技料)
 //         ├ partOf ← MedicationAdministration (薬剤)
 //         └ partOf ← Observation              (出血量・尿量・輸血量)
+//
+// 使用材料のうち体内に植え込んだものは、同じ transaction で植込み機器の台帳(植込みの Procedure と
+// Device。docs/implant-device-design.md §4.2)にも登録する。台帳の Procedure は拡張でハブを指し、
+// partOf は使わない(術式の子と混ざる)。算定は usedCode から行い、台帳は算定に使わない。
 //
 // 処置との違いは3つ。
 //
@@ -177,6 +189,8 @@ export interface SurgeryMaterialLine {
   name: string;
   quantity: string;
   unitName: string;
+  /** 体内に植え込んだ材料の機器(植込みの印を付けた行だけ)。植込み機器の台帳に登録する。 */
+  implant?: ImplantDeviceValues;
 }
 
 export interface SurgeryPerformFormValues {
@@ -240,6 +254,66 @@ export function validateSurgeryTimes(values: SurgeryPerformFormValues): string |
     }
   }
   return null;
+}
+
+// ---- 使用材料の植込み ----
+
+/** 植込みの印が付いた材料の機器。 */
+export function surgeryImplantDevices(values: SurgeryPerformFormValues): ImplantDeviceValues[] {
+  return values.materials.flatMap((line) => (line.implant ? [line.implant] : []));
+}
+
+/** 植込みの印が付いた材料の検証。existing は患者の植込み機器の台帳。 */
+export function validateSurgeryImplants(values: SurgeryPerformFormValues, existing: ImplantRecord[]): string | null {
+  return validateImplantDevices(
+    values.materials.flatMap((line) => (line.implant ? [{ values: line.implant, label: `${line.name}: ` }] : [])),
+    existing,
+    { requireUdi: true },
+  );
+}
+
+/** 製品台帳に覚えさせる製品。材料の特定器材コードも添え、次に同じ GTIN を読んだときの材料の初期値にする。 */
+export function surgeryImplantProductPayloads(values: SurgeryPerformFormValues) {
+  const materialCodes = new Map(
+    values.materials.flatMap((line): [string, string][] =>
+      line.implant?.gtin && line.code ? [[line.implant.gtin, line.code]] : [],
+    ),
+  );
+  return implantProductPayloads(surgeryImplantDevices(values), materialCodes);
+}
+
+/** 植込みの登録に要る申込の情報。植え込んだ医師は執刀医にする。 */
+interface SurgeryImplantSource {
+  order: fhir4.ServiceRequest;
+  types: ImplantType[];
+}
+
+function implantEntries(
+  values: SurgeryPerformFormValues,
+  source: SurgeryImplantSource,
+  hubReference: string,
+): fhir4.BundleEntry[] {
+  const devices = surgeryImplantDevices(values);
+  if (devices.length === 0) return [];
+  const surgeon = values.staff.find((line) => line.role === "surgeon" && line.practitionerId);
+  return buildImplantCreateEntries(
+    {
+      // 植込みの時刻は入室に揃える(ほかの子リソースと同じ)。
+      implantedAt: values.enteredAt,
+      reported: false,
+      performerId: surgeon?.practitionerId ?? "",
+      performerName: surgeon?.practitionerName ?? "",
+      note: "",
+      devices,
+    },
+    source.types,
+    {
+      patientId: referenceIdOfType(source.order.subject?.reference, "Patient"),
+      department: departmentOf(source.order),
+      encounterId: referenceIdOfType(source.order.encounter?.reference, "Encounter") || undefined,
+      sourceProcedureRef: hubReference,
+    },
+  );
 }
 
 // ---- FHIR リソースの組み立て ----
@@ -410,7 +484,7 @@ function performExtensions(values: SurgeryPerformFormValues): fhir4.Extension[] 
 }
 
 /**
- * 実施記録一式(ハブ・2件目以降の手技・薬剤・測定値)の POST エントリ。
+ * 実施記録一式(ハブ・2件目以降の手技・薬剤・測定値・植え込んだ機器)の POST エントリ。
  *
  * 手技が複数あるときに1件目をハブの code に置き、2件目以降を partOf でぶら下げるのは
  * 処置と同じ理由(Procedure.code は 0..1 で、異なる手技を1つの CodeableConcept の
@@ -420,6 +494,7 @@ function performEntries(
   values: SurgeryPerformFormValues,
   subject: fhir4.Reference,
   orderReference: string,
+  implantSource: SurgeryImplantSource,
 ): fhir4.BundleEntry[] {
   const period: fhir4.Period = {
     start: toFhirDateTime(values.enteredAt),
@@ -491,19 +566,26 @@ function performEntries(
     });
   }
 
+  entries.push(...implantEntries(values, implantSource, hubReference));
+
   return entries;
 }
 
 /**
  * 実施登録の transaction Bundle。実施記録一式と Task の実施済を 1 つにまとめ、
  * 実施情報だけ保存されて進捗が入室中のまま止まる状態を作らない。
+ * implantTypes は植込みの印が付いた材料があるときに要る(植込み機器の種別マスタ)。
  */
 export function buildSurgeryPerformBundle(
   values: SurgeryPerformFormValues,
   order: fhir4.ServiceRequest,
   task: fhir4.Task | undefined,
+  implantTypes: ImplantType[] = [],
 ): fhir4.Bundle {
-  const entries = performEntries(values, order.subject ?? {}, `ServiceRequest/${order.id ?? ""}`);
+  const entries = performEntries(values, order.subject ?? {}, `ServiceRequest/${order.id ?? ""}`, {
+    order,
+    types: implantTypes,
+  });
 
   entries.push({
     resource: buildSurgeryTaskUpdate(task, order, "completed"),
@@ -592,6 +674,13 @@ const PROCEDURE_STATUS_NOTES: Record<string, string> = {
   "on-hold": "保留中",
   unknown: "状態不明",
 };
+
+/** 手術の実施記録のハブ(オーダー単位の 1 件)の id。 */
+export function surgeryHubIds(procedures: fhir4.Procedure[]): string[] {
+  return procedures
+    .filter((procedure) => isSurgeryProcedure(procedure) && !procedure.partOf?.length)
+    .flatMap((procedure) => (procedure.id ? [procedure.id] : []));
+}
 
 /** 手術の実施記録か。他部門の Procedure と振り分ける唯一の軸。 */
 export function isSurgeryProcedure(procedure: fhir4.Procedure): boolean {

@@ -58,7 +58,7 @@ export function ImplantCreatePanel({ patientId, onSaved }: { patientId: string; 
           department: orderContext,
           encounterId: admission.data?.encounter?.id,
         }),
-        products: implantProductPayloads(values),
+        products: implantProductPayloads(values.devices),
       },
       { onSuccess: onSaved },
     );
@@ -141,7 +141,7 @@ function EditForm({ patientId, record, onSaved }: { patientId: string; record: I
     if (error) return;
     setConflict(false);
     save.mutate(
-      { bundle: buildImplantUpdateBundle(values, types, record), products: implantProductPayloads(values) },
+      { bundle: buildImplantUpdateBundle(values, types, record), products: implantProductPayloads(values.devices) },
       {
         onSuccess: onSaved,
         onError: (err) => {

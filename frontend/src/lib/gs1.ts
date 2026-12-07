@@ -91,7 +91,8 @@ function parseRaw(text: string): { pairs: Map<string, string>; ambiguous: boolea
 }
 
 /**
- * 読み取り文字列を分解する。GS1 として読めなければ null(JAN だけのバーコードは GTIN として返す)。
+ * 読み取り文字列を分解する。GS1 として読めなければ null(JAN・GTIN だけの数字は GTIN として返す。
+ * AI 付きの生の文字列は 16 桁以上なので、14 桁までの数字とは重ならない)。
  */
 export function parseGs1(input: string): Gs1Fields | null {
   let text = input.replace(/[\r\n]/g, "").trim();
@@ -101,7 +102,7 @@ export function parseGs1(input: string): Gs1Fields | null {
   let pairs = parseParenthesized(text);
   let ambiguous = false;
   if (!pairs) {
-    if (/^\d{8}$|^\d{12,13}$/.test(text)) pairs = new Map([["01", normalizeGtin(text)]]);
+    if (/^\d{8}$|^\d{12,14}$/.test(text)) pairs = new Map([["01", normalizeGtin(text)]]);
     else {
       const raw = parseRaw(text);
       pairs = raw.pairs;

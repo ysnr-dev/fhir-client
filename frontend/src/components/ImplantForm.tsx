@@ -184,7 +184,8 @@ export function ImplantForm({
   );
 }
 
-function ImplantDeviceFields({
+/** 機器 1 個ぶんの入力欄。手術の実施入力の使用材料(植込み)でも使う。 */
+export function ImplantDeviceFields({
   device,
   legend,
   types,

@@ -322,20 +322,26 @@ function identityOf(values: { gtin: string; lotNumber: string; serialNumber: str
 }
 
 /**
- * 入力の検証。existing は患者の台帳(編集中の 1 件は除いて渡す)。同じ GTIN・ロット・シリアルの組が
+ * 機器の行の検証。existing は患者の台帳(編集中の 1 件は除いて渡す)。同じ GTIN・ロット・シリアルの組が
  * 行どうしや台帳と重なったら、同じ箱を 2 回読んだ取り違えとして止める。
+ * requireUdi は手術実施からの登録用で、回収のときに引けるよう GTIN とロットかシリアルを必須にする。
  */
-export function validateImplantForm(values: ImplantFormValues, existing: ImplantRecord[]): string | null {
-  if (!values.implantedAt) return "植込み日を入力してください";
-  if (values.devices.length === 0) return "機器を 1 つ以上入れてください";
+export function validateImplantDevices(
+  devices: { values: ImplantDeviceValues; label: string }[],
+  existing: ImplantRecord[],
+  options: { requireUdi?: boolean } = {},
+): string | null {
   const seen = new Set(
     existing.filter((r) => r.status !== "entered-in-error").flatMap((r) => identityOf(r) ?? []),
   );
-  for (const [index, device] of values.devices.entries()) {
-    const label = values.devices.length > 1 ? `${index + 1} 行目: ` : "";
+  for (const { values: device, label } of devices) {
+    if (options.requireUdi && !device.gtin.trim()) return `${label}バーコードを読み取ってください`;
     if (!device.typeCode) return `${label}種別を選んでください`;
     if (!device.mriSafety) return `${label}MRI 対応を選んでください`;
     if (device.gtin && !isValidGtin(device.gtin)) return `${label}GTIN が正しくありません`;
+    if (options.requireUdi && !device.lotNumber.trim() && !device.serialNumber.trim()) {
+      return `${label}ロットかシリアルを入力してください`;
+    }
     const identity = identityOf(device);
     if (identity) {
       if (seen.has(identity)) return `${label}同じ製品・ロット・シリアルの機器がすでに登録されています`;
@@ -343,6 +349,18 @@ export function validateImplantForm(values: ImplantFormValues, existing: Implant
     }
   }
   return null;
+}
+
+export function validateImplantForm(values: ImplantFormValues, existing: ImplantRecord[]): string | null {
+  if (!values.implantedAt) return "植込み日を入力してください";
+  if (values.devices.length === 0) return "機器を 1 つ以上入れてください";
+  return validateImplantDevices(
+    values.devices.map((device, index) => ({
+      values: device,
+      label: values.devices.length > 1 ? `${index + 1} 行目: ` : "",
+    })),
+    existing,
+  );
 }
 
 export function validateImplantRemoval(values: ImplantRemovalValues, record: ImplantRecord): string | null {
@@ -396,8 +414,8 @@ export interface ImplantBuildContext {
   patientId: string;
   department: DepartmentRef;
   encounterId?: string;
-  /** 手術実施から登録したときの手術のハブ Procedure の id。 */
-  sourceProcedureId?: string;
+  /** 手術実施から登録したときの手術のハブ Procedure への参照(同じ transaction で作るなら urn)。 */
+  sourceProcedureRef?: string;
 }
 
 function buildDevice(values: ImplantDeviceValues, type: ImplantType, patientId: string): fhir4.Device {
@@ -448,8 +466,8 @@ function buildProcedure(
   const label = implantDeviceLabelOf(values);
   const extensions: fhir4.Extension[] = [
     ...(form.reported ? [{ url: IMPLANT_ELSEWHERE_EXTENSION, valueBoolean: true }] : []),
-    ...(context.sourceProcedureId
-      ? [{ url: IMPLANT_SOURCE_EXTENSION, valueReference: { reference: `Procedure/${context.sourceProcedureId}` } }]
+    ...(context.sourceProcedureRef
+      ? [{ url: IMPLANT_SOURCE_EXTENSION, valueReference: { reference: context.sourceProcedureRef } }]
       : []),
     ...(context.department.departmentId
       ? [departmentExtension(context.department.departmentId, context.department.departmentName)]
@@ -500,13 +518,16 @@ function typeOf(values: ImplantDeviceValues, types: ImplantType[]): ImplantType 
   return type;
 }
 
-/** 新規登録の transaction(機器ごとに Device を POST し、植込みの Procedure がその urn で指す)。 */
-export function buildImplantCreateBundle(
+/**
+ * 新規登録のエントリ(機器ごとに Device を POST し、植込みの Procedure がその urn で指す)。
+ * 手術の実施登録は、これを実施記録と同じ transaction に載せる。
+ */
+export function buildImplantCreateEntries(
   form: ImplantFormValues,
   types: ImplantType[],
   context: ImplantBuildContext,
-): fhir4.Bundle {
-  const entries = form.devices.flatMap((values): fhir4.BundleEntry[] => {
+): fhir4.BundleEntry[] {
+  return form.devices.flatMap((values): fhir4.BundleEntry[] => {
     const type = typeOf(values, types);
     const deviceUrl = `urn:uuid:${crypto.randomUUID()}`;
     return [
@@ -518,7 +539,14 @@ export function buildImplantCreateBundle(
       },
     ];
   });
-  return transactionBundle(entries);
+}
+
+export function buildImplantCreateBundle(
+  form: ImplantFormValues,
+  types: ImplantType[],
+  context: ImplantBuildContext,
+): fhir4.Bundle {
+  return transactionBundle(buildImplantCreateEntries(form, types, context));
 }
 
 /**
@@ -539,7 +567,7 @@ export function buildImplantUpdateBundle(form: ImplantFormValues, types: Implant
       patientId,
       department: departmentOf(original),
       encounterId: record.encounterId,
-      sourceProcedureId: record.sourceProcedureId || undefined,
+      sourceProcedureRef: record.sourceProcedureId ? `Procedure/${record.sourceProcedureId}` : undefined,
     },
     deviceRef,
   );
@@ -564,10 +592,16 @@ export function buildImplantUpdateBundle(form: ImplantFormValues, types: Implant
   return withVersionLock(transactionBundle(entries), original, record.device);
 }
 
-/** 製品台帳に覚えさせる製品(GTIN が正しく製品名がある行だけ)。 */
-export function implantProductPayloads(form: ImplantFormValues): ImplantProductPayload[] {
+/**
+ * 製品台帳に覚えさせる製品(GTIN が正しく製品名がある行だけ)。materialCodes は GTIN → 特定器材コードで、
+ * 手術実施の使用材料から登録したときに渡す(次に同じ GTIN を読んだときの材料の初期値になる)。
+ */
+export function implantProductPayloads(
+  devices: ImplantDeviceValues[],
+  materialCodes: Map<string, string> = new Map(),
+): ImplantProductPayload[] {
   const byGtin = new Map<string, ImplantProductPayload>();
-  for (const values of form.devices) {
+  for (const values of devices) {
     if (!isValidGtin(values.gtin) || !values.productName.trim()) continue;
     byGtin.set(values.gtin, {
       gtin: values.gtin,
@@ -577,6 +611,7 @@ export function implantProductPayloads(form: ImplantFormValues): ImplantProductP
       implant_type_code: values.typeCode || null,
       mri_safety: values.mriSafety || null,
       mri_condition: values.mriCondition.trim() || null,
+      ...(materialCodes.get(values.gtin) ? { material_code: materialCodes.get(values.gtin) } : {}),
     });
   }
   return [...byGtin.values()];
@@ -611,6 +646,21 @@ export function reopenImplant(procedure: fhir4.Procedure): fhir4.Procedure {
 }
 
 /** 患者の台帳の応答(Procedure と _include の Device)を読む。 */
+/**
+ * 手術の実施を取り消すときに一緒に消す、その手術から登録した植込みの DELETE エントリ(Procedure と Device)。
+ * 手術のハブを指しているので、ハブより先に消す。
+ */
+export function implantDeleteEntriesForSource(records: ImplantRecord[], hubIds: string[]): fhir4.BundleEntry[] {
+  const hubs = new Set(hubIds);
+  return records
+    .filter((record) => record.sourceProcedureId && hubs.has(record.sourceProcedureId))
+    .flatMap((record) =>
+      [`Procedure/${record.id}`, ...(record.deviceId ? [`Device/${record.deviceId}`] : [])].map((url) => ({
+        request: { method: "DELETE" as const, url },
+      })),
+    );
+}
+
 export function parseImplantBundle(resources: fhir4.Resource[]): ImplantRecord[] {
   const devices = resources.filter((r): r is fhir4.Device => r.resourceType === "Device");
   return resources

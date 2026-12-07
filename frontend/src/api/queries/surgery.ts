@@ -19,9 +19,13 @@ import {
   surgeryTaskStatus,
   type SurgeryTaskStatus,
 } from "../../fhir/surgeryTaskHelpers";
-import { buildSurgeryPerformDeleteEntries } from "../../fhir/surgeryResultHelpers";
+import { implantDeleteEntriesForSource } from "../../fhir/implantHelpers";
+import { buildSurgeryPerformDeleteEntries, surgeryHubIds } from "../../fhir/surgeryResultHelpers";
+import { referenceIdOfType } from "../../fhir/shared";
 import { postBundle, searchResource } from "../fhirClient";
+import { implantProductClient, type ImplantProductPayload } from "../masterClient";
 import { makeOrderDetailHook, ORDER_ITEM_REVINCLUDES, resourcesOfType } from "./core";
+import { fetchPatientImplants } from "./implant";
 import { invalidateProvenance, useWithOrderProvenance } from "./provenance";
 import {
   cancelsPerform,
@@ -382,24 +386,55 @@ export const useUpdateSurgeryTaskStatus = makeUpdateTaskStatusHook<SurgeryTaskSt
   {
     cancelPerform: {
       cancels: cancelsPerform(surgeryTaskStatus),
-      entries: (order) =>
-        performCancelEntries(order.id ?? "", { observations: true }, buildSurgeryPerformDeleteEntries),
+      entries: surgeryPerformCancelEntries,
     },
     invalidate: invalidateSurgery,
   },
 );
 
 /**
+ * 実施取消で消すもの。実施記録に加えて、その手術の使用材料から登録した植込み機器
+ * (docs/implant-device-design.md §4.2)も消す。植込みは拡張でハブを指すだけでオーダーからは辿れないので、
+ * 患者の台帳(1 患者で有限)を読んでハブで絞る。ハブを指しているので、実施記録より先に消す。
+ */
+async function surgeryPerformCancelEntries(order: fhir4.ServiceRequest): Promise<fhir4.BundleEntry[]> {
+  let hubIds: string[] = [];
+  const entries = await performCancelEntries(
+    order.id ?? "",
+    { observations: true },
+    (procedures, administrations, observations) => {
+      hubIds = surgeryHubIds(procedures);
+      return buildSurgeryPerformDeleteEntries(procedures, administrations, observations);
+    },
+  );
+  const patientId = referenceIdOfType(order.subject?.reference, "Patient");
+  if (hubIds.length === 0 || !patientId) return entries;
+  return [...implantDeleteEntriesForSource(await fetchPatientImplants(patientId), hubIds), ...entries];
+}
+
+/**
  * 手術の実施登録。実施記録一式と Task の実施済を 1 つの transaction で書き込む。
- * Bundle の組み立ては surgeryResultHelpers を参照。
+ * Bundle の組み立ては surgeryResultHelpers を参照。植え込んだ機器の製品は院内の製品台帳に覚えさせる
+ * (台帳は初期値のための控えなので、更新に失敗しても実施登録は成功として扱う)。
  */
 export function useRegisterSurgeryPerform() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (bundle: fhir4.Bundle) => postBundle(bundle),
+    mutationFn: async ({ bundle, products = [] }: { bundle: fhir4.Bundle; products?: ImplantProductPayload[] }) => {
+      const result = await postBundle(bundle);
+      if (products.length > 0) {
+        try {
+          await implantProductClient.upsert(products);
+        } catch {
+          // 製品台帳の更新失敗で実施登録を失敗にしない。
+        }
+      }
+      return result;
+    },
     onSuccess: () => {
       invalidateSurgery(queryClient);
+      queryClient.invalidateQueries({ queryKey: ["master", "implant_products"] });
     },
   });
 }
@@ -414,7 +449,9 @@ function invalidateSurgery(queryClient: ReturnType<typeof useQueryClient>) {
   // カルテのオーダーカードも進捗と実施情報を出しているので読み直させる。
   queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] });
   // 取消では実施記録も消しているので、FHIRリソース表示の実施記録も引き直させる。
+  // 植込み機器の台帳(usePatientImplants)も同じキーの下にある。
   queryClient.invalidateQueries({ queryKey: ["Procedure", "search"] });
+  queryClient.invalidateQueries({ queryKey: ["Device"] });
 }
 
 /** 手術オーダーの更新。ヘッダ + 明細の transaction を書くだけ(予約の付け替えは無い)。 */

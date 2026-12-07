@@ -3096,7 +3096,8 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
 }
 
 /* 入力欄の直後に置いた登録ボタン(植込み機器・留置物)は、入力欄に詰めず間を空ける。 */
-.vital-form > .qp-field + .prescription-form__submit {
+.vital-form > .qp-field + .prescription-form__submit,
+.vital-form > .immunization-form__row + .prescription-form__submit {
   margin-top: 16px;
 }
 
@@ -14872,6 +14873,44 @@ select.rad-route-select {
 .rad-perform__lines th:first-child,
 .rad-perform__lines td:first-child {
   width: 50%;
+}
+
+/* 手術の実施入力の使用材料。体内に植え込んだ材料の印とバーコード欄。 */
+.surgery-implant__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.lab-order-item__section-head .surgery-implant__barcode {
+  --control-height: 28px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.surgery-implant__barcode input {
+  width: 16em;
+}
+
+.surgery-implant__lines input[type="number"] {
+  width: 6em;
+  margin-right: 4px;
+}
+
+.surgery-implant__cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.surgery-implant__summary {
+  display: block;
+  font-size: 12px;
+  opacity: 0.7;
 }
 
 /* テーブル内では .master-search__table button の padding 指定を上書きする必要がある。 */

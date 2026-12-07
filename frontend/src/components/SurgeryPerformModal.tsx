@@ -1,7 +1,10 @@
-import { useState, type FormEvent } from "react";
-import type { Medicine, MedicalMaterial, MedicalProcedure } from "../api/masterClient";
-import { useRegisterSurgeryPerform, type SurgeryWorklistRow } from "../api/queries";
-import { useLotRequiredCodes } from "../api/masterQueries";
+import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { searchMedicalMaterials, type Medicine, type MedicalMaterial, type MedicalProcedure } from "../api/masterClient";
+import { usePatientImplants, useRegisterSurgeryPerform, type SurgeryWorklistRow } from "../api/queries";
+import { useImplantProductLookup, useImplantTypes, useLotRequiredCodes } from "../api/masterQueries";
+import { applyGs1, emptyImplantDevice, type ImplantDeviceValues } from "../fhir/implantHelpers";
+import { referenceIdOfType } from "../fhir/shared";
+import { parseGs1 } from "../lib/gs1";
 import { toDateTimeInput } from "../fhir/clinicalNoteHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import {
@@ -21,6 +24,8 @@ import {
   SURGERY_WOUND_CLASS_OPTIONS,
   buildSurgeryPerformBundle,
   emptySurgeryPerformForm,
+  surgeryImplantProductPayloads,
+  validateSurgeryImplants,
   validateSurgeryTimes,
   type SurgeryMaterialLine,
   type SurgeryMedicineLine,
@@ -34,6 +39,7 @@ import { MedicineSearchModal } from "./MedicineSearchModal";
 import { Modal } from "./Modal";
 import { PractitionerSearchModal } from "./PractitionerSearchModal";
 import { RemoveRowButton } from "./RemoveRowButton";
+import { SurgeryImplantModal } from "./SurgeryImplantModal";
 import { replaceAt } from "../lib/arrays";
 import { duplicateLotIndexes } from "../fhir/lotNumberHelpers";
 
@@ -48,6 +54,9 @@ import { duplicateLotIndexes } from "../fhir/lotNumberHelpers";
 //
 // 実施術式とスタッフは申込の内容を初期値にする。予定どおりならそのまま登録でき、
 // 開腹移行・追加術式・当日の応援は差し替えて記録する。
+//
+// 使用材料のうち体内に植え込んだものは「植込み」の印を付けてバーコードを読む。実施登録と同じ
+// transaction で植込み機器の台帳にも登録される(docs/implant-device-design.md §4.2)。
 
 type Adding = "procedure-k" | "procedure-l" | "medicine" | "material" | null;
 
@@ -59,6 +68,7 @@ interface Props {
 /** 手術一覧の「実施」。入力した内容をその場で登録する。 */
 export function SurgeryPerformModal({ row, onClose }: Props) {
   const register = useRegisterSurgeryPerform();
+  const implantTypes = useImplantTypes();
 
   return (
     <SurgeryPerformInputModal
@@ -67,9 +77,13 @@ export function SurgeryPerformModal({ row, onClose }: Props) {
       submitting={register.isPending}
       submitError={register.error}
       onSubmit={(values) =>
-        register.mutate(buildSurgeryPerformBundle(values, row.order, row.task), {
-          onSuccess: onClose,
-        })
+        register.mutate(
+          {
+            bundle: buildSurgeryPerformBundle(values, row.order, row.task, implantTypes),
+            products: surgeryImplantProductPayloads(values),
+          },
+          { onSuccess: onClose },
+        )
       }
       onClose={onClose}
     />
@@ -116,6 +130,16 @@ export function SurgeryPerformInputModal({
   const [addingStaff, setAddingStaff] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  // 使用材料の植込み。機器の入力は行ごとのモーダルで行い、読み取りだけなら材料の見出しのバーコード欄で足りる。
+  const implantTypes = useImplantTypes();
+  const lookupProduct = useImplantProductLookup();
+  const existingImplants = usePatientImplants(referenceIdOfType(row.order.subject?.reference, "Patient") || undefined);
+  const [barcode, setBarcode] = useState("");
+  const [barcodeError, setBarcodeError] = useState<string | null>(null);
+  const [implantIndex, setImplantIndex] = useState<number | null>(null);
+  // 材料を決められなかった読み取り。材料の検索で選んだ行に付ける。
+  const [pendingImplant, setPendingImplant] = useState<ImplantDeviceValues | null>(null);
+
   // ロット番号を記録する薬(薬剤付加情報)。対象の薬が 1 つでもあればロットの列を出す。
   const lotCodes = useLotRequiredCodes(values.medicines.map((line) => line.medicineCode));
   const showLot = values.medicines.some((line) => lotCodes.has(line.medicineCode) || line.lotNumber);
@@ -128,6 +152,63 @@ export function SurgeryPerformInputModal({
 
   function patch(next: Partial<SurgeryPerformFormValues>) {
     setValues((current) => ({ ...current, ...next }));
+  }
+
+  function materialLine(material: MedicalMaterial, implant?: ImplantDeviceValues): SurgeryMaterialLine {
+    return {
+      code: material.material_code,
+      name: material.name ?? material.material_code,
+      quantity: "1",
+      unitName: material.unit_name ?? "",
+      ...(implant ? { implant } : {}),
+    };
+  }
+
+  /**
+   * 読み取ったバーコードを材料に付ける。まだ読んでいない植込みの行があればそこへ、無ければ製品台帳が
+   * 覚えている特定器材コードで材料の行を足す。どちらも無ければ材料を選ばせる。
+   */
+  async function handleBarcode() {
+    const fields = parseGs1(barcode);
+    if (!fields) {
+      setBarcodeError("バーコードを読めませんでした");
+      return;
+    }
+    setBarcodeError(null);
+    setBarcode("");
+    const product = await lookupProduct(fields.gtin).catch(() => null);
+    const unread = values.materials.findIndex((line) => line.implant && !line.implant.gtin);
+    if (unread >= 0) {
+      setValues((current) => ({
+        ...current,
+        materials: current.materials.map((line, i) =>
+          i === unread && line.implant ? { ...line, implant: applyGs1(line.implant, fields, product, implantTypes) } : line,
+        ),
+      }));
+      return;
+    }
+    const device = applyGs1(emptyImplantDevice(), fields, product, implantTypes);
+    const material = product?.material_code
+      ? (await searchMedicalMaterials({ material_code: product.material_code, per: 1 }).catch(() => null))?.items[0]
+      : undefined;
+    if (material) {
+      setValues((current) => ({ ...current, materials: [...current.materials, materialLine(material, device)] }));
+      return;
+    }
+    setPendingImplant(device);
+    setAdding("material");
+  }
+
+  function handleBarcodeKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    // リーダーは読み取りの終わりに Enter を送る。フォームの送信にしない。
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (barcode.trim()) void handleBarcode();
+  }
+
+  function closeMaterialSearch() {
+    setAdding(null);
+    setPendingImplant(null);
   }
 
   function handleSubmit(e: FormEvent) {
@@ -148,6 +229,15 @@ export function SurgeryPerformInputModal({
     }
     if (values.procedures.length === 0) {
       setValidationError("実施した術式を 1 つ以上入力してください。");
+      return;
+    }
+    if (values.materials.some((line) => line.implant) && !existingImplants.data) {
+      setValidationError("植込み機器の台帳を読み込めていません。");
+      return;
+    }
+    const implantError = validateSurgeryImplants(values, existingImplants.data ?? []);
+    if (implantError) {
+      setValidationError(implantError);
       return;
     }
     if (!values.staff.some((line) => line.role === "surgeon" && line.practitionerId)) {
@@ -500,27 +590,50 @@ export function SurgeryPerformInputModal({
         <section className="lab-order-item__section">
           <div className="lab-order-item__section-head">
             <h3>使用材料({values.materials.length})</h3>
-            <button
-              type="button"
-              className="rp-card__compact-button"
-              onClick={() => setAdding("material")}
-            >
-              + 材料
-            </button>
+            <div className="surgery-implant__head">
+              <label className="surgery-implant__barcode">
+                バーコード
+                <input
+                  type="text"
+                  value={barcode}
+                  autoComplete="off"
+                  onChange={(e) => setBarcode(e.target.value)}
+                  onKeyDown={handleBarcodeKeyDown}
+                />
+              </label>
+              <button
+                type="button"
+                className="rp-card__compact-button"
+                onClick={() => setAdding("material")}
+              >
+                + 材料
+              </button>
+            </div>
           </div>
+          {barcodeError && (
+            <p className="surgery-day-schedule__warn" role="alert">
+              {barcodeError}
+            </p>
+          )}
           <div className="lab-order-item__table-wrap">
-            <table className="master-search__table rad-perform__lines">
+            <table className="master-search__table rad-perform__lines surgery-implant__lines">
               <thead>
                 <tr>
                   <th>名称</th>
                   <th>数量</th>
+                  <th>植込み</th>
                   <th></th>
                 </tr>
               </thead>
               <tbody>
                 {values.materials.map((line, index) => (
                   <tr key={`${line.code}-${index}`}>
-                    <td>{line.name}</td>
+                    <td>
+                      {line.name}
+                      {line.implant && (
+                        <span className="surgery-implant__summary">{implantSummary(line.implant)}</span>
+                      )}
+                    </td>
                     <td>
                       <input
                         type="number"
@@ -539,6 +652,35 @@ export function SurgeryPerformInputModal({
                       />
                       {line.unitName}
                     </td>
+                    <td>
+                      <span className="surgery-implant__cell">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(line.implant)}
+                          aria-label={`${line.name} を植込み`}
+                          onChange={(e) => {
+                            const { implant: _implant, ...rest } = line;
+                            patch({
+                              materials: replaceAt(
+                                values.materials,
+                                index,
+                                e.target.checked ? { ...rest, implant: emptyImplantDevice() } : rest,
+                              ),
+                            });
+                            if (e.target.checked) setImplantIndex(index);
+                          }}
+                        />
+                        {line.implant && (
+                          <button
+                            type="button"
+                            className="rp-card__compact-button"
+                            onClick={() => setImplantIndex(index)}
+                          >
+                            機器
+                          </button>
+                        )}
+                      </span>
+                    </td>
                     <td className="master-search__actions">
                       <RemoveRowButton
                         onClick={() =>
@@ -550,7 +692,7 @@ export function SurgeryPerformInputModal({
                 ))}
                 {values.materials.length === 0 && (
                   <tr>
-                    <td colSpan={3} className="master-search__empty">
+                    <td colSpan={4} className="master-search__empty">
                       使用した材料はありません
                     </td>
                   </tr>
@@ -622,16 +764,26 @@ export function SurgeryPerformInputModal({
       {adding === "material" && (
         <MedicalMaterialSearchModal
           onSelect={(material: MedicalMaterial) => {
-            setAdding(null);
-            const line: SurgeryMaterialLine = {
-              code: material.material_code,
-              name: material.name ?? material.material_code,
-              quantity: "1",
-              unitName: material.unit_name ?? "",
-            };
-            patch({ materials: [...values.materials, line] });
+            patch({ materials: [...values.materials, materialLine(material, pendingImplant ?? undefined)] });
+            closeMaterialSearch();
           }}
-          onClose={() => setAdding(null)}
+          onClose={closeMaterialSearch}
+        />
+      )}
+
+      {implantIndex !== null && values.materials[implantIndex]?.implant && (
+        <SurgeryImplantModal
+          materialName={values.materials[implantIndex].name}
+          device={values.materials[implantIndex].implant}
+          types={implantTypes}
+          lookupProduct={lookupProduct}
+          onConfirm={(implant) => {
+            patch({
+              materials: replaceAt(values.materials, implantIndex, { ...values.materials[implantIndex], implant }),
+            });
+            setImplantIndex(null);
+          }}
+          onClose={() => setImplantIndex(null)}
         />
       )}
 
@@ -644,6 +796,18 @@ export function SurgeryPerformInputModal({
       )}
     </Modal>
   );
+}
+
+/** 材料の行に添える機器の要約。まだ読んでいなければ読み取りを促す。 */
+function implantSummary(device: ImplantDeviceValues): string {
+  if (!device.gtin) return "未読取";
+  return [
+    device.productName,
+    device.lotNumber && `ロット ${device.lotNumber}`,
+    device.serialNumber && `シリアル ${device.serialNumber}`,
+  ]
+    .filter(Boolean)
+    .join(" ・ ");
 }
 
 // 名称とコードだけを並べる表(処置の実施入力と同じ見せ方)。
