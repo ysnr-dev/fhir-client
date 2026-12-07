@@ -130,7 +130,7 @@ export function SurgeryPerformInputModal({
   const [addingStaff, setAddingStaff] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  // 使用材料の植込み。機器の入力は行ごとのモーダルで行い、読み取りだけなら材料の見出しのバーコード欄で足りる。
+  // 使用材料の植込み。印を付けた行は見出しのバーコード欄で読み、機器の項目は行の「機器」のモーダルで直す。
   const implantTypes = useImplantTypes();
   const lookupProduct = useImplantProductLookup();
   const existingImplants = usePatientImplants(referenceIdOfType(row.order.subject?.reference, "Patient") || undefined);
@@ -667,7 +667,6 @@ export function SurgeryPerformInputModal({
                                 e.target.checked ? { ...rest, implant: emptyImplantDevice() } : rest,
                               ),
                             });
-                            if (e.target.checked) setImplantIndex(index);
                           }}
                         />
                         {line.implant && (
