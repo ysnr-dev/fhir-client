@@ -23,6 +23,8 @@ export async function searchMedicalMaterials(params: {
   /** 特定器材コード。カンマ区切りで複数指定できる。 */
   material_code?: string;
   material_category?: string;
+  /** 告示の区分(MedicalMaterialGroup の key)。 */
+  group?: string;
   /** true なら廃止されていないものだけ。 */
   active?: boolean;
   page?: number;
@@ -30,6 +32,7 @@ export async function searchMedicalMaterials(params: {
 }): Promise<MasterSearchResult<MedicalMaterial>> {
   const search = new URLSearchParams();
   if (params.name) search.set("name", params.name);
+  if (params.group) search.set("group", params.group);
   if (params.material_code) search.set("material_code", params.material_code);
   if (params.material_category) search.set("material_category", params.material_category);
   if (params.active) search.set("active", "true");
@@ -39,6 +42,28 @@ export async function searchMedicalMaterials(params: {
   const res = await masterFetch(`/master/medical_materials?${search.toString()}`);
   if (!res.ok) throw await buildError(res);
   return (await res.json()) as MasterSearchResult<MedicalMaterial>;
+}
+
+/** 告示の区分(別表番号と区分番号の組)。検索に当たらないとき、区分の中を一覧して探すために使う。 */
+export interface MedicalMaterialGroup {
+  /** 「別表番号-区分番号」。別表ごとの区分(フィルムなど)は区分番号が空。 */
+  key: string;
+  /** 材料価格基準の別表番号。 */
+  table: string;
+  table_label: string;
+  label: string;
+  count: number;
+  /** 語を渡したときだけ。その区分で語に当たった件数。 */
+  hits?: number;
+}
+
+/** 区分の一覧。name を渡すと、区分ごとの当たった件数が付く。 */
+export async function fetchMedicalMaterialGroups(name?: string): Promise<MedicalMaterialGroup[]> {
+  const search = new URLSearchParams();
+  if (name) search.set("name", name);
+  const res = await masterFetch(`/master/medical_materials/groups?${search.toString()}`);
+  if (!res.ok) throw await buildError(res);
+  return ((await res.json()) as { items: MedicalMaterialGroup[] }).items;
 }
 
 // 医科診療行為(手技料)。レセプト電算の医科診療行為マスターの写しで、

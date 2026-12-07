@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_100001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -1545,6 +1545,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_100001) do
     t.string "search_kana"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "search_basic_name"
     t.index ["abolished_on"], name: "index_master_medical_materials_on_abolished_on"
     t.index ["material_code"], name: "index_master_medical_materials_on_material_code", unique: true
     t.index ["name"], name: "index_master_medical_materials_on_name"

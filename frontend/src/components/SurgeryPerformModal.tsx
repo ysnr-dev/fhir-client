@@ -590,25 +590,23 @@ export function SurgeryPerformInputModal({
         <section className="lab-order-item__section">
           <div className="lab-order-item__section-head">
             <h3>使用材料({values.materials.length})</h3>
-            <div className="surgery-implant__head">
-              <label className="surgery-implant__barcode">
-                バーコード
-                <input
-                  type="text"
-                  value={barcode}
-                  autoComplete="off"
-                  onChange={(e) => setBarcode(e.target.value)}
-                  onKeyDown={handleBarcodeKeyDown}
-                />
-              </label>
-              <button
-                type="button"
-                className="rp-card__compact-button"
-                onClick={() => setAdding("material")}
-              >
-                + 材料
-              </button>
-            </div>
+            <button
+              type="button"
+              className="rp-card__compact-button"
+              onClick={() => setAdding("material")}
+            >
+              + 材料
+            </button>
+            <label className="surgery-implant__barcode">
+              バーコード
+              <input
+                type="text"
+                value={barcode}
+                autoComplete="off"
+                onChange={(e) => setBarcode(e.target.value)}
+                onKeyDown={handleBarcodeKeyDown}
+              />
+            </label>
           </div>
           {barcodeError && (
             <p className="surgery-day-schedule__warn" role="alert">

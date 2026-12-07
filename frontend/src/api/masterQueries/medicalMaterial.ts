@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   type CommentRelation,
   fetchCommentRelations,
+  fetchMedicalMaterialGroups,
   searchMedicalMaterials,
   searchMedicalProcedures,
 } from "../masterClient";
@@ -10,7 +11,7 @@ const MEDICAL_MATERIALS_KEY = ["master", "medical_materials"];
 
 /** 特定器材の検索。実施入力で使った器材を選ぶために引く。 */
 export function useMedicalMaterialSearch(
-  filters: { name?: string; materialCategory?: string },
+  filters: { name?: string; materialCategory?: string; group?: string },
   page: number,
   enabled = true,
 ) {
@@ -20,6 +21,7 @@ export function useMedicalMaterialSearch(
       searchMedicalMaterials({
         name: filters.name || undefined,
         material_category: filters.materialCategory || undefined,
+        group: filters.group || undefined,
         // 廃止済みの器材は選べても仕方がないので既定で除く。
         active: true,
         page,
@@ -27,6 +29,16 @@ export function useMedicalMaterialSearch(
       }),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/** 特定器材の区分(検索モーダルの区分の欄)。語を渡すと区分ごとの当たった件数が付く。配布マスタの取込でしか変わらない。 */
+export function useMedicalMaterialGroups(name: string) {
+  return useQuery({
+    queryKey: [...MEDICAL_MATERIALS_KEY, "groups", name],
+    queryFn: () => fetchMedicalMaterialGroups(name || undefined),
+    staleTime: 10 * 60_000,
+    placeholderData: keepPreviousData,
   });
 }
 

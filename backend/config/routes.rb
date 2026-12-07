@@ -391,7 +391,10 @@ Rails.application.routes.draw do
     # 特定器材(特定保険医療材料)と医科診療行為(手技料)。どちらもレセプト電算の
     # 配布マスタを全置換で取り込むだけで、手動メンテはしない。
     resources :medical_materials, only: %i[index] do
-      collection { post :import }
+      collection do
+        post :import
+        get :groups
+      end
     end
     resources :medical_procedures, only: %i[index] do
       collection { post :import }

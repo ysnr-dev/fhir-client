@@ -25,6 +25,6 @@ module MasterImport
       basic_name remanufactured_single_use_device
     ].freeze
     self.decimal_columns = %i[price].freeze
-    self.search_columns = { search_name: :name, search_kana: :name_kana }.freeze
+    self.search_columns = { search_name: :name, search_kana: :name_kana, search_basic_name: :basic_name }.freeze
   end
 end

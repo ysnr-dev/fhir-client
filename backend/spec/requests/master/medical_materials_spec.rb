@@ -78,5 +78,66 @@ RSpec.describe "Master::MedicalMaterials", type: :request do
       get "/master/medical_materials", params: { name: "中心静脈 半切" }
       expect(body["items"]).to be_empty
     end
+
+    it "基本漢字名称とコードでもヒットする" do
+      Master::MedicalMaterial.find_by!(material_code: "700010000").update!(basic_name: "フィルム・半切")
+
+      get "/master/medical_materials", params: { name: "ふぃるむ" }
+      expect(body["items"].map { |i| i["material_code"] }).to eq(%w[700010000])
+
+      get "/master/medical_materials", params: { name: "7100100" }
+      expect(body["items"].map { |i| i["material_code"] }).to eq(%w[710010004])
+    end
+
+    it "区分で絞り込める" do
+      Master::MedicalMaterial.find_by!(material_code: "700010000")
+                             .update!(notification_table_number: "1", notification_section_number: "2")
+
+      get "/master/medical_materials", params: { group: "1-2" }
+      expect(body["items"].map { |i| i["material_code"] }).to eq(%w[700010000])
+
+      # 区分番号が空なら別表ごと。
+      get "/master/medical_materials", params: { group: "1-" }
+      expect(body["items"].map { |i| i["material_code"] }).to eq(%w[700010000])
+    end
+  end
+
+  describe "GET /master/medical_materials/groups" do
+    it "有効な器材を別表の順に告示の区分でまとめ、基本漢字名称に共通する先頭を区分の名前にする" do
+      create = lambda do |code, basic_name, table, section, order|
+        Master::MedicalMaterial.create!(
+          material_code: code, name: basic_name, basic_name: basic_name, abolished_on: "99999999",
+          publication_order: order, notification_table_number: table, notification_section_number: section
+        )
+      end
+      create.call("700010000", "フィルム・半切", "3", "1", "100")
+      create.call("700030000", "フィルム・大角", "3", "2", "110")
+      create.call("732530000", "ペースメーカー・シングルチャンバ・標準型", "2", "112", "200")
+      create.call("710010065", "ペースメーカー・デュアルチャンバ（４型）", "2", "112", "210")
+      create.call("739200000", "液体酸素・定置式液化酸素貯槽（ＣＥ）", "0", "0", "300")
+      Master::MedicalMaterial.create!(
+        material_code: "700099999", name: "廃止された器材", abolished_on: "20250331",
+        notification_table_number: "2", notification_section_number: "9"
+      )
+
+      get "/master/medical_materials/groups"
+
+      expect(body["items"]).to eq([
+        { "key" => "2-112", "table" => "2", "table_label" => "検査・処置・手術など", "label" => "ペースメーカー", "count" => 2 },
+        { "key" => "3-", "table" => "3", "table_label" => "フィルム", "label" => "フィルム", "count" => 2 },
+        { "key" => "0-", "table" => "0", "table_label" => "その他", "label" => "その他", "count" => 1 }
+      ])
+
+      # 語を渡すと、区分の名前と件数はそのままで、当たった件数が付く。
+      get "/master/medical_materials/groups", params: { name: "でゅある 半切" }
+      expect(body["items"].map { |g| g["hits"] }).to eq([0, 0, 0])
+
+      get "/master/medical_materials/groups", params: { name: "でゅある" }
+      expect(body["items"].map { |g| [g["label"], g["count"], g["hits"]] })
+        .to eq([["ペースメーカー", 2, 1], ["フィルム", 2, 0], ["その他", 1, 0]])
+
+      get "/master/medical_materials/groups", params: { name: "フィルム" }
+      expect(body["items"].map { |g| g["hits"] }).to eq([0, 2, 0])
+    end
   end
 end

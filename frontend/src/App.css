@@ -14875,13 +14875,98 @@ select.rad-route-select {
   width: 50%;
 }
 
-/* 手術の実施入力の使用材料。体内に植え込んだ材料の印とバーコード欄。 */
-.surgery-implant__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+/* 特定器材の検索。左に告示の区分、右に器材。区分の欄と結果は別々にスクロールし、モーダルの高さを変えない。 */
+.medical-material-search {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 16px;
+  height: 52vh;
 }
 
+.medical-material-search__side,
+.medical-material-search__main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.medical-material-search__side select {
+  width: 100%;
+}
+
+.medical-material-search__groups {
+  flex: 1;
+  min-height: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.medical-material-search__table {
+  display: block;
+  position: sticky;
+  top: 0;
+  padding: 4px 8px;
+  background: var(--surface-panel);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.modal button.medical-material-search__group {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--text-h);
+  font-size: 13px;
+  text-align: left;
+  white-space: normal;
+}
+
+.medical-material-search__group > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.modal button.medical-material-search__group:hover {
+  background: var(--accent-bg);
+}
+
+.modal button.medical-material-search__group--active {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.medical-material-search__count {
+  font-size: 11px;
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
+.medical-material-search__main .lab-order-item__table-wrap {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+
+.medical-material-search__basic {
+  display: block;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+/* 手術の実施入力の使用材料。体内に植え込んだ材料の印とバーコード欄(見出しの行の右端)。 */
 .lab-order-item__section-head .surgery-implant__barcode {
   --control-height: 28px;
   display: flex;
@@ -14890,6 +14975,7 @@ select.rad-route-select {
   gap: 6px;
   font-size: 13px;
   white-space: nowrap;
+  margin-left: auto;
 }
 
 .surgery-implant__barcode input {
