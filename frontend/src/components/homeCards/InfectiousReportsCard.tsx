@@ -1,37 +1,26 @@
-import { useMemo } from "react";
-import { useFacilitySettings, useInfectiousDiseaseReports, useNotifiableConditions } from "../../api/queries";
 import {
-  DEFAULT_INFECTIOUS_DISEASE_REPORT,
   defaultInfectiousReportFrom,
-  infectiousDiseaseReportRows,
+  isOverdueInfectiousReport,
+  isPendingInfectiousReport,
 } from "../../fhir/infectiousDiseaseReportHelpers";
+import { useInfectiousDiseaseReportRows } from "../../hooks/useInfectiousDiseaseReportRows";
 import { ErrorBanner } from "../ErrorBanner";
 import { HomeCardFrame, HomeCardLoading, type HomeCardProps } from "./shared";
 
-// 感染症の発生届(docs/infectious-disease-report-design.md)。直近 90 日に診断された届出対象の病名のうち、
-// 届出が済んでいないものと期限を過ぎたものの件数。内訳は一覧(/infectious-disease-reports)で見る。
+// 感染症の発生届(docs/infectious-disease-report-design.md)。直近 90 日の届出対象の病名と検査結果からの検知のうち、
+// 届出も対象外の判定も済んでいないものと期限を過ぎたものの件数。内訳は一覧(/infectious-disease-reports)で見る。
 
 export function InfectiousReportsCard({ date }: HomeCardProps<"infectiousReports">) {
-  const facility = useFacilitySettings();
-  const templateUrl = (facility.data?.infectious_disease_report ?? DEFAULT_INFECTIOUS_DISEASE_REPORT).template;
-  const candidates = useNotifiableConditions(defaultInfectiousReportFrom(date), date);
-  const conditions = useMemo(() => candidates.data?.conditions ?? [], [candidates.data]);
-  const reports = useInfectiousDiseaseReports(
-    templateUrl,
-    conditions.map((c) => c.subject?.reference?.split("/").pop() ?? ""),
-  );
-  const rows = useMemo(
-    () => infectiousDiseaseReportRows(conditions, reports.data?.responses ?? [], date),
-    [conditions, reports.data, date],
-  );
-  const pending = rows.filter((row) => row.state !== "done");
-  const overdue = pending.filter((row) => row.daysLeft !== null && row.daysLeft < 0).length;
+  const { rows, loading, errors } = useInfectiousDiseaseReportRows(defaultInfectiousReportFrom(date), date, date);
+  const pending = rows.filter(isPendingInfectiousReport);
+  const overdue = pending.filter(isOverdueInfectiousReport).length;
 
   return (
     <HomeCardFrame title="感染症発生届" link={{ to: "/infectious-disease-reports", label: "すべて見る" }}>
-      <ErrorBanner error={candidates.error} />
-      <ErrorBanner error={reports.error} />
-      {candidates.isPending || reports.isPending ? (
+      {errors.map((error, index) => (
+        <ErrorBanner key={index} error={error} />
+      ))}
+      {loading ? (
         <HomeCardLoading />
       ) : (
         <p className="home__counts">

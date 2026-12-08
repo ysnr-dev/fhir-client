@@ -18,6 +18,7 @@ import {
 import { LINE_DRAIN_CATEGORY, LINE_DRAIN_CATEGORY_SYSTEM } from "../../fhir/lineDrainHelpers";
 import { IMPLANT_CATEGORY, IMPLANT_CATEGORY_SYSTEM } from "../../fhir/implantHelpers";
 import { ADVERSE_EVENT_POPULATE_VARIABLES } from "../../fhir/safetyReportHelpers";
+import { NOTIFIABLE_POPULATE_VARIABLES } from "../../fhir/infectiousDiseaseReportHelpers";
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
 import { PRESCRIPTION_ORDER_TYPE } from "../../fhir/prescriptionHelpers";
 import { REGIMEN_ORDER_TYPE } from "../../fhir/regimenOrderHelpers";
@@ -89,7 +90,10 @@ export function usePopulateSources(
     focusConditionId?: string;
     /** 記入を始めた手術(ハブ Procedure)の id。無ければ患者の最新の手術が手術の変数の対象。 */
     focusProcedureId?: string;
-    /** 記入を始めた有害事象の記録・輸血副作用(Observation)の id。有害事象の変数の対象。 */
+    /**
+     * 記入を始めた記録(Observation)の id。有害事象の記録・輸血副作用なら有害事象の変数の対象、
+     * 届出対象の検査結果(分離菌・感染症の陽性)なら発生届の変数の対象。
+     */
     focusObservationId?: string;
     /** 記入を始めた薬剤アレルギー(AllergyIntolerance)の id。有害事象の変数の対象。 */
     focusAllergyId?: string;
@@ -125,6 +129,7 @@ export function usePopulateSources(
   const rehab = useMemo(() => usesVariables(expressions ?? [], REHAB_POPULATE_VARIABLES), [expressions]);
   const adverseEvent = useMemo(() => usesVariables(expressions ?? [], ADVERSE_EVENT_POPULATE_VARIABLES), [expressions]);
   const oralFunction = useMemo(() => usesVariables(expressions ?? [], ORAL_FUNCTION_POPULATE_VARIABLES), [expressions]);
+  const notifiable = useMemo(() => usesVariables(expressions ?? [], NOTIFIABLE_POPULATE_VARIABLES), [expressions]);
   // 記入を始めた日で固定する(日付をまたいで開きっぱなしでも値がぶれないように)。
   const [today] = useState(todayString);
 
@@ -434,6 +439,19 @@ export function usePopulateSources(
     enabled: Boolean(patientId && adverseEvent && (focusAllergyId || focusObservationId)),
   });
 
+  // ---- 記入の対象の検査結果(式が発生届の変数を参照し、対象があるときだけ) ----
+  // 結果のレポートと、同じレポートの結果・検体を添える(細菌検査は材料と薬剤感受性が要る)。
+  const notifiableLabParams = new URLSearchParams();
+  notifiableLabParams.set("_id", focusObservationId);
+  notifiableLabParams.set("_revinclude", "DiagnosticReport:result");
+  notifiableLabParams.append("_include:iterate", "DiagnosticReport:result");
+  notifiableLabParams.append("_include:iterate", "DiagnosticReport:specimen");
+  const focusNotifiableLab = useQuery({
+    queryKey: ["Observation", "search", patientId, "notifiable-lab", "populate", focusObservationId],
+    queryFn: () => searchResource<fhir4.Resource>("Observation", notifiableLabParams, { strict: true }),
+    enabled: Boolean(patientId && notifiable && focusObservationId),
+  });
+
   // ---- 最新のリハビリオーダー(式が参照するときだけ) ----
   const rehabParams = new URLSearchParams();
   rehabParams.set("subject", `Patient/${patientId}`);
@@ -565,6 +583,7 @@ export function usePopulateSources(
     implants.isLoading ||
     focusImplant.isLoading ||
     focusAdverseEvent.isLoading ||
+    focusNotifiableLab.isLoading ||
     rehabOrders.isLoading ||
     oralFunctionObservations.isLoading ||
     recentLabs.isLoading;
@@ -653,6 +672,12 @@ export function usePopulateSources(
       adverseEvent: (focusAdverseEvent.data?.data.entry ?? [])
         .map((entry) => entry.resource)
         .filter((resource): resource is fhir4.Resource => Boolean(resource)),
+      notifiableLabResult: focusNotifiableLab.data
+        ? {
+            observationId: focusObservationId,
+            resources: (focusNotifiableLab.data.data.entry ?? []).flatMap((entry) => (entry.resource ? [entry.resource] : [])),
+          }
+        : undefined,
       rehabOrders: rehab
         ? resourcesOfType<fhir4.ServiceRequest>(rehabOrders.data?.data, "ServiceRequest").filter(isRehabServiceRequest)
         : undefined,
@@ -712,6 +737,8 @@ export function usePopulateSources(
     implants.data,
     focusImplant.data,
     focusAdverseEvent.data,
+    focusNotifiableLab.data,
+    focusObservationId,
     rehab,
     rehabOrders.data,
     oralFunction,

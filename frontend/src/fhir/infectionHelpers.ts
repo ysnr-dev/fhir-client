@@ -216,6 +216,13 @@ const JLAC11_SYSTEM = "http://fhir-client.local/CodeSystem/jlac11";
 /** 感染症の判定に使う検査結果を引く `code:below=`(分析物コードの前方一致)の値。 */
 export const INFECTION_LAB_CODE_BELOW = [...ANALYTE_TO_TYPE.keys()].map((analyte) => `${JLAC11_SYSTEM}|${analyte}`).join(",");
 
+/** 指定した種類の検査結果だけを引く `code:below=` の値。 */
+export function infectionLabCodeBelow(types: readonly InfectionType[]): string {
+  return INFECTION_TYPES.filter((type) => types.includes(type.code))
+    .flatMap((type) => type.analytes.map((analyte) => `${JLAC11_SYSTEM}|${analyte}`))
+    .join(",");
+}
+
 const POSITIVE_PATTERN = /陽性|\(\+\)|positive|reactive/i;
 const NEGATIVE_PATTERN = /陰性|\(-\)|negative|non-?reactive/i;
 
@@ -229,7 +236,7 @@ const NEGATIVE_PATTERN = /陰性|\(-\)|negative|non-?reactive/i;
  * 数値で返る検査(抗体価など)は基準値の持ち方が項目ごとに違い、ここでは
  * 陽性・陰性を決められないので undetermined にする(陰性と決めつけない)。
  */
-function labResultOutcome(observation: fhir4.Observation): string {
+export function labResultOutcome(observation: fhir4.Observation): string {
   const text = [
     observation.valueString,
     observation.valueCodeableConcept?.text,
@@ -253,7 +260,7 @@ function labResultOutcome(observation: fhir4.Observation): string {
  * 検査結果の JLAC11 コード(17 桁)から感染症の種類を引く。材料・測定法は
  * 下位の桁にあるので、先頭 5 桁(分析物)だけを見れば種類が決まる。
  */
-function labType(observation: fhir4.Observation): string {
+export function labType(observation: fhir4.Observation): string {
   const jlac = observation.code?.coding?.find((c) => c.system === JLAC11_SYSTEM)?.code ?? "";
   if (jlac.length < ANALYTE_LENGTH) return "";
   return ANALYTE_TO_TYPE.get(jlac.slice(0, ANALYTE_LENGTH)) ?? "";

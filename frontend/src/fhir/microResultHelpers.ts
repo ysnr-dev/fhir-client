@@ -71,6 +71,8 @@ const CODE_MILLER_JONES = "sputum-miller-jones";
 const CODE_GECKLER = "sputum-geckler";
 const CODE_PYURIA = "pyuria";
 const CODE_ISOLATE = "isolate";
+/** 分離菌の Observation を引く `code=` のトークン。 */
+export const ISOLATE_CODE_TOKEN = `${RESULT_ITEM_SYSTEM}|${CODE_ISOLATE}`;
 // component.code の種別コード。
 const CODE_QUANTITY_TYPE = "colony-quantity-type";
 const CODE_COLONY_COUNT = "colony-count";

@@ -28,7 +28,8 @@
 
 | 項目 | 初期値 |
 |---|---|
-| 感染症名・類型・届出期限・診断年月日 | `%notifiableDiseaseName` `%notifiableDiseaseClass` `%notifiableDueDate` `%notifiableDiagnosisDate`(対象プロブレムの病名から) |
+| 感染症名・類型・届出期限・診断年月日 | `%notifiableDiseaseName` `%notifiableDiseaseClass` `%notifiableDueDate` `%notifiableDiagnosisDate`(対象プロブレムの病名から。検査結果の行から始めたときはその検査結果から、期限は採取日から、診断年月日は空) |
+| 診断方法(`idn_method`) | `%notifiableLabEvidence`(検査結果の行から始めたときの、採取日・検体・菌名と耐性の値、または項目と結果) |
 | 氏名・性別・生年月日・年齢・住所・電話番号 | 患者情報 |
 | 死亡年月日 | `%deathDate` |
 | 入院先医療機関 | 入院中なら自院の名称 |

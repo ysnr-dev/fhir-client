@@ -1,37 +1,45 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useFacilitySettings, useInfectiousDiseaseReports, useNotifiableConditions } from "../api/queries";
+import { useDeleteNotifiableExclusion } from "../api/queries";
 import { ErrorBanner } from "../components/ErrorBanner";
+import { NotifiableExclusionModal } from "../components/NotifiableExclusionModal";
 import { PatientKana } from "../components/PatientRowCells";
 import { TruncatedNotice } from "../components/TruncatedNotice";
 import { summarizeCondition } from "../fhir/conditionHelpers";
 import {
-  DEFAULT_INFECTIOUS_DISEASE_REPORT,
   INFECTIOUS_REPORT_STATE_LABELS,
   deadlineLabel,
   defaultInfectiousReportFrom,
-  infectiousDiseaseReportRows,
+  isOverdueInfectiousReport,
   type InfectiousDiseaseReportRow,
   type InfectiousReportState,
   type NotifiableDiseaseClass,
 } from "../fhir/infectiousDiseaseReportHelpers";
+import {
+  NOTIFIABLE_DETECTION_SOURCE_LABELS,
+  type NotifiableDetection,
+} from "../fhir/notifiableDetectionHelpers";
 import { calculateAge, displayName, genderLabel, patientNumberOf } from "../fhir/patientHelpers";
 import { containedPractitionerName } from "../fhir/questionnaireResponseHelpers";
+import { useInfectiousDiseaseReportRows } from "../hooks/useInfectiousDiseaseReportRows";
 import { formatKarteDetail, formatKarteOpen, KARTE_DETAIL_PARAM, KARTE_OPEN_PARAM } from "../karteUrl";
 import { today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
 
-// 感染症の発生届(docs/infectious-disease-report-design.md §4)。届出対象の感染症(全数把握)に当たる病名を
-// 診断日(病名の開始日)の期間で並べ、発生届のテンプレートの回答で届出の状況と期限を出す。
-// 行の「届出」からカルテの右ペインで発生届を書き始める。
+// 感染症の発生届(docs/infectious-disease-report-design.md §4)。届出対象の感染症(全数把握)に当たる病名を診断日
+// (病名の開始日)の期間で、検査結果(分離菌・耐性菌・感染症の陽性)を採取日の期間で並べ、発生届のテンプレートの回答で
+// 届出の状況と期限を出す。行の「届出」からカルテの右ペインで発生届を書き始め、届け出ないものは「対象外」にする。
+
+type RowSource = "condition" | "detection";
 
 interface Filters {
   state: "" | InfectiousReportState;
   diseaseClass: "" | NotifiableDiseaseClass;
+  source: "" | RowSource;
   overdueOnly: boolean;
 }
 
-const emptyFilters: Filters = { state: "", diseaseClass: "", overdueOnly: false };
+const emptyFilters: Filters = { state: "", diseaseClass: "", source: "", overdueOnly: false };
 const CLASSES: NotifiableDiseaseClass[] = ["一類", "二類", "三類", "四類", "五類", "新型インフルエンザ等"];
 
 export function InfectiousDiseaseReportPage() {
@@ -40,33 +48,35 @@ export function InfectiousDiseaseReportPage() {
   const from = searchParams.get("from") || defaultInfectiousReportFrom(todayValue);
   const to = searchParams.get("to") || todayValue;
   const [filters, setFilters] = useState<Filters>(emptyFilters);
+  const [excludingKey, setExcludingKey] = useState<string | null>(null);
   const returnLinkState = useReturnLinkState();
+  const removeExclusion = useDeleteNotifiableExclusion();
 
   useEffect(() => {
     document.body.classList.add("page-wide");
     return () => document.body.classList.remove("page-wide");
   }, []);
 
-  const facility = useFacilitySettings();
-  const templateUrl = (facility.data?.infectious_disease_report ?? DEFAULT_INFECTIOUS_DISEASE_REPORT).template;
-  const candidates = useNotifiableConditions(from, to);
-  const conditions = useMemo(() => candidates.data?.conditions ?? [], [candidates.data]);
-  const patientIds = useMemo(() => conditions.map((c) => c.subject?.reference?.split("/").pop() ?? ""), [conditions]);
-  const reports = useInfectiousDiseaseReports(templateUrl, patientIds);
-
-  const rows = useMemo(
-    () => infectiousDiseaseReportRows(conditions, reports.data?.responses ?? [], todayValue),
-    [conditions, reports.data, todayValue],
+  const { rows, patients: patientsById, templateUrl, loading, errors, truncated } = useInfectiousDiseaseReportRows(
+    from,
+    to,
+    todayValue,
   );
   const visible = rows.filter(
     (row) =>
       (!filters.state || row.state === filters.state) &&
       (!filters.diseaseClass || row.disease.class === filters.diseaseClass) &&
-      (!filters.overdueOnly || isOverdue(row)),
+      (!filters.source || (filters.source === "condition" ? Boolean(row.condition) : row.detections.length > 0)) &&
+      (!filters.overdueOnly || isOverdueInfectiousReport(row)),
   );
-  const overdueCount = visible.filter(isOverdue).length;
-  const loading = candidates.isLoading || reports.isLoading || facility.isLoading;
-  const patientsById = candidates.data?.patients ?? new Map<string, fhir4.Patient>();
+  const overdueCount = visible.filter(isOverdueInfectiousReport).length;
+  const excluding = excludingKey ? rows.find((row) => row.key === excludingKey) : undefined;
+  const excludingPatient = excluding ? patientsById.get(excluding.patientId) : undefined;
+
+  function handleRestore(row: InfectiousDiseaseReportRow) {
+    if (!row.exclusion || !window.confirm("対象外の判定を取り消しますか？")) return;
+    removeExclusion.mutate(row.exclusion.id);
+  }
 
   function setRange(key: "from" | "to", value: string) {
     const params = new URLSearchParams(searchParams);
@@ -83,13 +93,13 @@ export function InfectiousDiseaseReportPage() {
 
       <form className="patient-search-form" onSubmit={(e: FormEvent) => e.preventDefault()}>
         <label>
-          診断日
+          診断日・採取日
           <span className="cancer-registry__range">
             <input type="date" value={from} onChange={(e) => setRange("from", e.target.value)} />
             〜
             <input
               type="date"
-              aria-label="診断日の終わり"
+              aria-label="診断日・採取日の終わり"
               value={to}
               onChange={(e) => setRange("to", e.target.value)}
             />
@@ -107,6 +117,17 @@ export function InfectiousDiseaseReportPage() {
                 {item}
               </option>
             ))}
+          </select>
+        </label>
+        <label>
+          検知元
+          <select
+            value={filters.source}
+            onChange={(e) => setFilters({ ...filters, source: e.target.value as Filters["source"] })}
+          >
+            <option value="">すべて</option>
+            <option value="condition">病名</option>
+            <option value="detection">検査結果</option>
           </select>
         </label>
         <label>
@@ -140,10 +161,11 @@ export function InfectiousDiseaseReportPage() {
         </div>
       </form>
 
-      <ErrorBanner error={candidates.error} />
-      <ErrorBanner error={reports.error} />
-      <ErrorBanner error={facility.error} />
-      <TruncatedNotice show={candidates.data?.truncated || reports.data?.truncated} />
+      {errors.map((error, index) => (
+        <ErrorBanner key={index} error={error} />
+      ))}
+      <ErrorBanner error={removeExclusion.error} />
+      <TruncatedNotice show={truncated} />
 
       {loading ? (
         <p>読み込み中...</p>
@@ -157,7 +179,7 @@ export function InfectiousDiseaseReportPage() {
                   <th>患者</th>
                   <th className="lab-worklist__compact">性別</th>
                   <th className="lab-worklist__compact">年齢</th>
-                  <th>病名</th>
+                  <th>病名・検査結果</th>
                   <th>届出対象の感染症</th>
                   <th className="lab-worklist__compact">類型</th>
                   <th className="lab-worklist__compact">診断日</th>
@@ -172,9 +194,9 @@ export function InfectiousDiseaseReportPage() {
               <tbody>
                 {visible.map((row) => {
                   const patient = patientsById.get(row.patientId);
-                  const overdue = isOverdue(row);
+                  const overdue = isOverdueInfectiousReport(row);
                   return (
-                    <tr key={row.condition.id}>
+                    <tr key={row.key}>
                       <td className="lab-worklist__compact">{patient ? patientNumberOf(patient) : ""}</td>
                       <td>
                         {patient ? (
@@ -192,7 +214,17 @@ export function InfectiousDiseaseReportPage() {
                       <td className="lab-worklist__compact">
                         {patient?.birthDate ? calculateAge(patient.birthDate, new Date(`${todayValue}T00:00:00`)) : ""}
                       </td>
-                      <td>{summarizeCondition(row.condition).name}</td>
+                      <td className="infectious-report__evidence">
+                        {row.condition && <div>{summarizeCondition(row.condition).name}</div>}
+                        {row.detections.map((detection) => (
+                          <DetectionLine
+                            key={detection.observationId}
+                            detection={detection}
+                            patientId={row.patientId}
+                            linkState={returnLinkState}
+                          />
+                        ))}
+                      </td>
                       <td>{row.disease.name}</td>
                       <td className="lab-worklist__compact">{row.disease.class}</td>
                       <td className="lab-worklist__compact">{row.diagnosisDate || "-"}</td>
@@ -204,6 +236,7 @@ export function InfectiousDiseaseReportPage() {
                         className={`lab-worklist__compact admission-documents__cell--${row.state === "written" ? "draft" : row.state}${
                           overdue ? " admission-documents__cell--overdue" : ""
                         }`}
+                        title={row.state === "excluded" ? exclusionTitle(row) : undefined}
                       >
                         {INFECTIOUS_REPORT_STATE_LABELS[row.state]}
                       </td>
@@ -212,9 +245,20 @@ export function InfectiousDiseaseReportPage() {
                         {row.response ? containedPractitionerName(row.response) : ""}
                       </td>
                       <td className="master-search__actions cancer-registry__actions sticky-table__fix-actions">
-                        <Link className="button" to={reportHref(row, templateUrl)} state={returnLinkState}>
-                          {row.state === "missing" ? "届出" : "開く"}
-                        </Link>
+                        {row.state === "excluded" ? (
+                          <button type="button" onClick={() => handleRestore(row)} disabled={removeExclusion.isPending}>
+                            取消
+                          </button>
+                        ) : (
+                          <Link className="button" to={reportHref(row, templateUrl)} state={returnLinkState}>
+                            {row.state === "missing" ? "届出" : "開く"}
+                          </Link>
+                        )}
+                        {row.state === "missing" && (
+                          <button type="button" onClick={() => setExcludingKey(row.key)}>
+                            対象外
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -222,7 +266,7 @@ export function InfectiousDiseaseReportPage() {
                 {visible.length === 0 && (
                   <tr>
                     <td colSpan={14} className="master-search__empty">
-                      {rows.length === 0 ? "届出対象の病名はありません。" : "絞り込みに一致する病名がありません。"}
+                      {rows.length === 0 ? "届出対象の病名・検査結果はありません。" : "絞り込みに一致する行がありません。"}
                     </td>
                   </tr>
                 )}
@@ -235,24 +279,85 @@ export function InfectiousDiseaseReportPage() {
           </p>
         </>
       )}
+
+      {excluding && (
+        <NotifiableExclusionModal
+          row={excluding}
+          summary={[
+            excludingPatient ? `${patientNumberOf(excludingPatient)} ${displayName(excludingPatient)}` : "",
+            excluding.disease.name,
+            excluding.condition ? summarizeCondition(excluding.condition).name : "",
+            ...excluding.detections.map(detectionText),
+          ]}
+          onClose={() => setExcludingKey(null)}
+        />
+      )}
     </div>
   );
 }
 
-/** 届出が済んでいないまま期限を過ぎた行。 */
-function isOverdue(row: InfectiousDiseaseReportRow): boolean {
-  return row.state !== "done" && row.daysLeft !== null && row.daysLeft < 0;
+function detectionText(detection: NotifiableDetection): string {
+  return [detection.date, detection.summary, detection.preliminary ? "(中間)" : ""].filter(Boolean).join(" ");
 }
 
-/** 行の操作の行き先。未届出ならカルテで発生届を書き始め、記入中・記入済・届出済はその回答の詳細を開く。 */
+/** 検査結果からの検知 1 件。結果のレポートがあればカルテの結果の詳細へつなぐ。 */
+function DetectionLine({
+  detection,
+  patientId,
+  linkState,
+}: {
+  detection: NotifiableDetection;
+  patientId: string;
+  linkState: ReturnType<typeof useReturnLinkState>;
+}) {
+  const text = detectionText(detection);
+  if (!detection.reportId) return <div>{text}</div>;
+  const params = new URLSearchParams();
+  params.set(
+    KARTE_DETAIL_PARAM,
+    formatKarteDetail({ kind: detection.source === "micro" ? "micro-result" : "lab-result", id: detection.reportId }),
+  );
+  return (
+    <div>
+      <Link
+        to={`/patients/${patientId}/karte?${params.toString()}`}
+        state={linkState}
+        title={NOTIFIABLE_DETECTION_SOURCE_LABELS[detection.source]}
+      >
+        {text}
+      </Link>
+    </div>
+  );
+}
+
+/** 対象外の判定の内容(理由・判定日・判定者・コメント)。状態のセルのツールチップに出す。 */
+function exclusionTitle(row: InfectiousDiseaseReportRow): string {
+  const exclusion = row.exclusion;
+  if (!exclusion) return "";
+  return [exclusion.reasonLabel, exclusion.judgedOn, exclusion.performerName, exclusion.note].filter(Boolean).join(" ");
+}
+
+/**
+ * 行の操作の行き先。記入中・記入済・届出済はその回答の詳細を開く。未届出ならカルテで発生届を書き始め、
+ * 病名があれば病名を対象プロブレムに、検査結果だけなら最初の検知の結果を回答の対象にする。
+ */
 function reportHref(row: InfectiousDiseaseReportRow, templateUrl: string): string {
   const params = new URLSearchParams();
   if (row.response?.id) {
     params.set(KARTE_DETAIL_PARAM, formatKarteDetail({ kind: "qr", id: row.response.id }));
-  } else {
+  } else if (row.condition) {
     params.set(
       KARTE_OPEN_PARAM,
       formatKarteOpen({ kind: "condition-template", conditionId: row.condition.id ?? "", url: templateUrl }),
+    );
+  } else {
+    params.set(
+      KARTE_OPEN_PARAM,
+      formatKarteOpen({
+        kind: "observation-template",
+        observationId: row.detections[0]?.observationId ?? "",
+        url: templateUrl,
+      }),
     );
   }
   return `/patients/${row.patientId}/karte?${params.toString()}`;

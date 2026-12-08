@@ -29820,10 +29820,26 @@ input.nursing-picker__search {
 }
 
 /* 院内がん登録の行の操作(登録 / 開く)。文字だけの行より高くならないよう小さめにする。 */
-.cancer-registry__actions .button {
+.cancer-registry__actions .button,
+.cancer-registry__actions button {
   --control-height: 26px;
   padding: 0 10px;
   font-size: 12px;
+}
+
+.cancer-registry__actions > * + * {
+  margin-left: 6px;
+}
+
+.admission-documents__cell--excluded {
+  opacity: 0.6;
+}
+
+/* 感染症発生届の病名・検査結果。菌名と耐性の値で長くなるので、列を広げずに折り返す。 */
+.lab-worklist td.infectious-report__evidence {
+  white-space: normal;
+  min-width: 220px;
+  max-width: 420px;
 }
 
 /* 看護必要度の評価(モーダル)。項目は番号・内容・点数の 3 列で、B は状態の選択肢を横に並べる。 */

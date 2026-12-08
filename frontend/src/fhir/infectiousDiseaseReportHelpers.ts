@@ -1,16 +1,21 @@
-import { addDays, diffDays } from "../lib/dates";
+import { addDays, diffDays, localDay, nowFhirDateTime } from "../lib/dates";
 import { conditionIcd10 } from "./cancerRegistryHelpers";
 import { ICD10_SYSTEM, summarizeCondition } from "./conditionHelpers";
 import {
   matchConditionResponses,
+  pickResponse,
   responseAnswer,
   templateRecordState,
   type TemplateRecordState,
 } from "./conditionTemplateHelpers";
+import { detectionEvidenceLine, type NotifiableDetection } from "./notifiableDetectionHelpers";
 import { plainAnswerText } from "./questionnaireResponseHelpers";
+import { transactionBundle } from "./shared";
 
 // 感染症法の発生届(docs/infectious-disease-report-design.md)。届出対象の感染症(全数把握)に当たる病名を
-// ICD-10 で見つけ、発生届のテンプレートの回答 1 件 = 届出 1 件として記録する。対象の病名は回答の対象プロブレム。
+// ICD-10 で、検査結果を菌名・薬剤感受性・陽性で見つけ、発生届のテンプレートの回答 1 件 = 届出 1 件として記録する。
+// 回答は病名から書き始めたら対象プロブレムで病名を、検査結果から書き始めたら partOf で結果の Observation を指す。
+// 届け出ないと決めたもの(保菌・既感染など)は対象外の判定(Observation)を残す。
 
 /** 施設設定 infectious_disease_report(backend の DEFAULT_INFECTIOUS_DISEASE_REPORT と同じ形)。 */
 export interface InfectiousDiseaseReportSettings {
@@ -52,7 +57,8 @@ const c = (
 /**
  * 全数把握の届出対象感染症と ICD-10 の対応(感染症法 第 12 条、届出基準)。定点把握の五類は含まない。
  * 届出期限は一類〜四類・新型インフルエンザ等が「直ちに」、五類が「7 日以内」(麻しん・風しん・侵襲性髄膜炎菌感染症は直ちに)。
- * 耐性菌(CRE・VRE・VRSA・MDRA)は ICD-10 で表せないので入れていない(細菌検査の結果から拾うのは別途)。
+ * 耐性菌(CRE・VRE・VRSA・MDRA)は ICD-10 で表せないので、病名からは拾わず細菌検査の結果から拾う
+ * (notifiableDetectionHelpers)。
  */
 export const NOTIFIABLE_DISEASES: NotifiableDisease[] = [
   // 一類
@@ -118,6 +124,7 @@ export const NOTIFIABLE_DISEASES: NotifiableDisease[] = [
   // 五類(全数把握)
   c("アメーバ赤痢", "五類", ["A06"], { anonymous: true }),
   c("ウイルス性肝炎(E型・A型を除く)", "五類", ["B16", "B170", "B171", "B178", "B179"], { anonymous: true }),
+  c("カルバペネム耐性腸内細菌目細菌感染症", "五類", [], { anonymous: true }),
   c("急性脳炎", "五類", ["A86", "G040"], { anonymous: true }),
   c("クリプトスポリジウム症", "五類", ["A072"], { anonymous: true }),
   c("クロイツフェルト・ヤコブ病", "五類", ["A810"], { anonymous: true }),
@@ -132,10 +139,17 @@ export const NOTIFIABLE_DISEASES: NotifiableDisease[] = [
   c("梅毒", "五類", ["A50", "A51", "A52", "A53"], { anonymous: true }),
   c("播種性クリプトコックス症", "五類", ["B457"], { anonymous: true }),
   c("破傷風", "五類", ["A33", "A34", "A35"], { anonymous: true }),
+  c("バンコマイシン耐性黄色ブドウ球菌感染症", "五類", [], { anonymous: true }),
+  c("バンコマイシン耐性腸球菌感染症", "五類", [], { anonymous: true }),
   c("百日咳", "五類", ["A37"], { anonymous: true }),
   c("風しん", "五類", ["B06"], { deadlineDays: 0 }),
   c("麻しん", "五類", ["B05"], { deadlineDays: 0 }),
+  c("薬剤耐性アシネトバクター感染症", "五類", [], { anonymous: true }),
 ];
+
+export function notifiableDiseaseByName(name: string): NotifiableDisease | undefined {
+  return NOTIFIABLE_DISEASES.find((disease) => disease.name === name);
+}
 
 /** 病名(ICD-10)に当たる届出対象感染症。無ければ undefined。長い(細かい)コードを優先する。 */
 export function notifiableDiseaseOfIcd10(icd10: string): NotifiableDisease | undefined {
@@ -176,20 +190,155 @@ export const IDN_STATUS_LINK_ID = "idn_status";
 export const IDN_NOTIFY_DATE_LINK_ID = "idn_notify-date";
 export const IDN_STATUS_REPORTED = "reported";
 
-export type InfectiousReportState = TemplateRecordState | "written";
+export type InfectiousReportState = TemplateRecordState | "written" | "excluded";
 
 export const INFECTIOUS_REPORT_STATE_LABELS: Record<InfectiousReportState, string> = {
   missing: "未届出",
   draft: "記入中",
   written: "記入済",
   done: "届出済",
+  excluded: "対象外",
 };
 
+/** 発生届テンプレートの感染症名と診断年月日の linkId。検査結果からの検知と届出を感染症名で突き合わせるのに使う。 */
+const IDN_DISEASE_LINK_ID = "idn_disease";
+const IDN_DIAGNOSIS_DATE_LINK_ID = "idn_diagnosis-date";
+
+/** 届出の状態。回答が確定していても、届出状況が「届出済」でなければ「記入済」。 */
+export function infectiousReportStateOf(
+  response: fhir4.QuestionnaireResponse | undefined,
+): Exclude<InfectiousReportState, "excluded"> {
+  const state = templateRecordState(response);
+  if (state !== "done") return state;
+  return responseAnswer(response, IDN_STATUS_LINK_ID)?.valueCoding?.code === IDN_STATUS_REPORTED ? "done" : "written";
+}
+
+// ---- 同じ感染の範囲 ----
+
+/** 抗体が生涯陽性のまま残る感染症。再検査の陽性を新しい検知にしない。 */
+const LIFELONG_DISEASE_NAMES = ["梅毒", "後天性免疫不全症候群"];
+/** 同じ患者・同じ感染症の検知と届出・判定を同じ感染とみなす日数。 */
+const SAME_EPISODE_DAYS = 90;
+
+/** 2 つの日付が同じ感染の範囲か。日付が欠けていたら、生涯陽性の感染症だけ同じとみなす。 */
+function sameEpisode(disease: NotifiableDisease, a: string, b: string): boolean {
+  if (LIFELONG_DISEASE_NAMES.includes(disease.name)) return true;
+  return Boolean(a) && Boolean(b) && Math.abs(diffDays(a, b)) <= SAME_EPISODE_DAYS;
+}
+
+// ---- 対象外の判定 ----
+
+const OBSERVATION_CATEGORY_SYSTEM = "http://fhir-client.local/CodeSystem/observation-category";
+const NOTIFIABLE_EXCLUSION_CATEGORY = { code: "notifiable-exclusion", display: "届出対象外の判定" } as const;
+export const NOTIFIABLE_EXCLUSION_CATEGORY_TOKEN = `${OBSERVATION_CATEGORY_SYSTEM}|${NOTIFIABLE_EXCLUSION_CATEGORY.code}`;
+const NOTIFIABLE_DISEASE_SYSTEM = "http://fhir-client.local/CodeSystem/notifiable-disease";
+const NOTIFIABLE_EXCLUSION_REASON_SYSTEM = "http://fhir-client.local/CodeSystem/notifiable-exclusion-reason";
+
+export const NOTIFIABLE_EXCLUSION_REASONS = [
+  { code: "carrier", display: "保菌・定着" },
+  { code: "past-infection", display: "既感染・治療済" },
+  { code: "false-positive", display: "偽陽性" },
+  { code: "reported", display: "届出済(他院・過去)" },
+  { code: "other", display: "その他" },
+] as const;
+
+type NotifiableExclusionReason = (typeof NOTIFIABLE_EXCLUSION_REASONS)[number]["code"];
+
+/**
+ * 届け出ないと決めた判定。Observation 1 件で、感染症名を code、理由を valueCodeableConcept、判定の対象の日
+ * (診断日、または検知の採取日)を effectiveDateTime、判定した日時を issued に持つ。
+ * 対象の病名は focus、検査結果は derivedFrom で指す。
+ */
+export interface NotifiableExclusion {
+  id: string;
+  patientId: string;
+  diseaseName: string;
+  reason: string;
+  reasonLabel: string;
+  /** 判定の対象の日。 */
+  date: string;
+  /** 判定した日。 */
+  judgedOn: string;
+  note: string;
+  performerName: string;
+  /** 判定が指す病名・検査結果(「Condition/<id>」「Observation/<id>」)。 */
+  targets: string[];
+}
+
+export function parseNotifiableExclusion(observation: fhir4.Observation): NotifiableExclusion | null {
+  const isExclusion = observation.category?.some((category) =>
+    category.coding?.some((c) => c.system === OBSERVATION_CATEGORY_SYSTEM && c.code === NOTIFIABLE_EXCLUSION_CATEGORY.code),
+  );
+  const diseaseName = observation.code?.coding?.find((c) => c.system === NOTIFIABLE_DISEASE_SYSTEM)?.code ?? "";
+  if (!observation.id || !isExclusion || !diseaseName || observation.status === "entered-in-error") return null;
+  const reason = observation.valueCodeableConcept?.coding?.find((c) => c.system === NOTIFIABLE_EXCLUSION_REASON_SYSTEM);
+  return {
+    id: observation.id,
+    patientId: observation.subject?.reference?.split("/").pop() ?? "",
+    diseaseName,
+    reason: reason?.code ?? "",
+    reasonLabel: reason?.display ?? "",
+    date: localDay(observation.effectiveDateTime),
+    judgedOn: localDay(observation.issued),
+    note: observation.note?.[0]?.text ?? "",
+    performerName: observation.performer?.[0]?.display ?? "",
+    targets: [...(observation.focus ?? []), ...(observation.derivedFrom ?? [])].flatMap((r) => r.reference ?? []),
+  };
+}
+
+export interface NotifiableExclusionValues {
+  reason: NotifiableExclusionReason | "";
+  note: string;
+}
+
+/** 行を対象外にする判定の transaction。 */
+export function buildNotifiableExclusionBundle(
+  row: InfectiousDiseaseReportRow,
+  values: NotifiableExclusionValues,
+  performer: fhir4.Reference | undefined,
+): fhir4.Bundle {
+  const reason = NOTIFIABLE_EXCLUSION_REASONS.find((r) => r.code === values.reason);
+  const resource: fhir4.Observation = {
+    resourceType: "Observation",
+    status: "final",
+    category: [{ coding: [{ system: OBSERVATION_CATEGORY_SYSTEM, ...NOTIFIABLE_EXCLUSION_CATEGORY }] }],
+    code: {
+      coding: [{ system: NOTIFIABLE_DISEASE_SYSTEM, code: row.disease.name, display: row.disease.name }],
+      text: row.disease.name,
+    },
+    subject: { reference: `Patient/${row.patientId}` },
+    ...(row.condition?.id ? { focus: [{ reference: `Condition/${row.condition.id}` }] } : {}),
+    ...(row.baseDate ? { effectiveDateTime: row.baseDate } : {}),
+    issued: nowFhirDateTime(),
+    ...(performer ? { performer: [performer] } : {}),
+    valueCodeableConcept: {
+      coding: [{ system: NOTIFIABLE_EXCLUSION_REASON_SYSTEM, code: values.reason, display: reason?.display ?? "" }],
+    },
+    ...(row.detections.length
+      ? { derivedFrom: row.detections.map((d) => ({ reference: `Observation/${d.observationId}` })) }
+      : {}),
+    ...(values.note.trim() ? { note: [{ text: values.note.trim() }] } : {}),
+  };
+  return transactionBundle([
+    { fullUrl: `urn:uuid:${crypto.randomUUID()}`, resource, request: { method: "POST", url: "Observation" } },
+  ]);
+}
+
+// ---- 一覧の行 ----
+
+/** 一覧の 1 行。届出対象の病名 1 件、または病名の無い検査結果からの検知(患者 × 感染症)。 */
 export interface InfectiousDiseaseReportRow {
-  condition: fhir4.Condition;
+  key: string;
   patientId: string;
   disease: NotifiableDisease;
+  /** 届出対象の病名。検査結果だけの行には無い。 */
+  condition?: fhir4.Condition;
+  /** 同じ患者・同じ感染症の検査結果からの検知(採取日の古い順)。 */
+  detections: NotifiableDetection[];
+  /** 診断日(病名の開始日)。病名が無ければ空。 */
   diagnosisDate: string;
+  /** 期限を数え始める日。診断日、病名が無ければ最初の検知の採取日。 */
+  baseDate: string;
   dueDate: string;
   /** 期限までの日数(負は超過)。期限が無ければ null。 */
   daysLeft: number | null;
@@ -197,39 +346,151 @@ export interface InfectiousDiseaseReportRow {
   response?: fhir4.QuestionnaireResponse;
   /** 回答の届出年月日。 */
   notifiedOn: string;
+  /** 対象外の判定。届出の回答がある行では使わない。 */
+  exclusion?: NotifiableExclusion;
 }
 
-/** 届出の状態。回答が確定していても、届出状況が「届出済」でなければ「記入済」。 */
-export function infectiousReportStateOf(response: fhir4.QuestionnaireResponse | undefined): InfectiousReportState {
-  const state = templateRecordState(response);
-  if (state !== "done") return state;
-  return responseAnswer(response, IDN_STATUS_LINK_ID)?.valueCoding?.code === IDN_STATUS_REPORTED ? "done" : "written";
+/** 回答が partOf で指す検査結果(Observation)の id。 */
+function responseObservationIds(response: fhir4.QuestionnaireResponse): string[] {
+  return (response.partOf ?? []).flatMap((reference) => reference.reference?.match(/^Observation\/(.+)$/)?.[1] ?? []);
 }
 
+function responsePatientId(response: fhir4.QuestionnaireResponse): string {
+  return response.subject?.reference?.split("/").pop() ?? "";
+}
+
+/** 回答の診断年月日。無ければ記入日。 */
+function responseDate(response: fhir4.QuestionnaireResponse): string {
+  return responseAnswer(response, IDN_DIAGNOSIS_DATE_LINK_ID)?.valueDate || localDay(response.authored);
+}
+
+/**
+ * 検査結果からの検知に当たる届出の回答。検知の結果を指す回答が先で、無ければ同じ患者・同じ感染症名で
+ * 同じ感染の範囲に書かれた回答(病名から届け出たもの、手で書いたもの)。
+ */
+function detectionResponse(
+  patientId: string,
+  disease: NotifiableDisease,
+  detections: NotifiableDetection[],
+  baseDate: string,
+  responses: fhir4.QuestionnaireResponse[],
+): fhir4.QuestionnaireResponse | undefined {
+  const mine = responses.filter((response) => responsePatientId(response) === patientId);
+  const ids = new Set(detections.map((d) => d.observationId));
+  const linked = mine.filter((response) => responseObservationIds(response).some((id) => ids.has(id)));
+  if (linked.length > 0) return pickResponse(linked);
+  return pickResponse(
+    mine.filter(
+      (response) =>
+        responseAnswer(response, IDN_DISEASE_LINK_ID)?.valueString === disease.name &&
+        sameEpisode(disease, baseDate, responseDate(response)),
+    ),
+  );
+}
+
+/** 行に当たる対象外の判定。行の病名・検査結果を指すものが先で、無ければ同じ感染の範囲の判定。新しいものを採る。 */
+function exclusionOf(
+  row: Pick<InfectiousDiseaseReportRow, "patientId" | "disease" | "condition" | "detections" | "baseDate">,
+  exclusions: NotifiableExclusion[],
+): NotifiableExclusion | undefined {
+  const targets = new Set([
+    ...(row.condition?.id ? [`Condition/${row.condition.id}`] : []),
+    ...row.detections.map((d) => `Observation/${d.observationId}`),
+  ]);
+  const mine = exclusions
+    .filter((e) => e.patientId === row.patientId && e.diseaseName === row.disease.name)
+    .sort((a, b) => b.judgedOn.localeCompare(a.judgedOn));
+  return (
+    mine.find((e) => e.targets.some((target) => targets.has(target))) ??
+    mine.find((e) => sameEpisode(row.disease, row.baseDate, e.date))
+  );
+}
+
+/**
+ * 一覧の行。届出対象の病名と、検査結果からの検知を患者 × 感染症でまとめたものを並べる。
+ * 同じ患者に同じ感染症の病名があれば、検知はその病名の行に寄せる。行は期限を数え始める日の新しい順。
+ */
 export function infectiousDiseaseReportRows(
   conditions: fhir4.Condition[],
+  detections: NotifiableDetection[],
   responses: fhir4.QuestionnaireResponse[],
+  exclusions: NotifiableExclusion[],
   today: string,
 ): InfectiousDiseaseReportRow[] {
-  return matchConditionResponses(conditions, responses).flatMap(({ condition, patientId, response }) => {
+  const live = responses.filter((r) => r.status !== "entered-in-error" && r.status !== "stopped");
+  // 検査結果から書き始めた回答は病名を指さないので、病名との突き合わせ(対象の無い回答を最初の病名に当てる)から外す。
+  const conditionResponses = live.filter((response) => responseObservationIds(response).length === 0);
+
+  const groups = new Map<string, NotifiableDetection[]>();
+  for (const detection of detections) {
+    const key = `${detection.patientId}|${detection.diseaseName}`;
+    groups.set(key, [...(groups.get(key) ?? []), detection]);
+  }
+
+  type Draft = Pick<InfectiousDiseaseReportRow, "key" | "patientId" | "disease" | "condition" | "detections" | "diagnosisDate" | "baseDate"> & {
+    response?: fhir4.QuestionnaireResponse;
+  };
+  const drafts: Draft[] = [];
+  for (const { condition, patientId, response } of matchConditionResponses(conditions, conditionResponses)) {
     const disease = notifiableDiseaseOf(condition);
-    if (!disease) return [];
+    if (!disease) continue;
+    const key = `${patientId}|${disease.name}`;
     const diagnosisDate = summarizeCondition(condition).startDate;
-    const dueDate = notifiableDueDate(diagnosisDate, disease);
-    return [
-      {
-        condition,
-        patientId,
-        disease,
-        diagnosisDate,
+    drafts.push({
+      key: `condition:${condition.id}`,
+      patientId,
+      disease,
+      condition,
+      detections: groups.get(key) ?? [],
+      diagnosisDate,
+      baseDate: diagnosisDate,
+      response,
+    });
+    groups.delete(key);
+  }
+  for (const [key, group] of groups) {
+    const disease = notifiableDiseaseByName(group[0].diseaseName);
+    if (!disease) continue;
+    drafts.push({
+      key: `detection:${key}`,
+      patientId: group[0].patientId,
+      disease,
+      detections: group,
+      diagnosisDate: "",
+      baseDate: group[0].date,
+    });
+  }
+
+  return drafts
+    .map((draft): InfectiousDiseaseReportRow => {
+      const response =
+        draft.response ??
+        (draft.detections.length > 0
+          ? detectionResponse(draft.patientId, draft.disease, draft.detections, draft.baseDate, live)
+          : undefined);
+      const exclusion = response ? undefined : exclusionOf(draft, exclusions);
+      const dueDate = notifiableDueDate(draft.baseDate, draft.disease);
+      return {
+        ...draft,
+        response,
+        exclusion,
         dueDate,
         daysLeft: dueDate ? diffDays(today, dueDate) : null,
-        state: infectiousReportStateOf(response),
-        response,
+        state: response ? infectiousReportStateOf(response) : exclusion ? "excluded" : "missing",
         notifiedOn: plainAnswerText(responseAnswer(response, IDN_NOTIFY_DATE_LINK_ID) ?? {}),
-      },
-    ];
-  });
+      };
+    })
+    .sort((a, b) => b.baseDate.localeCompare(a.baseDate) || a.patientId.localeCompare(b.patientId));
+}
+
+/** 届出も対象外の判定も済んでいない行。 */
+export function isPendingInfectiousReport(row: InfectiousDiseaseReportRow): boolean {
+  return row.state !== "done" && row.state !== "excluded";
+}
+
+/** 届出が済まないまま期限を過ぎた行。 */
+export function isOverdueInfectiousReport(row: InfectiousDiseaseReportRow): boolean {
+  return isPendingInfectiousReport(row) && row.daysLeft !== null && row.daysLeft < 0;
 }
 
 /** 一覧の既定の期間(今日までの 90 日)。 */
@@ -252,19 +513,37 @@ export function focusNotifiableCondition(
   return conditions.find((condition) => Boolean(notifiableDiseaseOf(condition)));
 }
 
-/** 初期値式の環境に足す「発生届」の変数。対象が無いときも変数名は必ず置く。 */
+/** 発生届の初期値の変数名。式が参照しているときだけ、記入の対象の検査結果を読む。 */
+export const NOTIFIABLE_POPULATE_VARIABLES = [
+  "notifiableDiseaseName",
+  "notifiableDiseaseClass",
+  "notifiableDiseaseDeadline",
+  "notifiableDueDate",
+  "notifiableDiagnosisDate",
+  "notifiableLabEvidence",
+] as const;
+
+/**
+ * 初期値式の環境に足す「発生届」の変数。対象が無いときも変数名は必ず置く。
+ * 検査結果から書き始めたとき(focusDetection)はその検知の感染症が対象で、診断日は医師が入れるので空、
+ * 期限は採取日から数える。
+ */
 export function infectiousDiseaseValues(
   conditions: fhir4.Condition[],
   focusConditionId: string | undefined,
+  focusDetection?: NotifiableDetection,
 ): Record<string, string> {
-  const condition = focusNotifiableCondition(conditions, focusConditionId);
-  const disease = condition ? notifiableDiseaseOf(condition) : undefined;
+  const detected = focusDetection ? notifiableDiseaseByName(focusDetection.diseaseName) : undefined;
+  const condition = detected ? undefined : focusNotifiableCondition(conditions, focusConditionId);
+  const disease = detected ?? (condition ? notifiableDiseaseOf(condition) : undefined);
   const diagnosisDate = condition ? summarizeCondition(condition).startDate : "";
+  const baseDate = detected ? (focusDetection?.date ?? "") : diagnosisDate;
   return {
     notifiableDiseaseName: disease?.name ?? "",
     notifiableDiseaseClass: disease?.class ?? "",
     notifiableDiseaseDeadline: disease ? deadlineLabel(disease) : "",
-    notifiableDueDate: disease ? notifiableDueDate(diagnosisDate, disease) : "",
+    notifiableDueDate: disease ? notifiableDueDate(baseDate, disease) : "",
     notifiableDiagnosisDate: diagnosisDate,
+    notifiableLabEvidence: detected && focusDetection ? detectionEvidenceLine(focusDetection) : "",
   };
 }

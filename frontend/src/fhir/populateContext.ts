@@ -19,6 +19,7 @@ import { bloodTypeLabel } from "./transfusionOrderHelpers";
 import type { BloodTypeSummary } from "./bloodTypeHelpers";
 import { cancerPopulateValues, type CancerPopulateSources } from "./cancerRegistryHelpers";
 import { infectiousDiseaseValues } from "./infectiousDiseaseReportHelpers";
+import { notifiableDetectionsOf } from "./notifiableDetectionHelpers";
 import { adverseEventPopulateValues } from "./safetyReportHelpers";
 import {
   conditionCategoryOf,
@@ -128,6 +129,11 @@ export interface PopulateSources {
    * 式が有害事象の変数を参照し、対象があるときだけ揃う。
    */
   adverseEvent?: fhir4.Resource[];
+  /**
+   * 記入の対象の検査結果(発生届を検査結果からの検知で書き始めたときの結果・レポート・検体)。
+   * 式が発生届の変数を参照し、対象があるときだけ揃う。
+   */
+  notifiableLabResult?: { observationId: string; resources: fhir4.Resource[] };
   /** リハビリオーダー(新しい順)。式が %rehabOrder を参照するときだけ揃う。 */
   rehabOrders?: fhir4.ServiceRequest[];
   /** 口腔機能の検査の Observation(新しい順)。式が %oralFunction を参照するときだけ揃う。 */
@@ -744,8 +750,18 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
     variable: "notifiableDiagnosisDate",
     label: "届出対象の感染症の診断日",
     expression: "%notifiableDiagnosisDate",
-    description: "届出対象の病名の開始日を YYYY-MM-DD で入れます。「日付」項目で使えます。",
+    description:
+      "届出対象の病名の開始日を YYYY-MM-DD で入れます。「日付」項目で使えます。検査結果から書き始めたときは空です。",
     sample: "2026-10-24",
+  },
+  {
+    group: "傷病名",
+    variable: "notifiableLabEvidence",
+    label: "届出対象の検査結果",
+    expression: "%notifiableLabEvidence",
+    description:
+      "発生届を検査結果から書き始めたときに、その結果(採取日・検査の区分・材料と菌名と耐性の値、または項目名と結果)を 1 行で入れます。病名から書き始めたときは空です。",
+    sample: "2026-12-05 細菌検査 静脈血 Klebsiella pneumoniae subsp. pneumoniae (MEPM MIC 4)",
   },
 
   // ---- 腫瘍(対象の腫瘍。docs/cancer-registry-design.md §3) ----
@@ -1736,7 +1752,13 @@ export function buildPopulateContext(sources: PopulateSources): Record<string, u
     targetProteinMin: target?.protein[0],
     targetProteinMax: target?.protein[1],
     ...cancerPopulateValues(sources.allConditions, sources.focusConditionId, sources.cancer),
-    ...infectiousDiseaseValues(sources.allConditions, sources.focusConditionId),
+    ...infectiousDiseaseValues(
+      sources.allConditions,
+      sources.focusConditionId,
+      notifiableDetectionsOf(sources.notifiableLabResult?.resources ?? []).find(
+        (detection) => detection.observationId === sources.notifiableLabResult?.observationId,
+      ),
+    ),
     ...surgeryPopulateValues(patient, sources.surgery),
     ...adverseEventPopulateValues(sources.adverseEvent),
     ...oralExamPopulateValues(sources.oralExam),

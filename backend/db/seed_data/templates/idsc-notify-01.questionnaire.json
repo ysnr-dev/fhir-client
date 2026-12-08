@@ -280,7 +280,16 @@
         {
           "linkId": "idn_method",
           "type": "text",
-          "text": "診断方法(検査方法・検体・結果)"
+          "text": "診断方法(検査方法・検体・結果)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%notifiableLabEvidence"
+              }
+            }
+          ]
         },
         {
           "linkId": "idn_first-visit",

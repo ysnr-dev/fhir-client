@@ -29,7 +29,7 @@ export function responseAnswer(
 }
 
 /** 同じ病名に当たる回答のうち採るもの。確定を優先し、同じ状態なら新しい方。 */
-function pickResponse(responses: fhir4.QuestionnaireResponse[]): fhir4.QuestionnaireResponse | undefined {
+export function pickResponse(responses: fhir4.QuestionnaireResponse[]): fhir4.QuestionnaireResponse | undefined {
   return [...responses].sort((a, b) => {
     const rank = (r: fhir4.QuestionnaireResponse) => (templateRecordState(r) === "done" ? 0 : 1);
     return rank(a) - rank(b) || (b.authored ?? "").localeCompare(a.authored ?? "");
