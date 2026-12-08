@@ -233,7 +233,7 @@ function SsiTab({ rate, searchParams, setParams }: TabProps & { rate: boolean })
                   <th className="lab-worklist__compact">診断日</th>
                   <th>起因菌</th>
                   <th className="lab-worklist__compact">判定者</th>
-                  <th className="lab-worklist__compact"></th>
+                  <th className="lab-worklist__compact sticky-table__fix-actions"></th>
                 </tr>
               </thead>
               <tbody>
@@ -280,7 +280,7 @@ function SsiTab({ rate, searchParams, setParams }: TabProps & { rate: boolean })
                       <td className="lab-worklist__compact">{judgment?.date ?? ""}</td>
                       <td>{judgment?.pathogen ?? ""}</td>
                       <td className="lab-worklist__compact">{judgment?.performer?.display ?? ""}</td>
-                      <td className="lab-worklist__compact">
+                      <td className="lab-worklist__compact sticky-table__fix-actions">
                         <button
                           type="button"
                           className="rp-card__compact-button"
@@ -555,8 +555,8 @@ function DeviceMonth({ month, wardId }: { month: string; wardId: string }) {
                 {groupRows.length === 0 ? (
                   <p className="hai-device__empty">対象の留置物はありません。</p>
                 ) : (
-                  <div className="lab-worklist-wrap">
-                    <table className="lab-worklist hai-device__table">
+                  <div className="lab-worklist-wrap sticky-table-wrap">
+                    <table className="lab-worklist sticky-table hai-device__table">
                       <colgroup>
                         <col className="hai-device__col--patient" />
                         <col className="hai-device__col--device" />
@@ -580,7 +580,7 @@ function DeviceMonth({ month, wardId }: { month: string; wardId: string }) {
                           <th>診断日</th>
                           <th>起因菌</th>
                           <th>判定者</th>
-                          <th></th>
+                          <th className="sticky-table__fix-actions"></th>
                         </tr>
                       </thead>
                       <tbody>
@@ -663,7 +663,7 @@ function DeviceRow({
       <td>{judgment?.date ? shortDate(judgment.date) : ""}</td>
       <td className="hai-device__wrap">{judgment?.pathogen ?? ""}</td>
       <td>{judgment?.performer?.display ?? ""}</td>
-      <td className="lab-worklist__actions">
+      <td className="lab-worklist__actions sticky-table__fix-actions">
         <button type="button" className="rp-card__compact-button" onClick={onJudge}>
           判定
         </button>

@@ -796,7 +796,20 @@
 /* 列幅を固定して、区画が違っても列の位置を揃える。 */
 .hai-device__table {
   table-layout: fixed;
+  /* 幅を決めない起因菌の列に 130px を残す。足りなければ区画の中で横に送る。 */
+  min-width: 1240px;
   border-top: 1px solid var(--border);
+}
+
+/* 区画が縦に並ぶので、区画の中では縦に送らない。 */
+.hai-device .sticky-table-wrap {
+  max-height: none;
+}
+
+/* 固定した見出しと操作列は、区画の地の色で塗る。 */
+.hai-device .hai-device__table thead th,
+.hai-device .hai-device__table .sticky-table__fix-actions {
+  background: var(--surface-panel);
 }
 
 .hai-device__table tbody tr:last-child td {

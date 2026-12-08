@@ -210,7 +210,7 @@ export function LabOutsourcePage() {
                   <th className="lab-worklist__compact">採取番号</th>
                   <th className="lab-worklist__compact">状況</th>
                   <th className="lab-worklist__compact">提出</th>
-                  <th className="lab-worklist__actions"></th>
+                  <th className="lab-worklist__actions sticky-table__fix-actions"></th>
                 </tr>
               </thead>
               <tbody>
@@ -311,7 +311,7 @@ function TubeRow({
         </span>
       </td>
       <td className="lab-worklist__compact">{tube.shippedAt ? dateTimeLabel(tube.shippedAt) : "-"}</td>
-      <td className="lab-worklist__actions">
+      <td className="lab-worklist__actions sticky-table__fix-actions">
         {tube.status === "pending" && (
           <button type="button" disabled={pending} onClick={onCancel}>
             取消

@@ -192,7 +192,7 @@ function ActionCells({ actions, patientId }: { actions: ReturnType<RowActions>; 
   return (
     <>
       <td className="lab-worklist__compact">{actions.intervening ? "介入中" : "-"}</td>
-      <td className="lab-worklist__actions">
+      <td className="lab-worklist__actions sticky-table__fix-actions">
         {actions.teamRequest && (
           <button type="button" className="rp-card__compact-button" onClick={actions.teamRequest}>
             チーム依頼
@@ -258,8 +258,8 @@ function CourseTab({
       {hospital.isLoading ? (
         <p>読み込み中...</p>
       ) : (
-        <div className="lab-worklist-wrap">
-          <table className="lab-worklist">
+        <div className="lab-worklist-wrap sticky-table-wrap">
+          <table className="lab-worklist sticky-table">
             <thead>
               <tr>
                 <th className="lab-worklist__compact">病棟</th>
@@ -272,7 +272,7 @@ function CourseTab({
                 {mode === "usage" && <th className="lab-worklist__compact">届出</th>}
                 {tdm.hasItems && <th>血中濃度</th>}
                 <th className="lab-worklist__compact">AST</th>
-                <th className="lab-worklist__actions"></th>
+                <th className="lab-worklist__actions sticky-table__fix-actions"></th>
               </tr>
             </thead>
             <tbody>
@@ -307,9 +307,9 @@ function CourseTab({
               )}
             </tbody>
           </table>
-          <p className="order-select__muted lab-worklist__count">{rows.length} 件</p>
         </div>
       )}
+      {!hospital.isLoading && <p className="order-select__muted lab-worklist__count">{rows.length} 件</p>}
     </>
   );
 }
@@ -341,8 +341,8 @@ function BloodCultureTab({
       {cultures.isLoading ? (
         <p>読み込み中...</p>
       ) : (
-        <div className="lab-worklist-wrap">
-          <table className="lab-worklist">
+        <div className="lab-worklist-wrap sticky-table-wrap">
+          <table className="lab-worklist sticky-table">
             <thead>
               <tr>
                 <th className="lab-worklist__compact">病棟</th>
@@ -354,7 +354,7 @@ function BloodCultureTab({
                 <th className="lab-worklist__compact">報告</th>
                 <th>投与中の抗菌薬</th>
                 <th className="lab-worklist__compact">AST</th>
-                <th className="lab-worklist__actions"></th>
+                <th className="lab-worklist__actions sticky-table__fix-actions"></th>
               </tr>
             </thead>
             <tbody>
@@ -382,9 +382,9 @@ function BloodCultureTab({
               )}
             </tbody>
           </table>
-          <p className="order-select__muted lab-worklist__count">{rows.length} 件</p>
         </div>
       )}
+      {!cultures.isLoading && <p className="order-select__muted lab-worklist__count">{rows.length} 件</p>}
     </>
   );
 }
@@ -411,8 +411,8 @@ function NotifyTab({
       {open.isLoading ? (
         <p>読み込み中...</p>
       ) : (
-        <div className="lab-worklist-wrap">
-          <table className="lab-worklist">
+        <div className="lab-worklist-wrap sticky-table-wrap">
+          <table className="lab-worklist sticky-table">
             <thead>
               <tr>
                 <th className="lab-worklist__compact">患者番号</th>
@@ -423,7 +423,7 @@ function NotifyTab({
                 <th className="lab-worklist__compact">開始日</th>
                 <th className="lab-worklist__compact">依頼医</th>
                 <th className="lab-worklist__compact">状態</th>
-                <th className="lab-worklist__actions"></th>
+                <th className="lab-worklist__actions sticky-table__fix-actions"></th>
               </tr>
             </thead>
             <tbody>
@@ -443,7 +443,7 @@ function NotifyTab({
                     <td className="lab-worklist__compact">{row.startDate || "-"}</td>
                     <td className="lab-worklist__compact">{row.ownerName || "-"}</td>
                     <td className="lab-worklist__compact">{ANTIMICROBIAL_NOTIFICATION_STATE_LABEL[row.state]}</td>
-                    <td className="lab-worklist__actions">
+                    <td className="lab-worklist__actions sticky-table__fix-actions">
                       {row.state === "pending" && row.orderId && (
                         <button type="button" className="rp-card__compact-button" onClick={() => onNotify(row, name)}>
                           届出書
@@ -472,9 +472,9 @@ function NotifyTab({
               )}
             </tbody>
           </table>
-          <p className="order-select__muted lab-worklist__count">{rows.length} 件</p>
         </div>
       )}
+      {!open.isLoading && <p className="order-select__muted lab-worklist__count">{rows.length} 件</p>}
     </>
   );
 }

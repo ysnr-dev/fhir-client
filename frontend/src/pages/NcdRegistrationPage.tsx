@@ -163,7 +163,7 @@ export function NcdRegistrationPage() {
                   <th className="lab-worklist__compact">登録</th>
                   <th className="lab-worklist__compact">登録日</th>
                   <th className="lab-worklist__compact">記入者</th>
-                  <th className="lab-worklist__compact"></th>
+                  <th className="lab-worklist__compact sticky-table__fix-actions"></th>
                 </tr>
               </thead>
               <tbody>
@@ -208,7 +208,7 @@ export function NcdRegistrationPage() {
                       <td className="lab-worklist__compact">
                         {row.response ? containedPractitionerName(row.response) : ""}
                       </td>
-                      <td className="master-search__actions cancer-registry__actions">
+                      <td className="master-search__actions cancer-registry__actions sticky-table__fix-actions">
                         <Link className="button" to={registrationHref(row, templateUrl)} state={returnLinkState}>
                           {row.state === "missing" ? "登録" : "開く"}
                         </Link>
