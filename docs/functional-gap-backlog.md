@@ -568,7 +568,7 @@ athenahealth / eClinicalWorks / NHS England / 北欧の Cambio・DIPS / Alcidion
 | 1 | 麻薬・向精神薬の受払管理(麻薬帳簿・廃棄立会・病棟定数) | 新規 | 高 | 中 | MedicationDispense / MedicationAdministration | §6.1 |
 | 2 | 留置物管理(ライン・ドレーン・カテーテル、LDA) — **対応済み(2026-11-07、`docs/line-drain-design.md`。看護必要度の初期値・水分出納との連動・感染判定は残り)** | 新規 | 高 | 中 | Device / Procedure / Observation | §6.1 |
 | 3 | 医療関連感染サーベイランス(SSI・CLABSI・CAUTI、JANIS 全入院患者・SSI 部門) — **第 1 段階を対応済み(2026-11-17、`docs/hai-surveillance-design.md`。判定と発生率まで。JANIS の提出ファイル・リスクインデックス・手指衛生は残り)** | 新規 | 高 | 中〜大 | Procedure / Condition / 細菌結果 | §6.1 |
-| 4 | 植込みデバイス・インプラントの UDI 台帳(回収時の逆引き・MRI 条件) — **第 1〜第 4 段階を実装済み(2026-12-07、`docs/implant-device-design.md`。外部の製品マスタは未着手)** | 新規 | 高 | 中 | Device / Procedure.focalDevice | §6.1 |
+| 4 | 植込みデバイス・インプラントの UDI 台帳(回収時の逆引き・MRI 条件) — **第 1〜第 5 段階を実装済み(2026-12-08、`docs/implant-device-design.md`)** | 新規 | 高 | 中 | Device / Procedure.focalDevice | §6.1 |
 | 5 | 退院カルテの量的・質的点検と疾病統計(診療情報管理) | 新規 | 高 | 中 | QuestionnaireResponse / Task / Condition | §6.1 |
 | 6 | 薬剤有害事象(ADR)の構造化と PMDA 副作用報告 — **報告書を対応済み(2026-12-06、`docs/safety-report-design.md`。候補の一覧(有害事象・薬剤アレルギー・輸血副作用)と報告書のテンプレート、レジメン外の薬剤の有害事象と被疑薬の記録。様式の PDF は残り)** | 拡張 | 中〜高 | 中 | Observation(有害事象の器)/ AllergyIntolerance | §6.1 |
 | 7 | オンライン診療(情報通信機器を用いた診療) | 新規 | 中〜高 | 小〜中 | Encounter(class VR)/ Appointment | §6.1 |
@@ -609,7 +609,7 @@ athenahealth / eClinicalWorks / NHS England / 北欧の Cambio・DIPS / Alcidion
   - ［不足］SSI 判定ワークリスト(手術 × 30 / 90 日以内の培養・創部所見)、デバイス関連感染(LDA の留置日数が分母)、JANIS 全入院患者部門・SSI 部門の提出ファイル、
     手指衛生遵守率の入力。感染対策向上加算の JANIS 参加要件。
   - ［当たり］判定は `Observation`(SSI 判定、手術の Procedure を `focus`)、分母分子はデータ抽出の指標の派生、提出ファイルは `extract/` の CSV 生成を流用。
-- **植込みデバイス・インプラントの UDI 台帳**(新規、高、中) — **第 1〜第 4 段階を実装済み(2026-12-07、`docs/implant-device-design.md`。外部の製品マスタは未着手)**
+- **植込みデバイス・インプラントの UDI 台帳**(新規、高、中) — **第 1〜第 5 段階を実装済み(2026-12-08、`docs/implant-device-design.md`)**
   - ［対応物］注意区分 Flag「体内金属」(手入力の文言のみ)、ロット番号の GS1 解析(`lot-number-design.md` 先送り)、手術実施の明細。
   - ［不足］`Device.udiCarrier`(GS1 AI 01 / 17 / 10 / 21)で型式・製造番号・有効期限を持ち、手術実施記録から患者に紐付け、リコール時の患者逆引き、
     MRI 条件(条件付き可 / 不可)を放射線の注意に自動反映。算定は手術実施の使用材料(特定器材コード)のままにする。改正薬機法のバーコード表示義務が背景。

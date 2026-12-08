@@ -16,6 +16,18 @@ module Master
       render json: paginate(scope.order(:name), max_per: 500)
     end
 
+    # 読み取った GTIN の製品。院内の製品台帳の値を使い、台帳に無い製品と空の項目は医療機器標準コードマスタで補う。
+    # MRI 対応は台帳だけが持つ。in_ledger は台帳にある製品か。
+    def lookup
+      gtin = params[:gtin].to_s
+      ledger = Master::ImplantProduct.find_by(gtin: gtin)
+      external = Master::MedicalDeviceCode.product_for(gtin)
+      return render json: { item: nil } unless ledger || external
+
+      values = UPSERT_COLUMNS.index_with { |column| ledger&.[](column).presence || external&.[](column.to_sym) }
+      render json: { item: { gtin: gtin, in_ledger: ledger.present?, **values.symbolize_keys } }
+    end
+
     # 登録した機器の製品を GTIN ごとに作るか更新する。空の値は既存の値を消さない。
     def upsert
       items = params.permit(items: [:gtin, *UPSERT_COLUMNS]).fetch(:items, [])

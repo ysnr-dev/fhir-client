@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import {
   implantProductClient,
   implantTypeClient,
-  type ImplantProduct,
+  type ImplantProductLookup,
   type ImplantProductPayload,
   type ImplantType,
 } from "../masterClient";
@@ -28,13 +28,13 @@ export function useImplantProducts(q: string) {
   });
 }
 
-/** 読み取った GTIN を製品台帳で引く(無ければ null)。 */
+/** 読み取った GTIN の製品を、製品台帳と医療機器標準コードマスタで引く(無ければ null)。 */
 export function useImplantProductLookup() {
   const queryClient = useQueryClient();
-  return (gtin: string): Promise<ImplantProduct | null> =>
+  return (gtin: string): Promise<ImplantProductLookup | null> =>
     queryClient.fetchQuery({
       queryKey: [...PRODUCT_KEY, "gtin", gtin],
-      queryFn: async () => (await implantProductClient.search({ gtin: [gtin], per: 1 })).items[0] ?? null,
+      queryFn: () => implantProductClient.lookup(gtin),
       staleTime: 60_000,
     });
 }

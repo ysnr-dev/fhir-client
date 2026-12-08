@@ -120,6 +120,13 @@ const MASTER_OPTIONS: MasterOption[] = [
     accept: ".csv",
   },
   {
+    type: "medical_device_codes",
+    label: "医療機器標準コードマスタ",
+    formatHint:
+      "MEDIS-DC 医療機器データベースのコードマスタ *_CodeMaster_List1.zip / *_CodeMaster_List2.zip（展開した CSV も可。表 1 と表 2 を 1 つずつ取り込み、取り込んだ表だけを入れ替える）",
+    accept: ".zip,.csv",
+  },
+  {
     type: "medical_procedures",
     label: "医科診療行為マスタ",
     formatHint: "レセプト電算 医科診療行為マスター s_ALL*.csv（Shift_JIS、ヘッダなし・150列）",

@@ -13,6 +13,8 @@ export interface ImplantType extends SimpleMasterRow {
   kind: ImplantKind;
   /** 製品台帳に無い製品を登録するときの MRI 対応の初期値。 */
   default_mri_safety: MriSafety | null;
+  /** 種別に当たる JMDN コード(カンマ区切り)。 */
+  jmdn_codes: string | null;
 }
 
 export const implantTypeClient = simpleMasterClient<ImplantType>("/master/implant_types");
@@ -30,6 +32,11 @@ export interface ImplantProduct {
   updated_at: string;
 }
 
+/** 読み取った GTIN の製品。院内の製品台帳の値で、台帳に無いものは医療機器標準コードマスタから補う(MRI 対応は台帳だけが持つ)。 */
+export interface ImplantProductLookup extends Omit<ImplantProduct, "id" | "updated_at"> {
+  in_ledger: boolean;
+}
+
 export type ImplantProductPayload = Partial<Omit<ImplantProduct, "id" | "updated_at">> & { gtin: string };
 
 async function sendJson<T>(url: string, method: string, payload: unknown): Promise<T> {
@@ -43,14 +50,18 @@ async function sendJson<T>(url: string, method: string, payload: unknown): Promi
 }
 
 export const implantProductClient = {
-  async search(params: { q?: string; gtin?: string[]; per?: number }): Promise<MasterSearchResult<ImplantProduct>> {
+  async search(params: { q?: string; per?: number }): Promise<MasterSearchResult<ImplantProduct>> {
     const search = new URLSearchParams();
     if (params.q) search.set("q", params.q);
-    if (params.gtin?.length) search.set("gtin", params.gtin.join(","));
     search.set("per", String(params.per ?? 500));
     const res = await masterFetch(`/master/implant_products?${search.toString()}`);
     if (!res.ok) throw await buildError(res);
     return (await res.json()) as MasterSearchResult<ImplantProduct>;
+  },
+  async lookup(gtin: string): Promise<ImplantProductLookup | null> {
+    const res = await masterFetch(`/master/implant_products/lookup?${new URLSearchParams({ gtin }).toString()}`);
+    if (!res.ok) throw await buildError(res);
+    return ((await res.json()) as { item: ImplantProductLookup | null }).item;
   },
   /** 登録した機器の製品を GTIN ごとに作るか更新する(空の値は既存の値を消さない)。 */
   upsert: (items: ImplantProductPayload[]) =>

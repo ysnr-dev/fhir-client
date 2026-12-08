@@ -1,4 +1,4 @@
-import type { ImplantKind, ImplantProduct, ImplantProductPayload, ImplantType, MriSafety } from "../api/masterClient/implant";
+import type { ImplantKind, ImplantProductLookup, ImplantProductPayload, ImplantType, MriSafety } from "../api/masterClient/implant";
 import type { Gs1Fields } from "../lib/gs1";
 import { isValidGtin } from "../lib/gs1";
 import { clockTime, localDay, toFhirDateTime } from "../lib/dates";
@@ -276,16 +276,21 @@ export function isBlankImplantDevice(values: ImplantDeviceValues): boolean {
 
 /**
  * 読み取った GS1 を機器の行に入れる。製品台帳にある GTIN なら製品名・種別・MRI 対応も埋める。
- * 製品台帳に無ければ、種別だけ入っている行には種別の MRI 対応の初期値を入れる。
+ * 医療機器標準コードマスタだけにある製品は、製品名・製造販売業者と、空なら種別を埋める。MRI 対応は添付文書で
+ * 確かめて選ばせるため、自動で決まった種別の初期値は入れない。どちらにも無ければ、種別だけ入っている行に
+ * 種別の MRI 対応の初期値を入れる。別の製品を読み直したときは、前の製品の値を残さない。
  */
 export function applyGs1(
   values: ImplantDeviceValues,
   fields: Gs1Fields,
-  product: ImplantProduct | null,
+  product: ImplantProductLookup | null,
   types: ImplantType[],
 ): ImplantDeviceValues {
   const next: ImplantDeviceValues = {
     ...values,
+    ...(values.gtin && values.gtin !== fields.gtin
+      ? { productName: "", manufacturer: "", modelNumber: "", mriSafety: "" as const, mriCondition: "" }
+      : {}),
     gtin: fields.gtin,
     lotNumber: fields.lot,
     serialNumber: fields.serial,
@@ -294,6 +299,14 @@ export function applyGs1(
     hri: fields.hri,
     ambiguous: fields.ambiguous,
   };
+  if (product && !product.in_ledger) {
+    return {
+      ...next,
+      productName: product.name,
+      manufacturer: product.manufacturer ?? "",
+      typeCode: next.typeCode || (product.implant_type_code ?? ""),
+    };
+  }
   if (product) {
     return {
       ...next,

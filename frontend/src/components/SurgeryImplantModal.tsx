@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
-import type { ImplantProduct, ImplantType } from "../api/masterClient";
+import type { ImplantProductLookup, ImplantType } from "../api/masterClient";
 import { applyGs1, type ImplantDeviceValues } from "../fhir/implantHelpers";
 import { parseGs1 } from "../lib/gs1";
 import { ImplantDeviceFields } from "./ImplantForm";
@@ -20,7 +20,7 @@ export function SurgeryImplantModal({
   materialName: string;
   device: ImplantDeviceValues;
   types: ImplantType[];
-  lookupProduct: (gtin: string) => Promise<ImplantProduct | null>;
+  lookupProduct: (gtin: string) => Promise<ImplantProductLookup | null>;
   onConfirm: (device: ImplantDeviceValues) => void;
   onClose: () => void;
 }) {

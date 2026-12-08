@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_100001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -1150,6 +1150,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_200000) do
     t.integer "display_order"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "jmdn_codes"
     t.index ["code"], name: "index_master_implant_types_on_code", unique: true
   end
 
@@ -1500,6 +1501,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_200000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["pattern_code"], name: "index_master_meal_patterns_on_pattern_code", unique: true
+  end
+
+  create_table "master_medical_device_codes", primary_key: ["gtin", "list_number"], force: :cascade do |t|
+    t.string "gtin", null: false
+    t.integer "list_number", limit: 2, null: false
+    t.string "name", null: false
+    t.string "manufacturer"
+    t.string "jmdn_code"
+    t.string "material_codes", default: [], null: false, array: true
+    t.date "confirmed_on"
   end
 
   create_table "master_medical_materials", force: :cascade do |t|

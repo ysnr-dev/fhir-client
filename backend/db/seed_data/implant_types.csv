@@ -1,23 +1,23 @@
-code,name,kind,default_mri_safety,display_order
-pacemaker,ペースメーカー,cardiac-rhythm,unknown,10
-icd,植込み型除細動器,cardiac-rhythm,unknown,20
-crt,両心室ペースメーカー,cardiac-rhythm,unknown,30
-pacing-lead,ペーシングリード,cardiac-rhythm,unknown,40
-icm,植込み型心電図記録計,cardiac-rhythm,unknown,50
-coronary-stent,冠動脈ステント,cardiovascular,conditional,60
-heart-valve,人工弁,cardiovascular,conditional,70
-stent-graft,ステントグラフト,cardiovascular,conditional,80
-ivc-filter,下大静脈フィルター,cardiovascular,conditional,90
-hip,人工股関節,orthopedic,conditional,100
-knee,人工膝関節,orthopedic,conditional,110
-spine,脊椎インプラント,orthopedic,conditional,120
-osteosynthesis,骨接合材,orthopedic,conditional,130
-dbs,脳深部刺激装置,neuro,unknown,140
-scs,脊髄刺激装置,neuro,unknown,150
-aneurysm-clip,脳動脈瘤クリップ,neuro,unknown,160
-shunt-valve,シャントバルブ,neuro,unknown,170
-cochlear,人工内耳,sensory,unknown,180
-iol,眼内レンズ,sensory,safe,190
-breast,乳房インプラント,other,,200
-port,植込み型ポート,other,conditional,210
-other,その他,other,,220
+code,name,kind,default_mri_safety,display_order,jmdn_codes
+pacemaker,ペースメーカー,cardiac-rhythm,unknown,10,12913000
+icd,植込み型除細動器,cardiac-rhythm,unknown,20,35852000 37265000
+crt,両心室ペースメーカー,cardiac-rhythm,unknown,30,70515000
+pacing-lead,ペーシングリード,cardiac-rhythm,unknown,40,35223000 35039000 36241000
+icm,植込み型心電図記録計,cardiac-rhythm,unknown,50,71030000
+coronary-stent,冠動脈ステント,cardiovascular,conditional,60,36035004 70489000
+heart-valve,人工弁,cardiovascular,conditional,70,35590010 35590020 35591100 35591200 35591300 60245004 60245114
+stent-graft,ステントグラフト,cardiovascular,conditional,80,70488000 47932014
+ivc-filter,下大静脈フィルター,cardiovascular,conditional,90,70327000
+hip,人工股関節,orthopedic,conditional,100,36315000 35666000 35661000 33704000
+knee,人工膝関節,orthopedic,conditional,110,35667000 35669000 32833000 35668000 35679000
+spine,脊椎インプラント,orthopedic,conditional,120,37272003 38161003 34163000 47023003
+osteosynthesis,骨接合材,orthopedic,conditional,130,35241003 16101003 33187000 34003000 38152000 38153000 16101004 35241004
+dbs,脳深部刺激装置,neuro,unknown,140,37307000
+scs,脊髄刺激装置,neuro,unknown,150,70600000
+aneurysm-clip,脳動脈瘤クリップ,neuro,unknown,160,70421010 70421020
+shunt-valve,シャントバルブ,neuro,unknown,170,16244000 70346000 70302000
+cochlear,人工内耳,sensory,unknown,180,35643000
+iol,眼内レンズ,sensory,safe,190,35658100 35658300 35658400 35655000
+breast,乳房インプラント,other,,200,36197000
+port,植込み型ポート,other,conditional,210,
+other,その他,other,,220,

@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
-import type { ImplantProduct, ImplantType, MriSafety } from "../api/masterClient";
+import type { ImplantProductLookup, ImplantType, MriSafety } from "../api/masterClient";
 import {
   applyGs1,
   emptyImplantDevice,
@@ -23,7 +23,7 @@ interface ImplantFormProps {
   types: ImplantType[];
   practitioners: fhir4.Practitioner[];
   /** 読み取った GTIN を製品台帳で引く。 */
-  lookupProduct: (gtin: string) => Promise<ImplantProduct | null>;
+  lookupProduct: (gtin: string) => Promise<ImplantProductLookup | null>;
   /** 機器の枠を足せるか(編集は 1 件だけ)。 */
   multiple: boolean;
   onSubmit: () => void;

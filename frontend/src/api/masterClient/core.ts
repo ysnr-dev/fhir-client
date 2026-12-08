@@ -16,6 +16,7 @@ export type MasterType =
   | "rad_jj1017_codes"
   | "rad_frequent_codes"
   | "medical_materials"
+  | "medical_device_codes"
   | "medical_procedures"
   | "comments"
   | "comment_relations"

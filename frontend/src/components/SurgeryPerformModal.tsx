@@ -165,8 +165,8 @@ export function SurgeryPerformInputModal({
   }
 
   /**
-   * 読み取ったバーコードを材料に付ける。まだ読んでいない植込みの行があればそこへ、無ければ製品台帳が
-   * 覚えている特定器材コードで材料の行を足す。どちらも無ければ材料を選ばせる。
+   * 読み取ったバーコードを材料に付ける。まだ読んでいない植込みの行があればそこへ、無ければ製品の
+   * 特定器材コードで材料の行を足す。コードが決まらなければ材料を選ばせる。
    */
   async function handleBarcode() {
     const fields = parseGs1(barcode);
