@@ -9,6 +9,7 @@ import { answerTargetKey, resolveCustomReferences } from "../../fhir/populateCus
 import { HAS_LAB_MAPPED_TYPES, summarizeInfections } from "../../fhir/infectionHelpers";
 import {
   IMPLANT_POPULATE_VARIABLES,
+  SUSPECT_DEVICE_POPULATE_VARIABLES,
   LINE_DRAIN_POPULATE_VARIABLES,
   RENAL_POPULATE_VARIABLES,
   usesVariables,
@@ -120,6 +121,7 @@ export function usePopulateSources(
   const renal = useMemo(() => usesVariables(expressions ?? [], RENAL_POPULATE_VARIABLES), [expressions]);
   const devices = useMemo(() => usesVariables(expressions ?? [], LINE_DRAIN_POPULATE_VARIABLES), [expressions]);
   const implantsUsed = useMemo(() => usesVariables(expressions ?? [], IMPLANT_POPULATE_VARIABLES), [expressions]);
+  const suspectDevice = useMemo(() => usesVariables(expressions ?? [], SUSPECT_DEVICE_POPULATE_VARIABLES), [expressions]);
   const rehab = useMemo(() => usesVariables(expressions ?? [], REHAB_POPULATE_VARIABLES), [expressions]);
   const adverseEvent = useMemo(() => usesVariables(expressions ?? [], ADVERSE_EVENT_POPULATE_VARIABLES), [expressions]);
   const oralFunction = useMemo(() => usesVariables(expressions ?? [], ORAL_FUNCTION_POPULATE_VARIABLES), [expressions]);
@@ -404,6 +406,16 @@ export function usePopulateSources(
     enabled: Boolean(patientId && implantsUsed),
   });
 
+  // ---- 記入の対象の植込み機器(式が参照し、対象の Procedure があるときだけ) ----
+  const suspectDeviceParams = new URLSearchParams();
+  suspectDeviceParams.set("_id", focusProcedureId);
+  suspectDeviceParams.append("_include", "Procedure:focal-device");
+  const focusImplant = useQuery({
+    queryKey: ["Procedure", "search", patientId, "implant", "populate-suspect", focusProcedureId],
+    queryFn: () => searchResource<fhir4.Procedure>("Procedure", suspectDeviceParams, { strict: true }),
+    enabled: Boolean(patientId && suspectDevice && focusProcedureId),
+  });
+
   // ---- 記入の対象の有害事象・輸血副作用・薬剤アレルギー(式が参照し、対象があるときだけ) ----
   // 輸血副作用は被疑薬(製剤)と使用目的のために、実施記録のハブ・バッグ・オーダーを添える。
   const focusObservationId = options.focusObservationId ?? "";
@@ -551,6 +563,7 @@ export function usePopulateSources(
     mealOrders.isLoading ||
     lineDrains.isLoading ||
     implants.isLoading ||
+    focusImplant.isLoading ||
     focusAdverseEvent.isLoading ||
     rehabOrders.isLoading ||
     oralFunctionObservations.isLoading ||
@@ -636,6 +649,7 @@ export function usePopulateSources(
       implants: implantsUsed
         ? (implants.data?.data.entry ?? []).flatMap((entry) => (entry.resource ? [entry.resource] : []))
         : undefined,
+      suspectDevice: (focusImplant.data?.data.entry ?? []).flatMap((entry) => (entry.resource ? [entry.resource] : [])),
       adverseEvent: (focusAdverseEvent.data?.data.entry ?? [])
         .map((entry) => entry.resource)
         .filter((resource): resource is fhir4.Resource => Boolean(resource)),
@@ -696,6 +710,7 @@ export function usePopulateSources(
     lineDrains.data,
     implantsUsed,
     implants.data,
+    focusImplant.data,
     focusAdverseEvent.data,
     rehab,
     rehabOrders.data,
@@ -719,6 +734,7 @@ export function usePopulateSources(
       mealOrders.error ??
       lineDrains.error ??
       implants.error ??
+      focusImplant.error ??
       focusAdverseEvent.error ??
       rehabOrders.error ??
       oralFunctionObservations.error ??

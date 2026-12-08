@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { IMPLANT_REMOVAL_SYSTEM } from "../../fhir/implantHelpers";
 import { questionnaireCanonical } from "../../fhir/questionnaireResponseHelpers";
 import type { SafetyReportCandidateSources } from "../../fhir/safetyReportHelpers";
 import {
@@ -6,6 +7,7 @@ import {
   REACTION_CODE as TRANSFUSION_REACTION_CODE,
   REACTION_SYSTEM as TRANSFUSION_REACTION_SYSTEM,
 } from "../../fhir/transfusionResultHelpers";
+import { addDays } from "../../lib/dates";
 import { searchResource } from "../fhirClient";
 import { fetchAdverseEventExtract } from "./adverseEventExtract";
 import { searchAllPages } from "./core";
@@ -16,9 +18,11 @@ import {
   searchExtractRecords,
   subjectIdOf,
 } from "./extractRecords";
+import { IMPLANT_CATEGORY_TOKEN } from "./implant";
 
 // 医薬品の安全性情報報告の候補と報告書(docs/safety-report-design.md §4)。
-// 候補は有害事象の記録(有害事象の抽出と同じ検索)・医薬品のアレルギー・輸血副作用(あり)を発現日の期間で引く。
+// 候補は有害事象の記録(有害事象の抽出と同じ検索)・医薬品のアレルギー・輸血副作用(あり)を発現日の期間で、
+// 不具合で取り出した植込み機器を取り出し日の期間で引く。
 // 報告書は記録を持たないものも一覧に出すので、患者で絞らずテンプレートの全版の canonical で引く。
 
 export interface SafetyReportCandidatesResult extends SafetyReportCandidateSources {
@@ -75,26 +79,41 @@ async function fetchTransfusionReactions(from: string, to: string, signal: Abort
   return searchExtractRecords<fhir4.Observation>("Observation", params, undefined, signal);
 }
 
-/** 発現日が from〜to の報告の候補(有害事象の記録・医薬品のアレルギー・輸血副作用)。 */
+/** 区分「不具合」で取り出した植込みのうち取り出し日が from〜to のものと、その機器。 */
+async function fetchImplantMalfunctions(from: string, to: string, signal: AbortSignal) {
+  const params = new URLSearchParams();
+  params.set("category", IMPLANT_CATEGORY_TOKEN);
+  params.set("status", "completed");
+  params.set("outcome", `${IMPLANT_REMOVAL_SYSTEM}|malfunction`);
+  // 植込みの期間の終わり(取り出し)で絞る。eb は「その日より前に終わった」。
+  params.append("date", `ge${from}`);
+  params.append("date", `eb${addDays(to, 1)}`);
+  params.append("_include", "Procedure:focal-device");
+  return searchExtractRecords<fhir4.Procedure>("Procedure", params, undefined, signal);
+}
+
+/** 発現日が from〜to の報告の候補(有害事象の記録・医薬品のアレルギー・輸血副作用・植込み機器の不具合)。 */
 export function useSafetyReportCandidates(from: string, to: string) {
   return useQuery({
     queryKey: ["Observation", "search", "safety-report-candidates", from, to],
     queryFn: async (): Promise<SafetyReportCandidatesResult> => {
       const signal = new AbortController().signal;
       const allergyPatients = new Map<string, fhir4.Patient>();
-      const [events, transfusion, allergies] = await Promise.all([
+      const [events, transfusion, allergies, implants] = await Promise.all([
         fetchAdverseEventExtract({ from, to }, signal),
         fetchTransfusionReactions(from, to, signal),
         fetchMedicationAllergies(from, to, allergyPatients, signal),
+        fetchImplantMalfunctions(from, to, signal),
       ]);
-      const patients = new Map([...events.patients, ...transfusion.patients, ...allergyPatients]);
-      await fetchMissingPatients(transfusion.matches.map(subjectIdOf), patients, signal);
+      const patients = new Map([...events.patients, ...transfusion.patients, ...allergyPatients, ...implants.patients]);
+      await fetchMissingPatients([...transfusion.matches, ...implants.matches].map(subjectIdOf), patients, signal);
       return {
         adverseEvents: events.observations,
         allergies: allergies.allergies,
         transfusion: [...transfusion.matches, ...transfusion.included],
+        implants: [...implants.matches, ...implants.included],
         patients,
-        truncated: events.truncated || transfusion.truncated || allergies.truncated,
+        truncated: events.truncated || transfusion.truncated || allergies.truncated || implants.truncated,
       };
     },
     enabled: Boolean(from) && Boolean(to),

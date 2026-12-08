@@ -7,13 +7,14 @@ import {
 } from "./adverseEventHelpers";
 import { summarizeAllergy } from "./allergyHelpers";
 import { responseAnswer, templateRecordState, type TemplateRecordState } from "./conditionTemplateHelpers";
+import { parseImplantBundle, type ImplantRecord } from "./implantHelpers";
 import { plainAnswerText, questionnaireResponseFocus } from "./questionnaireResponseHelpers";
 import { conceptLabel, referenceIdOfType } from "./shared";
 import { isReactionObservation, isReactionPresent, reactionSymptomsLabel } from "./transfusionResultHelpers";
 
 // 医薬品の安全性情報報告(docs/safety-report-design.md)。報告書はテンプレートの回答 1 件で、報告の候補の記録から書き始めた
-// 報告はその記録を指す。候補は有害事象の記録(Observation)・輸血副作用(Observation)・薬剤アレルギー(AllergyIntolerance)で、
-// Observation は `partOf`、AllergyIntolerance は `partOf` で指せないので回答の拡張(QR_FOCUS_EXT_URL)で指す。
+// 報告はその記録を指す。候補は有害事象の記録(Observation)・輸血副作用(Observation)・薬剤アレルギー(AllergyIntolerance)・
+// 不具合で取り出した植込み機器(Procedure)で、Observation と Procedure は `partOf`、AllergyIntolerance は `partOf` で指せないので回答の拡張(QR_FOCUS_EXT_URL)で指す。
 // 記録を持たない副作用の報告はどちらも無しで書く。ここには報告の状態(一覧の行)と、初期値の変数「有害事象」を置く。
 
 /** 施設設定 safety_report(backend の DEFAULT_SAFETY_REPORT と同じ形)。 */
@@ -22,24 +23,34 @@ export interface SafetyReportSettings {
   template: string;
   /** 予防接種後副反応疑い報告書のテンプレートの url(版を問わない)。原因が予防接種の有害事象の報告に使う。 */
   vaccine_template: string;
+  /** 医療機器安全性情報報告書のテンプレートの url(版を問わない)。植込み機器の不具合の報告に使う。 */
+  device_template: string;
 }
 
 export const DEFAULT_SAFETY_REPORT: SafetyReportSettings = {
   template: "http://fhir-client.local/Questionnaire/pmda-adr-01",
   vaccine_template: "http://fhir-client.local/Questionnaire/vaccine-aefi-01",
+  device_template: "http://fhir-client.local/Questionnaire/pmda-device-01",
 };
 
-/** 報告書の様式。医薬品安全性情報報告書か、予防接種後副反応疑い報告書か。 */
-export type SafetyReportForm = "drug" | "vaccine";
+/** 報告書の様式。医薬品安全性情報報告書・予防接種後副反応疑い報告書・医療機器安全性情報報告書。 */
+export type SafetyReportForm = "drug" | "vaccine" | "device";
+
+const SAFETY_REPORT_TEMPLATE_KEYS: Record<SafetyReportForm, keyof SafetyReportSettings> = {
+  drug: "template",
+  vaccine: "vaccine_template",
+  device: "device_template",
+};
 
 export function safetyReportTemplateUrl(settings: SafetyReportSettings, form: SafetyReportForm): string {
-  return form === "vaccine" ? settings.vaccine_template : settings.template;
+  return settings[SAFETY_REPORT_TEMPLATE_KEYS[form]];
 }
 
-/** 回答の様式。回答の canonical(版つき)が予防接種のテンプレートの url で始まれば予防接種。 */
+/** 回答の様式。回答の canonical(版つき)の url で見分け、どれでもなければ医薬品。 */
 export function safetyReportFormOfResponse(response: fhir4.QuestionnaireResponse, settings: SafetyReportSettings): SafetyReportForm {
   const url = (response.questionnaire ?? "").split("|")[0];
-  return url === settings.vaccine_template ? "vaccine" : "drug";
+  if (url === settings.vaccine_template) return "vaccine";
+  return url === settings.device_template ? "device" : "drug";
 }
 
 /** 一覧の既定で候補に出す Grade の下限。CTCAE の Grade 3 以上を重篤の目安にする。 */
@@ -53,6 +64,8 @@ export const SAFETY_REPORT_DATE_LINK_ID = "adr_report-date";
 export const SAFETY_REPORT_EVENT_LINK_ID = "adr_event";
 export const SAFETY_REPORT_ONSET_LINK_ID = "adr_onset";
 export const SAFETY_REPORT_SERIOUSNESS_LINK_ID = "adr_seriousness";
+/** 健康被害の内容(医療機器の報告書)。不具合の内容が無い報告の名称に使う。 */
+export const SAFETY_REPORT_HARM_LINK_ID = "adr_harm-detail";
 
 export type SafetyReportState = TemplateRecordState | "written";
 
@@ -63,10 +76,10 @@ export const SAFETY_REPORT_STATE_LABELS: Record<SafetyReportState, string> = {
   done: "報告済",
 };
 
-/** 回答が指す報告の候補の記録(「Observation/<id>」「AllergyIntolerance/<id>」)。無ければ空。 */
+/** 回答が指す報告の候補の記録(「Observation/<id>」「Procedure/<id>」「AllergyIntolerance/<id>」)。無ければ空。 */
 export function safetyReportFocusOf(response: Pick<fhir4.QuestionnaireResponse, "partOf" | "extension">): string {
-  const observation = response.partOf?.map((reference) => reference.reference ?? "").find((r) => r.startsWith("Observation/"));
-  return observation ?? questionnaireResponseFocus(response);
+  const part = response.partOf?.map((reference) => reference.reference ?? "").find((r) => /^(?:Observation|Procedure)\//.test(r));
+  return part ?? questionnaireResponseFocus(response);
 }
 
 /** 報告の状態。回答が確定していても、報告状況が「報告済」でなければ「記入済」。 */
@@ -90,33 +103,43 @@ export function isSafetyReportCandidate(record: AdverseEventRecord): boolean {
 }
 
 /** 候補の出どころ。 */
-export type SafetyReportSource = "adverse-event" | "allergy" | "transfusion" | "immunization";
+export type SafetyReportSource = "adverse-event" | "allergy" | "transfusion" | "immunization" | "implant";
 
 export const SAFETY_REPORT_SOURCE_LABELS: Record<SafetyReportSource, string> = {
   "adverse-event": "有害事象",
   allergy: "薬剤アレルギー",
   transfusion: "輸血副作用",
   immunization: "予防接種",
+  implant: "植込み機器",
 };
 
-/** 候補を報告する様式。予防接種の副反応疑いだけ様式が別。 */
+/** 候補を報告する様式。予防接種の副反応疑いと医療機器の不具合は様式が別。 */
 export function safetyReportFormOfSource(source: SafetyReportSource): SafetyReportForm {
-  return source === "immunization" ? "vaccine" : "drug";
+  if (source === "immunization") return "vaccine";
+  return source === "implant" ? "device" : "drug";
 }
+
+/** 記録を持たない報告書の行の区分。医薬品の報告書は空。 */
+export const SAFETY_REPORT_FORM_LABELS: Record<SafetyReportForm, string> = {
+  drug: "",
+  vaccine: SAFETY_REPORT_SOURCE_LABELS.immunization,
+  device: "医療機器",
+};
 
 /** 報告の候補 1 件。 */
 export interface SafetyReportCandidate {
-  /** 報告書が指す記録(「Observation/<id>」「AllergyIntolerance/<id>」)。 */
+  /** 報告書が指す記録(「Observation/<id>」「AllergyIntolerance/<id>」「Procedure/<id>」)。 */
   reference: string;
   source: SafetyReportSource;
   patientId: string;
-  /** 副作用の名称(有害事象の用語、アレルギーの症状、輸血副作用の症状)。 */
+  /** 副作用の名称(有害事象の用語、アレルギーの症状、輸血副作用の症状)か、不具合の内容。 */
   eventName: string;
   /** CTCAE の Grade。有害事象の記録だけが持つ。 */
   grade: number | null;
+  /** 発現日。植込み機器の不具合は取り出し日。 */
   onset: string;
   resolved: string;
-  /** 原因(「mFOLFOX6 第 2 クール」、アレルギーの医薬品、輸血の製剤)。 */
+  /** 原因(「mFOLFOX6 第 2 クール」、アレルギーの医薬品、輸血の製剤、植込み機器の種別と製品)。 */
   treatment: string;
   /** 一覧の既定の絞り込み(重篤の目安)に当たるか。 */
   serious: boolean;
@@ -203,6 +226,24 @@ export function transfusionReactionCandidate(
   };
 }
 
+/**
+ * 不具合で取り出した植込み機器の候補。内容は取り出しのコメント、発現日は取り出し日(不具合が起きた日は台帳に無い)。
+ * 医療機器は健康被害のおそれがある不具合も報告の対象なので、重篤の目安の絞り込みでも出す。
+ */
+export function implantMalfunctionCandidate(record: ImplantRecord): SafetyReportCandidate {
+  return {
+    reference: `Procedure/${record.id}`,
+    source: "implant",
+    patientId: referenceDisplayId(record.procedure.subject),
+    eventName: record.removalNote || "不具合",
+    grade: null,
+    onset: localDay(record.removedAt),
+    resolved: "",
+    treatment: [record.typeName, record.deviceLabel].filter(Boolean).join(" "),
+    serious: true,
+  };
+}
+
 /** 候補の元の記録(一覧で読んだもの)。 */
 export interface SafetyReportCandidateSources {
   /** 有害事象の記録(category = adverse-event の Observation)。 */
@@ -211,6 +252,8 @@ export interface SafetyReportCandidateSources {
   allergies: fhir4.AllergyIntolerance[];
   /** 輸血副作用の Observation と、同じ実施記録のバッグ(MedicationAdministration)。 */
   transfusion: fhir4.Resource[];
+  /** 不具合で取り出した植込みの Procedure と機器。 */
+  implants: fhir4.Resource[];
 }
 
 /**
@@ -238,7 +281,8 @@ export function safetyReportCandidates(sources: SafetyReportCandidateSources): S
     .filter((r): r is fhir4.Observation => r.resourceType === "Observation")
     .filter(isReactionPresent)
     .map((reaction) => transfusionReactionCandidate(reaction, administrations));
-  return [...events, ...allergies, ...reactions];
+  const implants = parseImplantBundle(sources.implants).map(implantMalfunctionCandidate);
+  return [...events, ...allergies, ...reactions, ...implants];
 }
 
 export interface SafetyReportRow {
@@ -317,7 +361,8 @@ export function safetyReportRows(
       key: `QuestionnaireResponse/${response.id}`,
       patientId: response.subject?.reference?.split("/").pop() ?? "",
       form: safetyReportFormOfResponse(response, settings),
-      eventName: answerText(response, SAFETY_REPORT_EVENT_LINK_ID),
+      eventName:
+        answerText(response, SAFETY_REPORT_EVENT_LINK_ID) || answerText(response, SAFETY_REPORT_HARM_LINK_ID),
       grade: null,
       onset: answerText(response, SAFETY_REPORT_ONSET_LINK_ID) || localDay(response.authored ?? ""),
       treatment: "",

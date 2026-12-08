@@ -481,6 +481,7 @@ RSpec.describe "FacilitySettings", type: :request do
       expect(JSON.parse(response.body)["safety_report"]).to eq(
         "template" => "http://fhir-client.local/Questionnaire/pmda-adr-01",
         "vaccine_template" => "http://fhir-client.local/Questionnaire/vaccine-aefi-01",
+        "device_template" => "http://fhir-client.local/Questionnaire/pmda-device-01",
       )
 
       with_admin_token(nil) do
@@ -491,6 +492,7 @@ RSpec.describe "FacilitySettings", type: :request do
       expect(JSON.parse(response.body)["safety_report"]).to eq(
         "template" => "http://fhir-client.local/Questionnaire/adr-local",
         "vaccine_template" => "http://fhir-client.local/Questionnaire/vaccine-aefi-01",
+        "device_template" => "http://fhir-client.local/Questionnaire/pmda-device-01",
       )
     end
   end

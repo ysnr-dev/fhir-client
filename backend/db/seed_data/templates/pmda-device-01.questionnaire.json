@@ -1,0 +1,1104 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {
+    "profile": [
+      "http://www.hosp.ncgm.go.jp/JASPEHR/fhir/StructureDefinition/jaspehr-questionnaire"
+    ]
+  },
+  "url": "http://fhir-client.local/Questionnaire/pmda-device-01",
+  "version": "1.0.0",
+  "name": "PMDA_DEV_01",
+  "title": "医療機器安全性情報報告書",
+  "status": "active",
+  "subjectType": [
+    "Patient"
+  ],
+  "description": "医薬品・医療機器等安全性情報報告制度(医薬品医療機器等法 第 68 条の 10 第 2 項)の医療機器安全性情報報告書(別紙2。令和 4 年 3 月 18 日 薬生発 0318 第 1 号の実施要領)の項目。安全性情報報告の一覧から不具合で取り出した植込み機器を選んで記入すると、製品名・製造販売業者・ロット番号・製造番号・JAN コード・使用開始日と経過が植込み機器の台帳から入る。患者の性別・年齢・身長・体重・アレルギーと、報告者・施設は診療記録から初期値が入る。健康被害が起きるおそれのある不具合も報告の対象で、体内に残っている機器や植込みでない機器の不具合はカルテのテンプレート登録から書く。報告書には患者の氏名・患者番号を書かない(イニシャルのみ)。経過・コメント・報告者意見にも個人を特定できる情報を書かない。PMDA へ報告したら報告状況を「報告済」にすると一覧で報告済になる。",
+  "extension": [
+    {
+      "url": "http://fhir-client.local/StructureDefinition/questionnaire-template-category",
+      "valueCoding": {
+        "system": "http://fhir-client.local/CodeSystem/questionnaire-template-category",
+        "code": "25675b10-0ef3-4425-83c4-c1f8c3015cca",
+        "display": "検査"
+      }
+    }
+  ],
+  "item": [
+    {
+      "linkId": "grp-patient",
+      "text": "患者情報",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "adr_initials",
+          "type": "string",
+          "text": "患者イニシャル",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "氏名・患者番号は書かない。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_sex",
+          "type": "choice",
+          "text": "性別",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%patient.gender='male','male',iif(%patient.gender='female','female',{}))"
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "male",
+                "display": "男"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "female",
+                "display": "女"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_age",
+          "type": "integer",
+          "text": "不具合・健康被害発現年齢",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%age"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "初期値は今日の年齢。発現時の年齢に直す。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_height",
+          "type": "decimal",
+          "text": "身長(cm)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%bodyHeight"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_weight",
+          "type": "decimal",
+          "text": "体重(kg)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%bodyWeight"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_pregnancy",
+          "type": "choice",
+          "text": "妊娠",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_pregnancy-weeks",
+          "type": "integer",
+          "text": "妊娠週数"
+        },
+        {
+          "linkId": "adr_alcohol",
+          "type": "choice",
+          "text": "飲酒",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_smoking",
+          "type": "choice",
+          "text": "喫煙",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_allergy",
+          "type": "choice",
+          "text": "アレルギー",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "unknown",
+                "display": "不明"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_allergy-detail",
+          "type": "text",
+          "text": "アレルギーの内容",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%allergies"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_patient-note",
+          "type": "string",
+          "text": "特記事項(その他)"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-device1",
+      "text": "原因と考えられる医療機器 1",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "adr_device1",
+          "type": "string",
+          "text": "製品名",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%suspectDevice.product"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_device1-maker",
+          "type": "string",
+          "text": "製造販売業者名",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%suspectDevice.manufacturer"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_device1-approval",
+          "type": "string",
+          "text": "承認番号"
+        },
+        {
+          "linkId": "adr_device1-lot",
+          "type": "string",
+          "text": "ロット番号",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%suspectDevice.lot"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_device1-serial",
+          "type": "string",
+          "text": "製造番号",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%suspectDevice.serial"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_device1-jan",
+          "type": "string",
+          "text": "JANコード(任意)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%suspectDevice.gtin.startsWith('0'), %suspectDevice.gtin.substring(1), %suspectDevice.gtin)"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-device2",
+      "text": "原因と考えられる医療機器 2",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "adr_device2",
+          "type": "string",
+          "text": "製品名"
+        },
+        {
+          "linkId": "adr_device2-maker",
+          "type": "string",
+          "text": "製造販売業者名"
+        },
+        {
+          "linkId": "adr_device2-approval",
+          "type": "string",
+          "text": "承認番号"
+        },
+        {
+          "linkId": "adr_device2-lot",
+          "type": "string",
+          "text": "ロット番号"
+        },
+        {
+          "linkId": "adr_device2-serial",
+          "type": "string",
+          "text": "製造番号"
+        },
+        {
+          "linkId": "adr_device2-jan",
+          "type": "string",
+          "text": "JANコード(任意)"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-event",
+      "text": "不具合・健康被害の状況",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "adr_malfunction",
+          "type": "choice",
+          "text": "医療機器の不具合",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%suspectDevice.removalReason = 'malfunction', 'yes', {})"
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_event",
+          "type": "string",
+          "text": "医療機器の不具合の内容",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%suspectDevice.removalNote"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_harm",
+          "type": "choice",
+          "text": "患者等の健康被害",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "有"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "無"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_harm-detail",
+          "type": "string",
+          "text": "患者等の健康被害の内容"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-history",
+      "text": "発生経緯",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "adr_start",
+          "type": "date",
+          "text": "使用開始日",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%suspectDevice.implantedOn"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_start-time",
+          "type": "time",
+          "text": "使用開始時刻",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%suspectDevice.implantedTime"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_onset",
+          "type": "date",
+          "text": "不具合発生日",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "機器を取り出した日ではなく、不具合が起きた日。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_onset-time",
+          "type": "time",
+          "text": "不具合発生時刻"
+        },
+        {
+          "linkId": "adr_recurrence",
+          "type": "string",
+          "text": "その後の発生日時(再現性)"
+        },
+        {
+          "linkId": "adr_usage",
+          "type": "text",
+          "text": "医療機器の用途(使用目的、併用した医療機器/医薬品)"
+        },
+        {
+          "linkId": "adr_handler",
+          "type": "choice",
+          "text": "医療機器の取扱者",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "doctor",
+                "display": "医師"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "dentist",
+                "display": "歯科医師"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "clinical-engineer",
+                "display": "臨床工学技士"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "radiographer",
+                "display": "診療放射線技師"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "nurse",
+                "display": "看護師"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "patient",
+                "display": "患者"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_handler-other",
+          "type": "string",
+          "text": "医療機器の取扱者(その他)"
+        }
+      ]
+    },
+    {
+      "linkId": "grp-opinion",
+      "text": "経過・意見",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "adr_course",
+          "type": "text",
+          "text": "不具合・健康被害後の患者等の症状、処置等に関する経過及びコメント",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%suspectDevice.exists(), %suspectDevice.implantedOn + ' ' + %suspectDevice.type + ' 植込み' + iif(%suspectDevice.bodySite = '', '', '(' + %suspectDevice.bodySite + ')') + iif(%suspectDevice.removedOn = '', '', '\\n' + %suspectDevice.removedOn + ' 取り出し' + iif(%suspectDevice.removalNote = '', '', ' ' + %suspectDevice.removalNote)), {})"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "日付とともに経時的に書く。"
+            }
+          ]
+        },
+        {
+          "linkId": "adr_defect",
+          "type": "text",
+          "text": "医療機器の構造的、材質的又は機能的欠陥に関するコメント"
+        },
+        {
+          "linkId": "adr_opinion",
+          "type": "text",
+          "text": "報告者意見",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "再発防止の対処方法、類似した不具合・健康被害が発生する危険性、類似した不具合により想定される健康被害の程度など。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "grp-report",
+      "text": "報告",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "adr_followup",
+          "type": "choice",
+          "text": "報告の種別",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "'first'"
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "first",
+                "display": "初回"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "followup",
+                "display": "続報"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_reporter",
+          "type": "string",
+          "text": "報告者氏名",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%authorName"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_reporter-role",
+          "type": "choice",
+          "text": "職種",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%authorRole = '医師', 'doctor', iif(%authorRole = '歯科医師', 'dentist', iif(%authorRole = '薬剤師', 'pharmacist', iif(%authorRole = '看護師', 'nurse', {}))))"
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "doctor",
+                "display": "医師"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "dentist",
+                "display": "歯科医師"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "pharmacist",
+                "display": "薬剤師"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "nurse",
+                "display": "看護師"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "clinical-engineer",
+                "display": "臨床工学技士"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "radiographer",
+                "display": "診療放射線技師"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_facility",
+          "type": "string",
+          "text": "施設名(所属部署まで)",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityName + iif(%authorDepartment = '', '', ' ' + %authorDepartment)"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_postal-code",
+          "type": "string",
+          "text": "郵便番号",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityPostalCode"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_address",
+          "type": "string",
+          "text": "住所",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityAddress"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_phone",
+          "type": "string",
+          "text": "電話",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityPhone"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_fax",
+          "type": "string",
+          "text": "FAX",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%facilityFax"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_maker-informed",
+          "type": "choice",
+          "text": "製造販売業者への情報提供",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "done",
+                "display": "報告済"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not-yet",
+                "display": "未"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_device-returned",
+          "type": "choice",
+          "text": "現品の製造販売業者への返却",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "done",
+                "display": "返却済"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not-yet",
+                "display": "未"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_relief",
+          "type": "choice",
+          "text": "生物由来製品感染等被害救済制度について",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "drop-down"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "planned",
+                "display": "患者が請求予定"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "introduced",
+                "display": "患者に紹介済み"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "none",
+                "display": "患者の請求予定はない"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "not-applicable",
+                "display": "制度対象外(生物由来製品でない、非入院相当ほか)"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "不明、その他"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_status",
+          "type": "choice",
+          "text": "報告状況",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "'unreported'"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "PMDA へ報告したら「報告済」にして報告日を入れる。一覧はこの値で報告済を判定する。"
+            }
+          ],
+          "required": true,
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "unreported",
+                "display": "未報告"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "reported",
+                "display": "報告済"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_method",
+          "type": "choice",
+          "text": "報告方法",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/CodeSystem/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "site",
+                "display": "報告受付サイト"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "fax",
+                "display": "FAX"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "mail",
+                "display": "郵送"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "email",
+                "display": "電子メール"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "adr_report-date",
+          "type": "date",
+          "text": "報告日"
+        },
+        {
+          "linkId": "adr_note",
+          "type": "text",
+          "text": "その他"
+        }
+      ]
+    }
+  ]
+}

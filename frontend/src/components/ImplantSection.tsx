@@ -109,7 +109,9 @@ export function ImplantSection({
               </span>
               <span className="regimen-adverse__period">{row.reported ? "他院" : "自院"}</span>
               {row.removalReason && (
-                <span className="regimen-adverse__period">{implantRemovalLabel(row.removalReason)}</span>
+                <span className="regimen-adverse__period">
+                  {[implantRemovalLabel(row.removalReason), row.removalNote].filter(Boolean).join(" ")}
+                </span>
               )}
               <span className="regimen-adverse__actions">
                 {row.status === "in-progress" && (

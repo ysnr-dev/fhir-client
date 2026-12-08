@@ -9,6 +9,7 @@ import { calculateAge, displayName, genderLabel, patientNumberOf } from "../fhir
 import { containedPractitionerName } from "../fhir/questionnaireResponseHelpers";
 import {
   DEFAULT_SAFETY_REPORT,
+  SAFETY_REPORT_FORM_LABELS,
   SAFETY_REPORT_SERIOUS_GRADE,
   SAFETY_REPORT_SOURCE_LABELS,
   SAFETY_REPORT_STATE_LABELS,
@@ -25,8 +26,8 @@ import { today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
 import { useReturnLinkState } from "../returnTo";
 
-// 医薬品の安全性情報報告(docs/safety-report-design.md §4)と予防接種後の副反応疑い報告(docs/immunization-design.md §6)。報告の候補(有害事象の記録・薬剤アレルギー・輸血副作用)を
-// 発現日の期間で並べ、報告書のテンプレートの回答(候補の記録を指す)で報告の状況を出す。行の「報告」からカルテの右ペインで
+// 医薬品・医療機器の安全性情報報告(docs/safety-report-design.md §4)と予防接種後の副反応疑い報告(docs/immunization-design.md §6)。
+// 報告の候補(有害事象の記録・薬剤アレルギー・輸血副作用・不具合で取り出した植込み機器)を発現日の期間で並べ、報告書のテンプレートの回答(候補の記録を指す)で報告の状況を出す。行の「報告」からカルテの右ペインで
 // 報告書を書き始める。記録を持たない副作用の報告書(カルテのテンプレート登録から書いたもの)も行に出す。
 
 interface Filters {
@@ -54,14 +55,19 @@ export function SafetyReportPage() {
   const candidates = useSafetyReportCandidates(from, to);
   const drugReports = useSafetyReports(settings.template);
   const vaccineReports = useSafetyReports(settings.vaccine_template);
+  const deviceReports = useSafetyReports(settings.device_template);
   const reports = {
-    isLoading: drugReports.isLoading || vaccineReports.isLoading,
-    error: drugReports.error ?? vaccineReports.error,
-    truncated: Boolean(drugReports.data?.truncated || vaccineReports.data?.truncated),
+    isLoading: drugReports.isLoading || vaccineReports.isLoading || deviceReports.isLoading,
+    error: drugReports.error ?? vaccineReports.error ?? deviceReports.error,
+    truncated: Boolean(drugReports.data?.truncated || vaccineReports.data?.truncated || deviceReports.data?.truncated),
   };
   const responses = useMemo(
-    () => [...(drugReports.data?.responses ?? []), ...(vaccineReports.data?.responses ?? [])],
-    [drugReports.data, vaccineReports.data],
+    () => [
+      ...(drugReports.data?.responses ?? []),
+      ...(vaccineReports.data?.responses ?? []),
+      ...(deviceReports.data?.responses ?? []),
+    ],
+    [drugReports.data, vaccineReports.data, deviceReports.data],
   );
 
   const rows = useMemo(
@@ -85,7 +91,12 @@ export function SafetyReportPage() {
   const loading = candidates.isLoading || reports.isLoading || facility.isLoading;
 
   function patientOf(id: string): fhir4.Patient | undefined {
-    return candidates.data?.patients.get(id) ?? drugReports.data?.patients.get(id) ?? vaccineReports.data?.patients.get(id);
+    return (
+      candidates.data?.patients.get(id) ??
+      drugReports.data?.patients.get(id) ??
+      vaccineReports.data?.patients.get(id) ??
+      deviceReports.data?.patients.get(id)
+    );
   }
 
   function setRange(key: "from" | "to", value: string) {
@@ -100,6 +111,7 @@ export function SafetyReportPage() {
     const forms = [
       { form: "drug", questionnaires: drugReports.data?.questionnaires ?? [], name: "safety-reports" },
       { form: "vaccine", questionnaires: vaccineReports.data?.questionnaires ?? [], name: "vaccine-reports" },
+      { form: "device", questionnaires: deviceReports.data?.questionnaires ?? [], name: "device-reports" },
     ] as const;
     for (const { form, questionnaires, name } of forms) {
       const done = visible
@@ -178,7 +190,7 @@ export function SafetyReportPage() {
                   <th className="lab-worklist__compact">年齢</th>
                   <th className="lab-worklist__compact">発現日</th>
                   <th className="lab-worklist__compact">区分</th>
-                  <th>副作用</th>
+                  <th>副作用・不具合</th>
                   <th className="lab-worklist__compact">Grade</th>
                   <th>原因</th>
                   <th className="lab-worklist__compact">回復日</th>
@@ -215,9 +227,7 @@ export function SafetyReportPage() {
                       <td className="lab-worklist__compact">
                         {row.candidate
                           ? SAFETY_REPORT_SOURCE_LABELS[row.candidate.source]
-                          : row.form === "vaccine"
-                            ? SAFETY_REPORT_SOURCE_LABELS.immunization
-                            : ""}
+                          : SAFETY_REPORT_FORM_LABELS[row.form]}
                       </td>
                       <td>{row.eventName}</td>
                       <td className="lab-worklist__compact">{row.grade ?? "-"}</td>
@@ -270,7 +280,9 @@ function reportHref(row: SafetyReportRow, templateUrl: string): string {
       formatKarteOpen(
         type === "AllergyIntolerance"
           ? { kind: "allergy-template", allergyId: id ?? "", url: templateUrl }
-          : { kind: "observation-template", observationId: id ?? "", url: templateUrl },
+          : type === "Procedure"
+            ? { kind: "procedure-template", procedureId: id ?? "", url: templateUrl }
+            : { kind: "observation-template", observationId: id ?? "", url: templateUrl },
       ),
     );
   }

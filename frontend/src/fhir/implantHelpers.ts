@@ -1,7 +1,7 @@
 import type { ImplantKind, ImplantProduct, ImplantProductPayload, ImplantType, MriSafety } from "../api/masterClient/implant";
 import type { Gs1Fields } from "../lib/gs1";
 import { isValidGtin } from "../lib/gs1";
-import { localDay, toFhirDateTime } from "../lib/dates";
+import { clockTime, localDay, toFhirDateTime } from "../lib/dates";
 import { csvBlob } from "../lib/csv";
 import { displayName, patientNumberOf } from "./patientHelpers";
 import { departmentExtension, departmentOf, type DepartmentRef } from "./orderHeader";
@@ -697,6 +697,45 @@ export function implantPopulateValues(records: ImplantRecord[]): ImplantPopulate
       mriSafety: r.mriSafety,
       implantedAt: r.implantedAt,
     }));
+}
+
+/** 変数 `%suspectDevice`(医療機器安全性情報報告書の被疑機器)。 */
+export interface SuspectDevicePopulateValue {
+  type: string;
+  /** 「製品名 型式」。 */
+  product: string;
+  manufacturer: string;
+  model: string;
+  gtin: string;
+  lot: string;
+  serial: string;
+  bodySite: string;
+  implantedOn: string;
+  /** 植込みの時刻(HH:mm)。日付だけの記録は空。 */
+  implantedTime: string;
+  removedOn: string;
+  removalReason: ImplantRemovalReason | "";
+  removalNote: string;
+}
+
+/** 記入の対象の植込み(回答の partOf)を %suspectDevice にする。対象が植込みでなければ undefined。 */
+export function suspectDevicePopulateValue(record: ImplantRecord | undefined): SuspectDevicePopulateValue | undefined {
+  if (!record) return undefined;
+  return {
+    type: record.typeName,
+    product: record.deviceLabel,
+    manufacturer: record.manufacturer,
+    model: record.modelNumber,
+    gtin: record.gtin,
+    lot: record.lotNumber,
+    serial: record.serialNumber,
+    bodySite: record.bodySite,
+    implantedOn: localDay(record.implantedAt),
+    implantedTime: clockTime(record.implantedAt),
+    removedOn: localDay(record.removedAt),
+    removalReason: record.removalReason,
+    removalNote: record.removalNote,
+  };
 }
 
 // ---- 回収時の逆引き(ロット管理の「植込み機器」タブ) ----

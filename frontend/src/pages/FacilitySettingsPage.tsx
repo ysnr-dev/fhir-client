@@ -361,10 +361,12 @@ export function FacilitySettingsPage() {
   const savedNcd = settings.data?.ncd_registration ?? DEFAULT_NCD_REGISTRATION;
   const ncdRegistration = ncdDraft ?? savedNcd;
   const ncdValid = /^https?:\/\/[^\s|]+$/.test(ncdRegistration.template);
-  // 医薬品の安全性情報報告のテンプレート(url。版を問わない)。
+  // 安全性情報報告のテンプレート(様式ごとの url。版を問わない)。
   const [safetyReportDraft, setSafetyReportDraft] = useState<SafetyReportSettings | undefined>(undefined);
   const safetyReport = safetyReportDraft ?? settings.data?.safety_report ?? DEFAULT_SAFETY_REPORT;
-  const safetyReportValid = [safetyReport.template, safetyReport.vaccine_template].every((url) => /^https?:\/\/[^\s|]+$/.test(url));
+  const safetyReportValid = [safetyReport.template, safetyReport.vaccine_template, safetyReport.device_template].every((url) =>
+    /^https?:\/\/[^\s|]+$/.test(url),
+  );
   // 麻酔科術前診察のテンプレート(url。版を問わない)。
   const [anesthesiaPreopDraft, setAnesthesiaPreopDraft] = useState<AnesthesiaPreopSettings | undefined>(undefined);
   const anesthesiaPreop = anesthesiaPreopDraft ?? settings.data?.anesthesia_preop ?? DEFAULT_ANESTHESIA_PREOP;
@@ -1593,7 +1595,7 @@ export function FacilitySettingsPage() {
             </div>
           )}
 
-          {/* 医薬品の安全性情報報告。一覧はこのテンプレートの回答で報告の状況を出す(url は版を問わない)。 */}
+          {/* 安全性情報報告。一覧はこれらのテンプレートの回答で報告の状況を出す(url は版を問わない)。 */}
           {section === "safety_report" && (
             <div className="facility-settings__schedule-body">
               <label>
@@ -1616,6 +1618,19 @@ export function FacilitySettingsPage() {
                   onChange={(e) => setSafetyReportDraft({ ...safetyReport, vaccine_template: e.target.value })}
                 >
                   {[...new Set([safetyReport.vaccine_template, ...templateOptions.questionnaires.map((q) => q.url ?? "").filter(Boolean)])].map((url) => (
+                    <option key={url} value={url}>
+                      {templateOptions.questionnaires.find((q) => q.url === url)?.title ?? url}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                医療機器安全性情報報告書のテンプレート
+                <select
+                  value={safetyReport.device_template}
+                  onChange={(e) => setSafetyReportDraft({ ...safetyReport, device_template: e.target.value })}
+                >
+                  {[...new Set([safetyReport.device_template, ...templateOptions.questionnaires.map((q) => q.url ?? "").filter(Boolean)])].map((url) => (
                     <option key={url} value={url}>
                       {templateOptions.questionnaires.find((q) => q.url === url)?.title ?? url}
                     </option>

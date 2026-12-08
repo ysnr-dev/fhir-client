@@ -1,9 +1,9 @@
-# 医薬品の安全性情報報告(報告の候補の一覧・報告書の記録)の設計
+# 医薬品・医療機器の安全性情報報告(報告の候補の一覧・報告書の記録)の設計
 
 `docs/functional-gap-backlog.md` §6.1「薬剤有害事象(ADR)と PMDA 副作用報告」のうち、報告書の部分。NCD 症例登録
 (`docs/ncd-registration-design.md`)と同じ骨組み(記録 1 件 ↔ テンプレートの回答 1 件、回答は `partOf` で記録を指す)で作る。
 
-- **［事実］** = PMDA の案内と様式(別紙1 様式①、記載の際のお願い)、FHIR R4・上流・このリポジトリの実装で確認した内容
+- **［事実］** = PMDA の案内と様式(別紙1 様式①、記載の際のお願い、別紙2 医療機器安全性情報報告書)、FHIR R4・上流・このリポジトリの実装で確認した内容
 - **［設計］** = 本ドキュメントの決めごと
 - **［要確認］** = 配布資料で確かめていない読み
 
@@ -17,17 +17,18 @@ PMDA へ報告する(医薬品医療機器等法 第 68 条の 10 第 2 項、�
 
 含めるもの:
 
-- 報告の候補(有害事象の記録・薬剤アレルギー・輸血副作用)を発現日の期間で並べ、報告の状況を見る一覧(届出・症例登録 > 安全性情報報告、`/safety-reports`)
+- 報告の候補(有害事象の記録・薬剤アレルギー・輸血副作用・不具合で取り出した植込み機器)を発現日の期間で並べ、報告の状況を見る一覧(届出・症例登録 > 安全性情報報告、`/safety-reports`)
 - 一覧の行からカルテの右ペインで報告書(テンプレート回答)を書き始める。回答は候補の記録を指す(§2.1)
 - 治療に紐づかない有害事象の記録。カルテの右ペインの「有害事象」で、原因(薬剤・オーダー・その他)とともに登録する。
   薬剤なら被疑薬を患者の処方・注射から選ぶ(§2.4)
 - 有害事象の記録を持たない副作用(院外で出た薬・市販薬など)の報告書。カルテのテンプレート登録から書き、一覧に報告書だけの行で出る
 - 医薬品安全性情報報告書のテンプレートと、初期値変数「有害事象」
+- 医療機器安全性情報報告書のテンプレートと、初期値変数 `%suspectDevice`(§2.5)
 - 報告済の回答の項目順 CSV
 
 含めないもの(§7):
 
-- 報告受付サイトへの送信・様式の PDF、医療機器安全性情報報告書(別紙1 様式2)、ホームのカード・通知
+- 報告受付サイトへの送信・様式の PDF、再生医療等製品の報告書(別紙3)、ホームのカード・通知
 - 予防接種後の副反応疑い報告は、この骨組みに区分「予防接種」とテンプレートを足して実装した(`docs/immunization-design.md` §6)
 
 ## 2. データの持ち方
@@ -41,12 +42,12 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 |---|---|
 | `questionnaire` | テンプレートの canonical |
 | `subject` | 患者 |
-| `partOf` | **有害事象の記録・輸血副作用(Observation)**。記録を持たない副作用の報告では無い |
+| `partOf` | **有害事象の記録・輸血副作用(Observation)**か、**不具合で取り出した植込み(Procedure)**。記録を持たない副作用の報告では無い |
 | extension `questionnaire-response-focus` | **薬剤アレルギー(AllergyIntolerance)**への参照(`valueReference`)。`partOf` で指せない記録のための拡張 |
 | `status` | `in-progress`(記入中)/ `completed` `amended`(記入済・報告済) |
 | item `adr_status` | 報告状況(`unreported` 未報告 / `reported` 報告済)。一覧の「報告済」はこの値で決める |
 | item `adr_report-date` | 報告日 |
-| item `adr_event` `adr_onset` `adr_seriousness` | 副作用の名称・発現日・重篤性。報告書だけの行と「重篤性」の列に使う |
+| item `adr_event` `adr_onset` `adr_seriousness` | 副作用の名称・発現日・重篤性。報告書だけの行と「重篤性」の列に使う。様式の違うテンプレートでも同じ linkId にする |
 
 - ［事実］`QuestionnaireResponse.partOf` は Reference(Observation | Procedure)なので、有害事象・輸血副作用の Observation を標準要素で指せる。
   AllergyIntolerance は指せず、R4 の QuestionnaireResponse には対象を表す要素(R5 の `focus` 相当)も無いので、ローカル拡張で指す
@@ -62,13 +63,14 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 
 ### 2.2 報告の候補
 
-［設計］候補は 3 区分。一覧で発現日の期間で引き、区分の列に出す。
+［設計］候補は次の区分と、予防接種の有害事象(`docs/immunization-design.md` §6)。一覧で発現日の期間で引き、区分の列に出す。
 
 | 区分 | 記録 | 検索 | 発現日 | 原因の列 | 重篤の目安 |
 |---|---|---|---|---|---|
 | 有害事象 | `category = adverse-event` の Observation(`fhir/adverseEventHelpers.ts`)のうち、原因が放射線治療・オーダー・その他でないもの(化学療法、造影剤を使う放射線検査、処方・注射の薬剤) | データ抽出の「有害事象」と同じ検索 | 発現日 | 原因の治療 | Grade 3 以上(Grade の無い記録も) |
 | 薬剤アレルギー | `category = medication` の AllergyIntolerance(否定・誤登録を除く) | `onset` が期間内、または `onset:missing=true` で `date`(記録日)が期間内の 2 回 | 発症日、無ければ記録日 | アレルゲンの医薬品 | 重篤度(criticality)「高」 |
 | 輸血副作用 | 輸血の実施記録の副作用 Observation(`transfusion-reaction`)のうち値が「あり」(即時・遅発性とも) | `code` + `value-concept=…|present` + `date`。`_include=Observation:part-of` と `_revinclude:iterate=MedicationAdministration:part-of` で実施記録のハブとバッグを添える | 発症日時の日 | 「輸血 」+ 入れた製剤 | すべて(輸血副作用は重症度を記録していない) |
+| 植込み機器 | 植込みの Procedure(category `implant`)のうち、区分「不具合」で取り出したもの(`docs/implant-device-design.md` §2) | `status=completed` + `outcome=…|malfunction` + `date=ge<開始>` `date=eb<終了の翌日>`(取り出し日が期間内)。`_include=Procedure:focal-device` | 取り出し日 | 種別と製品名・型式 | すべて(健康被害のおそれがある不具合も報告の対象) |
 
 - ［設計］一覧の既定は「Grade 3 以上・重篤度 高」。CTCAE の Grade・アレルギーの重篤度と、様式の「重篤」(死亡・障害・入院など 7 基準)は
   別の区分なので、候補を絞る目安にとどめ、重篤性は記入者が報告書で判定する。書き始めた報告は重症度に関わらず出す。
@@ -82,7 +84,13 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 
 ### 2.3 施設設定
 
-［設計］`facility_settings.safety_report = { "template": "<url>" }`(既定は標準テンプレートの url)。
+［設計］`facility_settings.safety_report` に様式ごとのテンプレートの url を持つ(既定は標準テンプレートの url)。
+
+| キー | 様式 | 既定 |
+|---|---|---|
+| `template` | 医薬品安全性情報報告書 | `PMDA_ADR_01` |
+| `vaccine_template` | 予防接種後副反応疑い報告書 | `VAC_AEFI_01` |
+| `device_template` | 医療機器安全性情報報告書 | `PMDA_DEV_01` |
 
 ### 2.4 右ペインで登録する有害事象(原因・被疑薬)
 
@@ -118,6 +126,19 @@ QuestionnaireResponse 1 件 = 報告 1 件。
   候補に出ない(輸血の副作用は輸血の実施記録の副作用が候補になる。§2.2)。
   院外の薬・市販薬の副作用を報告するときは、報告書をテンプレート登録から書く(報告書だけの行)。
 
+### 2.5 医療機器の不具合
+
+- ［事実］様式は「医薬関係者からの医薬品、医療機器、再生医療等製品の副作用、感染症及び不具合報告の実施要領」
+  (令和 4 年 3 月 18 日 薬生発 0318 第 1 号)の別紙2「医療機器安全性情報報告書」。別紙1 様式②は医薬部外品・化粧品の様式。
+  テンプレート `PMDA_DEV_01` の項目はこの別紙2 から起こした。［要確認］その後の改正の有無は確かめていない。
+- ［事実］医療機器は、健康被害が発生するおそれのある不具合も報告の対象になる。
+- ［設計］様式の「使用開始日時」「不具合発生日時」は日付と時刻の項目に分ける(他院・申告の植込みは日付しか無い)。
+- ［設計］不具合発生日は初期値を持たない。台帳にあるのは取り出し日で、不具合が起きた日ではないため。一覧の発現日は取り出し日で並べる。
+- ［設計］機器の欄は 2 つ。`%suspectDevice` が入るのは 1 つ目だけ。取扱者は様式では複数選べるが、上流の JASPEHR 検証が
+  グループ以外の繰り返しを受け付けないので 1 つだけ選び、ほかは「その他」の欄に書く。
+- ［設計］体内に残したままの機器の不具合と、植込みでない機器(輸液ポンプなど)の不具合は、カルテのテンプレート登録から書く。
+  一覧には報告書だけの行(区分「医療機器」)で出る。不具合の内容が空なら健康被害の内容(`adr_harm-detail`)を名称に出す。
+
 ## 3. 初期値変数「有害事象」(`fhir/safetyReportHelpers.ts`)
 
 | 変数 | 内容 |
@@ -152,22 +173,26 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 - ［設計］被疑薬 1〜3 の販売名・投与経路・1 日投与量・投与開始日・投与終了日・使用理由は `%adverseEventDrugs` から入る(薬剤の有害事象だけ)。
   化学療法・放射線検査の記録では空(記録が指すのはレジメン・検査で、販売名ではない)。製造販売業者の名称は初期値を持たない。
 
+- ［設計］`%suspectDevice`(`fhir/implantHelpers.ts`): 記入の対象の植込み 1 件(`type` `product` `manufacturer` `model` `gtin` `lot` `serial` `bodySite`
+  `implantedOn` `implantedTime` `removedOn` `removalReason` `removalNote`)。`partOf` の Procedure(`focusProcedureId`)が植込みのときだけ入り、
+  対象が無ければ空。GTIN の先頭が 0 なら、JAN コードの欄には 0 を外した 13 桁を入れる。
+
 ## 4. 一覧(届出・症例登録 > 安全性情報報告、`/safety-reports`)
 
 ［設計］`pages/SafetyReportPage.tsx`。NCD 症例登録と同じ作り。
 
 - **絞り込み**: 発現日の期間(既定は今日までの 90 日)、重症度(Grade 3 以上・重篤度 高 / すべて。§2.2)、状態(未報告 / 記入中 / 記入済 / 報告済)。
-- **行** = 報告の候補 1 件、または候補に当たらない報告書 1 件。患者・性別・年齢・発現日・区分・副作用・Grade・原因・回復日・
+- **行** = 報告の候補 1 件、または候補に当たらない報告書 1 件。患者・性別・年齢・発現日・区分・副作用・不具合・Grade・原因・回復日・
   重篤性(報告書の値)・報告(状態)・報告日・記入者・操作(「報告」/「開く」)。
 - **報告を始める**: 「報告」でカルテを `?open=observation-template:<Observation id>@<テンプレートの url>`(有害事象・輸血副作用)か
-  `?open=allergy-template:<AllergyIntolerance id>@<url>`(薬剤アレルギー)で開き、右ペインの「テンプレート登録」に
+  `?open=allergy-template:<AllergyIntolerance id>@<url>`(薬剤アレルギー)、`?open=procedure-template:<Procedure id>@<url>`(植込み機器)で開き、右ペインの「テンプレート登録」に
   テンプレートを選択済み・記録を `partOf` か拡張に入れた状態で入る。「開く」はその回答の詳細。
-- **CSV**: 表示中の行のうち報告済の回答を項目順に出す(院内がん登録の `cancerRegistryCsv` を共用)。報告受付サイトの
+- **CSV**: 表示中の行のうち報告済の回答を項目順に出す(院内がん登録の `cancerRegistryCsv` を共用)。様式ごとに別のファイルにする。報告受付サイトの
   取込形式ではない。
 
 ## 5. 実装したもの
 
-- `fhir/safetyReportHelpers.ts`: 設定・状態・候補(3 区分)・行・初期値変数
+- `fhir/safetyReportHelpers.ts`: 設定・状態・候補・行・初期値変数
 - `fhir/questionnaireResponseHelpers.ts`: 回答の対象の拡張 `QR_FOCUS_EXT_URL`、更新で元の拡張を引き継ぐこと
 - `fhir/transfusionResultHelpers.ts`: 副作用「あり」の判定と症状の表示
 - 右ペインの有害事象: `fhir/adverseEventHelpers.ts`(原因 `medication` / `order` / `other` と被疑薬)、`fhir/suspectDrugHelpers.ts`・
@@ -180,8 +205,9 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 - `components/QuestionnaireResponsePanels.tsx`・`api/queries/populate.ts`・`fhir/populateContext.ts`: `focusObservationId`・`focusAllergyId` と変数一覧「有害事象」
 - 上流(`../fhir-server`): Observation の検索パラメータ `value-concept`(`valueCodeableConcept` の token)と、既存の索引を起こす migration
   (`20261206000001_backfill_observation_value_concept_tokens`)。client より先にデプロイする
+- 上流: Procedure の検索パラメータ `outcome` と migration `20261207110000_backfill_procedure_outcome_tokens`(植込み機器の候補)。同じく先にデプロイする
 - backend `FacilitySettings::SETTINGS` の `safety_report`、spec、`FacilitySettingsPage`
-- `backend/db/seed_data/templates/pmda-adr-01.questionnaire.json`(`PMDA_ADR_01`)
+- `backend/db/seed_data/templates/pmda-adr-01.questionnaire.json`(`PMDA_ADR_01`)・`pmda-device-01.questionnaire.json`(`PMDA_DEV_01`)
 
 ## 6. 検証(開発環境、2026-12-06)
 
@@ -204,6 +230,9 @@ QuestionnaireResponse 1 件 = 報告 1 件。
   11-02〜11-02・術前貧血)・経過(Grade 無し)が入ること。見本 花子のアレルギーの「報告」で副作用名・発現日・被疑薬の販売名が入り、下書き保存で
   回答に `questionnaire-response-focus` が付いて一覧が「記入中」になること、編集して保存しても拡張が残ること。既存の薬剤の有害事象
   (11-03)の経過に Grade 3 が入ること。上流 rspec(search_modifiers)。
+- 医療機器の不具合(2026-12-07): テスト太郎のペーシングリードを区分「不具合」で取り出すと一覧に区分「植込み機器」で出ること。「報告」で開いた
+  報告書に製品名・製造販売業者・ロット番号・製造番号・JAN コード・不具合の内容・使用開始日時・経過が入り、不具合発生日は空であること。登録すると
+  `partOf` が植込みの Procedure を指し、一覧が「記入済」になること。施設設定に 3 つ目のテンプレートが出ること。上流 rspec(procedures)。
 
 ## 7. 申し送り
 
@@ -213,8 +242,8 @@ QuestionnaireResponse 1 件 = 報告 1 件。
 2. **アレルギー・輸血副作用の候補の細部**: アレルギーは回復日を持たず、重篤度は「高 / 低」だけで判定している。輸血副作用は重症度を記録して
    いないのですべてを既定で出す(ヘモビジランスの重症度・転帰を記録するなら目安に使う)。有害事象とアレルギーの重複は同じ日かどうかで
    見ているので、日をまたいで登録したものは 2 行になる。報告書の被疑薬に製剤番号(ロットに当たる)は入れていない。
-3. **医療機器の不具合**: 様式が別(別紙1 様式2)。植込みデバイスの台帳(バックログ §6.1、`docs/implant-device-design.md`)が先。予防接種後の副反応疑いと同じく、
-   テンプレートを足し、施設設定を様式ごとに持つ形(`safety_report.vaccine_template` が先例。`docs/immunization-design.md` §6)。
+3. **医療機器の不具合の残り**: 候補になるのは区分「不具合」の取り出しだけ。体内に残した機器の不具合を台帳に記録して候補にすること、
+   感染で取り出した機器を候補にするか、承認番号の初期値(製品台帳に持っていない)、再生医療等製品の報告書(別紙3)。
 4. **様式の PDF・報告受付サイトへの送信**: いまは画面で書いて、報告受付サイトへ転記するか別途様式に写す。PDF は様式テンプレート
    (`docs/document-template-design.md`)で様式①を下敷きにする。
 5. **製造販売業者の名称**: 医薬品マスタにあれば被疑薬の選択から入れる。
