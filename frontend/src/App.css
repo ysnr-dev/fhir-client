@@ -27784,6 +27784,14 @@ body.page-home .app__main {
   white-space: nowrap;
 }
 
+/* 行の操作(患者フォルダのカルテなど)は文字 1 行に収まる高さまで詰める。 */
+.home__table .patient-table__actions .button,
+.home__table .patient-table__actions button {
+  --control-height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
 .home__row-link {
   color: var(--text-h);
   text-decoration: none;
