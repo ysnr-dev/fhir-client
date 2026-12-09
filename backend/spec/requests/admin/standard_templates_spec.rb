@@ -88,6 +88,27 @@ RSpec.describe "Admin::StandardTemplates", type: :request do
       expect(canonicals.uniq.size).to eq(canonicals.size)
     end
 
+    it "pairs each report layout with the template's linkIds" do
+      manifest["questionnaires"].select { |spec| spec["tlf"] }.each do |spec|
+        questionnaire = JSON.parse(StandardTemplates::DIR.join(spec["file"]).read)
+        link_ids = []
+        collect = ->(items) { Array(items).each { |item| link_ids << item["linkId"]; collect.(item["item"]) } }
+        collect.(questionnaire["item"])
+        layout = ReportLayout.new(
+          name: spec["file"], questionnaire_url: questionnaire["url"], questionnaire_version: questionnaire["version"],
+          tlf: StandardTemplates::DIR.join(spec["tlf"]).read,
+          mapping: spec["mapping"] ? StandardTemplates::DIR.join(spec["mapping"]).read : ""
+        )
+        expect(layout).to be_valid, "#{spec['tlf']}: #{layout.errors.full_messages.join(', ')}"
+
+        block_ids = JSON.parse(layout.tlf)["items"].select { |item| item["type"] == "text-block" }.pluck("id")
+        known = link_ids.map { |id| Reports::ItemIdMapper.convert(id) } + Reports::LayoutMapping::RESERVED_META_IDS
+        expect(block_ids - known).to be_empty, "#{spec['tlf']} has blocks without a linkId: #{(block_ids - known).join(', ')}"
+        rule_link_ids = JSON.parse(layout.mapping.presence || "[]").filter_map { |rule| rule["linkId"] }
+        expect(rule_link_ids - link_ids).to be_empty, "#{spec['mapping']} names unknown linkIds"
+      end
+    end
+
     it "includes the templates the facility settings point at by default" do
       urls = manifest["questionnaires"].map { |spec| JSON.parse(StandardTemplates::DIR.join(spec["file"]).read)["url"] }
       defaults = FacilitySettings::SETTINGS.values

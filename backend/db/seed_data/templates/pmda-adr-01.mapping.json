@@ -1,0 +1,646 @@
+[
+  {
+    "linkId": "adr_product-type",
+    "code": "ethical",
+    "show": [
+      "mark_adr_product_type_ethical"
+    ]
+  },
+  {
+    "linkId": "adr_product-type",
+    "code": "guidance",
+    "show": [
+      "mark_adr_product_type_guidance"
+    ]
+  },
+  {
+    "linkId": "adr_product-type",
+    "code": "otc",
+    "show": [
+      "mark_adr_product_type_otc"
+    ]
+  },
+  {
+    "linkId": "adr_sex",
+    "code": "male",
+    "show": [
+      "mark_adr_sex_male"
+    ]
+  },
+  {
+    "linkId": "adr_sex",
+    "code": "female",
+    "show": [
+      "mark_adr_sex_female"
+    ]
+  },
+  {
+    "linkId": "adr_pregnancy",
+    "code": "no",
+    "show": [
+      "mark_adr_pregnancy_no"
+    ]
+  },
+  {
+    "linkId": "adr_pregnancy",
+    "code": "yes",
+    "show": [
+      "mark_adr_pregnancy_yes"
+    ]
+  },
+  {
+    "linkId": "adr_pregnancy",
+    "code": "unknown",
+    "show": [
+      "mark_adr_pregnancy_unknown"
+    ]
+  },
+  {
+    "linkId": "adr_past-adr",
+    "code": "no",
+    "show": [
+      "mark_adr_past_adr_no"
+    ]
+  },
+  {
+    "linkId": "adr_past-adr",
+    "code": "yes",
+    "show": [
+      "mark_adr_past_adr_yes"
+    ]
+  },
+  {
+    "linkId": "adr_past-adr",
+    "code": "unknown",
+    "show": [
+      "mark_adr_past_adr_unknown"
+    ]
+  },
+  {
+    "linkId": "adr_alcohol",
+    "code": "yes",
+    "show": [
+      "mark_adr_alcohol_yes"
+    ]
+  },
+  {
+    "linkId": "adr_alcohol",
+    "code": "no",
+    "show": [
+      "mark_adr_alcohol_no"
+    ]
+  },
+  {
+    "linkId": "adr_alcohol",
+    "code": "unknown",
+    "show": [
+      "mark_adr_alcohol_unknown"
+    ]
+  },
+  {
+    "linkId": "adr_smoking",
+    "code": "yes",
+    "show": [
+      "mark_adr_smoking_yes"
+    ]
+  },
+  {
+    "linkId": "adr_smoking",
+    "code": "no",
+    "show": [
+      "mark_adr_smoking_no"
+    ]
+  },
+  {
+    "linkId": "adr_smoking",
+    "code": "unknown",
+    "show": [
+      "mark_adr_smoking_unknown"
+    ]
+  },
+  {
+    "linkId": "adr_allergy",
+    "code": "yes",
+    "show": [
+      "mark_adr_allergy_yes"
+    ]
+  },
+  {
+    "linkId": "adr_allergy",
+    "code": "no",
+    "show": [
+      "mark_adr_allergy_no"
+    ]
+  },
+  {
+    "linkId": "adr_allergy",
+    "code": "unknown",
+    "show": [
+      "mark_adr_allergy_unknown"
+    ]
+  },
+  {
+    "linkId": "adr_seriousness",
+    "code": "serious",
+    "show": [
+      "mark_adr_seriousness_serious"
+    ]
+  },
+  {
+    "linkId": "adr_seriousness",
+    "code": "non-serious",
+    "show": [
+      "mark_adr_seriousness_non_serious"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria",
+    "code": "1",
+    "show": [
+      "mark_adr_serious_criteria_1"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria",
+    "code": "2",
+    "show": [
+      "mark_adr_serious_criteria_2"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria",
+    "code": "3",
+    "show": [
+      "mark_adr_serious_criteria_3"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria",
+    "code": "4",
+    "show": [
+      "mark_adr_serious_criteria_4"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria",
+    "code": "5",
+    "show": [
+      "mark_adr_serious_criteria_5"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria",
+    "code": "6",
+    "show": [
+      "mark_adr_serious_criteria_6"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria",
+    "code": "7",
+    "show": [
+      "mark_adr_serious_criteria_7"
+    ]
+  },
+  {
+    "linkId": "adr_outcome",
+    "code": "recovered",
+    "show": [
+      "mark_adr_outcome_recovered"
+    ]
+  },
+  {
+    "linkId": "adr_outcome",
+    "code": "improved",
+    "show": [
+      "mark_adr_outcome_improved"
+    ]
+  },
+  {
+    "linkId": "adr_outcome",
+    "code": "not-recovered",
+    "show": [
+      "mark_adr_outcome_not_recovered"
+    ]
+  },
+  {
+    "linkId": "adr_outcome",
+    "code": "death",
+    "show": [
+      "mark_adr_outcome_death"
+    ]
+  },
+  {
+    "linkId": "adr_outcome",
+    "code": "unknown",
+    "show": [
+      "mark_adr_outcome_unknown"
+    ]
+  },
+  {
+    "linkId": "adr_outcome",
+    "code": "sequela",
+    "show": [
+      "mark_adr_outcome_sequela"
+    ]
+  },
+  {
+    "linkId": "adr_seriousness2",
+    "code": "serious",
+    "show": [
+      "mark_adr_seriousness2_serious"
+    ]
+  },
+  {
+    "linkId": "adr_seriousness2",
+    "code": "non-serious",
+    "show": [
+      "mark_adr_seriousness2_non_serious"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria2",
+    "code": "1",
+    "show": [
+      "mark_adr_serious_criteria2_1"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria2",
+    "code": "2",
+    "show": [
+      "mark_adr_serious_criteria2_2"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria2",
+    "code": "3",
+    "show": [
+      "mark_adr_serious_criteria2_3"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria2",
+    "code": "4",
+    "show": [
+      "mark_adr_serious_criteria2_4"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria2",
+    "code": "5",
+    "show": [
+      "mark_adr_serious_criteria2_5"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria2",
+    "code": "6",
+    "show": [
+      "mark_adr_serious_criteria2_6"
+    ]
+  },
+  {
+    "linkId": "adr_serious-criteria2",
+    "code": "7",
+    "show": [
+      "mark_adr_serious_criteria2_7"
+    ]
+  },
+  {
+    "linkId": "adr_outcome2",
+    "code": "recovered",
+    "show": [
+      "mark_adr_outcome2_recovered"
+    ]
+  },
+  {
+    "linkId": "adr_outcome2",
+    "code": "improved",
+    "show": [
+      "mark_adr_outcome2_improved"
+    ]
+  },
+  {
+    "linkId": "adr_outcome2",
+    "code": "not-recovered",
+    "show": [
+      "mark_adr_outcome2_not_recovered"
+    ]
+  },
+  {
+    "linkId": "adr_outcome2",
+    "code": "death",
+    "show": [
+      "mark_adr_outcome2_death"
+    ]
+  },
+  {
+    "linkId": "adr_outcome2",
+    "code": "unknown",
+    "show": [
+      "mark_adr_outcome2_unknown"
+    ]
+  },
+  {
+    "linkId": "adr_outcome2",
+    "code": "sequela",
+    "show": [
+      "mark_adr_outcome2_sequela"
+    ]
+  },
+  {
+    "linkId": "adr_death-causality",
+    "code": "yes",
+    "show": [
+      "mark_adr_death_causality_yes"
+    ]
+  },
+  {
+    "linkId": "adr_death-causality",
+    "code": "no",
+    "show": [
+      "mark_adr_death_causality_no"
+    ]
+  },
+  {
+    "linkId": "adr_death-causality",
+    "code": "unknown",
+    "show": [
+      "mark_adr_death_causality_unknown"
+    ]
+  },
+  {
+    "linkId": "adr_fetus",
+    "code": "affected",
+    "show": [
+      "mark_adr_fetus_affected"
+    ]
+  },
+  {
+    "linkId": "adr_fetus",
+    "code": "none",
+    "show": [
+      "mark_adr_fetus_none"
+    ]
+  },
+  {
+    "linkId": "adr_fetus",
+    "code": "unknown",
+    "show": [
+      "mark_adr_fetus_unknown"
+    ]
+  },
+  {
+    "linkId": "adr_primary-drug",
+    "code": "1",
+    "show": [
+      "mark_adr_primary_drug_1"
+    ]
+  },
+  {
+    "linkId": "adr_drug1-informed",
+    "code": "yes",
+    "show": [
+      "mark_adr_drug1_informed_yes"
+    ]
+  },
+  {
+    "linkId": "adr_drug1-informed",
+    "code": "no",
+    "show": [
+      "mark_adr_drug1_informed_no"
+    ]
+  },
+  {
+    "linkId": "adr_primary-drug",
+    "code": "2",
+    "show": [
+      "mark_adr_primary_drug_2"
+    ]
+  },
+  {
+    "linkId": "adr_drug2-informed",
+    "code": "yes",
+    "show": [
+      "mark_adr_drug2_informed_yes"
+    ]
+  },
+  {
+    "linkId": "adr_drug2-informed",
+    "code": "no",
+    "show": [
+      "mark_adr_drug2_informed_no"
+    ]
+  },
+  {
+    "linkId": "adr_primary-drug",
+    "code": "3",
+    "show": [
+      "mark_adr_primary_drug_3"
+    ]
+  },
+  {
+    "linkId": "adr_drug3-informed",
+    "code": "yes",
+    "show": [
+      "mark_adr_drug3_informed_yes"
+    ]
+  },
+  {
+    "linkId": "adr_drug3-informed",
+    "code": "no",
+    "show": [
+      "mark_adr_drug3_informed_no"
+    ]
+  },
+  {
+    "linkId": "adr_other-factor",
+    "code": "yes",
+    "show": [
+      "mark_adr_other_factor_yes"
+    ]
+  },
+  {
+    "linkId": "adr_other-factor",
+    "code": "no",
+    "show": [
+      "mark_adr_other_factor_no"
+    ]
+  },
+  {
+    "linkId": "adr_factor-radiation",
+    "code": "yes",
+    "show": [
+      "mark_adr_factor_radiation_yes"
+    ]
+  },
+  {
+    "linkId": "adr_factor-transfusion",
+    "code": "yes",
+    "show": [
+      "mark_adr_factor_transfusion_yes"
+    ]
+  },
+  {
+    "linkId": "adr_factor-surgery",
+    "code": "yes",
+    "show": [
+      "mark_adr_factor_surgery_yes"
+    ]
+  },
+  {
+    "linkId": "adr_factor-anesthesia",
+    "code": "yes",
+    "show": [
+      "mark_adr_factor_anesthesia_yes"
+    ]
+  },
+  {
+    "linkId": "adr_rechallenge",
+    "code": "yes",
+    "show": [
+      "mark_adr_rechallenge_yes"
+    ]
+  },
+  {
+    "linkId": "adr_rechallenge",
+    "code": "no",
+    "show": [
+      "mark_adr_rechallenge_no"
+    ]
+  },
+  {
+    "linkId": "adr_recurrence",
+    "code": "yes",
+    "show": [
+      "mark_adr_recurrence_yes"
+    ]
+  },
+  {
+    "linkId": "adr_recurrence",
+    "code": "no",
+    "show": [
+      "mark_adr_recurrence_no"
+    ]
+  },
+  {
+    "linkId": "adr_otc-route",
+    "code": "store",
+    "show": [
+      "mark_adr_otc_route_store"
+    ]
+  },
+  {
+    "linkId": "adr_otc-route",
+    "code": "internet",
+    "show": [
+      "mark_adr_otc_route_internet"
+    ]
+  },
+  {
+    "linkId": "adr_otc-route",
+    "code": "mail-order",
+    "show": [
+      "mark_adr_otc_route_mail_order"
+    ]
+  },
+  {
+    "linkId": "adr_otc-route",
+    "code": "household",
+    "show": [
+      "mark_adr_otc_route_household"
+    ]
+  },
+  {
+    "linkId": "adr_otc-route",
+    "code": "unknown",
+    "show": [
+      "mark_adr_otc_route_unknown"
+    ]
+  },
+  {
+    "linkId": "adr_otc-route",
+    "code": "other",
+    "show": [
+      "mark_adr_otc_route_other"
+    ]
+  },
+  {
+    "linkId": "adr_followup",
+    "code": "followup",
+    "show": [
+      "mark_adr_followup_followup"
+    ]
+  },
+  {
+    "linkId": "adr_reporter-role",
+    "code": "doctor",
+    "show": [
+      "mark_adr_reporter_role_doctor"
+    ]
+  },
+  {
+    "linkId": "adr_reporter-role",
+    "code": "dentist",
+    "show": [
+      "mark_adr_reporter_role_dentist"
+    ]
+  },
+  {
+    "linkId": "adr_reporter-role",
+    "code": "pharmacist",
+    "show": [
+      "mark_adr_reporter_role_pharmacist"
+    ]
+  },
+  {
+    "linkId": "adr_reporter-role",
+    "code": "nurse",
+    "show": [
+      "mark_adr_reporter_role_nurse"
+    ]
+  },
+  {
+    "linkId": "adr_reporter-role",
+    "code": "other",
+    "show": [
+      "mark_adr_reporter_role_other"
+    ]
+  },
+  {
+    "linkId": "adr_relief",
+    "code": "planned",
+    "show": [
+      "mark_adr_relief_planned"
+    ]
+  },
+  {
+    "linkId": "adr_relief",
+    "code": "introduced",
+    "show": [
+      "mark_adr_relief_introduced"
+    ]
+  },
+  {
+    "linkId": "adr_relief",
+    "code": "not-planned",
+    "show": [
+      "mark_adr_relief_not_planned"
+    ]
+  },
+  {
+    "linkId": "adr_relief",
+    "code": "not-eligible",
+    "show": [
+      "mark_adr_relief_not_eligible"
+    ]
+  },
+  {
+    "linkId": "adr_relief",
+    "code": "unknown",
+    "show": [
+      "mark_adr_relief_unknown"
+    ]
+  }
+]

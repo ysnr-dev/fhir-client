@@ -1,0 +1,149 @@
+[
+  {
+    "linkId": "idn_kind",
+    "code": "patient",
+    "show": [
+      "mark_idn_kind_patient"
+    ]
+  },
+  {
+    "linkId": "idn_kind",
+    "code": "carrier",
+    "show": [
+      "mark_idn_kind_carrier"
+    ]
+  },
+  {
+    "linkId": "idn_kind",
+    "code": "suspected",
+    "show": [
+      "mark_idn_kind_suspected"
+    ]
+  },
+  {
+    "linkId": "idn_kind",
+    "code": "death",
+    "show": [
+      "mark_idn_kind_death"
+    ]
+  },
+  {
+    "linkId": "idn_kind",
+    "code": "death-suspected",
+    "show": [
+      "mark_idn_kind_death_suspected"
+    ]
+  },
+  {
+    "linkId": "idn_sex",
+    "code": "male",
+    "show": [
+      "mark_idn_sex_male"
+    ]
+  },
+  {
+    "linkId": "idn_sex",
+    "code": "female",
+    "show": [
+      "mark_idn_sex_female"
+    ]
+  },
+  {
+    "linkId": "idn_route",
+    "code": "airborne",
+    "show": [
+      "mark_idn_route_airborne"
+    ]
+  },
+  {
+    "linkId": "idn_route",
+    "code": "contact",
+    "show": [
+      "mark_idn_route_contact"
+    ]
+  },
+  {
+    "linkId": "idn_route",
+    "code": "food",
+    "show": [
+      "mark_idn_route_food"
+    ]
+  },
+  {
+    "linkId": "idn_route",
+    "code": "sexual",
+    "show": [
+      "mark_idn_route_sexual"
+    ]
+  },
+  {
+    "linkId": "idn_route",
+    "code": "blood",
+    "show": [
+      "mark_idn_route_blood"
+    ]
+  },
+  {
+    "linkId": "idn_route",
+    "code": "vector",
+    "show": [
+      "mark_idn_route_vector"
+    ]
+  },
+  {
+    "linkId": "idn_route",
+    "code": "mother",
+    "show": [
+      "mark_idn_route_mother"
+    ]
+  },
+  {
+    "linkId": "idn_route",
+    "code": "other",
+    "show": [
+      "mark_idn_route_other"
+    ]
+  },
+  {
+    "linkId": "idn_route",
+    "code": "unknown",
+    "show": [
+      "mark_idn_route_unknown"
+    ]
+  },
+  {
+    "linkId": "idn_region",
+    "code": "domestic",
+    "show": [
+      "mark_idn_region_domestic"
+    ]
+  },
+  {
+    "linkId": "idn_region",
+    "code": "abroad",
+    "show": [
+      "mark_idn_region_abroad"
+    ]
+  },
+  {
+    "linkId": "idn_region",
+    "code": "unknown",
+    "show": [
+      "mark_idn_region_unknown"
+    ]
+  },
+  {
+    "linkId": "idn_admission",
+    "code": "none",
+    "show": [
+      "mark_idn_admission_none"
+    ]
+  },
+  {
+    "linkId": "idn_admission",
+    "code": "admitted",
+    "show": [
+      "mark_idn_admission_admitted"
+    ]
+  }
+]

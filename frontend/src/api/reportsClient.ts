@@ -1,6 +1,6 @@
 // 帳票出力(/reports/*)のクライアント。認証は /fhir と同水準
 // (ログインセッション Cookie。非 GET は CSRF トークンを付ける)。
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import type { PdfFieldPayload } from "../fhir/documentFormLayout";
 import type { LabLabelScope } from "../fhir/labSpecimenHelpers";
 import { notifyUnauthorized, withCsrfHeaders } from "./session";
@@ -210,6 +210,23 @@ export function useReportLayoutStatus(canonical: string | undefined) {
     // レイアウトの登録・差し替えは稀なので、画面を行き来するたびに照会しない。
     staleTime: 5 * 60_000,
     retry: false,
+  });
+}
+
+/**
+ * 渡した canonical のうち帳票レイアウトが登録されているもの。一覧の行ごとに PDF の有無を出すため、
+ * 回答が指す canonical の種類ぶんだけ照会する(結果は useReportLayoutStatus と共有する)。
+ */
+export function useRegisteredLayoutCanonicals(canonicals: string[]): Set<string> {
+  const distinct = [...new Set(canonicals.filter(Boolean))].sort();
+  return useQueries({
+    queries: distinct.map((canonical) => ({
+      queryKey: ["reports", "layout_status", canonical],
+      queryFn: () => fetchReportLayoutStatus(canonical),
+      staleTime: 5 * 60_000,
+      retry: false,
+    })),
+    combine: (results) => new Set(distinct.filter((_, i) => results[i]?.data?.registered)),
   });
 }
 

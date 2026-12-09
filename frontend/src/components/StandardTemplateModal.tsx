@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import type { StandardTemplateKind, StandardTemplateSummary } from "../api/adminClient";
-import { useDocumentTemplates } from "../api/adminQueries";
+import { useDocumentTemplates, useReportLayouts } from "../api/adminQueries";
 import {
   useStandardTemplates,
   useImportStandardTemplates,
-  useImportedQuestionnaireUrls,
+  useImportedQuestionnaires,
   type StandardImportOutcome,
 } from "../api/queries";
 import { ErrorBanner } from "./ErrorBanner";
@@ -20,9 +20,14 @@ function kindLabel(item: StandardTemplateSummary): string {
   return item.kind === "questionnaire" && item.report_layout ? "テンプレート・帳票" : KIND_LABELS[item.kind];
 }
 
+function standardCanonical(item: StandardTemplateSummary): string {
+  return item.version ? `${item.url ?? ""}|${item.version}` : (item.url ?? "");
+}
+
 /**
  * 標準テンプレート(backend の db/seed_data/templates)を選んで取り込む。取込済みのもの
  * (テンプレートは同じ url が上流にある、様式・Word は同じ名前の文書テンプレートがある)は選べない。
+ * ただし標準に帳票があり、上流に標準と同じ版があって帳票が未登録のテンプレートは、帳票だけを取り込める。
  */
 export function StandardTemplateModal({ kinds, onClose }: { kinds: StandardTemplateKind[]; onClose: () => void }) {
   const standard = useStandardTemplates();
@@ -31,27 +36,50 @@ export function StandardTemplateModal({ kinds, onClose }: { kinds: StandardTempl
     [standard.data, kinds],
   );
   const urls = useMemo(() => items.flatMap((item) => (item.url ? [item.url] : [])), [items]);
-  const importedUrls = useImportedQuestionnaireUrls(urls);
+  const importedQuestionnaires = useImportedQuestionnaires(urls);
   const needsDocuments = kinds.some((kind) => kind !== "questionnaire");
   const documentTemplates = useDocumentTemplates();
+  const needsLayouts = items.some((item) => item.kind === "questionnaire" && item.report_layout);
+  const reportLayouts = useReportLayouts();
   const importStandard = useImportStandardTemplates();
   const [outcomes, setOutcomes] = useState<Map<string, StandardImportOutcome>>(new Map());
   const [deselected, setDeselected] = useState<Set<string>>(new Set());
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
-  const statusReady = (urls.length === 0 || importedUrls.isSuccess) && (!needsDocuments || documentTemplates.isSuccess);
+  const statusReady =
+    (urls.length === 0 || importedQuestionnaires.isSuccess) &&
+    (!needsDocuments || documentTemplates.isSuccess) &&
+    (!needsLayouts || reportLayouts.isSuccess);
   const imported = useMemo(() => {
     const documentNames = new Set((documentTemplates.data ?? []).map((template) => template.name));
     return new Set(
       items
         .filter((item) =>
-          item.kind === "questionnaire" ? importedUrls.data?.has(item.url ?? "") : documentNames.has(item.title),
+          item.kind === "questionnaire"
+            ? importedQuestionnaires.data?.urls.has(item.url ?? "")
+            : documentNames.has(item.title),
         )
         .map((item) => item.key),
     );
-  }, [items, importedUrls.data, documentTemplates.data]);
+  }, [items, importedQuestionnaires.data, documentTemplates.data]);
+  const layoutMissing = useMemo(() => {
+    const registered = new Set((reportLayouts.data ?? []).map((layout) => layout.canonical));
+    return new Set(
+      items
+        .filter(
+          (item) =>
+            item.kind === "questionnaire" &&
+            item.report_layout &&
+            importedQuestionnaires.data?.canonicals.has(standardCanonical(item)) &&
+            !registered.has(standardCanonical(item)),
+        )
+        .map((item) => item.key),
+    );
+  }, [items, importedQuestionnaires.data, reportLayouts.data]);
 
-  const selectable = items.filter((item) => !imported.has(item.key) && !outcomes.get(item.key)?.ok);
+  const selectable = items.filter(
+    (item) => (!imported.has(item.key) || layoutMissing.has(item.key)) && !outcomes.get(item.key)?.ok,
+  );
   const selected = selectable.filter((item) => !deselected.has(item.key));
   const running = importStandard.isPending;
 
@@ -75,6 +103,7 @@ export function StandardTemplateModal({ kinds, onClose }: { kinds: StandardTempl
     importStandard.mutate(
       {
         items: selected,
+        layoutOnlyKeys: layoutMissing,
         onProgress: (done) => {
           setProgress({ done: done.length, total });
           setOutcomes((prev) => new Map([...prev, ...done.map((outcome) => [outcome.key, outcome] as const)]));
@@ -103,6 +132,7 @@ export function StandardTemplateModal({ kinds, onClose }: { kinds: StandardTempl
       );
     }
     if (!statusReady) return "";
+    if (layoutMissing.has(item.key)) return "帳票未登録";
     return imported.has(item.key) ? "取込済" : "未取込";
   }
 
@@ -110,7 +140,8 @@ export function StandardTemplateModal({ kinds, onClose }: { kinds: StandardTempl
     // 取込中は閉じない(1 件ずつ書いている途中の結果が見えなくなるため)。
     <Modal title="標準テンプレート" onClose={running ? () => undefined : onClose} className="modal--wide">
       <ErrorBanner error={standard.error} />
-      <ErrorBanner error={importedUrls.error} />
+      <ErrorBanner error={importedQuestionnaires.error} />
+      {needsLayouts && <ErrorBanner error={reportLayouts.error} />}
       <ErrorBanner error={documentTemplates.error} />
       <ErrorBanner error={importStandard.error} />
       {standard.isLoading ? (

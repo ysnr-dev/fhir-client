@@ -6,8 +6,9 @@
 | ファイル | テンプレート | name / canonical |
 |---|---|---|
 | `backend/db/seed_data/templates/idsc-notify-01.questionnaire.json` | 感染症 発生届(共通項目) | `IDSC_NOTIFY_01` / `http://fhir-client.local/Questionnaire/idsc-notify-01\|1.0.0` |
+| `backend/db/seed_data/templates/idsc-notify-01.tlf` / `idsc-notify-01.mapping.json` | 帳票(A4 縦)と □ を ■ に切り替えるマッピング定義 | `gen_idsc_notify_tlf.py` で生成 |
 
-レイアウト(`.tlf`)・マッピング定義は無し(届出様式は疾患ごとに違うため)。テンプレート一覧の「標準テンプレート」から取り込む。
+テンプレート一覧の「標準テンプレート」から取り込む(帳票も一緒に登録される。取込済みなら「帳票未登録」の行で帳票だけを取り込む)。
 カテゴリは **「検査」**(code `25675b10-0ef3-4425-83c4-c1f8c3015cca`)。
 
 ## 構成
@@ -41,3 +42,24 @@
 
 - 発生届の一覧の「届出」から開いた回答に、感染症名(腸管出血性大腸菌感染症)・類型(三類)・届出期限・診断年月日・患者・
   医療機関・医師が入ること。届出状況を「届出済」にして確定すると一覧が「届出済」になること。
+
+## 帳票
+
+紙面は届出基準の別記様式の共通の並び(宛名・前文・届出者、1〜19 欄)。疾患ごとの症状・診断方法の選択肢は持たない
+(`docs/infectious-disease-report-design.md` §4.1)。text-block の id は linkId を ItemIdMapper の規約で変えたもの(`-` → `_`)。
+
+| 様式の欄 | linkId | 出し方 |
+|---|---|---|
+| 表題 | `idn_disease` | 感染症名 + 「発生届」 |
+| (表題の下) | `idn_class` / `idn_due` / `idn_health-center` | 類型・届出期限・届出先保健所 |
+| 報告年月日・医師の氏名・病院の名称・所在地・電話番号 | `idn_notify-date` / `idn_doctor` / `idn_facility` / `idn_facility-address` / `idn_facility-phone` | |
+| 1 類型 | `idn_kind` | `mark_idn_kind_<code>`(`-` は `_`) |
+| 2〜7 | `idn_name` / `idn_sex` / `idn_birth` / `idn_age` / `idn_occupation` / `idn_address` / `idn_phone` | 性別は `mark_idn_sex_<code>` |
+| 8 当該者所在地・9 保護者氏名・10 保護者住所 | (無し) | 空欄 |
+| 11 症状・12 診断方法 | `idn_symptoms` / `idn_method` | 自由記載 |
+| 13〜17 | `idn_first-visit` / `idn_diagnosis-date` / `idn_infected` / `idn_onset` / `idn_death` | |
+| 18 ①感染原因・感染経路 | `idn_route` / `idn_source-note` | `mark_idn_route_<code>` と詳細 |
+| 18 ②感染地域 | `idn_region` / `idn_region-detail` | `mark_idn_region_<code>` と都道府県・国名 |
+| 19 その他 | `idn_admission` / `idn_admission-facility` / `idn_note` | 入院の有無・入院先・その他 |
+
+届出状況(`idn_status`)・届出方法(`idn_method-notify`)は出さない。

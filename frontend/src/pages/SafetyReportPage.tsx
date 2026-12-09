@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useFacilitySettings, useSafetyReportCandidates, useSafetyReports } from "../api/queries";
+import { questionnaireResponsePdfUrl, useRegisteredLayoutCanonicals } from "../api/reportsClient";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { PatientKana } from "../components/PatientRowCells";
 import { TruncatedNotice } from "../components/TruncatedNotice";
@@ -88,6 +89,8 @@ export function SafetyReportPage() {
       (filters.grade !== "serious" || row.response || !row.candidate || row.candidate.serious),
   );
   const doneCount = visible.filter((row) => row.state === "done").length;
+  // 帳票レイアウトが登録されたテンプレートの回答は、行から様式の PDF を開ける。
+  const pdfCanonicals = useRegisteredLayoutCanonicals(rows.flatMap((row) => row.response?.questionnaire ?? []));
   const loading = candidates.isLoading || reports.isLoading || facility.isLoading;
 
   function patientOf(id: string): fhir4.Patient | undefined {
@@ -245,6 +248,11 @@ export function SafetyReportPage() {
                         <Link className="button" to={reportHref(row, safetyReportTemplateUrl(settings, row.form))} state={returnLinkState}>
                           {row.state === "missing" ? "報告" : "開く"}
                         </Link>
+                        {row.response?.id && pdfCanonicals.has(row.response.questionnaire ?? "") && (
+                          <a className="button" href={questionnaireResponsePdfUrl(row.response.id)} target="_blank" rel="noopener">
+                            PDF
+                          </a>
+                        )}
                       </td>
                     </tr>
                   );

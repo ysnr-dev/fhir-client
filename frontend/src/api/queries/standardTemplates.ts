@@ -3,6 +3,7 @@ import {
   createDocumentTemplate,
   createFileCategory,
   createQuestionnaireCategory,
+  createReportLayout,
   fetchStandardTemplate,
   fetchStandardTemplates,
   fetchFileCategories,
@@ -16,6 +17,7 @@ import {
   QUESTIONNAIRE_CATEGORIES_KEY,
   REPORT_LAYOUTS_KEY,
 } from "../adminQueries";
+import { questionnaireCanonical } from "../../fhir/questionnaireResponseHelpers";
 import { searchAllPages } from "./core";
 import { importDocumentFormText } from "./documentForms";
 import { importQuestionnaireText } from "./patientProfile";
@@ -35,24 +37,27 @@ export function useStandardTemplates() {
 }
 
 /**
- * 標準テンプレートの url のうち、上流に版を問わず 1 つでもあるもの。施設で直した版があれば
- * 標準の版は取り込まない(同じ url の別の版が並ぶと選択肢が二重になる)。
+ * 標準テンプレートの url のうち、上流に版を問わず 1 つでもあるもの(`urls`)と、上流にある版の canonical(`canonicals`)。
+ * 施設で直した版があれば標準の版は取り込まない(同じ url の別の版が並ぶと選択肢が二重になる)。
  */
-export function useImportedQuestionnaireUrls(urls: string[]) {
+export function useImportedQuestionnaires(urls: string[]) {
   return useQuery({
     queryKey: ["Questionnaire", "search", "standard", urls],
     enabled: urls.length > 0,
     queryFn: async () => {
       const params = new URLSearchParams();
       params.set("url", urls.map((url) => url.replaceAll(",", "\\,")).join(","));
-      params.set("_elements", "url");
+      params.set("_elements", "url,version");
       const { matches } = await searchAllPages<fhir4.Questionnaire>("Questionnaire", params, {
         page: 500,
         maxPages: 4,
         strict: true,
         complete: true,
       });
-      return new Set(matches.flatMap((q) => (q.url ? [q.url] : [])));
+      return {
+        urls: new Set(matches.flatMap((q) => (q.url ? [q.url] : []))),
+        canonicals: new Set(matches.flatMap((q) => (q.url ? [questionnaireCanonical(q)] : []))),
+      };
     },
   });
 }
@@ -102,15 +107,18 @@ function errorMessage(error: unknown): string {
 /**
  * 選んだ標準テンプレートを 1 件ずつ取り込む。1 件の失敗で止めず、結果を件ごとに返す。
  * 様式と Word は無効で入れる(様式のインポートと同じ。中身を確かめてから有効にする)。
+ * `layoutOnlyKeys` のテンプレートは上流に同じ版があるので、帳票レイアウトだけをその版に登録する。
  */
 export function useImportStandardTemplates() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
       items,
+      layoutOnlyKeys,
       onProgress,
     }: {
       items: StandardTemplateSummary[];
+      layoutOnlyKeys?: Set<string>;
       onProgress?: (outcomes: StandardImportOutcome[]) => void;
     }): Promise<StandardImportOutcome[]> => {
       const [questionnaireCategories, fileCategories] = await Promise.all([
@@ -122,7 +130,17 @@ export function useImportStandardTemplates() {
         try {
           const payload = await fetchStandardTemplate(item.key);
           let message = "";
-          if (payload.kind === "questionnaire") {
+          if (payload.kind === "questionnaire" && layoutOnlyKeys?.has(item.key)) {
+            if (!payload.reportLayout) throw new Error("帳票レイアウトがありません");
+            await createReportLayout({
+              name: payload.reportLayout.name,
+              questionnaire_url: payload.questionnaire.url ?? "",
+              questionnaire_version: payload.questionnaire.version ?? "",
+              tlf: payload.reportLayout.tlf,
+              mapping: payload.reportLayout.mapping,
+            });
+            message = "帳票レイアウトを登録しました";
+          } else if (payload.kind === "questionnaire") {
             let questionnaire = payload.questionnaire;
             if (item.category) {
               const category = await ensureCategory(questionnaireCategories, item.category, createQuestionnaireCategory);

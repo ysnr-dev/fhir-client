@@ -21,10 +21,11 @@
 - 届け出ないと決めた候補の「対象外」の判定(§2.5)
 - 一覧の行からカルテの右ペインで発生届(テンプレート回答)を書き始める。病名か検査結果を紐付ける
 - 発生届の共通項目のテンプレートと、初期値変数「届出対象の感染症」(変数一覧の「傷病名」)
+- 発生届の帳票(別記様式の共通の並びの PDF、§4.1)
 
 含めないもの(§7):
 
-- 感染症サーベイランスシステム(NESID)への送信・届出様式(別記様式)の PDF、定点把握の週報・月報、病名登録時の通知
+- 感染症サーベイランスシステム(NESID)への送信、疾患別の別記様式(症状・診断方法の選択肢)、定点把握の週報・月報、病名登録時の通知
 
 ## 2. データの持ち方
 
@@ -156,6 +157,22 @@ QuestionnaireResponse 1 件 = 届出 1 件。対象の病名は回答の対象�
 - **ホームのカード**「感染症発生届」(`components/homeCards/InfectiousReportsCard.tsx`): 直近 90 日の未届出の件数と期限超過の件数
   (検査結果からの検知を含む。対象外は数えない)。医師の既定のカードに入れる。
 
+### 4.1 様式の PDF
+
+［事実］発生届は疾患ごとの別記様式(例: 別記様式 4-24)で、表題の感染症名と 11 症状・12 診断方法の選択肢は疾患で違うが、
+宛名・前文・届出者の欄と、1 類型〜19 その他の番号付きの欄の並びは共通。届出は FAX・持参のほか感染症サーベイランスシステムへの入力。
+
+- ［設計］QuestionnaireResponse の帳票(ThinReports、`docs/features/templates.md`「帳票PDF出力」)を標準テンプレート `IDSC_NOTIFY_01` に付ける
+  (`idsc-notify-01.tlf` / `.mapping.json`、生成は `docs/report-mappings/gen_idsc_notify_tlf.py`)。新しい出力経路は作らない。
+  様式テンプレート(ページ画像の上に入力)にしないのは、一覧の状態の判定が linkId で回答を読み、テンプレートを差し替えられないため。
+- ［設計］紙面は別記様式の共通の並び(A4 縦 1 枚)。表題に感染症名、1・3・18 の選択肢は □ と ■ の出し分け、11・12 はテンプレートの自由記載を
+  そのまま出す。8 当該者所在地・9・10 保護者はテンプレートに項目が無いので空欄(手書き用)。テンプレートにあって様式に無い
+  類型・届出期限・届出先保健所は表題の下、入院の有無と入院先は 19 欄に出す。届出状況・届出方法は出さない。
+- ［設計］一覧の行は、回答があり、その canonical に帳票が登録されていれば「PDF」を出す(`useRegisteredLayoutCanonicals`)。
+  カルテのカードの「PDF」は既存のまま。
+- ［設計］取込済みの施設は、標準テンプレートの取込で「帳票未登録」の行を選ぶと帳票だけを登録できる(`docs/features/templates.md`)。
+  帳票は版(`1.0.0`)に付くので、施設がテンプレートを直して版を上げたときは帳票レイアウトの画面で付け直す。
+
 ## 5. 実装したもの
 
 - `fhir/conditionTemplateHelpers.ts`: 病名と回答の突き合わせ(院内がん登録と共用)
@@ -168,6 +185,8 @@ QuestionnaireResponse 1 件 = 届出 1 件。対象の病名は回答の対象�
 - `karteUrl.ts` / `KartePage.tsx`: `open=condition-template:<Condition id>@<url>`(院内がん登録も同じ)
 - backend `FacilitySettings::SETTINGS` の `infectious_disease_report`、spec、`FacilitySettingsPage`
 - `backend/db/seed_data/templates/idsc-notify-01.questionnaire.json`(`IDSC_NOTIFY_01`)
+- 帳票: `backend/db/seed_data/templates/idsc-notify-01.tlf` / `.mapping.json`(`docs/report-mappings/gen_idsc_notify_tlf.py`)、
+  一覧の「PDF」(`api/reportsClient.ts` の `useRegisteredLayoutCanonicals`)、標準テンプレートの帳票だけの取込(`StandardTemplateModal`)
 
 ## 6. 検証(開発環境、2026-10-25)
 
@@ -190,10 +209,17 @@ QuestionnaireResponse 1 件 = 届出 1 件。対象の病名は回答の対象�
 - ホームのカードの件数(未届出 8・期限超過 3)が一覧と合うこと。
 - `tsc -b`、lint、import 循環、上流の rspec。
 
+### 6.2 様式の PDF(開発環境、2026-12-10)
+
+- 届出済の発生届(テスト太郎、腸管出血性大腸菌感染症)と記入中の発生届(テスト次郎、検査結果の行から)の PDF に、表題の感染症名・類型・期限・
+  届出者・患者・類型と性別の ■・診断方法(検査結果)・入院先が入ること。全項目を長い値で埋めた回答でも枠からはみ出さないこと。
+- 一覧の記入中・届出済の行に「PDF」が出て、`/reports/questionnaire_responses/:id/pdf` が PDF を返すこと。
+- backend rspec(standard_templates: manifest の帳票の text-block とマッピングがテンプレートの linkId に対応すること)、`tsc -b`、lint、import 循環。
+
 ## 7. 申し送り
 
-1. **感染症サーベイランスシステムへの送信・様式の PDF**: いまは画面で書いて保健所へは別途届け出る。届出様式(別記様式)は
-   疾患ごとに違うので、PDF を出すなら疾患別のテンプレートと帳票レイアウトが要る。
+1. **感染症サーベイランスシステムへの送信・疾患別の様式**: PDF は別記様式の共通の並び(§4.1)。疾患ごとの症状・診断方法の
+   選択肢を ■ で出すなら、疾患別のテンプレート(本節の 5)と帳票レイアウトが要る。8 当該者所在地・9・10 保護者の欄はテンプレートに無い。
 2. **検査結果からの検知の残り**(§2.4):
    - CRE のカルバペネマーゼ産生・遺伝子の確認は見ていない(MEPM の基準だけで候補にする)。確認試験の結果を構造化したら条件に足す。
    - 検体が通常無菌かどうか(起因菌の判定)は見ていない。保菌は「対象外」で外す運用。

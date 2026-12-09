@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useDeleteNotifiableExclusion } from "../api/queries";
+import { questionnaireResponsePdfUrl, useRegisteredLayoutCanonicals } from "../api/reportsClient";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { NotifiableExclusionModal } from "../components/NotifiableExclusionModal";
 import { PatientKana } from "../components/PatientRowCells";
@@ -70,6 +71,8 @@ export function InfectiousDiseaseReportPage() {
       (!filters.overdueOnly || isOverdueInfectiousReport(row)),
   );
   const overdueCount = visible.filter(isOverdueInfectiousReport).length;
+  // 帳票レイアウトが登録されたテンプレートの回答は、行から様式の PDF を開ける。
+  const pdfCanonicals = useRegisteredLayoutCanonicals(rows.flatMap((row) => row.response?.questionnaire ?? []));
   const excluding = excludingKey ? rows.find((row) => row.key === excludingKey) : undefined;
   const excludingPatient = excluding ? patientsById.get(excluding.patientId) : undefined;
 
@@ -253,6 +256,11 @@ export function InfectiousDiseaseReportPage() {
                           <Link className="button" to={reportHref(row, templateUrl)} state={returnLinkState}>
                             {row.state === "missing" ? "届出" : "開く"}
                           </Link>
+                        )}
+                        {row.response?.id && pdfCanonicals.has(row.response.questionnaire ?? "") && (
+                          <a className="button" href={questionnaireResponsePdfUrl(row.response.id)} target="_blank" rel="noopener">
+                            PDF
+                          </a>
                         )}
                         {row.state === "missing" && (
                           <button type="button" onClick={() => setExcludingKey(row.key)}>
