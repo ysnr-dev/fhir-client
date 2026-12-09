@@ -126,6 +126,7 @@ Observation
 ## 7. 未実装・今後
 
 1. **JANIS の提出ファイル**(SSI 部門・全入院患者部門): 提出形式を確かめていない。CSV は一覧の控え。
+   検査部門の提出ファイルは「JANIS検査部門」タブで出す(`docs/janis-lab-export-design.md`)。
 2. **手術手技分類とリスクインデックス**: JANIS の手術手技コード(COLO・CHOL など)と K コードの対応マスタが無い。
    リスクインデックス(創分類・ASA-PS・手術時間のカットオフ)は手技分類ごとのカットオフが要るので、対応マスタと同時に足す。
    ASA-PS は麻酔科術前診察の回答にある(`docs/anesthesia-preop-design.md`)。

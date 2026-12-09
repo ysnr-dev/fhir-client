@@ -89,6 +89,7 @@ export * from "./infectiousDiseaseReport";
 export * from "./ncd";
 export * from "./safetyReport";
 export * from "./haiSurveillance";
+export * from "./janisLab";
 export * from "./nursingAcuity";
 export * from "./careTeam";
 export * from "./teamRequest";

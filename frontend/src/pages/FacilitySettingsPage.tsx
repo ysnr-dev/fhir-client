@@ -140,6 +140,13 @@ import {
 } from "../fhir/earlyWarningHelpers";
 import { DEFAULT_RX_VERIFICATION, type RxVerificationSettings } from "../fhir/rxVerificationHelpers";
 import { DEFAULT_SSMIX2, ssmix2SettingsValid, type Ssmix2Settings } from "../fhir/ssmix2Helpers";
+import {
+  DEFAULT_JANIS_SETTINGS,
+  generateJanisIdKey,
+  janisFacilityCodeValid,
+  janisIdKeyValid,
+  type JanisSettings,
+} from "../fhir/janisLabHelpers";
 import { useSsmix2Status } from "../api/queries/ssmix2";
 import { formatDateTime } from "../lib/dates";
 import {
@@ -204,6 +211,7 @@ const FACILITY_SECTIONS = [
   { key: "infectious_disease_report", label: "感染症発生届" },
   { key: "ncd_registration", label: "NCD症例登録" },
   { key: "safety_report", label: "安全性情報報告" },
+  { key: "janis", label: "JANIS 検査部門" },
   { key: "anesthesia_preop", label: "麻酔科術前診察" },
   { key: "immunization", label: "予防接種" },
   { key: "lab_outsource", label: "検体検査の外注" },
@@ -533,6 +541,12 @@ export function FacilitySettingsPage() {
   const ssmix2 = ssmix2Draft ?? settings.data?.ssmix2 ?? DEFAULT_SSMIX2;
   const ssmix2Valid = ssmix2SettingsValid(ssmix2);
   const ssmix2Status = useSsmix2Status(section === "ssmix2");
+  const [janisDraft, setJanisDraft] = useState<JanisSettings | undefined>(undefined);
+  const janis = janisDraft ?? settings.data?.janis ?? DEFAULT_JANIS_SETTINGS;
+  const savedJanisKey = settings.data?.janis?.id_key ?? "";
+  const janisValid =
+    (janis.facility_code === "" || janisFacilityCodeValid(janis.facility_code)) &&
+    (janis.id_key === "" || janisIdKeyValid(janis.id_key));
 
   // Web 問診。既定の質問票(並べた順に答えてもらう)と、診療科ごとの質問票、予約の無いリンクの有効時間。
   const [intakeDraft, setIntakeDraft] = useState<IntakeSettings | undefined>(undefined);
@@ -719,7 +733,7 @@ export function FacilitySettingsPage() {
     if (!scheduleValid || !mealValid || !thresholdsValid || !medicationValid || !reminderValid) return;
     if (!prescriptionCheckValid) return;
     if (!admissionDocsValid || !acuityValid || !pressureUlcerValid || !cancerRegistryValid || !infectiousReportValid || !ncdValid || !safetyReportValid || !anesthesiaPreopValid || !immunizationValid) return;
-    if (!reviewValid || !receiptCodesOk || !coefficientsValid || !intakeValid || !ssmix2Valid) return;
+    if (!reviewValid || !receiptCodesOk || !coefficientsValid || !intakeValid || !ssmix2Valid || !janisValid) return;
     if (dialysisShiftsMessage || dialysisLabItemsMessage) return;
     update.mutate({
       self_organization_id: value,
@@ -757,6 +771,7 @@ export function FacilitySettingsPage() {
       dialysis_lab_items: { items: dialysisLabItems.map((item) => ({ ...item, label: item.label.trim() })) },
       intake,
       ssmix2,
+      janis,
       karte_card_order: { ...cardOrder, kinds: cardKinds },
     });
   }
@@ -1895,6 +1910,36 @@ export function FacilitySettingsPage() {
                   onChange={(e) => setPrescriptionPrintDraft({ ...prescriptionPrint, external_qr: e.target.checked })}
                 />
                 院外処方箋にQRコードを印字する
+              </label>
+            </div>
+          )}
+
+          {section === "janis" && (
+            <div className="facility-settings__schedule-body">
+              <label>
+                医療機関コード
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={5}
+                  value={janis.facility_code}
+                  onChange={(e) => setJanisDraft({ ...janis, facility_code: e.target.value.replace(/\D/g, "") })}
+                  aria-invalid={janis.facility_code !== "" && !janisFacilityCodeValid(janis.facility_code)}
+                />
+              </label>
+              <label>
+                <span>
+                  患者 ID の鍵
+                  <HelpTip text="院内の患者 ID を JANIS に出す ID へ置き換える鍵です。変えると、それまでに提出した患者と別の患者として数えられます。" />
+                </span>
+                <span className="facility-settings__times">
+                  <input type="text" className="facility-settings__path" value={janis.id_key} readOnly aria-label="患者 ID の鍵" />
+                  {!savedJanisKey && (
+                    <button type="button" onClick={() => setJanisDraft({ ...janis, id_key: generateJanisIdKey() })}>
+                      生成
+                    </button>
+                  )}
+                </span>
               </label>
             </div>
           )}

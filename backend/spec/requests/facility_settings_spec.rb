@@ -956,6 +956,30 @@ RSpec.describe "FacilitySettings", type: :request do
     end
   end
 
+  describe "PATCH /facility_settings (janis)" do
+    it "医療機関コードと患者 ID の鍵を保存し、既定は未設定" do
+      with_admin_token(nil) { get "/facility_settings" }
+      expect(JSON.parse(response.body)["janis"]).to eq("facility_code" => "", "id_key" => "")
+
+      key = "0123456789abcdef" * 4
+      with_admin_token(nil) do
+        patch "/facility_settings", params: { janis: { facility_code: "13001", id_key: key } }, as: :json
+      end
+      expect(response).to have_http_status(:ok)
+      expect(JSON.parse(response.body)["janis"]).to eq("facility_code" => "13001", "id_key" => key)
+    end
+
+    it "桁の違う医療機関コードと 16 進でない鍵は弾く" do
+      with_admin_token(nil) do
+        patch "/facility_settings", params: { janis: { facility_code: "1300", id_key: "" } }, as: :json
+        expect(response).to have_http_status(:unprocessable_content)
+
+        patch "/facility_settings", params: { janis: { facility_code: "", id_key: "x" * 64 } }, as: :json
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+    end
+  end
+
   # 設定は settings(jsonb)1 列にまとめて入るので、1 項目の保存が他の項目を
   # 消していないことを見る。
   describe "PATCH /facility_settings (渡した項目だけ差し替える)" do

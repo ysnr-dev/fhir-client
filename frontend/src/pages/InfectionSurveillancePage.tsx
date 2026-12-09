@@ -10,6 +10,7 @@ import {
 import { ErrorBanner } from "../components/ErrorBanner";
 import { HelpTip } from "../components/HelpTip";
 import { HaiJudgmentModal } from "../components/HaiJudgmentModal";
+import { JanisLabExportTab } from "../components/JanisLabExportTab";
 import { PatientKana } from "../components/PatientRowCells";
 import { StatCell, StatSection, StatSections, StatTile, StatTiles } from "../components/StatSummary";
 import { TruncatedNotice } from "../components/TruncatedNotice";
@@ -54,19 +55,21 @@ import { useReturnLinkState } from "../returnTo";
 // 「SSI判定」は手術の実施記録を手術日の期間で並べ、術後の培養陽性を手がかりに感染の有無を判定する。
 // 「SSI発生率」は同じ期間の手術を創分類・依頼科でまとめる。「デバイス関連感染」は病棟 × 月の留置を
 // 判定し、デバイス日数を分母に感染率を出す。判定はタブの中のモーダルで書く(カルテへは移らない)。
+// 「JANIS検査部門」は提出月の細菌検査結果を JANIS 検査部門の提出ファイルにする。
 
-type Tab = "ssi" | "ssi-rate" | "device";
+type Tab = "ssi" | "ssi-rate" | "device" | "janis";
 
 const TABS: [Tab, string][] = [
   ["ssi", "SSI判定"],
   ["ssi-rate", "SSI発生率"],
   ["device", "デバイス関連感染"],
+  ["janis", "JANIS検査部門"],
 ];
 
 export function InfectionSurveillancePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const tab: Tab = tabParam === "ssi-rate" || tabParam === "device" ? tabParam : "ssi";
+  const tab: Tab = tabParam === "ssi-rate" || tabParam === "device" || tabParam === "janis" ? tabParam : "ssi";
 
   useEffect(() => {
     document.body.classList.add("page-wide");
@@ -103,7 +106,9 @@ export function InfectionSurveillancePage() {
         ))}
       </div>
 
-      {tab === "device" ? (
+      {tab === "janis" ? (
+        <JanisLabExportTab searchParams={searchParams} setParams={setParams} />
+      ) : tab === "device" ? (
         <DeviceTab searchParams={searchParams} setParams={setParams} />
       ) : (
         <SsiTab rate={tab === "ssi-rate"} searchParams={searchParams} setParams={setParams} />

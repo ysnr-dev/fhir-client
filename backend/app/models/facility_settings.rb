@@ -373,6 +373,12 @@ class FacilitySettings < ApplicationRecord
   SSMIX2_FACILITY_ID = { pattern: /\A(\d{10})?\z/, label: "医療施設 ID(10 桁、空可)" }.freeze
   SSMIX2_ROOT_PATH = { pattern: /\A[^\r\n]{0,500}\z/, label: "出力先のパス" }.freeze
   SSMIX2_APPLICATION = { pattern: /\A[ -~]{1,40}\z/, label: "送信アプリケーション名(半角英数 40 文字以内)" }.freeze
+  # JANIS 検査部門の提出ファイル(docs/janis-lab-export-design.md)。facility_code は JANIS が割り当てた
+  # 医療機関コード 5 桁、id_key は患者 ID を JANIS 用の ID に置き換える鍵(64 桁の 16 進。画面で作る)。
+  # 鍵を変えると同じ患者が JANIS で別人として数えられるので、一度決めたら変えない。
+  DEFAULT_JANIS = { "facility_code" => "", "id_key" => "" }.freeze
+  JANIS_FACILITY_CODE = { pattern: /\A(\d{5})?\z/, label: "医療機関コード(5 桁、空可)" }.freeze
+  JANIS_ID_KEY = { pattern: /\A([0-9a-f]{32,64})?\z/, label: "患者 ID の鍵(16 進 32〜64 桁、空可)" }.freeze
   # 透析室の 1 日の区切り(シフト)。ベッドの枠・オーダーの曜日 × シフト・ボードの列に使う。
   # 消したシフトが既定値から戻らないよう、map ではなく並びで持つ。長さの違うシフトを作れるよう
   # 枠表の SlotPattern には置かない(docs/dialysis-order-design.md §3.2)。
@@ -622,6 +628,10 @@ class FacilitySettings < ApplicationRecord
     "lab_outsource" => {
       default: DEFAULT_LAB_OUTSOURCE,
       shape: { fields: { "default_organization_id" => FHIR_ID_OR_BLANK } }
+    },
+    "janis" => {
+      default: DEFAULT_JANIS,
+      shape: { fields: { "facility_code" => JANIS_FACILITY_CODE, "id_key" => JANIS_ID_KEY } }
     },
     "ssmix2" => {
       default: DEFAULT_SSMIX2,

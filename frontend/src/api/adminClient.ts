@@ -41,6 +41,7 @@ import type { DialysisShiftSettings } from "../fhir/dialysisShiftHelpers";
 import type { DialysisLabItemSettings } from "../fhir/dialysisPatientListHelpers";
 import type { EarlyWarningSettings } from "../fhir/earlyWarningHelpers";
 import type { Ssmix2Settings } from "../fhir/ssmix2Helpers";
+import type { JanisSettings } from "../fhir/janisLabHelpers";
 import type { RxVerificationSettings } from "../fhir/rxVerificationHelpers";
 import type { InjectionVerificationSettings } from "../fhir/injectionVerificationHelpers";
 import type { TransfusionSettings } from "../fhir/transfusionAdvisoryHelpers";
@@ -145,6 +146,8 @@ export interface FacilitySettings {
   lab_outsource: LabOutsourceSettings;
   /** SS-MIX2 標準化ストレージへの出力(有無・出力先・医療施設 ID)。 */
   ssmix2: Ssmix2Settings;
+  /** JANIS 検査部門の提出ファイル(医療機関コード・患者 ID の鍵)。 */
+  janis: JanisSettings;
 }
 
 export type FacilitySettingsPayload = Partial<{
@@ -185,6 +188,7 @@ export type FacilitySettingsPayload = Partial<{
   dialysis_lab_items: DialysisLabItemSettings;
   lab_outsource: LabOutsourceSettings;
   ssmix2: Ssmix2Settings;
+  janis: JanisSettings;
 }>;
 
 export interface ConnectionTestResult {
