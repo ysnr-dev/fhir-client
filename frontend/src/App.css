@@ -28069,6 +28069,119 @@ body.page-home .app__main {
   min-height: var(--control-height);
 }
 
+/* インシデント報告。報告と確認のモーダルは本文の欄が多いので広めにとる。 */
+.modal.incident-modal {
+  width: min(880px, 94vw);
+}
+
+.incident-form .lab-order-item__fields label.incident-form__wide,
+.incident-form.lab-order-item__fields label.incident-form__wide {
+  flex-basis: 100%;
+}
+
+.incident-form textarea {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 8px;
+  resize: vertical;
+}
+
+.incident-form__patient {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.incident-form .lab-order-item__fields input.incident-form__number {
+  width: 8em;
+}
+
+.incident-form__patient-missing {
+  color: var(--danger);
+}
+
+/* 発生要因のチェックは列をそろえて並べる(文字数が違うので折り返しだと頭がずれる)。 */
+.incident-form__factors {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11em, 1fr));
+  gap: 6px 12px;
+  margin: 0;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.incident-form__factors legend {
+  padding: 0 4px;
+}
+
+.incident-form .lab-order-item__fields .incident-form__factors label {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.incident-form__factors input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+}
+
+/* 確認のモーダルの上半分(報告の本文。読むだけ)。 */
+.incident-review__facts {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.incident-review__facts > div {
+  display: grid;
+  grid-template-columns: 7em 1fr;
+  gap: 8px;
+}
+
+.incident-review__facts dt {
+  font-size: 13px;
+}
+
+.incident-review__facts dd {
+  margin: 0;
+  color: var(--text-h);
+  white-space: pre-wrap;
+}
+
+/* 一覧の事例の内容。長い本文は 2 行で切る(全文は確認のモーダルで読む)。 */
+.incident__summary {
+  max-width: 36em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+
+.incident__level--accident {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.incident__status--submitted {
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.incident__footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 /* ---- DPC 様式1(カルテ右ペイン) ---- */
 
 /* 対象の入院の選択と、その下のフォーム(入院日などの帯)のあいだを空ける。 */

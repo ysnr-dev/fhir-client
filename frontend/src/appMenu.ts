@@ -199,6 +199,10 @@ export const APP_MENU: AppMenuEntry[] = [
       { label: "NCD症例登録", to: "/ncd-registrations" },
       // 医薬品の副作用の報告(PMDA への医薬品安全性情報報告書)の候補と報告の状況(docs/safety-report-design.md)。
       { label: "安全性情報報告", to: "/safety-reports" },
+      // インシデントの発生登録(docs/incident-report-design.md)。書くのは全職員。
+      { label: "インシデント報告", to: "/incident-reports" },
+      // インシデント報告の確認・集計と、医療事故情報収集等事業への報告。見るのは医療安全管理者。
+      { label: "インシデント集計", to: "/incident-review" },
     ],
   },
   {

@@ -32,6 +32,7 @@ export * from "./insulinScaleSet";
 export * from "./mealPattern";
 export * from "./nursingCare";
 export * from "./bulletin";
+export * from "./incident";
 export * from "./nursing";
 export * from "./orderSet";
 export * from "./chart";

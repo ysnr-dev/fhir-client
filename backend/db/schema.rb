@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_100001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -293,6 +293,39 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_100001) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["practitioner_id"], name: "index_home_layouts_on_practitioner_id", unique: true
+  end
+
+  create_table "incident_reports", force: :cascade do |t|
+    t.date "occurred_on", null: false
+    t.string "occurred_time"
+    t.string "category", null: false
+    t.string "subcategory"
+    t.string "level", null: false
+    t.string "potential_severity"
+    t.string "patient_id"
+    t.string "unit_ref"
+    t.string "unit_name"
+    t.string "place"
+    t.text "summary", null: false
+    t.text "response", default: "", null: false
+    t.text "background", default: "", null: false
+    t.jsonb "factors", default: [], null: false
+    t.text "prevention", default: "", null: false
+    t.string "reporter_id"
+    t.string "reporter_name"
+    t.string "reporter_occupation"
+    t.string "status", default: "submitted", null: false
+    t.text "review_note", default: "", null: false
+    t.string "reviewed_by_id"
+    t.string "reviewed_by_name"
+    t.datetime "reviewed_at"
+    t.string "external_report", default: "none", null: false
+    t.date "external_reported_on"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["occurred_on"], name: "index_incident_reports_on_occurred_on"
+    t.index ["patient_id"], name: "index_incident_reports_on_patient_id"
+    t.index ["reporter_id"], name: "index_incident_reports_on_reporter_id"
   end
 
   create_table "intake_links", force: :cascade do |t|

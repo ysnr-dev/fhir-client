@@ -576,6 +576,11 @@ Rails.application.routes.draw do
     resources :patient_folder_members, only: %i[index create update destroy]
     # 掲示板(院内のお知らせ)。ホームのカードと掲示板の画面が読む。
     resources :bulletin_posts, only: %i[index show create update destroy]
+    # インシデント報告(docs/incident-report-design.md)。review は医療安全管理者の確認、stats は集計の材料。
+    resources :incident_reports, only: %i[index show create update destroy] do
+      get :stats, on: :collection
+      patch :review, on: :member
+    end
     # ホームのカードの並び。ログイン中の医療従事者につき 1 つ(docs/features/home.md)。
     resource :home_layout, only: %i[show update destroy]
     # カルテ右ペインの頻用メニュー。ログイン中の医療従事者につき 1 つ(docs/features/karte.md)。
