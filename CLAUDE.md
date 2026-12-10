@@ -109,7 +109,7 @@ docker compose exec frontend node scripts/import-cycles.cjs src/api/queries
   `lab-worklist stat-table` の集計表。数は `StatCell` で右寄せ・0 は薄い「-」、合計は tfoot、計算式は見出しの `HelpTip`)。
 - 通知は Task に統一。種別を足すときはレジストリに 1 要素足す。
 - 部門オーダーの種別を足すときは `fhir/orderKinds.ts` に 1 行足し、型エラーになった対応表
-  (`components/orderKindRegistry.tsx`・`KarteCardModals.tsx`・`KarteRightPane.tsx`・`fhir/orderTransferLines.ts`)を埋める。
+  (`components/orderKindRegistry.tsx`・`KarteCardModals.tsx`・`KarteRightPane.tsx`・`KarteCategoryList.tsx`・`fhir/orderTransferLines.ts`)を埋める。
   種別ごとの if を並べない。
 - fabric.js v7 は originX/originY の既定が center。生成時に left/top と origin を明示する。
 

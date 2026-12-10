@@ -373,6 +373,76 @@ export function useKarteQuestionnaireResponsesInfinite(
   });
 }
 
+// 1 回の検索で渡すテンプレート url の数(url をカンマで並べるので URL の長さで区切る)。
+const TEMPLATE_URL_CHUNK = 40;
+
+/**
+ * 患者に回答があるテンプレート(左ペインの種別)。タイムラインと同じ条件の回答から
+ * テンプレートの url を集め、テンプレート本体を引く。版の違いは 1 つにまとめ、
+ * 公開中の版(無ければ最後に更新した版)の名前とカテゴリを使う。使われなくなった
+ * テンプレートも回答があれば並ぶ。
+ */
+export function useKarteTemplatesInUse(
+  patientId: string | undefined,
+  problemIds: KarteProblemFilter,
+  scope: KarteScope,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: [
+      "QuestionnaireResponse",
+      "search",
+      "karte-templates",
+      patientId,
+      problemQueryKey(problemIds),
+      scopeQueryKey(scope),
+    ],
+    queryFn: async ({ signal }) => {
+      const params = karteResponseParams(patientId);
+      if (problemIds?.length) params.set("problem", problemSearchValue(problemIds));
+      if (!setScope(params, scope, "response")) return [];
+      params.set("_elements", "questionnaire");
+      const { matches } = await searchAllPages<fhir4.QuestionnaireResponse>("QuestionnaireResponse", params, {
+        page: 500,
+        maxPages: 20,
+        complete: true,
+        signal,
+      });
+      const urls = [
+        ...new Set(matches.map((response) => (response.questionnaire ?? "").split("|")[0]).filter(Boolean)),
+      ];
+
+      const byUrl = new Map<string, fhir4.Questionnaire>();
+      for (let start = 0; start < urls.length; start += TEMPLATE_URL_CHUNK) {
+        const templateParams = new URLSearchParams();
+        templateParams.set("url", urls.slice(start, start + TEMPLATE_URL_CHUNK).join(","));
+        templateParams.set("_elements", "url,title,name,status,extension");
+        templateParams.set("_sort", "-_lastUpdated");
+        const { matches: templates } = await searchAllPages<fhir4.Questionnaire>("Questionnaire", templateParams, {
+          page: 500,
+          maxPages: 2,
+          complete: true,
+          strict: true,
+          signal,
+        });
+        for (const template of templates) {
+          const url = template.url ?? "";
+          const current = byUrl.get(url);
+          if (!current || (current.status !== "active" && template.status === "active")) {
+            byUrl.set(url, template);
+          }
+        }
+      }
+      return [...byUrl.values()].sort((a, b) => templateTitle(a).localeCompare(templateTitle(b), "ja"));
+    },
+    enabled: enabled && Boolean(patientId) && problemIds !== undefined && scope !== undefined,
+  });
+}
+
+function templateTitle(questionnaire: fhir4.Questionnaire): string {
+  return questionnaire.title ?? questionnaire.name ?? questionnaire.url ?? "";
+}
+
 export function useKarteVitalsInfinite(
   patientId: string | undefined,
   problemIds: KarteProblemFilter,

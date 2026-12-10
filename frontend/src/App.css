@@ -9465,18 +9465,37 @@ body.karte-wide {
   padding: 0;
 }
 
-.karte-catlist__row {
+/* 区分(記録・検査など)の見出し。押すと区分を畳む。 */
+.karte-daylist .karte-catlist__heading {
   display: flex;
   align-items: center;
+  gap: 2px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 3px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-h);
 }
 
-.karte-daylist .karte-catlist__toggle {
-  padding: 0 2px;
-  border: none;
-  background: transparent;
-  color: var(--text);
-  font-size: 11px;
-  line-height: 1;
+.karte-daylist .karte-catlist__heading--selected {
+  color: var(--accent);
+}
+
+.karte-catlist__caret {
+  width: 12px;
+  flex: none;
+  font-size: 10px;
+}
+
+.karte-catlist .karte-catlist__items {
+  padding-left: 8px;
+}
+
+/* テンプレートの「読み込み中...」と、回答が無いときの「-」。 */
+.karte-catlist__note {
+  padding: 2px 6px;
+  font-size: 12px;
 }
 
 /* 名前の長いテンプレートでペインが横スクロールしないよう省略する(全体は title に出る)。 */
@@ -9510,10 +9529,6 @@ body.karte-wide {
 .karte-daylist .karte-catlist__item--template {
   padding-left: 12px;
   font-size: 12px;
-}
-
-.karte-catlist__templates {
-  padding-left: 14px;
 }
 
 .karte-catlist__group {

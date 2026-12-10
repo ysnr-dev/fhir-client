@@ -28,6 +28,7 @@ const RESOLVED_PROBLEMS_STORAGE_KEY = "fhir-client.karte.resolvedProblemsVisible
 const PROBLEM_MODE_STORAGE_KEY = "fhir-client.karte.problemMode";
 const SIDE_PANE_MODE_STORAGE_KEY = "fhir-client.karte.sidePaneMode";
 const SCOPE_FILTER_STORAGE_KEY = "fhir-client.karte.scopeFilter";
+const CATEGORY_SECTIONS_CLOSED_STORAGE_KEY = "fhir-client.karte.categorySectionsClosed";
 const CLINICAL_DASHBOARD_STORAGE_KEY = "fhir-client.karte.clinicalDashboardId";
 const TODAY_PANE_STORAGE_KEY = "fhir-client.karte.todayPaneVisible";
 const TODAY_RATIO_STORAGE_KEY = "fhir-client.karte.todayPaneRatio";
@@ -229,6 +230,24 @@ export function readScopeFilter(): KarteScopeFilter {
 export function storeScopeFilter(scope: KarteScopeFilter) {
   try {
     localStorage.setItem(SCOPE_FILTER_STORAGE_KEY, scope);
+  } catch {
+    // 保存できなくてもその場の表示は切り替える。
+  }
+}
+
+// 左ペインの種別の区分(記録・検査など)のうち畳んでいるもの。既定はすべて開く。
+export function readClosedCategorySections(): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(CATEGORY_SECTIONS_CLOSED_STORAGE_KEY) ?? "[]");
+    return Array.isArray(value) ? value.filter((key): key is string => typeof key === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function storeClosedCategorySections(keys: string[]) {
+  try {
+    localStorage.setItem(CATEGORY_SECTIONS_CLOSED_STORAGE_KEY, JSON.stringify(keys));
   } catch {
     // 保存できなくてもその場の表示は切り替える。
   }

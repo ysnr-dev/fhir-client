@@ -1,4 +1,4 @@
-import { KarteCategoryList } from "./KarteCategoryList";
+import { KarteCategoryList, type KarteCategoryTemplates } from "./KarteCategoryList";
 import { KarteDayList } from "./KarteDayList";
 import { RowMenu } from "./RowMenu";
 import type { KarteCardFilter, KarteDayEntry, KarteScopeFilter } from "../fhir/karteTimeline";
@@ -24,6 +24,8 @@ interface KarteSidePaneProps {
   onModeChange: (mode: KarteSidePaneMode) => void;
   filter: KarteCardFilter | null;
   onFilterChange: (filter: KarteCardFilter | null) => void;
+  /** 種別に並べるテンプレート(この患者に回答があるもの)。 */
+  templates: KarteCategoryTemplates;
   /** 診療科・記録者での絞り込み。診療日・種別のどちらを出していても効く。 */
   scope: KarteScopeFilter;
   onScopeChange: (scope: KarteScopeFilter) => void;
@@ -55,6 +57,7 @@ export function KarteSidePane({
   onModeChange,
   filter,
   onFilterChange,
+  templates,
   scope,
   onScopeChange,
   visible,
@@ -114,7 +117,7 @@ export function KarteSidePane({
           importantDays={importantDays}
         />
       ) : (
-        <KarteCategoryList filter={filter} onSelect={onFilterChange} />
+        <KarteCategoryList filter={filter} onSelect={onFilterChange} templates={templates} />
       )}
     </nav>
   );

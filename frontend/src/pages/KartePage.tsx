@@ -13,6 +13,7 @@ import { documentDraftOfResponse, documentIdOfResponse } from "../fhir/documentF
 import {
   useKarteConditions,
   useKarteDayIndex,
+  useKarteTemplatesInUse,
   usePatient,
   useOutpatientOrders,
   usePatientTodayOutpatient,
@@ -627,6 +628,13 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
   // 絞り込み中は必ず種別を表示する。URL(?card=...)で開いたときも、なぜ絞り込まれて
   // いるのかがペインを見れば分かる。
   const effectiveSidePaneMode: KarteSidePaneMode = cardFilter ? "categories" : sidePaneMode;
+  // 左ペインの種別に並べるテンプレート。タイムラインと同じ絞り込みで、種別を出しているときだけ読む。
+  const templatesInUse = useKarteTemplatesInUse(
+    patientId,
+    timelineProblemIds,
+    timelineScope,
+    dayListVisible && effectiveSidePaneMode === "categories",
+  );
 
   // 絞り込みの解除。選択そのものも落とす(帯のチップだけ選ばれたまま残ると、
   // 何も起きていないのに選択中に見える)。
@@ -1094,6 +1102,11 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
         onModeChange={selectSidePaneMode}
         filter={cardFilter}
         onFilterChange={selectCardFilter}
+        templates={{
+          questionnaires: templatesInUse.data ?? [],
+          isPending: templatesInUse.isPending,
+          isError: templatesInUse.isError,
+        }}
         scope={scopeFilter}
         onScopeChange={selectScopeFilter}
         visible={dayListVisible}
