@@ -11,6 +11,9 @@ export interface JfagyAllergenFilters {
   mainOnly?: boolean;
 }
 
+// アレルゲン選択は結果を木で並べるので、ページの区切りで枝が切れにくいよう 1 ページを API の上限まで取る。
+const JFAGY_ALLERGEN_TREE_PER = 100;
+
 export function useJfagyAllergenSearch(
   name: string,
   filters: JfagyAllergenFilters,
@@ -26,7 +29,7 @@ export function useJfagyAllergenSearch(
         code_prefix: filters.codePrefix || undefined,
         main_only: filters.mainOnly || undefined,
         page,
-        per: MASTER_SEARCH_PER,
+        per: JFAGY_ALLERGEN_TREE_PER,
       }),
     placeholderData: keepPreviousData,
     enabled,
@@ -42,11 +45,21 @@ export function useJfagyDrugSearch(name: string, page: number, enabled: boolean)
   });
 }
 
-// 分類プルダウン用。レベル2(食品の群・非食品の群)を表示順のまま全件取得する。
+// 分類の木の群。レベル2(食品の群・非食品の群)を表示順のまま全件取得する。
 export function useJfagyAllergenGroups(enabled: boolean) {
   return useQuery({
     queryKey: ["master", "jfagy_allergens", "groups"],
     queryFn: () => searchJfagyAllergens({ level: "2", per: 100 }),
+    staleTime: Infinity,
+    enabled,
+  });
+}
+
+// 分類の木で群を開いたときの種類。群(先頭4桁)の配下のレベル3を表示順のまま取得する。
+export function useJfagyAllergenKinds(groupPrefix: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["master", "jfagy_allergens", "kinds", groupPrefix],
+    queryFn: () => searchJfagyAllergens({ code_prefix: groupPrefix, level: "3", per: 100 }),
     staleTime: Infinity,
     enabled,
   });

@@ -57,5 +57,20 @@ RSpec.describe "Master::JfagyAllergens", type: :request do
     it "main_only で主要品目(MAINFLAG=1)のみに絞る" do
       expect(names_for(main_only: "1")).to contain_exactly("食品", "小麦")
     end
+
+    it "各行に祖先を上位から順に path として返す" do
+      Master::JfagyAllergen.create!(jfagy_code: "J9FA00000000", name: "農産食品", level: "2")
+      Master::JfagyAllergen.create!(jfagy_code: "J9FA21000000", name: "豆類", level: "3")
+      Master::JfagyAllergen.create!(jfagy_code: "J9FA21110000", name: "大豆", level: "4")
+      Master::JfagyAllergen.create!(jfagy_code: "J9FA21110012", name: "豆腐", level: "6")
+
+      get "/master/jfagy_allergens", params: { code_prefix: "J9FA" }
+      paths = JSON.parse(response.body)["items"].to_h { |i| [i["name"], i["path"].map { |a| a["name"] }] }
+
+      expect(paths["豆腐"]).to eq(%w[農産食品 豆類 大豆])
+      expect(paths["大豆"]).to eq(%w[農産食品 豆類])
+      expect(paths["農産食品"]).to eq([])
+      expect(paths["小麦"]).to eq(%w[農産食品])
+    end
   end
 end

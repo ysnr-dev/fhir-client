@@ -11,6 +11,8 @@ export interface JfagyAllergen {
   // 1:主要品目(選択肢として代表的に提示される項目)
   main_flag: string | null;
   guideline: string | null;
+  // 祖先(上位から順)。検索結果にだけ付く。
+  path?: JfagyAllergen[];
 }
 
 export async function searchJfagyAllergens(params: {

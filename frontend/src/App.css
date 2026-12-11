@@ -2866,11 +2866,173 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   margin-top: 10px;
 }
 
-/* 主要品目マーク(★) */
-.master-search__badge {
-  margin-left: 4px;
-  font-size: 12px;
+/* アレルゲン選択: 左に分類の木(領域 › 群 › 種類)、右に選んだ範囲の品目を字下げの木で並べる */
+.modal--allergen {
+  width: min(1040px, 96vw);
+}
+
+.allergen-browser {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 12px;
+}
+
+/* 右の列。品目の一覧の下にページ送りを置く。 */
+.allergen-browser__list {
+  min-width: 0;
+}
+
+/* 左の分類の木は右の列(一覧とページ送り)の下端まで伸ばす。height: 0 で木の中身が
+   行の高さを押し広げないようにし、min-height で行いっぱいに広げる。 */
+.allergen-browser__tree {
+  box-sizing: border-box;
+  height: 0;
+  min-height: 100%;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 0;
+}
+
+.allergen-browser__tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.allergen-browser__tree ul ul {
+  padding-left: 12px;
+}
+
+/* 開閉の三角の幅だけ種類を字下げして、群の名前と頭をそろえる。 */
+.allergen-browser__tree ul.allergen-browser__kinds {
+  padding-left: 20px;
+}
+
+.allergen-browser__group {
+  display: flex;
+  align-items: center;
+}
+
+/* 木の行はボタンだが、枠なしの一覧行として見せる(グローバルの button を上書き)。 */
+.allergen-browser__tree button {
+  height: auto;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-h);
+  font-size: 13px;
+  text-align: left;
+}
+
+.allergen-browser__node {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.allergen-browser__tree .allergen-browser__toggle {
+  flex: none;
+  width: 20px;
+  padding: 4px 0;
+  text-align: center;
+  font-size: 9px;
+  color: var(--text);
+}
+
+.allergen-browser__tree button:hover {
+  background: var(--accent-bg);
+}
+
+.allergen-browser__tree button.is-selected {
+  background: var(--accent-bg);
   color: var(--accent);
+  font-weight: 600;
+}
+
+.allergen-browser__loading {
+  margin: 0;
+  padding: 4px 8px 4px 28px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.allergen-browser .allergen-browser__items {
+  height: 400px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+/* 行頭の罫線を行の上端から下端までつなぐため、セルの上下の余白は中の行で取る。
+   行の区切り線は罫線とまぎれるので引かない。 */
+.master-search__table td.allergen-browser__cell {
+  padding-top: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+  color: var(--text-h);
+}
+
+.allergen-browser__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+}
+
+/* 罫線(│ ├ └)。1桁ぶんの幅の中央に縦線、├ と └ は右へ横線を引く。 */
+.allergen-browser__guide {
+  --guide-color: var(--text);
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  width: 22px;
+  /* gap ぶん詰めて、罫線の横線を名前の手前まで届かせる。 */
+  margin-right: -6px;
+}
+
+.allergen-browser__guide::before,
+.allergen-browser__guide::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+}
+
+.allergen-browser__guide--pipe::before,
+.allergen-browser__guide--tee::before {
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--guide-color);
+}
+
+.allergen-browser__guide--elbow::before {
+  top: 0;
+  height: 50%;
+  border-left: 1px solid var(--guide-color);
+}
+
+.allergen-browser__guide--tee::after,
+.allergen-browser__guide--elbow::after {
+  top: 50%;
+  right: 4px;
+  border-top: 1px solid var(--guide-color);
+}
+
+.allergen-browser__name {
+  padding: 6px 0;
+}
+
+/* 配下を持つ行(と範囲の一番上の行)は太字にして、木の枝分かれを読みやすくする。 */
+.allergen-browser__name--parent {
+  font-weight: 600;
+}
+
+/* 検索結果には無いが、配下の位置を示すために補った上位の行 */
+.master-search__table .allergen-browser__heading td.allergen-browser__cell {
+  color: var(--text);
 }
 
 /* 検査項目選択モーダル: 上段に段階的絞り込みの3リスト、下段に結果一覧を収める */
