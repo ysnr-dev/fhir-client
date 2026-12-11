@@ -232,3 +232,5 @@ docker compose exec backend bin/rails "master_oral_exam_codes:csv[tmp/master-dat
 
 - CSV から HL7(SS-MIX2)への変換。
 - 歯科健診等補足項目(HK、健診票ごとの 1,700 項目)、歯科人間ドック検査表(TH)、傷病名部位(HS)、画像情報(IM)。
+
+歯科全体の不足機能(歯の部位付きの病名・処置・歯周組織検査など)は `../dental-backlog.md` にまとめています。

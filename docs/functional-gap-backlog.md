@@ -223,7 +223,7 @@
   - ［当たり］通知レジストリに `manual-message`(宛先は職種・病棟 → 医療従事者に展開)。患者メモは `Composition`(type ローカル `patient-memo`)+ category、タイムラインに出さず患者帯のアイコンから。付箋(記録単位のメモ)も同じ器。
 - **成長曲線**(拡張、中・小児科): 成長曲線マスタ(性別 × 月齢 × パーセンタイル)を backend に、`PatientBodySection` にグラフ。
 - **産科(プレグノグラム・正常新生児マップ・分娩台帳)**(新規、中・産科のみ): 妊娠を `Condition` / `EpisodeOfCare`、健診テンプレート + Observation 生成 + チャートの横軸を「妊娠週数」に。新生児は `Patient.link(seealso)` で母子、`Encounter.partOf`、マップのカードに「新生児 n」。分娩は `Procedure` + テンプレート、台帳はデータ抽出のプリセット。
-- **歯科(歯式入力・歯科病名処置・歯周チャート・衛生実地指導・ユニット枠)**(拡張、中・歯科のみ): `Condition.bodySite` / `Procedure.bodySite` に FDI 歯番、歯式部品(SVG 32 歯 + 乳歯)を病名・処置・テンプレートの項目型として共通化、歯周は歯ごとの `Observation`(component)から `PERIO_SUM_01` へ自動集計、ユニット枠は `Appointment.participant` に Practitioner と Location。算定チェックは日レセ側。
+- **歯科(歯式入力・歯科病名処置・歯周チャート・衛生実地指導・ユニット枠)**(拡張、中・歯科のみ): `docs/dental-backlog.md` に分けた(口腔診査情報・歯の部位の表記と選択の部品は対応済み)。
 - **移植採取オーダ**(新規、低): 手術オーダーの派生で足りる。
 
 ### 2.8 オーダーの拡張
