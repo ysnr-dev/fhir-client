@@ -32382,8 +32382,10 @@ input.nursing-picker__search {
   color: var(--text-h);
 }
 
+/* 右・正中・左の 3 列。正中の列は幅 0 の縦線。 */
 .tooth-notation {
   display: inline-grid;
+  grid-template-columns: auto auto auto;
   vertical-align: middle;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
@@ -32396,8 +32398,38 @@ input.nursing-picker__search {
   border: 0 solid currentColor;
 }
 
+.tooth-notation__cell:empty {
+  padding: 0;
+}
+
 .tooth-notation__cell--right {
   justify-content: flex-end;
+}
+
+.tooth-notation__cell--midline {
+  padding: 0;
+}
+
+.tooth-notation__cell.is-line {
+  border-left-width: 1px;
+}
+
+/* 正中をまたぐ顎は範囲の「−」を正中の線につなげる(4−│−4)。 */
+.tooth-notation__cell--right.is-crossing {
+  padding-right: 0;
+}
+
+.tooth-notation__cell--left.is-crossing {
+  padding-left: 0;
+}
+
+/* 「−」の字形の左右の余白の分だけ正中の線へ寄せる。 */
+.tooth-notation__cell--right .tooth-notation__midline-mark {
+  margin-right: -0.08em;
+}
+
+.tooth-notation__cell--left .tooth-notation__midline-mark {
+  margin-left: -0.08em;
 }
 
 .tooth-notation__cell.has-bottom {
@@ -32406,14 +32438,6 @@ input.nursing-picker__search {
 
 .tooth-notation__cell.has-top {
   border-top-width: 1px;
-}
-
-.tooth-notation__cell.has-right {
-  border-right-width: 1px;
-}
-
-.tooth-notation__cell.has-left {
-  border-left-width: 1px;
 }
 
 .tooth-picker {
@@ -32458,6 +32482,11 @@ input.nursing-picker__search {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--bg);
+}
+
+/* 範囲の区切りの「,」は前の歯に寄せる。 */
+.tooth-notation__separator {
+  margin-left: -0.15em;
 }
 
 .tooth-notation__extra {
