@@ -32399,6 +32399,46 @@ input.nursing-picker__search {
   line-height: 1;
 }
 
+.tooth-notation {
+  display: inline-grid;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.tooth-notation__cell {
+  display: flex;
+  gap: 0.15em;
+  padding: 0 0.25em;
+  border: 0 solid currentColor;
+}
+
+.tooth-notation__cell--right {
+  justify-content: flex-end;
+}
+
+.tooth-notation__cell.has-bottom {
+  border-bottom-width: 1px;
+}
+
+.tooth-notation__cell.has-top {
+  border-top-width: 1px;
+}
+
+.tooth-notation__cell.has-right {
+  border-right-width: 1px;
+}
+
+.tooth-notation__cell.has-left {
+  border-left-width: 1px;
+}
+
+.tooth-notation__extra {
+  font-size: 0.75em;
+  vertical-align: super;
+  line-height: 0;
+}
+
 .oral-exam__mouth {
   display: flex;
   flex-direction: column;

@@ -15,7 +15,9 @@ import {
   type OralExamCodeBook,
   type ToothRecord,
 } from "../fhir/oralExamHelpers";
+import type { ReactNode } from "react";
 import { TfLine } from "./OralExamToothEditor";
+import { ToothNotation } from "./ToothNotation";
 
 const TP_LABELED = [...TP_MAIN_ITEMS, ...TP_PART_ITEMS, ...TP_MORE_ITEMS];
 const TM_LABELED = [...TM_MAIN_ITEMS, ...TM_MORE_ITEMS];
@@ -79,7 +81,7 @@ function contentText(book: OralExamCodeBook | undefined, values: Record<string, 
   return parts.join(" / ");
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
     <>
       <dt>{label}</dt>
@@ -95,8 +97,9 @@ export function OralExamMouthDetail({ book, mouth }: { book: OralExamCodeBook | 
     return entries.flatMap((entry, index) =>
       section.items
         .map((def) => {
-          const value = def.teeth
-            ? (entry.teeth[def.item] ?? []).map(toothLabel).join("、")
+          const teeth = def.teeth ? (entry.teeth[def.item] ?? []) : [];
+          const value: ReactNode = def.teeth
+            ? teeth.length > 0 && <ToothNotation codes={teeth} />
             : def.text
               ? (entry.texts[def.item] ?? "")
               : entry.values[def.item]
