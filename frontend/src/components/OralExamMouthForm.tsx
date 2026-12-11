@@ -1,15 +1,18 @@
+import { useState } from "react";
 import {
   MOUTH_SECTIONS,
   newMouthRecord,
-  toothLabel,
   type MouthRecord,
   type OralExamCodeBook,
 } from "../fhir/oralExamHelpers";
+import { ToothIcon } from "./icons/ToothIcon";
 import { TrashIcon } from "./icons/TrashIcon";
 import { OralExamItemField } from "./OralExamItemField";
+import { ToothNotation } from "./ToothNotation";
+import { ToothPicker } from "./ToothPicker";
 
-/** 歯式図で歯を選んでいる口腔全体の項目(どの行のどの項目か)。 */
-export interface MouthPick {
+/** 歯を選んでいる口腔全体の項目(どの行のどの項目か)。 */
+interface MouthPick {
   key: string;
   item: string;
 }
@@ -18,15 +21,16 @@ interface OralExamMouthFormProps {
   book: OralExamCodeBook | undefined;
   mouth: MouthRecord[];
   onChange: (mouth: MouthRecord[]) => void;
-  picking: MouthPick | null;
-  onPick: (pick: MouthPick | null) => void;
+  showDeciduous: boolean;
 }
 
 /**
  * 口腔全体(口腔内装置等・矯正関係・その他の疾病及び異常・所見)。区分ごとに行を足せる
  * (矯正装置が 2 つなら矯正関係を 2 行)。
  */
-export function OralExamMouthForm({ book, mouth, onChange, picking, onPick }: OralExamMouthFormProps) {
+export function OralExamMouthForm({ book, mouth, onChange, showDeciduous }: OralExamMouthFormProps) {
+  const [picking, setPicking] = useState<MouthPick | null>(null);
+
   function replace(key: string, next: MouthRecord) {
     onChange(mouth.map((m) => (m.key === key ? next : m)));
   }
@@ -60,7 +64,8 @@ export function OralExamMouthForm({ book, mouth, onChange, picking, onPick }: Or
                   entry={entry}
                   onChange={(next) => replace(entry.key, next)}
                   picking={picking}
-                  onPick={onPick}
+                  onPick={setPicking}
+                  showDeciduous={showDeciduous}
                 />
               </div>
             ))}
@@ -87,6 +92,7 @@ function MouthEntryFields({
   onChange,
   picking,
   onPick,
+  showDeciduous,
 }: {
   book: OralExamCodeBook | undefined;
   section: (typeof MOUTH_SECTIONS)[number];
@@ -94,16 +100,13 @@ function MouthEntryFields({
   onChange: (entry: MouthRecord) => void;
   picking: MouthPick | null;
   onPick: (pick: MouthPick | null) => void;
+  showDeciduous: boolean;
 }) {
   function setValue(item: string, code: string) {
     const values = { ...entry.values };
     if (code) values[item] = code;
     else delete values[item];
     onChange({ ...entry, values });
-  }
-
-  function removeTooth(item: string, toothCode: string) {
-    onChange({ ...entry, teeth: { ...entry.teeth, [item]: (entry.teeth[item] ?? []).filter((c) => c !== toothCode) } });
   }
 
   return (
@@ -115,28 +118,25 @@ function MouthEntryFields({
             <div key={def.item} className="oral-exam__field oral-exam__field--wide">
               <span>{def.label}</span>
               <div className="oral-exam__teeth-pick">
-                {(entry.teeth[def.item] ?? []).map((toothCode) => (
-                  <span key={toothCode} className="oral-exam__chip">
-                    {toothLabel(toothCode)}
-                    <button
-                      type="button"
-                      className="oral-exam__chip-remove"
-                      aria-label={`${toothLabel(toothCode)}を外す`}
-                      onClick={() => removeTooth(def.item, toothCode)}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
                 <button
                   type="button"
-                  className={active ? "rp-card__compact-button is-active" : "rp-card__compact-button"}
+                  className={`rp-card__compact-button oral-exam__teeth-button${active ? " is-active" : ""}`}
+                  title="歯式を選ぶ"
                   aria-pressed={active}
                   onClick={() => onPick(active ? null : { key: entry.key, item: def.item })}
                 >
-                  {active ? "完了" : "歯式を選ぶ"}
+                  <ToothIcon />
+                  歯式
                 </button>
+                <ToothNotation codes={entry.teeth[def.item] ?? []} />
               </div>
+              {active && (
+                <ToothPicker
+                  selected={entry.teeth[def.item] ?? []}
+                  onChange={(toothCodes) => onChange({ ...entry, teeth: { ...entry.teeth, [def.item]: toothCodes } })}
+                  showDeciduous={showDeciduous}
+                />
+              )}
             </div>
           );
         }

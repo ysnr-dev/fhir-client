@@ -9,7 +9,6 @@ import {
   newToothRecord,
   recordsOfTooth,
   sortTeeth,
-  sortToothCodes,
   supernumeraryCode,
   TOOTH_ROWS,
   type OralExamCodeBook,
@@ -20,7 +19,7 @@ import {
 } from "../fhir/oralExamHelpers";
 import { ErrorBanner } from "./ErrorBanner";
 import { OralExamChart, OralExamChartSizeButton } from "./OralExamChart";
-import { OralExamMouthForm, type MouthPick } from "./OralExamMouthForm";
+import { OralExamMouthForm } from "./OralExamMouthForm";
 import { OralExamStampPalette } from "./OralExamStampPalette";
 import { OralExamLegendButton } from "./OralExamLegend";
 import { OralExamBridgeModal } from "./OralExamBridgeModal";
@@ -68,7 +67,6 @@ export function OralExamForm({
   const [showDeciduous, setShowDeciduous] = useState(
     defaultDeciduous || initialValues.teeth.some((t) => isDeciduous(t.toothCode)),
   );
-  const [picking, setPicking] = useState<MouthPick | null>(null);
   const [stamp, setStamp] = useState<OralExamStamp | null>(null);
   const [device, setDevice] = useState<
     { kind: "bridge"; draft: BridgeDraft } | { kind: "denture"; draft: DentureDraft } | null
@@ -118,21 +116,8 @@ export function OralExamForm({
   }
 
   function handleChartClick(toothCode: string) {
-    if (!picking) {
-      if (stamp) stampTooth(toothCode);
-      else setSelected(toothCode);
-      return;
-    }
-    const { key, item } = picking;
-    setValues((v) => ({
-      ...v,
-      mouth: v.mouth.map((entry) => {
-        if (entry.key !== key) return entry;
-        const current = entry.teeth[item] ?? [];
-        const next = current.includes(toothCode) ? current.filter((c) => c !== toothCode) : [...current, toothCode];
-        return { ...entry, teeth: { ...entry.teeth, [item]: sortToothCodes(next) } };
-      }),
-    }));
+    if (stamp) stampTooth(toothCode);
+    else setSelected(toothCode);
   }
 
   // 初診時は全部の歯を書くので、記録の無い歯をまとめて同じ基本状態にできるようにする
@@ -162,8 +147,6 @@ export function OralExamForm({
   }
 
   const selectedRecords = selected ? recordsOfTooth(values.teeth, selected) : [];
-  const pickingEntry = picking ? values.mouth.find((m) => m.key === picking.key) : undefined;
-  const chartSelected = picking ? (pickingEntry?.teeth[picking.item] ?? []) : selected ? [selected] : [];
   const changed = baseline ? changedTeeth(values.teeth, baseline) : undefined;
 
   return (
@@ -223,27 +206,24 @@ export function OralExamForm({
         </button>
       </div>
 
-      {!picking && (
-        <OralExamStampPalette
-          stamp={stamp}
-          onChange={setStamp}
-          onOpenBridge={() => openBridge()}
-          onOpenDenture={() => openDenture()}
-        />
-      )}
-      {picking && <p className="oral-exam__picking">歯式を選択中</p>}
+      <OralExamStampPalette
+        stamp={stamp}
+        onChange={setStamp}
+        onOpenBridge={() => openBridge()}
+        onOpenDenture={() => openDenture()}
+      />
 
       <OralExamChart
         teeth={values.teeth}
-        selected={chartSelected}
+        selected={selected ? [selected] : []}
         onSelect={handleChartClick}
-        onSelectFace={stamp?.surface && !picking ? (toothCode, face) => stampTooth(toothCode, face) : undefined}
+        onSelectFace={stamp?.surface ? (toothCode, face) => stampTooth(toothCode, face) : undefined}
         showDeciduous={showDeciduous}
         changed={changed}
         resizable
       />
 
-      {selected && !picking && !stamp && (
+      {selected && !stamp && (
         <OralExamToothEditor
           key={selected}
           book={book}
@@ -285,8 +265,7 @@ export function OralExamForm({
         book={book}
         mouth={values.mouth}
         onChange={(mouth) => update("mouth", mouth)}
-        picking={picking}
-        onPick={setPicking}
+        showDeciduous={showDeciduous}
       />
 
       <div className="oral-exam__fields">

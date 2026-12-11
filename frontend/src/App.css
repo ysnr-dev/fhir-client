@@ -32287,12 +32287,6 @@ input.nursing-picker__search {
   color: var(--bg);
 }
 
-.oral-exam__picking {
-  margin: 0;
-  font-size: 13px;
-  color: var(--accent);
-}
-
 .oral-exam__editor,
 .oral-exam__detail {
   display: flex;
@@ -32388,17 +32382,6 @@ input.nursing-picker__search {
   color: var(--text-h);
 }
 
-.oral-exam__chip-remove {
-  height: auto;
-  min-height: 0;
-  padding: 0 2px;
-  border: none;
-  background: none;
-  color: var(--text);
-  font-size: 12px;
-  line-height: 1;
-}
-
 .tooth-notation {
   display: inline-grid;
   vertical-align: middle;
@@ -32433,6 +32416,50 @@ input.nursing-picker__search {
   border-left-width: 1px;
 }
 
+.tooth-picker {
+  position: relative;
+  display: inline-grid;
+  width: max-content;
+  grid-template-columns: repeat(16, 26px);
+  gap: 2px;
+  padding: 4px;
+  /* なぞって選ぶので、タッチのスクロールと文字選択を止める。 */
+  touch-action: none;
+  user-select: none;
+}
+
+/* 正中の線(8 番と 8 番の間の隙間の中央)。 */
+.tooth-picker::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 1px solid var(--text);
+}
+
+.tooth-picker__occlusal {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--text);
+}
+
+.tooth-picker__tooth {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tooth-picker__tooth.is-selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+
 .tooth-notation__extra {
   font-size: 0.75em;
   vertical-align: super;
@@ -32452,6 +32479,11 @@ input.nursing-picker__search {
   border-radius: 8px;
 }
 
+/* 口腔全体の区分の「追加」は、上の行の項目と間を空ける。 */
+.oral-exam__section > :not(legend) + .oral-exam__subhead {
+  margin-top: 12px;
+}
+
 .oral-exam__section legend {
   font-size: 13px;
   color: var(--text-h);
@@ -32460,6 +32492,17 @@ input.nursing-picker__search {
 .oral-exam__teeth-pick {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 歯式のボタンの行と、その下に開く歯の選択の間。 */
+.oral-exam__teeth-pick + .tooth-picker {
+  margin-top: 6px;
+}
+
+.oral-exam__teeth-button {
+  display: inline-flex;
   align-items: center;
   gap: 4px;
 }
