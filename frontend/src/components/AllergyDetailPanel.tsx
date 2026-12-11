@@ -49,7 +49,7 @@ export function AllergyDetailPanel({
                 <dd>{summary.criticalityLabel || "-"}</dd>
                 <dt>臨床状態</dt>
                 <dd>{summary.clinicalStatusLabel || "-"}</dd>
-                <dt>確からしさ</dt>
+                <dt>確定状況</dt>
                 <dd>{summary.verificationStatusLabel || "-"}</dd>
                 <dt>発症日</dt>
                 <dd>{summary.onsetDate || "-"}</dd>

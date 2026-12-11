@@ -8442,6 +8442,11 @@ button.populate-expression__option--active {
   margin-left: 32px;
 }
 
+/* 症状・メモは行を 1 つ使う。 */
+.allergy-form__wide {
+  flex: 1 1 100%;
+}
+
 /* ラジオは .patient-form input の共通スタイル(枠付きの入力欄)を打ち消す。 */
 .patient-form .clinical-note-form__mode-option input[type="radio"],
 .prescription-form .clinical-note-form__mode-option input[type="radio"] {

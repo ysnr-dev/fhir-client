@@ -249,7 +249,7 @@ export function AllergyForm({
           </select>
         </label>
         <label>
-          確からしさ
+          確定状況
           <select
             value={values.verificationStatus}
             onChange={(e) => update("verificationStatus", e.target.value as AllergyVerificationStatus)}
@@ -281,7 +281,7 @@ export function AllergyForm({
             onChange={(e) => update("recordedDate", e.target.value)}
           />
         </label>
-        <label className="prescription-form__comment-field">
+        <label className="allergy-form__wide">
           症状(蕁麻疹、呼吸困難など)
           <input
             type="text"
@@ -289,7 +289,7 @@ export function AllergyForm({
             onChange={(e) => update("reaction", e.target.value)}
           />
         </label>
-        <label className="prescription-form__comment-field">
+        <label className="allergy-form__wide">
           メモ
           <input type="text" value={values.note} onChange={(e) => update("note", e.target.value)} />
         </label>
