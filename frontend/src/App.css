@@ -32441,29 +32441,38 @@ input.nursing-picker__search {
 }
 
 .tooth-picker {
-  position: relative;
-  display: inline-grid;
-  width: max-content;
-  grid-template-columns: repeat(16, 26px);
-  gap: 2px;
-  padding: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   /* なぞって選ぶので、タッチのスクロールと文字選択を止める。 */
   touch-action: none;
   user-select: none;
 }
 
-/* 正中の線(8 番と 8 番の間の隙間の中央)。 */
-.tooth-picker::before {
+.tooth-picker__grid {
+  position: relative;
+  display: inline-grid;
+  width: max-content;
+  /* 9 列目は正中の線とその両側の余白。 */
+  grid-template-columns: repeat(8, 26px) 4px repeat(8, 26px);
+  gap: 2px;
+  padding: 4px;
+}
+
+/* 正中の線(9 列目の中央)。上下の区切りの行(18px + 隙間 2px + 余白 4px)には引かない。 */
+.tooth-picker__grid::before {
   content: "";
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: 24px;
+  bottom: 24px;
   left: 50%;
   border-left: 1px solid var(--text);
 }
 
+/* 上下顎の境の線。正中と同じく歯のボタンとの間を 4px 空ける(行の隙間 2px + 余白 2px)。 */
 .tooth-picker__occlusal {
   grid-column: 1 / -1;
+  margin: 2px 0;
   border-top: 1px solid var(--text);
 }
 
@@ -32482,6 +32491,53 @@ input.nursing-picker__search {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--bg);
+}
+
+/* 区切り(7−4・3−3・4−7・上顎・全顎・下顎)。歯のボタンと紛れないよう、枠と背景の無い小さな字にし、
+   上顎の区切りは下、下顎の区切りは上(対象の歯の側)に範囲の線を引く。選ぶと字と線が強調色になる。 */
+.tooth-picker__block {
+  justify-content: center;
+  height: 18px;
+  min-height: 0;
+  margin: 0 3px;
+  padding: 0 4px;
+  border: 0 solid var(--border);
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 上顎・全顎・下顎。上顎の歯の高さから下顎の歯の高さまで縦に並べる。 */
+.tooth-picker__arches {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tooth-picker__block--upper {
+  border-bottom-width: 1px;
+}
+
+.tooth-picker__block--lower {
+  border-top-width: 1px;
+}
+
+.tooth-picker__block:not(.tooth-picker__block--upper, .tooth-picker__block--lower) {
+  margin: 0;
+  border-width: 1px;
+  border-radius: 4px;
+}
+
+.tooth-picker__block:hover {
+  color: var(--text-h);
+  border-color: var(--text);
+}
+
+.tooth-picker__block.is-selected {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 /* 範囲の区切りの「,」は前の歯に寄せる。 */
