@@ -39,12 +39,13 @@ module Integrations
         status
       end
 
-      # その日に会計が済んだ受診。外来一覧に「会計済み」を出すためのもので、患者番号は
-      # カルテの形(数字だけならゼロ埋めを外す)に揃え、診療科はカルテのコードに読み替える。
-      def settled_receptions(perform_date:)
-        adapter.settled_receptions(date: perform_date).map do |row|
-          SettledReception.new(patient_number: normalize_number(row.patient_number),
-                               department_code: mapper.to_local("department", row.department_code))
+      # その日の受診ごとの状態。外来一覧に「送信済」「会計済」を出し、送り忘れを見つけるためのもので、
+      # 患者番号はカルテの形(数字だけならゼロ埋めを外す)に揃え、診療科はカルテのコードに読み替える。
+      def reception_states(perform_date:)
+        adapter.reception_states(date: perform_date).map do |row|
+          ReceptionState.new(patient_number: normalize_number(row.patient_number),
+                             department_code: mapper.to_local("department", row.department_code),
+                             state: row.state)
         end
       end
 

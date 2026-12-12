@@ -25,6 +25,8 @@ URL に持ち、カルテから「戻る」で同じ一覧に戻れます。「�
   「診察終了」で Encounter を `finished`、予約を `fulfilled` にします(同じ transaction)。カルテ見出しの同じボタンと
   一時終了・診察再開は `features/karte.md` を参照。
 - **行メニュー**: 編集(診療科・担当医・診察室)、問診 QR、受付取消、医事会計へ会計送信(連携が有効なとき)、予約取消。
+- **医事送信の状態**(レセコン連携が有効なとき): 状態の横に「未送信」(診察終了済みで医事会計に何も無い)・「送信済」・「会計済」を添え、
+  「医事」で絞り込めます。要約に未送信の件数を出します(`features/admin-integration.md`「レセコン連携」)。
 
 設計は `docs/waiting-board-design.md`(受付番号)、`docs/web-intake-design.md`(問診)、`docs/receipt-billing-design.md`(会計送信)。
 

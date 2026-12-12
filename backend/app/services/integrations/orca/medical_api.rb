@@ -27,7 +27,8 @@ module Integrations
       # 同日の中途終了データ。uid が無いのは「日レセ画面で一度展開して再度中途終了した」もので、
       # 仕様上 API からは削除も変更もできない。opened は展開中(Medical_Mode=1)または
       # 日レセ画面で登録された分(Medical_Mode2=1)。
-      Entry = Struct.new(:uid, :opened, keyword_init: true) do
+      # patient_id は日レセが 1009 の連番桁数でゼロ埋めした形のまま。
+      Entry = Struct.new(:patient_id, :department_code, :uid, :opened, keyword_init: true) do
         def controllable? = uid.present? && !opened
       end
 
@@ -38,9 +39,17 @@ module Integrations
       # 同じ患者・同じ日・同じ診療科の中途終了データ。
       # 日レセは 患者 + 日 + 診療科 で 1 件しか持てないので、合致したものを採る。
       #
-      # 応答の Patient_ID は日レセが 1009 の連番桁数でゼロ埋めした形で返るので、
-      # カルテの番号(ゼロ埋めなし)とはそのままでは一致しない。
+      # 応答の Patient_ID はゼロ埋めした形で返るので、カルテの番号(ゼロ埋めなし)とは
+      # そのままでは一致しない。
       def find_entry(patient_id:, perform_date:, department_code:)
+        entries(perform_date: perform_date, patient_id: patient_id, department_code: department_code).find do |entry|
+          ReceiptComputer::PatientResource.same_number?(entry.patient_id, patient_id) &&
+            (department_code.blank? || entry.department_code == department_code.to_s)
+        end
+      end
+
+      # その日に中途終了データを持つ受診すべて。患者を指定しなければ日付だけで引ける。
+      def entries(perform_date:, patient_id: nil, department_code: nil)
         attributes = {
           "Perform_Date" => perform_date.to_s,
           "Patient_ID" => patient_id,
@@ -48,22 +57,18 @@ module Integrations
         }.compact_blank
 
         result = gateway.post(LIST_PATH, "tmedicalgetreq", attributes)
-        return nil unless result.ok?
+        return [] unless result.ok?
 
-        row = Array(result.body["Tmedical_List_Information"]).find do |entry|
-          next false unless entry.is_a?(Hash)
-          next false unless ReceiptComputer::PatientResource.same_number?(
-            entry.dig("Patient_Information", "Patient_ID"), patient_id
-          )
+        Array(result.body["Tmedical_List_Information"]).filter_map do |row|
+          next unless row.is_a?(Hash)
 
-          department_code.blank? || entry["Department_Code"].to_s == department_code.to_s
+          Entry.new(patient_id: row.dig("Patient_Information", "Patient_ID").to_s,
+                    department_code: row["Department_Code"].to_s,
+                    uid: row["Medical_Uid"].presence,
+                    opened: row["Medical_Mode"].to_s == "1" || row["Medical_Mode2"].to_s == "1")
         end
-        return nil if row.nil?
-
-        Entry.new(uid: row["Medical_Uid"].presence,
-                  opened: row["Medical_Mode"].to_s == "1" || row["Medical_Mode2"].to_s == "1")
       rescue Gateway::InvalidResponse
-        nil
+        []
       end
 
       def find_uid(patient_id:, perform_date:, department_code:)

@@ -3,13 +3,14 @@ import {
   cancelBilling,
   fetchBillingPreview,
   fetchBillingStatus,
-  fetchSettledReceptions,
+  fetchReceptionBillingStates,
   fetchReceiptStatus,
   refreshReceiptPatient,
   sendBilling,
 } from "./receiptClient";
 
 const STATUS_KEY = ["receipt", "status"];
+const RECEPTION_STATES_KEY = ["receipt", "states"];
 
 function billingKey(patientId: string, date: string, suffix: string) {
   return ["receipt", "billing", suffix, patientId, date];
@@ -55,14 +56,14 @@ export function useBillingPreview(
   });
 }
 
-/** その日に会計が済んだ受診。外来一覧が「会計済み」の印に使う。レセコン連携が無効なら問い合わせない。 */
-export function useSettledReceptions(
+/** その日の受診ごとのレセコン側の状態。外来一覧の「送信済」「会計済」と未送信の絞り込みに使う。 */
+export function useReceptionBillingStates(
   date: string,
   options: { enabled?: boolean; refetchInterval?: number | false } = {},
 ) {
   return useQuery({
-    queryKey: ["receipt", "settled", date],
-    queryFn: () => fetchSettledReceptions(date),
+    queryKey: [...RECEPTION_STATES_KEY, date],
+    queryFn: () => fetchReceptionBillingStates(date),
     enabled: options.enabled !== false && !!date,
     // 医事課が会計を打つと変わる。開き直しや切り替え(外来一覧は自動更新)で拾う。
     staleTime: 30_000,
@@ -96,6 +97,7 @@ export function useSendBilling() {
       queryClient.invalidateQueries({
         queryKey: billingKey(variables.patient_id, variables.date, "status"),
       });
+      queryClient.invalidateQueries({ queryKey: [...RECEPTION_STATES_KEY, variables.date] });
     },
   });
 }
@@ -109,6 +111,7 @@ export function useCancelBilling() {
       queryClient.invalidateQueries({
         queryKey: billingKey(variables.patient_id, variables.date, "status"),
       });
+      queryClient.invalidateQueries({ queryKey: [...RECEPTION_STATES_KEY, variables.date] });
     },
   });
 }

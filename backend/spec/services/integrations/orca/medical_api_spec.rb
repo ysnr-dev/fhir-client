@@ -213,6 +213,27 @@ RSpec.describe Integrations::Orca::MedicalApi do
     end
   end
 
+  describe "#entries" do
+    it "lists every 中途終了データ of the day without naming a patient" do
+      gateway.responses = [{ "Api_Result" => "00", "Tmedical_List_Information" => [
+        { "Patient_Information" => { "Patient_ID" => "00001" }, "Department_Code" => "01", "Medical_Uid" => "u" },
+        { "Patient_Information" => { "Patient_ID" => "00002" }, "Department_Code" => "02", "Medical_Uid" => "" }
+      ] }]
+
+      entries = api.entries(perform_date: date)
+
+      expect(entries.map(&:patient_id)).to eq(%w[00001 00002])
+      expect(entries.map(&:controllable?)).to eq([true, false])
+      expect(gateway.calls.last[:attributes]).to eq("Perform_Date" => date)
+    end
+
+    it "is empty when the 日レセ has nothing for the day" do
+      gateway.responses = [{ "Api_Result" => "13", "Api_Result_Message" => "対象がありません" }]
+
+      expect(api.entries(perform_date: date)).to eq([])
+    end
+  end
+
   describe "#find_entry" do
     def entry(row)
       gateway.responses = [{ "Api_Result" => "00", "Tmedical_List_Information" => [row.merge(

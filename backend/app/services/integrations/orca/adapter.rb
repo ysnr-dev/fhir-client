@@ -96,12 +96,20 @@ module Integrations
         [described, dropped]
       end
 
-      # その日に会計が済んだ受診。患者番号は日レセの形(ゼロ埋め)のまま返し、読み替えは呼び側。
-      def settled_receptions(date:)
+      # その日の受診ごとの状態。会計済みは受付一覧、送信済み・展開済みは中途終了データ一覧から
+      # それぞれ日付だけで 1 回ずつ引く(患者ごとに訊くと一覧の行数だけ往復する)。
+      # 患者番号は日レセの形(ゼロ埋め)のまま返し、読み替えは呼び側。
+      def reception_states(date:)
         translate do
-          accept_api.settled_receptions(date: date).map do |row|
-            SettledReception.new(patient_number: row["Patient_ID"].to_s, department_code: row["Department_Code"].presence)
+          settled = accept_api.settled_receptions(date: date).map do |row|
+            ReceptionState.new(patient_number: row["Patient_ID"].to_s,
+                               department_code: row["Department_Code"].presence, state: :settled)
           end
+          sent = medical_api.entries(perform_date: date).map do |entry|
+            ReceptionState.new(patient_number: entry.patient_id, department_code: entry.department_code.presence,
+                               state: entry.controllable? ? :sent : :opened)
+          end
+          settled + sent
         end
       end
 

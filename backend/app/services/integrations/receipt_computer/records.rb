@@ -81,8 +81,10 @@ module Integrations
         keyword_init: true
       )
 
-      # その日に会計が済んだ受診(外来一覧に印を付けるためのもの)。
-      SettledReception = Struct.new(:patient_number, :department_code, keyword_init: true)
+      # その日のレセコン側にある受診ごとの状態(外来一覧に印を付けるためのもの)。
+      # state は BillingStatus と同じ :sent / :opened / :settled。未送信の受診は並ばない。
+      # 会計済みの受診に中途データが残っていると、同じ受診が :settled と :sent の 2 行で並ぶ。
+      ReceptionState = Struct.new(:patient_number, :department_code, :state, keyword_init: true)
 
       # レセコン側での 1 受診の状態。
       # state は :none(未送信)/ :sent(カルテから送ってあり、送り直し・取消ができる)/

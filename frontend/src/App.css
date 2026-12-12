@@ -26912,16 +26912,32 @@ button.chemo-calendar__cell[draggable="true"] {
   white-space: nowrap;
 }
 
-/* 外来一覧の「会計済み」。状態の横に小さく添える。 */
-.outpatient__settled {
+/* 外来一覧の医事送信の状態。状態の横に小さく添える。診察終了済みで未送信は送り忘れなので
+   注意の色にする。 */
+.outpatient__billing {
   display: inline-block;
   margin-left: 4px;
   padding: 0 6px;
-  border: 1px solid var(--lab-low);
+  border: 1px solid var(--border);
   border-radius: 3px;
   font-size: 12px;
-  color: var(--lab-low);
   white-space: nowrap;
+}
+
+.outpatient__billing--settled {
+  border-color: var(--lab-low);
+  color: var(--lab-low);
+}
+
+.outpatient__billing--sent,
+.outpatient__billing--opened {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.outpatient__billing--unsent {
+  border-color: var(--warning);
+  color: var(--warning);
 }
 
 /* 剤の見出しに添える実施時刻。 */

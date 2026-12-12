@@ -208,15 +208,21 @@ export interface BillingStatus {
   settlements?: Settlement[];
 }
 
-/** その日に会計が済んだ受診。患者番号はカルテの形(ゼロ埋めなし)、診療科はカルテのコード。 */
-export interface SettledReception {
+/**
+ * その日のレセコン側にある受診ごとの状態。未送信の受診は並ばない。患者番号はカルテの形
+ * (ゼロ埋めなし)、診療科はカルテのコード。同じ受診が会計済みと送信済みの 2 行で並ぶことがある。
+ */
+export interface ReceptionBillingState {
   patient_number: string;
   department_code: string | null;
+  state: "sent" | "opened" | "settled";
 }
 
-export function fetchSettledReceptions(date: string): Promise<{ settled: SettledReception[] }> {
+export function fetchReceptionBillingStates(
+  date: string,
+): Promise<{ states: ReceptionBillingState[] }> {
   const query = new URLSearchParams({ date }).toString();
-  return receiptJson<{ settled: SettledReception[] }>(`${BASE}/billings/settled?${query}`);
+  return receiptJson<{ states: ReceptionBillingState[] }>(`${BASE}/billings/states?${query}`);
 }
 
 /** レセコン側の状態。控えを持たずレセコンに訊く。 */

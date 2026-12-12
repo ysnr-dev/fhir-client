@@ -92,7 +92,7 @@ Rails.application.routes.draw do
 
       get "billings/preview", to: "billings#preview"
       get "billings/status", to: "billings#status"
-      get "billings/settled", to: "billings#settled"
+      get "billings/states", to: "billings#states"
       post "billings", to: "billings#create"
       delete "billings", to: "billings#destroy"
 

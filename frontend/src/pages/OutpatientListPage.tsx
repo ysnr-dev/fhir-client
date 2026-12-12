@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -33,7 +34,13 @@ import { type OutpatientOrderSummary } from "../fhir/outpatientOrderProgressHelp
 import { DateStepper } from "../components/DateStepper";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { BillingSendModal, type BillingSendTarget } from "../components/BillingSendModal";
-import { useReceiptStatus, useSettledReceptions } from "../api/receiptQueries";
+import { useReceiptStatus, useReceptionBillingStates } from "../api/receiptQueries";
+import {
+  ROW_BILLING_LABEL,
+  indexReceptionBillingStates,
+  receptionBillingState,
+  type RowBillingState,
+} from "../lib/receiptBillingState";
 import { useIntakeLinks } from "../api/intakeQueries";
 import type { IntakeLinkStatus } from "../api/intakeClient";
 import { IntakeQrModal } from "../components/IntakeQrModal";
@@ -105,6 +112,8 @@ interface Filters {
   practitionerId: string;
   locationId: string;
   status: string;
+  /** 医事送信の状態。unsent / sent / settled(sent は医事側で展開済みも含む)。 */
+  billing: string;
 }
 
 const emptyFilters: Filters = {
@@ -112,7 +121,14 @@ const emptyFilters: Filters = {
   practitionerId: "",
   locationId: "",
   status: "",
+  billing: "",
 };
+
+const BILLING_FILTER_OPTIONS = [
+  { code: "unsent", label: "未送信" },
+  { code: "sent", label: "送信済" },
+  { code: "settled", label: "会計済" },
+];
 
 // 診察日と絞り込みは URL に持つ。カルテの「戻る」は遷移元の検索文字列ごと戻すので、
 // こうしておくと開く前の日付・絞り込みのまま一覧に戻れる。
@@ -122,6 +138,7 @@ const FILTER_PARAMS: Record<keyof Filters, string> = {
   practitionerId: "practitioner",
   locationId: "location",
   status: "status",
+  billing: "billing",
 };
 
 // 自動更新の入り切り。端末ごとの設定で、既定は切ってある(上流は検索のたびに
@@ -142,6 +159,7 @@ export function OutpatientListPage() {
       practitionerId: searchParams.get(FILTER_PARAMS.practitionerId) ?? "",
       locationId: searchParams.get(FILTER_PARAMS.locationId) ?? "",
       status: searchParams.get(FILTER_PARAMS.status) ?? "",
+      billing: searchParams.get(FILTER_PARAMS.billing) ?? "",
     }),
     [searchParams],
   );
@@ -173,14 +191,31 @@ export function OutpatientListPage() {
   const updateExam = useUpdateOutpatientExam();
   // 会計送信はレセコン連携が有効なときだけ。無効なら行メニューに項目ごと出さない。
   const receiptStatus = useReceiptStatus();
-  // その日に会計が済んだ受診。レセコン連携が有効なときだけ問い合わせ、行に印を付ける。
-  const settledReceptions = useSettledReceptions(date, {
-    enabled: receiptStatus.data?.enabled === true,
+  const receiptEnabled = receiptStatus.data?.enabled === true;
+  // その日の受診ごとのレセコン側の状態(送信済・会計済)。日付で 1 回だけ訊き、行に印を付ける。
+  // 診察終了済みでレセコンに何も無い受診は「未送信」(送り忘れ)として目立たせる。
+  const receptionStates = useReceptionBillingStates(date, {
+    enabled: receiptEnabled,
     refetchInterval: polling ? OUTPATIENT_POLLING_INTERVAL : false,
   });
-  const settledNumbers = useMemo(
-    () => new Set((settledReceptions.data?.settled ?? []).map((s) => s.patient_number)),
-    [settledReceptions.data],
+  const statesByNumber = useMemo(
+    () => indexReceptionBillingStates(receptionStates.data?.states ?? []),
+    [receptionStates.data],
+  );
+  const statesLoaded = !!receptionStates.data;
+  const billingStateOf = useCallback(
+    (row: OutpatientRow): RowBillingState | undefined => {
+      // 状態が読めないうちは未送信と言わない(読み込み中・失敗で全員が未送信に見えるため)。
+      if (!receiptEnabled || !statesLoaded || !row.patient) return undefined;
+      const state = receptionBillingState(
+        statesByNumber,
+        patientNumberOf(row.patient),
+        appointmentDepartmentCode(row.appointment) || undefined,
+      );
+      if (state) return state;
+      return isExamFinished(row.encounter) ? "unsent" : undefined;
+    },
+    [receiptEnabled, statesLoaded, statesByNumber],
   );
   const [billingTarget, setBillingTarget] = useState<BillingSendTarget | null>(null);
   // その日の予約の Web 問診の状態(未発行 / 発行済 / 回答済 / 取込済)。
@@ -238,8 +273,8 @@ export function OutpatientListPage() {
   }, [practitionerId, roles.isPending, roles.role, searchParams]);
 
   const rows = useMemo(
-    () => (list.data?.rows ?? []).filter((row) => matchesFilters(row, filters)),
-    [list.data, filters],
+    () => (list.data?.rows ?? []).filter((row) => matchesFilters(row, filters, billingStateOf)),
+    [list.data, filters, billingStateOf],
   );
 
   // 行を押すと右に患者プロファイルを出す。行は予約ごとなので予約で選ぶ
@@ -257,9 +292,23 @@ export function OutpatientListPage() {
   const statusCounts = useMemo(
     () =>
       outpatientStatusCounts(
-        (list.data?.rows ?? []).filter((row) => matchesFilters(row, { ...filters, status: "" })),
+        (list.data?.rows ?? []).filter((row) =>
+          matchesFilters(row, { ...filters, status: "" }, billingStateOf),
+        ),
       ),
-    [list.data, filters],
+    [list.data, filters, billingStateOf],
+  );
+
+  // 送り忘れ(診察終了済みで未送信)の件数。状態と医事の絞り込みは外し、診療科・担当医・
+  // 診察室の絞り込みだけを掛けて要約に出す。
+  const unsentCount = useMemo(
+    () =>
+      (list.data?.rows ?? []).filter(
+        (row) =>
+          matchesFilters(row, { ...filters, status: "", billing: "" }, billingStateOf) &&
+          billingStateOf(row) === "unsent",
+      ).length,
+    [list.data, filters, billingStateOf],
   );
 
   // 行の患者ぶんの注意(ピクトグラム)と当日オーダー。絞り込みで隠れた行のぶんも
@@ -430,11 +479,13 @@ export function OutpatientListPage() {
         departments={departments.departments}
         practitioners={practitioners.practitioners}
         locations={locations.locations}
+        billingEnabled={receiptEnabled}
         onDateChange={handleDateChange}
         onChange={setFilters}
       />
 
       <ErrorBanner error={list.error} />
+      <ErrorBanner error={receptionStates.error} />
       <ErrorBanner error={departments.error ?? practitioners.error ?? locations.error} />
       <ErrorBanner
         error={updateStatus.error ?? cancel.error ?? startExam.error ?? updateExam.error}
@@ -456,6 +507,11 @@ export function OutpatientListPage() {
                 {status.label} <strong>{status.count}</strong>
               </span>
             ))}
+            {receiptEnabled && receptionStates.data && (
+              <span className="outpatient__summary-item">
+                未送信 <strong>{unsentCount}</strong>
+              </span>
+            )}
           </p>
           <div className="outpatient-wrap sticky-table-wrap">
             <table className="outpatient sticky-table">
@@ -487,9 +543,7 @@ export function OutpatientListPage() {
                   <OutpatientTableRow
                     key={row.appointment.id}
                     row={row}
-                    settled={
-                      !!row.patient && settledNumbers.has(normalizePatientNumber(patientNumberOf(row.patient)))
-                    }
+                    billingState={billingStateOf(row)}
                     waitingMinutes={isToday ? waitingMinutes(row, now) : undefined}
                     pictograms={
                       <RowPictograms
@@ -596,7 +650,11 @@ export function OutpatientListPage() {
   );
 }
 
-function matchesFilters(row: OutpatientRow, filters: Filters): boolean {
+function matchesFilters(
+  row: OutpatientRow,
+  filters: Filters,
+  billingStateOf: (row: OutpatientRow) => RowBillingState | undefined,
+): boolean {
   const { appointment } = row;
   if (filters.departmentCode && appointmentDepartmentCode(appointment) !== filters.departmentCode) {
     return false;
@@ -613,6 +671,12 @@ function matchesFilters(row: OutpatientRow, filters: Filters): boolean {
   if (filters.status && outpatientStatusCode(appointment, row.encounter) !== filters.status) {
     return false;
   }
+  if (filters.billing) {
+    const state = billingStateOf(row);
+    // 展開済み(医事側で触られた)も送信済みに含める。
+    const code = state === "opened" ? "sent" : state;
+    if (code !== filters.billing) return false;
+  }
   return true;
 }
 
@@ -622,6 +686,8 @@ interface FilterFormProps {
   departments: fhir4.Organization[];
   practitioners: fhir4.Practitioner[];
   locations: fhir4.Location[];
+  /** レセコン連携が有効か。無効なら医事の絞り込みを出さない。 */
+  billingEnabled: boolean;
   onDateChange: (value: string) => void;
   onChange: (filters: Filters) => void;
 }
@@ -632,6 +698,7 @@ function FilterForm({
   departments,
   practitioners,
   locations,
+  billingEnabled,
   onDateChange,
   onChange,
 }: FilterFormProps) {
@@ -714,6 +781,22 @@ function FilterForm({
           ))}
         </select>
       </label>
+      {billingEnabled && (
+        <label>
+          医事
+          <select
+            value={filters.billing}
+            onChange={(e) => onChange({ ...filters, billing: e.target.value })}
+          >
+            <option value="">すべて</option>
+            {BILLING_FILTER_OPTIONS.map((option) => (
+              <option key={option.code} value={option.code}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="patient-search-form__actions">
         <button type="button" onClick={() => onChange(emptyFilters)}>
           クリア
@@ -729,12 +812,6 @@ function waitingMinutes(row: OutpatientRow, now: Date): number | undefined {
   const checkedInAt = new Date(appointmentCheckedInAt(row.appointment)).getTime();
   if (Number.isNaN(checkedInAt)) return undefined;
   return Math.max(0, Math.floor((now.getTime() - checkedInAt) / 60_000));
-}
-
-/** レセコンの患者番号との突き合わせ用。数字だけの番号はゼロ埋めを外す。 */
-function normalizePatientNumber(number: string | undefined): string {
-  const text = number ?? "";
-  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, "") : text;
 }
 
 const INTAKE_STATUS_LABEL: Record<IntakeLinkStatus, string> = {
@@ -765,7 +842,7 @@ interface OutpatientRowActions {
 
 function OutpatientTableRow({
   row,
-  settled,
+  billingState,
   waitingMinutes,
   pictograms,
   orders,
@@ -774,8 +851,8 @@ function OutpatientTableRow({
   ...actions
 }: {
   row: OutpatientRow;
-  /** レセコンで会計が済んでいる。 */
-  settled: boolean;
+  /** 医事送信の状態。レセコン連携が無効・診察が終わっていない未送信の行は undefined。 */
+  billingState?: RowBillingState;
   /** Web 問診の状態。リンクを発行していなければ undefined。 */
   intakeStatus?: IntakeLinkStatus;
   /** 受付からの待ち時間(分)。待っていない行・当日でない一覧は undefined。 */
@@ -831,7 +908,14 @@ function OutpatientTableRow({
         >
           {outpatientStatusLabel(appointment, encounter)}
         </span>
-        {settled && <span className="outpatient__settled">会計済</span>}
+        {billingState && (
+          <span
+            className={`outpatient__billing outpatient__billing--${billingState}`}
+            title={billingState === "opened" ? "医事会計側で展開・編集されています" : undefined}
+          >
+            {ROW_BILLING_LABEL[billingState]}
+          </span>
+        )}
       </td>
       <td className="outpatient__orders-cell">
         <OrderSummaryChips orders={orders} />

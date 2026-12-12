@@ -176,13 +176,26 @@ RSpec.describe Integrations::Orca::Adapter do
       expect(WebMock).not_to have_requested(:post, %r{tmedicalgetv2})
     end
 
-    it "lists the 会計済み receptions of a day" do
-      stub_path("/api01rv2/acceptlstv2", acceptlst_xml("00001", "00002"))
+    it "lists the state of every 受診 of a day with one call each to 受付一覧 and 中途終了データ一覧" do
+      stub_path("/api01rv2/acceptlstv2", acceptlst_xml("00003"))
+      stub_path("/api01rv2/tmedicalgetv2", %(<xmlio2><res type="record"><Api_Result type="string">00</Api_Result>
+        <Tmedical_List_Information type="array">
+          <Tmedical_List_Information_child type="record">
+            <Patient_Information type="record"><Patient_ID type="string">00001</Patient_ID></Patient_Information>
+            <Department_Code type="string">01</Department_Code><Medical_Uid type="string">u-1</Medical_Uid>
+          </Tmedical_List_Information_child>
+          <Tmedical_List_Information_child type="record">
+            <Patient_Information type="record"><Patient_ID type="string">00002</Patient_ID></Patient_Information>
+            <Department_Code type="string">02</Department_Code><Medical_Uid type="string">u-2</Medical_Uid>
+            <Medical_Mode type="string">1</Medical_Mode>
+          </Tmedical_List_Information_child>
+        </Tmedical_List_Information></res></xmlio2>))
 
-      rows = adapter.settled_receptions(date: "2026-09-20")
+      rows = adapter.reception_states(date: "2026-09-20")
 
-      expect(rows.map(&:patient_number)).to eq(%w[00001 00002])
-      expect(rows.first.department_code).to eq("01")
+      expect(rows.map { |r| [r.patient_number, r.department_code, r.state] })
+        .to eq([%w[00003 01 settled], %w[00001 01 sent], %w[00002 02 opened]].map { |n, d, st| [n, d, st.to_sym] })
+      expect(WebMock).to have_requested(:post, %r{tmedicalgetv2}).with { |req| !req.body.include?("Patient_ID") }.once
     end
 
     it "ignores other patients in the 会計済み list" do

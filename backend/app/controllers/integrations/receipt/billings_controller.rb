@@ -18,10 +18,10 @@ module Integrations
         }.compact
       end
 
-      # その日に会計が済んだ受診(外来一覧の印)。
-      def settled
-        rows = sender.settled_receptions(perform_date: params.require(:date))
-        render json: { settled: rows.map(&:to_h) }
+      # その日の受診ごとの状態(外来一覧の「送信済」「会計済」と送り忘れの絞り込み)。
+      def states
+        rows = sender.reception_states(perform_date: params.require(:date))
+        render json: { states: rows.map(&:to_h) }
       end
 
       def create
