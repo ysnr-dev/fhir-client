@@ -135,7 +135,7 @@ cd ../fhir-client-docs && docker compose run --rm docs build --strict           
 
 - `check-pages.py` は、nav や一覧に載せ忘れたページ、使われなくなった写真、シーンと合わない写真を出す
   (strict ビルドでは出ない)。使われなくなった写真は消す。
-- 直したページはプレビュー(`docker compose up -d docs`、`http://localhost:8000/fhir-client-docs/`)で開き、
+- 直したページはプレビュー(`docker compose up -d docs`、`http://localhost:8100/fhir-client-docs/`)で開き、
   写真と手順の対応・表・図の描画を見る。Mermaid は shadow DOM に描かれるので、自動化で待つときは `.mermaid svg` を当てにしない。
 - 撮り直した写真は、見た目が変わっていなくても WebP の中身が変わる。`scripts/photo-diff.mjs [<シーン名>]` で
   最後のコミットと画素で比べ、変わった割合の大きいものから開いて見る。並び順・時刻・番号の揺れだけで反映と関係の無い
