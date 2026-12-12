@@ -17,6 +17,13 @@ RSpec.describe Integrations::ReceiptComputer::PatientImporter do
         @searches << [type, params]
         patients
       end
+
+      def conditional_put(_type, resource, _criteria)
+        @written = resource
+        resource.merge("id" => "written")
+      end
+
+      attr_reader :written
     end.new
   end
 
@@ -46,5 +53,33 @@ RSpec.describe Integrations::ReceiptComputer::PatientImporter do
 
   it "returns nil when no candidate matches" do
     expect(importer.find("00002")).to be_nil
+  end
+  describe "#call" do
+    def record(**overrides)
+      Integrations::ReceiptComputer::Records::PatientRecord.new(
+        { number: "00002", family: "テスト", given: "太郎", family_kana: "テスト", given_kana: "タロウ",
+          birth_date: "1990-01-01", gender: "male" }.merge(overrides)
+      )
+    end
+
+    before do
+      store.patients = [patient("2").merge("birthDate" => "1990-01-01", "gender" => "male")]
+    end
+
+    it "merges into the patient found by number when it is the same person" do
+      importer.call(record)
+
+      expect(store.written["id"]).to eq("pat-2")
+    end
+
+    it "refuses to overwrite a different person carrying the same number" do
+      expect { importer.call(record(birth_date: "1980-05-05")) }
+        .to raise_error(Integrations::ReceiptComputer::PatientMismatch) { |error|
+          expect(error.patient_fhir_id).to eq("pat-2")
+          expect(error.differences).to eq(["生年月日"])
+          expect(error.message).to include("00002", "生年月日")
+        }
+      expect(store.written).to be_nil
+    end
   end
 end

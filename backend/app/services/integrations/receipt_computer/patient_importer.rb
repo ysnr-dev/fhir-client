@@ -10,8 +10,16 @@ module Integrations
       end
 
       # 取り込んだ Patient(FHIR リソース)を返す。
+      # 番号で見つけた患者が別人に見えるときは書き込まずに PatientMismatch を上げる
+      # (カルテとレセコンが同じ番号を別々の人に払い出したとき、診療記録を別人のものにしない)。
       def call(record)
         existing = find(record.number)
+        if existing
+          differences = PatientResource.identity_differences(existing, record)
+          if differences.any?
+            raise PatientMismatch.new(patient_fhir_id: existing["id"], record: record, differences: differences)
+          end
+        end
         resource = PatientResource.build(record, existing: existing)
         # 条件は実際に書き込む番号で立てる。桁揃えが違う患者を拾ったときに
         # レセコン側の番号で条件を立てると、同じ患者をもう 1 人作ってしまう。

@@ -79,6 +79,18 @@ RSpec.describe "レセコンからの通知", type: :request do
     expect(response).to have_http_status(:service_unavailable)
   end
 
+  # 別人の患者は再送しても直らないので、送り直させない。
+  it "does not ask for a retry when the patient looks like someone else" do
+    record = Integrations::ReceiptComputer::Records::PatientRecord.new(number: "00002", birth_date: "1980-05-05")
+    allow(handler).to receive(:call).and_raise(
+      Integrations::ReceiptComputer::PatientMismatch.new(patient_fhir_id: "pat-1", record: record, differences: ["生年月日"])
+    )
+
+    post_event(patient_event)
+
+    expect(response).to have_http_status(:unprocessable_content)
+  end
+
   it "is closed while no token has been issued" do
     ExternalSystemConnection.current(ExternalSystemConnection::RECEIPT_COMPUTER)
                             .update!(inbound_token: nil)

@@ -15,6 +15,7 @@ module Integrations
       rescue_from ReceiptComputer::NotFound, with: :render_not_found
       rescue_from ReceiptComputer::Unreachable, with: :render_unreachable
       rescue_from ReceiptComputer::Rejected, with: :render_rejected
+      rescue_from ReceiptComputer::PatientMismatch, with: :render_conflict
       rescue_from FhirStore::NotFound, with: :render_not_found
       rescue_from FhirStore::UpstreamError, FhirStore::AmbiguousMatch, with: :render_rejected
       rescue_from Faraday::ConnectionFailed, Faraday::TimeoutError, with: :render_unreachable
@@ -48,6 +49,10 @@ module Integrations
 
       def render_not_configured(exception)
         render json: { error: exception.message }, status: :service_unavailable
+      end
+
+      def render_conflict(exception)
+        render json: { error: exception.message }, status: :conflict
       end
 
       def render_rejected(exception)

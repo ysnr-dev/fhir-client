@@ -37,6 +37,40 @@ module Integrations
         candidate_numbers(a).intersect?(candidate_numbers(b))
       end
 
+      # 番号で見つけたカルテの患者とレセコンの患者が同じ人かを、生年月日・性別・カナ氏名で照らす。
+      # 違った項目の名前を返す(空なら同じ人とみなす)。片側に無い項目は比べない。
+      # カナ氏名は姓と名の両方が違うときだけ別人とみなす(結婚などで姓だけ変わるのは同じ人)。
+      def identity_differences(existing, record)
+        differences = []
+        if existing["birthDate"].present? && record.birth_date.present? && existing["birthDate"] != record.birth_date
+          differences << "生年月日"
+        end
+        if SEXES.include?(existing["gender"]) && SEXES.include?(record.gender) && existing["gender"] != record.gender
+          differences << "性別"
+        end
+        differences << "カナ氏名" if kana_differs?(existing, record)
+        differences
+      end
+
+      SEXES = %w[male female].freeze
+
+      def kana_differs?(existing, record)
+        kana = Array(existing["name"]).find do |name|
+          Array(name["extension"]).any? { |e| e["url"] == KANA_REPRESENTATION_URL && e["valueCode"] == "SYL" }
+        end
+        return false if kana.nil?
+
+        pairs = [[kana["family"], record.family_kana], [Array(kana["given"]).join, record.given_kana]]
+        return false if pairs.any? { |chart, receipt| chart.blank? || receipt.blank? }
+
+        pairs.all? { |chart, receipt| normalize_kana(chart) != normalize_kana(receipt) }
+      end
+
+      # 全角・半角、ひらがな・カタカナ、空白の違いは同じ読みとして扱う。
+      def normalize_kana(text)
+        text.unicode_normalize(:nfkc).gsub(/\s/, "").tr("ぁ-ゖ", "ァ-ヶ")
+      end
+
       # existing があれば、その上にレセコン側の値を重ねる。
       def build(record, existing: nil)
         patient = (existing || { "resourceType" => "Patient" }).dup

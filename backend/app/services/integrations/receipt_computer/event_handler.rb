@@ -37,6 +37,7 @@ module Integrations
         log.write(direction: :in, action: payload["type"], outcome: "failed",
                   event_id: payload["event_id"], patient_number: payload["patient_number"],
                   code: e.class.name, message: e.message)
+        notify_mismatch(e) if e.is_a?(PatientMismatch)
         raise
       end
 
@@ -77,9 +78,9 @@ module Integrations
           return { appointment_fhir_id: appointment&.dig("id") }
         end
 
-        # 受付が先に届くこともあるので、患者が未取込ならここで取り込む。
-        patient_fhir_id = PatientImporter.new(store: store).find(patient_number)&.dig("id")
-        patient_fhir_id ||= import_patient(patient_number)[:patient_fhir_id]
+        # 受付が先に届くこともあるので、受付のたびに患者も取り込む。既にカルテに居る患者でも
+        # 取り直すのは、同じ番号の別人に受付を付けないよう本人確認を通すため。
+        patient_fhir_id = import_patient(patient_number)[:patient_fhir_id]
 
         appointment = importer.call(event, patient_fhir_id: patient_fhir_id)
         { patient_fhir_id: patient_fhir_id, appointment_fhir_id: appointment&.dig("id") }
@@ -100,6 +101,14 @@ module Integrations
         ).tap do |event|
           raise ArgumentError, "reception.key がありません" if event.reception_key.blank?
         end
+      end
+
+      # 通知の作成に失敗しても、取り込みの失敗(本来の例外)を上げることを優先する。
+      def notify_mismatch(error)
+        PatientMismatchNotice.new(store: store).call(error)
+      rescue StandardError => e
+        log.write(direction: :in, action: "patient.mismatch_notice", outcome: "failed",
+                  patient_number: error.record.number, code: e.class.name, message: e.message)
       end
 
       def mapper

@@ -65,4 +65,49 @@ RSpec.describe Integrations::ReceiptComputer::PatientResource do
       expect(values.last).to eq({ "system" => "urn:other", "value" => "zzz" })
     end
   end
+  # 同じ患者番号をカルテとレセコンが別々の人に払い出したときに、別人の情報で上書きしない。
+  describe ".identity_differences" do
+    def chart_patient(birth_date: "1990-01-01", gender: "male", family_kana: "テスト", given_kana: "タロウ")
+      kana = { "use" => "official", "family" => family_kana, "given" => [given_kana],
+               "extension" => [{ "url" => described_class::KANA_REPRESENTATION_URL, "valueCode" => "SYL" }] }
+      { "resourceType" => "Patient", "birthDate" => birth_date, "gender" => gender,
+        "name" => [{ "use" => "official", "family" => "テスト", "given" => ["太郎"] }, kana] }
+    end
+
+    it "finds nothing for the same person" do
+      expect(described_class.identity_differences(chart_patient, record)).to eq([])
+    end
+
+    it "reports a different 生年月日 and 性別" do
+      differences = described_class.identity_differences(chart_patient, record(birth_date: "1980-05-05", gender: "female"))
+
+      expect(differences).to eq(%w[生年月日 性別])
+    end
+
+    it "treats a change of 姓 alone as the same person" do
+      expect(described_class.identity_differences(chart_patient, record(family_kana: "ニチイ"))).to eq([])
+    end
+
+    it "reports the カナ氏名 when both 姓 and 名 differ" do
+      differences = described_class.identity_differences(chart_patient, record(family_kana: "ニチイ", given_kana: "ハナコ"))
+
+      expect(differences).to eq(["カナ氏名"])
+    end
+
+    it "ignores 全角・半角・ひらがな and spaces in the カナ" do
+      patient = chart_patient(family_kana: "てすと", given_kana: "ﾀﾛｳ ")
+
+      expect(described_class.identity_differences(patient, record(family_kana: "ニチイ"))).to eq([])
+      expect(described_class.identity_differences(patient, record(given_kana: "ハナコ"))).to eq([])
+    end
+
+    it "does not compare what one side lacks" do
+      patient = chart_patient(gender: "unknown").except("birthDate")
+      patient["name"] = patient["name"].first(1)
+
+      differences = described_class.identity_differences(patient, record(birth_date: "1980-05-05", gender: "female",
+                                                                          family_kana: "ニチイ", given_kana: "ハナコ"))
+      expect(differences).to eq([])
+    end
+  end
 end

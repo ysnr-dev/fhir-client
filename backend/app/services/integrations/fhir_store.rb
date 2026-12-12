@@ -80,6 +80,17 @@ module Integrations
       parse!(response)
     end
 
+    def create(resource_type, resource)
+      response = gateway.forward(
+        method: :post,
+        path: "/#{resource_type}",
+        body: resource.to_json,
+        headers: { "Content-Type" => JSON_TYPE }
+      )
+      record_for_ssmix2(:post, "/#{resource_type}", resource, response)
+      parse!(response)
+    end
+
     def put(resource_type, id, resource)
       response = gateway.forward(
         method: :put,

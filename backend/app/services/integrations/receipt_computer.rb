@@ -9,6 +9,25 @@ module Integrations
     Rejected = Integrations::Rejected
     NotFound = Integrations::NotFound
 
+    # 患者番号で見つけたカルテの患者が、レセコンの患者と別人に見える。上書きせずに止める。
+    class PatientMismatch < Integrations::Error
+      attr_reader :patient_fhir_id, :record, :differences
+
+      def initialize(patient_fhir_id:, record:, differences:)
+        @patient_fhir_id = patient_fhir_id
+        @record = record
+        @differences = differences
+        super("医事会計の患者 #{record.number}(#{PatientMismatch.describe(record)})とカルテの患者で" \
+              "#{differences.join('・')}が違うため、取り込みませんでした")
+      end
+
+      def self.describe(record)
+        name = [record.family, record.given].compact_blank.join("　")
+        gender = { "male" => "男", "female" => "女" }[record.gender]
+        [name.presence, record.birth_date.presence, gender].compact.join("・")
+      end
+    end
+
     SYSTEM_KEY = ExternalSystemConnection::RECEIPT_COMPUTER
 
     # カルテ側で発行する識別子の名前空間。連携先の製品名は入れない。

@@ -11,6 +11,8 @@ module Integrations
       rescue_from ArgumentError, with: :render_bad_request
       rescue_from ReceiptComputer::NotConfigured, with: :render_unavailable
       rescue_from ReceiptComputer::NotFound, with: :render_unprocessable
+      # 別人の患者は再送しても直らない(通知で医事課に知らせてある)ので、再送させない。
+      rescue_from ReceiptComputer::PatientMismatch, with: :render_unprocessable
 
       def create
         handler.call(event_params)

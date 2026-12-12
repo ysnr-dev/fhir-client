@@ -56,6 +56,7 @@ app/services/integrations/
     billing_claim_builder.rb   上流から 1 日ぶんの診療行為を集める(中立)
     diagnosis_collector.rb     その日に有効な保険病名を集める(中立)
     diagnosis_sync.rb          病名だけの送信。レセコンの病名と突き合わせて追加・更新・削除
+    patient_mismatch_notice.rb 取り込みを止めた「同じ番号の別人」の通知(Task)
     billing_sender.rb          会計送信。プレビュー・送信・取消
     claim_fingerprint.rb       送った内容の指紋(送信後の変更の検知)
     billing_changes.rb         外来一覧の「変更あり」
@@ -151,6 +152,13 @@ write_diagnoses(patient_number:, date:, coverage_set_key:, updates:, deletions:)
 (`00002`)、カルテは入力したまま持つ(`2`)。ゼロ埋めを外した形も同じ番号として
 扱い、既にカルテに居る患者の番号は**書き換えない**。ここで振り直すと、カルテ側の
 参照と検索が一斉にずれる。
+
+**番号で見つけた患者が同じ人かを確かめる。** カルテと日レセの採番は互いを知らないので、同じ番号が別々の人に
+払い出されることがある(`docs/receipt-billing-backlog.md` C-8)。取り込み(`PatientImporter`)は既存の患者と生年月日・
+性別・カナ氏名を照らし(`PatientResource.identity_differences`)、別人に見えれば書き込まずに `PatientMismatch` を上げる。
+カナ氏名は姓と名の両方が違うときだけ別人とみなす(結婚で姓だけ変わるのは同じ人)。受付の通知でも、既にカルテに居る
+患者を毎回取り直してこの確認を通す(同じ番号の別人に受付を付けない)。通知経由で止めたときは `PatientMismatchNotice` が
+医事課のチームあての通知(Task)を出し、エージェントには 422 を返して再送させない(再送しても直らない)。
 
 **Medical_Uid は持たない。** 日レセは同じ患者・同じ日に 2 度目の登録を受け付けず
 (`Api_Result=80`)、送り直しは置換(class=03)で Medical_Uid が要る。カルテ側に

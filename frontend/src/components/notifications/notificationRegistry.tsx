@@ -90,6 +90,7 @@ import {
   type RadiotherapyReviewDueRow,
 } from "../../fhir/radiotherapyReviewHelpers";
 import { BroughtMedIdentifiedNotificationCells } from "./BroughtMedIdentifiedNotificationCells";
+import { ReceiptPatientMismatchNotificationCells } from "./ReceiptPatientMismatchNotificationCells";
 import { DocumentDueNotificationCells } from "./DocumentDueNotificationCells";
 import { DpcRecodingDueNotificationCells } from "./DpcRecodingDueNotificationCells";
 import { RadiotherapyReviewDueNotificationCells } from "./RadiotherapyReviewDueNotificationCells";
@@ -152,6 +153,12 @@ import {
   radOrderNoticeRowOf,
   type RadOrderNoticeRow,
 } from "../../fhir/radOrderNoticeHelpers";
+import {
+  RECEIPT_PATIENT_MISMATCH_NOTE,
+  RECEIPT_PATIENT_MISMATCH_TASK_CODE,
+  receiptPatientMismatchRowOf,
+  type ReceiptPatientMismatchRow,
+} from "../../fhir/receiptPatientMismatchHelpers";
 
 // 通知の種別ごとの振る舞いをまとめた対応表。通知そのものの形は notificationHelpers、
 // ここは「一覧でどう見せて、どう対応済みにするか」だけを持つ。
@@ -533,6 +540,21 @@ const radOrderNoticeKind = defineNotificationKind<RadOrderNoticeRow>({
   action: { label: "確認", noteText: RAD_ORDER_NOTICE_NOTE },
 });
 
+const receiptPatientMismatchKind = defineNotificationKind<ReceiptPatientMismatchRow>({
+  code: RECEIPT_PATIENT_MISMATCH_TASK_CODE.code,
+  label: RECEIPT_PATIENT_MISMATCH_TASK_CODE.display,
+  toRow: receiptPatientMismatchRowOf,
+  Cells: ReceiptPatientMismatchNotificationCells,
+  // カルテの患者のプロファイル(基本情報・保険)を開き、医事会計の患者と見比べる。
+  karteLink: (row) => {
+    if (!row.patientId) return null;
+    const params = new URLSearchParams();
+    params.set(KARTE_TAB_PARAM, "profile");
+    return `/patients/${row.patientId}/karte?${params.toString()}`;
+  },
+  action: { label: "確認", noteText: RECEIPT_PATIENT_MISMATCH_NOTE },
+});
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const NOTIFICATION_KINDS: NotificationKindDef<any>[] = [
   labPanicKind,
@@ -554,6 +576,7 @@ export const NOTIFICATION_KINDS: NotificationKindDef<any>[] = [
   antimicrobialNotificationKind,
   teamRequestKind,
   radOrderNoticeKind,
+  receiptPatientMismatchKind,
 ];
 
 /** 一覧の検索に渡す `code` の値。種別を全部並べて 1 回で引く(カンマ区切りは OR)。 */
