@@ -75,6 +75,8 @@ export interface BillingItem {
 export interface BillingDiagnosis {
   name: string | null;
   sendable: boolean;
+  /** 主病名。 */
+  main: boolean;
   suspected: boolean;
   start_date: string | null;
   end_date: string | null;
@@ -253,4 +255,51 @@ export function cancelBilling(body: {
   department_code?: string;
 }): Promise<ReceiptResult> {
   return sendResult<ReceiptResult>(`${BASE}/billings`, "DELETE", body);
+}
+
+/**
+ * 病名だけの送信で、カルテの保険病名 1 件がレセコンとどう違うか。
+ * new = レセコンに無い(送る)、changed = 終了日・転帰・主病名が違う(送る)、same = 同じ、
+ * ended = レセコンに無く終了済み(送らない)、unsendable = レセプト電算コードが無い(送れない)。
+ */
+export interface DiagnosisSyncRow {
+  key: string | null;
+  name: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  outcome: string | null;
+  main: boolean;
+  state: "new" | "changed" | "same" | "ended" | "unsendable";
+  /** changed のとき何が違うか(「終了日」「転帰」「主病名」)。 */
+  changes: string[];
+}
+
+/** レセコンにだけある病名(カルテで消した病名や、医事課がレセコンで付けた病名)。 */
+export interface RecordedDiagnosisRow {
+  key: string | null;
+  name: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  outcome: string | null;
+  main: boolean;
+}
+
+export interface DiagnosisSyncPreview {
+  diagnoses: DiagnosisSyncRow[];
+  record_only: RecordedDiagnosisRow[];
+  /** レセコンの病名が多すぎて一部しか読めていない。 */
+  overflow: boolean;
+}
+
+export function fetchDiagnosisSyncPreview(patientId: string): Promise<DiagnosisSyncPreview> {
+  const query = new URLSearchParams({ patient_id: patientId }).toString();
+  return receiptJson<DiagnosisSyncPreview>(`${BASE}/diagnoses/preview?${query}`);
+}
+
+export function sendDiagnosisSync(body: {
+  patient_id: string;
+  coverage_set_key?: string;
+  delete_keys: string[];
+}): Promise<ReceiptResult> {
+  return sendResult<ReceiptResult>(`${BASE}/diagnoses`, "POST", body);
 }

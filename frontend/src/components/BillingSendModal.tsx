@@ -188,6 +188,7 @@ export function BillingSendModal({
                 {diagnoses.map((d, index) => (
                   <li key={index}>
                     {d.name}
+                    {d.main && <span className="condition-badge condition-badge--main">主病</span>}
                     {!d.sendable && <span className="receipt-send__ng">（コードなし）</span>}
                   </li>
                 ))}

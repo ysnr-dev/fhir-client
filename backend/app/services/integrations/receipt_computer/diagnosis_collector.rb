@@ -15,19 +15,26 @@ module Integrations
       # 有効期間は onset / abatement の日付で見るので、ここで絞る。
       def call(patient_fhir_id:, perform_date:)
         date = perform_date.to_s
+        search(patient_fhir_id).select { |c| active_on?(c, date) }.map { |c| build(c) }
+      end
+
+      # 日付で絞らない保険病名すべて(病名だけの送信で、レセコンの病名と突き合わせる)。
+      def all(patient_fhir_id:)
+        search(patient_fhir_id).map { |c| build(c) }
+      end
+
+      private
+
+      attr_reader :store
+
+      def search(patient_fhir_id)
         store.search("Condition", {
                        "subject" => "Patient/#{patient_fhir_id}",
                        "category:not" => "problem-list-item,past-history",
                        "verification-status:not" => "entered-in-error,refuted",
                        "_count" => "500"
                      })
-             .select { |c| active_on?(c, date) }
-             .map { |c| build(c) }
       end
-
-      private
-
-      attr_reader :store
 
       def active_on?(condition, date)
         onset = condition["onsetDateTime"].to_s[0, 10]
@@ -52,8 +59,13 @@ module Integrations
           suspected: postfixes.include?("8002"),
           start_date: condition["onsetDateTime"].to_s[0, 10].presence,
           end_date: condition["abatementDateTime"].to_s[0, 10].presence,
-          outcome: outcome_of(condition)
+          outcome: outcome_of(condition),
+          main: main?(condition)
         )
+      end
+
+      def main?(condition)
+        Array(condition["extension"]).any? { |e| e["url"] == Coding::MAIN_DIAGNOSIS_EXT && e["valueBoolean"] == true }
       end
 
       # 継続は nil。軽快に当たる中立の語が無いので継続のままにする。

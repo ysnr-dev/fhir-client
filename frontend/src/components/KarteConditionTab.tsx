@@ -7,6 +7,7 @@ import {
   useKarteConditions,
   useUpdateCondition,
 } from "../api/queries";
+import { useReceiptStatus } from "../api/receiptQueries";
 import {
   buildCondition,
   parseConditionForm,
@@ -19,6 +20,7 @@ import { ConditionBulkModal } from "./ConditionBulkModal";
 import { ConditionDetailPanel } from "./ConditionDetailPanel";
 import { ConditionForm } from "./ConditionForm";
 import { ConditionTable } from "./ConditionTable";
+import { DiagnosisSendModal } from "./DiagnosisSendModal";
 import { ErrorBanner } from "./ErrorBanner";
 import { Pagination } from "./Pagination";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
@@ -55,6 +57,8 @@ export function KarteConditionTab({ patientId, view, onViewChange }: KarteCondit
   const [form, setForm] = useState<FormMode>(null);
   const [offset, setOffset] = useState(0);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
+  const receiptEnabled = useReceiptStatus().data?.enabled === true;
 
   // 戻る・進むで表示対象が変わったら、開いていたフォームは畳む。
   useEffect(() => setForm(null), [view]);
@@ -111,6 +115,11 @@ export function KarteConditionTab({ patientId, view, onViewChange }: KarteCondit
           <button type="button" onClick={() => setBulkOpen(true)}>
             一括転帰
           </button>
+          {receiptEnabled && (
+            <button type="button" onClick={() => setSendOpen(true)}>
+              医事送信
+            </button>
+          )}
           <button type="button" onClick={() => setForm({ kind: "create" })}>
             新規登録
           </button>
@@ -118,6 +127,7 @@ export function KarteConditionTab({ patientId, view, onViewChange }: KarteCondit
       </div>
 
       {bulkOpen && <ConditionBulkModal patientId={patientId} onClose={() => setBulkOpen(false)} />}
+      {sendOpen && <DiagnosisSendModal patientId={patientId} onClose={() => setSendOpen(false)} />}
 
       <ErrorBanner error={error} />
 

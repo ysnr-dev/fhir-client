@@ -265,6 +265,83 @@ RSpec.describe Integrations::Orca::Adapter do
     end
   end
 
+  describe "#recorded_diagnoses" do
+    it "reads the 病名 the 日レセ has, keyed like the chart's 病名" do
+      stub_path("/api01rv2/diseasegetv2", %(<xmlio2><res type="record"><Api_Result type="string">00</Api_Result>
+        <Information_Overflow type="string">False</Information_Overflow>
+        <Disease_Information type="array"><Disease_Information_child type="record">
+          <Department_Code type="string">01</Department_Code>
+          <Insurance_Combination_Number type="string">0001</Insurance_Combination_Number>
+          <Disease_Name type="string">急性上気道炎の疑い</Disease_Name>
+          <Disease_Single type="array">
+            <Disease_Single_child type="record"><Disease_Single_Code type="string">4659007</Disease_Single_Code></Disease_Single_child>
+            <Disease_Single_child type="record"><Disease_Single_Code type="string">ZZZ8002</Disease_Single_Code></Disease_Single_child>
+          </Disease_Single>
+          <Disease_Category type="string">PD</Disease_Category>
+          <Disease_StartDate type="string">2026-12-03</Disease_StartDate>
+          <Disease_OutCome type="string">F</Disease_OutCome>
+        </Disease_Information_child></Disease_Information></res></xmlio2>))
+      chart = Integrations::ReceiptComputer::Records::Diagnosis.new(
+        name: "急性上気道炎の疑い", codes: %w[4659007], modifier_codes: { postfix: %w[8002] }, start_date: "2026-12-03"
+      )
+
+      records, overflow = adapter.recorded_diagnoses(patient_number: "00002")
+
+      expect(overflow).to be(false)
+      expect(records.first.to_h.except(:source)).to eq(
+        key: adapter.diagnosis_key(chart), name: "急性上気道炎の疑い", start_date: "2026-12-03", end_date: nil,
+        outcome: :resolved, main: true, department_code: "01"
+      )
+    end
+
+    it "reads 対象病名がありません (21) as no 病名" do
+      stub_path("/api01rv2/diseasegetv2", xml(Api_Result: "21", Api_Result_Message: "対象病名がありません"))
+
+      expect(adapter.recorded_diagnoses(patient_number: "00002")).to eq([[], false])
+    end
+  end
+
+  describe "#write_diagnoses" do
+    def recorded(department:, insurance:)
+      Integrations::ReceiptComputer::Records::RecordedDiagnosis.new(
+        key: "k", source: { "Department_Code" => department, "Insurance_Combination_Number" => insurance,
+                            "Disease_Single" => [{ "Disease_Single_Code" => "8830417" }],
+                            "Disease_StartDate" => "2026-12-01" }
+      )
+    end
+
+    let(:diagnosis) do
+      Integrations::ReceiptComputer::Records::Diagnosis.new(name: "感冒", codes: %w[4609008], modifier_codes: {},
+                                                            start_date: "2026-12-01", main: true)
+    end
+
+    # 登録済みの病名は、その病名の保険組合せ・診療科のまま直す(選んだ保険で上書きしない)。
+    it "keeps the recorded 保険組合せ and 診療科, and sends one 電文 per 診療科" do
+      stub_path("/orca22/diseasev2", xml(Api_Result: "000", Api_Result_Message: "処理実施終了"))
+
+      result = adapter.write_diagnoses(patient_number: "00002", date: "2026-12-12", coverage_set_key: "0001",
+                                       updates: [[diagnosis, recorded(department: "02", insurance: "0003")],
+                                                 [diagnosis, nil]],
+                                       deletions: [recorded(department: "02", insurance: "0003")])
+
+      expect(result.outcome).to eq(:succeeded)
+      expect(WebMock).to have_requested(:post, %r{/orca22/diseasev2}).twice
+      expect(WebMock).to(have_requested(:post, %r{/orca22/diseasev2}).with do |req|
+        req.body.include?("<Department_Code type=\"string\">02</Department_Code>") &&
+          req.body.include?("0003") && req.body.include?(">O<") && !req.body.include?("0001")
+      end)
+      expect(WebMock).to(have_requested(:post, %r{/orca22/diseasev2}).with do |req|
+        !req.body.include?("Department_Code") && req.body.include?("0001") && req.body.include?(">PD<")
+      end)
+    end
+
+    it "does not call the レセコン when there is nothing to write" do
+      expect(adapter.write_diagnoses(patient_number: "00002", date: "2026-12-12", coverage_set_key: nil,
+                                     updates: [], deletions: [])).to be_nil
+      expect(WebMock).not_to have_requested(:post, %r{orca\.example})
+    end
+  end
+
   describe "#fetch_patient" do
     # 保険組合せが無い患者。ここで見たいのは患者基本情報だけ。
     def stub_patient(home_address)

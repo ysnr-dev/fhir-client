@@ -81,12 +81,12 @@ export function ConditionForm({
   const { owners } = useDefinitionOwners("自分の頻用病名");
   const canSaveFavorite = owners.some((o) => o.scope !== "team" && o.canEdit);
 
-  // フリー入力では修飾語(疑い病名を含む)を使わないので、切り替えたときに落とす。
-  // 残したまま隠すと、画面に出ていない語が病名に付いたまま保存されてしまう。
+  // フリー入力では修飾語(疑い病名を含む)と主病名を使わないので、切り替えたときに落とす。
+  // 残したまま隠すと、画面に出ていない語や印が付いたまま保存されてしまう。
   function selectDiseaseMode(mode: DiseaseInputMode) {
     setValues((v) =>
       mode === "free"
-        ? { ...v, diseaseMode: mode, prefixModifiers: [], postfixModifiers: [] }
+        ? { ...v, diseaseMode: mode, prefixModifiers: [], postfixModifiers: [], mainDiagnosis: false }
         : { ...v, diseaseMode: mode },
     );
   }
@@ -308,6 +308,18 @@ export function ConditionForm({
             values={values}
             onChange={updateDiseaseFields}
             siteField={teethField}
+            flagField={
+              values.category === "billing" && !setMode ? (
+                <label className="qe-item__checkbox">
+                  <input
+                    type="checkbox"
+                    checked={values.mainDiagnosis ?? false}
+                    onChange={(e) => update("mainDiagnosis", e.target.checked)}
+                  />
+                  主病名
+                </label>
+              ) : undefined
+            }
             previewAction={
               canSaveFavorite && values.disease ? (
                 <button type="button" className="rp-card__compact-button" onClick={openFavoriteSave}>

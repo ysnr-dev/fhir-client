@@ -139,4 +139,21 @@ RSpec.describe Integrations::ReceiptComputer::DiagnosisCollector do
     expect(children).to be_empty
     expect(skipped.first[:name]).to eq("手書き病名")
   end
+
+  it "reads the 主病名 mark" do
+    main = condition(code: "1", text: "主病")
+    main["extension"] = [{ "url" => Integrations::ReceiptComputer::Coding::MAIN_DIAGNOSIS_EXT, "valueBoolean" => true }]
+    store.conditions = [main, condition(code: "2", text: "副")]
+
+    expect(collect.map { |d| [d.name, d.main] }).to eq([["主病", true], ["副", false]])
+  end
+
+  it "collects every 保険病名 regardless of the day for 病名だけの送信" do
+    store.conditions = [
+      condition(code: "1", text: "未来", onset: "2026-09-21"),
+      condition(code: "2", text: "終了済", onset: "2026-08-01", abatement: "2026-09-19")
+    ]
+
+    expect(collector.all(patient_fhir_id: "p1").map(&:name)).to eq(%w[未来 終了済])
+  end
 end

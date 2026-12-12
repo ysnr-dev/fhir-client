@@ -3,10 +3,12 @@ import {
   cancelBilling,
   fetchBillingPreview,
   fetchBillingStatus,
+  fetchDiagnosisSyncPreview,
   fetchReceptionBillingStates,
   fetchReceiptStatus,
   refreshReceiptPatient,
   sendBilling,
+  sendDiagnosisSync,
 } from "./receiptClient";
 
 const STATUS_KEY = ["receipt", "status"];
@@ -112,6 +114,34 @@ export function useCancelBilling() {
         queryKey: billingKey(variables.patient_id, variables.date, "status"),
       });
       queryClient.invalidateQueries({ queryKey: [...RECEPTION_STATES_KEY, variables.date] });
+    },
+  });
+}
+
+const DIAGNOSIS_SYNC_KEY = ["receipt", "diagnoses"];
+
+/**
+ * 病名だけの送信の内容。カルテの保険病名とレセコンの病名をそのつど突き合わせる。
+ * レセコンの病名は医事課の操作でも変わるので、開くたびに取り直し、前の結果を見せない。
+ */
+export function useDiagnosisSyncPreview(patientId: string) {
+  return useQuery({
+    queryKey: [...DIAGNOSIS_SYNC_KEY, patientId],
+    queryFn: () => fetchDiagnosisSyncPreview(patientId),
+    enabled: !!patientId,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+}
+
+export function useSendDiagnosisSync() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: sendDiagnosisSync,
+    retry: false,
+    onSettled: (_data, _error, variables) => {
+      queryClient.invalidateQueries({ queryKey: [...DIAGNOSIS_SYNC_KEY, variables.patient_id] });
     },
   });
 }

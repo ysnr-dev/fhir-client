@@ -46,6 +46,7 @@ export function ConditionDetailPanel({
                   {summary.category === "problem" &&
                     summary.problemNumber !== undefined &&
                     ` (#${summary.problemNumber})`}
+                  {summary.main && "(主病名)"}
                 </dd>
                 <dt>病名</dt>
                 <dd>{summary.name}</dd>

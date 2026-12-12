@@ -153,6 +153,23 @@ unpaid 未収額 / self_pay 自費 / copay_rate 負担割合 / points 点数)と
 - その日の受診ごとの状態(`billings/states?date=`)は §4-1 を参照。
 - 画面は「会計済 / 請求額 / 入金額 / 未収額 / 点数 / 負担割合」だけを出し、レセコンの語(伝票区分など)は出さない。
 
+## 3-3. 病名だけの送信と主病名(2026-12-12、D-3)
+
+［決定］病名も控えを持たず、送るたびにレセコンの登録済み病名と突き合わせる(`ReceiptComputer::DiagnosisSync`)。
+カルテの病名の削除は物理削除なので「消した」という記録が残らず、entered-in-error を拾う形では消した病名を送れない。
+突き合わせで「レセコンにだけある病名」を出し、消すかどうかは利用者が選ぶ(医事課がレセコンで付けた病名と区別できないため)。
+
+- 中立の語彙は `Diagnosis#main`(主病名)と `RecordedDiagnosis`(key / name / start_date / end_date / outcome /
+  main / department_code / source)。outcome は `Diagnosis` の語に `:dead` を足したもの。
+- アダプタが足すのは `recorded_diagnoses(patient_number:)`・`diagnosis_key(diagnosis)`・
+  `write_diagnoses(patient_number:, date:, coverage_set_key:, updates:, deletions:)` の 3 つ。key は不透明な値で、
+  日レセでは「`Disease_Single` のコードの並び @ 開始日」(日レセが同じ病名として更新する条件。実機で確認)。
+- 日レセへの書き戻しは diseasev2 1 本で、更新は登録済みの病名の診療科・保険組合せを写し、削除は取得値を写して `O`。
+  診療科は電文に 1 つなので診療科ごと・50 件ごとに分けて送る。新しい病名は診療科を付けない。
+- 主病フラグ `Disease_Category=PD` は、空欄で送ると外れる(実機で確認)。会計送信の病名も同じ電文なので、
+  主病名はカルテの印が正になる。
+- 日付は `FacilityClock.today` を `Perform_Date` にする(病名は診療日に結び付かない)。
+
 ## 4. 画面
 
 プレビューは「実際に送る剤の並び」を見せる。アダプタの `describe_billing` が区分ごとに分けた剤を

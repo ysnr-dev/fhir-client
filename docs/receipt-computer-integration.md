@@ -52,6 +52,7 @@ app/services/integrations/
     event_handler.rb           通知の振り分けと患者単位の直列化
     billing_claim_builder.rb   上流から 1 日ぶんの診療行為を集める(中立)
     diagnosis_collector.rb     その日に有効な保険病名を集める(中立)
+    diagnosis_sync.rb          病名だけの送信。レセコンの病名と突き合わせて追加・更新・削除
     billing_sender.rb          会計送信。プレビュー・送信・取消
   orca/
     adapter.rb        ポートの実装。ここから下が日レセの世界
@@ -71,6 +72,9 @@ billing_status(patient_number:, date:, department_code:)
 send_billing(claim)                      # => Result
 cancel_billing(patient_number:, date:, department_code:)
 send_diagnoses(patient_number:, date:, department_code:, coverage_set_key:, diagnoses:)
+recorded_diagnoses(patient_number:)      # => [[RecordedDiagnosis], overflow]
+diagnosis_key(diagnosis)
+write_diagnoses(patient_number:, date:, coverage_set_key:, updates:, deletions:)
 ```
 
 レセプト電算コードは全国共通なので、項目マスタからコードを引くところ

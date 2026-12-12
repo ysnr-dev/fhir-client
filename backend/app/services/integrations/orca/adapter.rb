@@ -163,9 +163,72 @@ module Integrations
         to_result(result, skipped: skipped, outcome: outcome)
       end
 
+      # 日レセに登録済みの病名。overflow は 200 件を超えて欠けていること。
+      def recorded_diagnoses(patient_number:)
+        rows, overflow = translate { disease_api.list(patient_id: patient_number) }
+        records = rows.map do |row|
+          RecordedDiagnosis.new(
+            key: DiseaseMessage.key(DiseaseMessage.recorded_codes(row), row["Disease_StartDate"].presence),
+            name: row["Disease_Name"].presence,
+            start_date: row["Disease_StartDate"].presence,
+            end_date: row["Disease_EndDate"].presence,
+            outcome: DiseaseMessage.outcome_of(row["Disease_OutCome"]),
+            main: row["Disease_Category"].to_s == DiseaseMessage::MAIN,
+            department_code: row["Department_Code"].presence,
+            source: row
+          )
+        end
+        [records, overflow]
+      end
+
+      # カルテの病名を recorded_diagnoses の key と同じ形にしたもの。コードが無ければ nil。
+      def diagnosis_key(diagnosis)
+        DiseaseMessage.key(DiseaseMessage.single_codes(diagnosis), diagnosis.start_date) if diagnosis.codes.any?
+      end
+
+      # 病名だけを書く。updates は [カルテの病名, 登録済みの同じ病名 or nil] の組、deletions は
+      # 削除する登録済みの病名。登録済みの病名を直すときは、その病名の診療科・保険組合せのまま
+      # 送る(選んだ保険で上書きしない)。新しい病名は診療科を付けない(日レセの既定に任せる)。
+      # 診療科は電文 1 本に 1 つなので、診療科ごと・50 件ごとに分けて送る。
+      def write_diagnoses(patient_number:, date:, coverage_set_key:, updates:, deletions:)
+        entries = updates.map do |diagnosis, recorded|
+          source = recorded&.source || {}
+          coverage = recorded ? source["Insurance_Combination_Number"].presence : coverage_set_key
+          [source["Department_Code"].presence, DiseaseMessage.child(diagnosis, coverage)]
+        end
+        entries += deletions.map { |record| [record.source["Department_Code"].presence, DiseaseMessage.deletion(record.source)] }
+        return nil if entries.empty?
+
+        results = entries.group_by(&:first).flat_map do |department, rows|
+          rows.map(&:last).each_slice(DiseaseApi::MAX_DISEASES).map do |children|
+            result = translate do
+              disease_api.register(children, patient_id: patient_number, perform_date: date,
+                                             department_code: department)
+            end
+            outcome = result.api_result.code == DiseaseApi::WARNING_RESULT ? :warning : nil
+            to_result(result, outcome: outcome)
+          end
+        end
+        merge_results(results)
+      end
+
       private
 
       attr_reader :config, :gateway
+
+      # 何本かに分けて送った結果を 1 つにまとめる。1 本でも失敗なら失敗、警告があれば警告。
+      def merge_results(results)
+        return results.first if results.one?
+
+        failed = results.find(&:failed?)
+        outcome = if failed then :failed
+                  elsif results.any? { |r| r.outcome == :warning } then :warning
+                  else :succeeded
+                  end
+        first = failed || results.first
+        Result.new(outcome: outcome, code: first.code, message: first.message,
+                   warnings: results.flat_map(&:warnings), skipped: results.flat_map(&:skipped))
+      end
 
       def system_api = @system_api ||= SystemApi.new(gateway)
       def patient_api = @patient_api ||= PatientApi.new(gateway)

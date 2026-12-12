@@ -12,6 +12,8 @@ module Integrations
       MODIFIER_RECEIPT = "http://jpfhir.jp/fhir/core/mhlw/CodeSystem/masterZ-disease-modifier".freeze
       PREFIX_MODIFIER_EXT = "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_Condition_DiseasePrefixModifier".freeze
       POSTFIX_MODIFIER_EXT = "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_Condition_DiseasePostfixModifier".freeze
+      # 主病名の印(保険病名にだけ付く。frontend の conditionHelpers.ts と同じ URL)。
+      MAIN_DIAGNOSIS_EXT = "#{LOCAL}/StructureDefinition/condition-main-diagnosis".freeze
 
       MEDICINE_CODE = "#{LOCAL}/CodeSystem/medicine-code".freeze
       GENERAL_ORDER_CODE = "http://jpfhir.jp/fhir/core/mhlw/CodeSystem/MedicationGeneralOrderCode".freeze

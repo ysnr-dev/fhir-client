@@ -96,6 +96,9 @@ Rails.application.routes.draw do
       post "billings", to: "billings#create"
       delete "billings", to: "billings#destroy"
 
+      get "diagnoses/preview", to: "diagnoses#preview"
+      post "diagnoses", to: "diagnoses#create"
+
       # 院内エージェント(fhir-client-agent)からの通知。ログインではなく発行済みトークンで認証する。
       post "events", to: "events#create"
     end

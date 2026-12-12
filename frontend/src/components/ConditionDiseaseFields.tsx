@@ -17,13 +17,21 @@ interface ConditionDiseaseFieldsProps {
   previewAction?: ReactNode;
   /** 接尾語の下に置く部位の入力(病名フォームの歯式)。 */
   siteField?: ReactNode;
+  /** 疑い病名のチェックと並べるもの(病名フォームの主病名)。 */
+  flagField?: ReactNode;
 }
 
 type ModifierKind = "prefix" | "postfix";
 
 // 疑い病名のチェック・接頭語・接尾語・連結した病名のプレビュー。病名を選ぶ行は呼び出し側が持つ
 // (病名フォームはマスタ検索か頻用病名、頻用病名の編集はマスタ検索だけ)。
-export function ConditionDiseaseFields({ values, onChange, previewAction, siteField }: ConditionDiseaseFieldsProps) {
+export function ConditionDiseaseFields({
+  values,
+  onChange,
+  previewAction,
+  siteField,
+  flagField,
+}: ConditionDiseaseFieldsProps) {
   const [modal, setModal] = useState<ModifierKind | null>(null);
 
   function handleModifierSelect(modifier: Modifier) {
@@ -78,6 +86,7 @@ export function ConditionDiseaseFields({ values, onChange, previewAction, siteFi
           />
           疑い病名
         </label>
+        {flagField}
       </div>
 
       <div className="condition-form__row">

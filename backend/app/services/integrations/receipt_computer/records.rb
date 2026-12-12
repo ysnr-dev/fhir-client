@@ -67,9 +67,17 @@ module Integrations
         keyword_init: true
       )
 
-      # 保険病名。
+      # 保険病名。main は主病名。
       Diagnosis = Struct.new(
-        :name, :codes, :modifier_codes, :suspected, :start_date, :end_date, :outcome,
+        :name, :codes, :modifier_codes, :suspected, :start_date, :end_date, :outcome, :main,
+        keyword_init: true
+      )
+
+      # レセコンに登録済みの病名 1 件。key はカルテの病名と同じ病名かを突き合わせるための
+      # 不透明な値(アダプタの diagnosis_key と同じ形)。outcome は Diagnosis と同じ語に
+      # :dead(死亡)を足したもの。source は書き戻すときにアダプタだけが使う元の値。
+      RecordedDiagnosis = Struct.new(
+        :key, :name, :start_date, :end_date, :outcome, :main, :department_code, :source,
         keyword_init: true
       )
 

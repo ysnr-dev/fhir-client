@@ -43,6 +43,18 @@ const PROBLEM_PARENT_EXT_URL = "http://fhir-client.local/StructureDefinition/pro
 const PROBLEM_SUCCEEDED_BY_EXT_URL =
   "http://fhir-client.local/StructureDefinition/problem-succeeded-by";
 
+// 主病名の印。レセプトの主病名(特定疾患療養管理料などの算定要件)で、保険病名にだけ付ける。
+// FHIR R4 にも JP Core にも主病名を表す要素が無いのでローカルの拡張で持つ。複数に付けてよい。
+const MAIN_DIAGNOSIS_EXT_URL = "http://fhir-client.local/StructureDefinition/condition-main-diagnosis";
+
+/** 主病名の印が付いた保険病名か。区分が保険病名でなければ印があっても主病名として扱わない。 */
+export function isMainDiagnosis(condition: fhir4.Condition): boolean {
+  return (
+    conditionCategoryOf(condition) === "billing" &&
+    (condition.extension ?? []).some((e) => e.url === MAIN_DIAGNOSIS_EXT_URL && e.valueBoolean === true)
+  );
+}
+
 // 病名の区分。POMR のプロブレムリスト・既往歴・レセプト用の保険病名を同じ
 // Condition で区分管理する。category が無いデータは保険病名として扱う。
 export type ConditionCategory = "problem" | "billing" | "past";
@@ -325,6 +337,8 @@ export interface ConditionFormValues {
   startDate: string;
   endDate: string;
   outcome: OutcomeCode;
+  /** 主病名。保険病名のときだけ使う。オーダーセット・頻用病名には持たない。 */
+  mainDiagnosis?: boolean;
   /** 下位プロブレムの親。プロブレム区分のときだけ使う。 */
   parentId: string;
   /** 引き継ぎ先(統合・分割)。プロブレム区分のときだけ使う。 */
@@ -343,6 +357,7 @@ export function emptyConditionForm(): ConditionFormValues {
     startDate: today(),
     endDate: "",
     outcome: "active",
+    mainDiagnosis: false,
     parentId: "",
     succeededByIds: [],
   };
@@ -561,7 +576,10 @@ export function buildCondition(
   if (conditionId) condition.id = conditionId;
   const teeth = sortToothCodes(values.teeth ?? []);
   if (teeth.length) condition.bodySite = teeth.map(toothBodySite);
-  // プロブレム番号と関連はプロブレム区分のときだけ持たせる(区分を変えたら落とす)。
+  // 主病名はマスタの保険病名のときだけ、プロブレム番号と関連はプロブレム区分のときだけ持たせる(区分を変えたら落とす)。
+  if (values.category === "billing" && values.diseaseMode !== "free" && values.mainDiagnosis) {
+    condition.extension = [{ url: MAIN_DIAGNOSIS_EXT_URL, valueBoolean: true }];
+  }
   if (values.category === "problem") {
     const extensions: fhir4.Extension[] = [];
     if (problemNumber !== undefined) {
@@ -649,6 +667,7 @@ export function buildDoConditionForm(values: ConditionFormValues): ConditionForm
     startDate: today(),
     endDate: "",
     outcome: "active",
+    mainDiagnosis: false,
     parentId: "",
     succeededByIds: [],
   };
@@ -707,6 +726,8 @@ export interface ConditionSummary {
   outcomeDisplay: string;
   category: ConditionCategory;
   problemNumber?: number;
+  /** 主病名(保険病名のみ)。 */
+  main: boolean;
 }
 
 export function summarizeCondition(condition: fhir4.Condition): ConditionSummary {
@@ -719,6 +740,7 @@ export function summarizeCondition(condition: fhir4.Condition): ConditionSummary
     outcomeDisplay: outcomeDisplay(condition.clinicalStatus?.coding?.[0]?.code),
     category: conditionCategoryOf(condition),
     problemNumber: problemNumberOf(condition),
+    main: isMainDiagnosis(condition),
   };
 }
 
@@ -818,6 +840,7 @@ export function parseConditionForm(condition: fhir4.Condition): ConditionFormVal
     startDate: condition.onsetDateTime?.slice(0, 10) ?? "",
     endDate: condition.abatementDateTime?.slice(0, 10) ?? "",
     outcome,
+    mainDiagnosis: isMainDiagnosis(condition),
     parentId: problemParentId(condition) ?? "",
     succeededByIds: problemSucceededByIds(condition),
   };

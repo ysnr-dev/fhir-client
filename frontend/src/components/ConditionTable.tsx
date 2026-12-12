@@ -34,10 +34,10 @@ export function ConditionTable({ conditions, onView, onEdit }: ConditionTablePro
       <table className="patient-table">
         <thead>
           <tr>
-            <th>区分</th>
             <th>病名</th>
             <th>開始日</th>
             <th>終了日</th>
+            <th>区分</th>
             <th>転帰</th>
             <th></th>
           </tr>
@@ -48,13 +48,13 @@ export function ConditionTable({ conditions, onView, onEdit }: ConditionTablePro
             return (
               <tr key={summary.id}>
                 <td>
-                  <ConditionCategoryBadge summary={summary} />
-                </td>
-                <td>
                   <ConditionName summary={summary} />
                 </td>
                 <td>{summary.startDate || "-"}</td>
                 <td>{summary.endDate || "-"}</td>
+                <td>
+                  <ConditionCategoryBadge summary={summary} />
+                </td>
                 <td>{summary.outcomeDisplay || "-"}</td>
                 <td className="patient-table__actions">
                   <button type="button" onClick={() => onView(summary.id)}>
@@ -87,12 +87,12 @@ export function ConditionTable({ conditions, onView, onEdit }: ConditionTablePro
   );
 }
 
-/** 区分のバッジ(プロブレムは番号、既往歴・保険病名は略称)。 */
+/** 区分のバッジ(プロブレムは番号、既往歴・保険病名は略称。主病名の保険病名は「主病」)。 */
 export function ConditionCategoryBadge({ summary }: { summary: ConditionSummary }) {
   return (
     <span
-      className={`condition-badge condition-badge--${summary.category}`}
-      title={CATEGORY_LABELS[summary.category]}
+      className={`condition-badge condition-badge--${summary.main ? "main" : summary.category}`}
+      title={summary.main ? `${CATEGORY_LABELS.billing}(主病名)` : CATEGORY_LABELS[summary.category]}
     >
       {summary.category === "problem"
         ? summary.problemNumber === undefined
@@ -100,7 +100,9 @@ export function ConditionCategoryBadge({ summary }: { summary: ConditionSummary 
           : `#${summary.problemNumber}`
         : summary.category === "past"
           ? "既往"
-          : "保険"}
+          : summary.main
+            ? "主病"
+            : "保険"}
     </span>
   );
 }

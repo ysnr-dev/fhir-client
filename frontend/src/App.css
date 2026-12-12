@@ -10336,6 +10336,12 @@ body.karte-wide {
   color: var(--accent);
 }
 
+/* 主病名の保険病名。保険病名の中で目立たせる。 */
+.condition-badge--main {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
 /* 既往歴はプロブレムと同じ枠だが、現在の問題ではないので彩度を落とす。 */
 .condition-badge--past {
   border-color: var(--accent-border);
@@ -34532,4 +34538,13 @@ button.dialysis-board__empty--book:hover {
   align-items: center;
   gap: 4px;
   font-size: 12px;
+}
+
+/* 病名だけの医事送信。病名の表はモーダルの幅に収める。 */
+.receipt-send__diagnoses {
+  font-size: 13px;
+}
+
+.receipt-send .condition-badge {
+  margin-left: 4px;
 }

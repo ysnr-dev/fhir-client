@@ -228,6 +228,7 @@ module Integrations
           name: diagnosis.name,
           sendable: diagnosis.codes.any?,
           suspected: diagnosis.suspected,
+          main: diagnosis.main.present?,
           start_date: diagnosis.start_date,
           end_date: diagnosis.end_date
         }
