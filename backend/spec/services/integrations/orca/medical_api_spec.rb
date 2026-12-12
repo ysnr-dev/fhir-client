@@ -28,6 +28,16 @@ RSpec.describe Integrations::Orca::MedicalApi do
 
   subject(:api) { described_class.new(gateway) }
 
+  # tmedicalgetv2 の応答。uid を渡さなければ「その日のデータは無い」。
+  def listed(uid = :none, patient_id: "00001")
+    return { "Api_Result" => "00", "Tmedical_List_Information" => [] } if uid == :none
+
+    { "Api_Result" => "00",
+      "Tmedical_List_Information" => [
+        { "Patient_Information" => { "Patient_ID" => patient_id }, "Department_Code" => "01", "Medical_Uid" => uid }
+      ] }
+  end
+
   def register
     api.register(classes, patient_id: "00001", perform_date: date,
                           department_code: "01", physician_code: "10001",
@@ -53,14 +63,16 @@ RSpec.describe Integrations::Orca::MedicalApi do
             "Department_Code" => "01", "Medical_Uid" => "existing-uid" }
         ] },
       { "Api_Result" => "00", "Api_Result_Message" => "削除処理終了" },
+      listed,
       { "Api_Result" => "00", "Api_Result_Message" => "登録処理終了", "Medical_Uid" => "new-uid" }
     ]
 
     result = register
 
     expect(gateway.calls.map { |c| c[:path] })
-      .to eq(%w[/api21/medicalmodv2 /api01rv2/tmedicalgetv2 /api21/medicalmodv2 /api21/medicalmodv2])
-    expect(gateway.calls.map { |c| c[:params]["class"] }).to eq(["01", nil, "02", "01"])
+      .to eq(%w[/api21/medicalmodv2 /api01rv2/tmedicalgetv2 /api21/medicalmodv2 /api01rv2/tmedicalgetv2
+                /api21/medicalmodv2])
+    expect(gateway.calls.map { |c| c[:params]["class"] }).to eq(["01", nil, "02", nil, "01"])
     expect(gateway.calls[2][:attributes]["Medical_Uid"]).to eq("existing-uid")
     expect(result).to be_ok
     expect(result.body["Medical_Uid"]).to eq("new-uid")
@@ -77,6 +89,7 @@ RSpec.describe Integrations::Orca::MedicalApi do
             "Department_Code" => "01", "Medical_Uid" => "existing-uid" }
         ] },
       { "Api_Result" => "00" },
+      listed,
       { "Api_Result" => "13", "Api_Result_Message" => "ドクターコードが未設定です" }
     ]
 
@@ -102,6 +115,24 @@ RSpec.describe Integrations::Orca::MedicalApi do
 
     expect(gateway.calls.length).to eq(3)
     expect(result.api_result.code).to eq("31")
+  end
+
+  # 外来追加で足した分は別の中途終了データとして残り、先頭を消すと次の分が見えるようになる。
+  it "deletes the appended 中途終了データ too before registering again" do
+    gateway.responses = [
+      { "Api_Result" => "80" },
+      listed("first-uid"), { "Api_Result" => "00" },
+      listed("appended-uid"), { "Api_Result" => "00" },
+      listed,
+      { "Api_Result" => "00", "Medical_Uid" => "new-uid" }
+    ]
+
+    result = register
+
+    deletes = gateway.calls.select { |c| c[:params]["class"] == "02" }
+    expect(deletes.map { |c| c[:attributes]["Medical_Uid"] }).to eq(%w[first-uid appended-uid])
+    expect(gateway.calls.last[:params]).to eq({ "class" => "01" })
+    expect(result).to be_ok
   end
 
   # UID が引けないのに class=03 を送ると「ＵＩＤが未設定です」になるだけなので、
@@ -282,11 +313,48 @@ RSpec.describe Integrations::Orca::MedicalApi do
 
       result = api.cancel(patient_id: "00001", perform_date: date, department_code: "01")
 
-      expect(gateway.calls.last[:params]).to eq({ "class" => "02" })
-      expect(gateway.calls.last[:attributes]["Medical_Uid"]).to eq("uid-1")
-      expect(gateway.calls.last[:attributes]["Diagnosis_Information"])
-        .to eq({ "Department_Code" => "01" })
+      delete = gateway.calls.find { |c| c[:params]["class"] == "02" }
+      expect(delete[:attributes]["Medical_Uid"]).to eq("uid-1")
+      expect(delete[:attributes]["Diagnosis_Information"]).to eq({ "Department_Code" => "01" })
+      expect(gateway.calls.last[:path]).to eq("/api01rv2/tmedicalgetv2")
       expect(result).to be_ok
+    end
+
+    it "deletes the 中途終了データ appended with class=04 as well" do
+      gateway.responses = [
+        listed("first-uid"), { "Api_Result" => "00" },
+        listed("appended-uid"), { "Api_Result" => "00" },
+        listed
+      ]
+
+      result = api.cancel(patient_id: "00001", perform_date: date, department_code: "01")
+
+      deletes = gateway.calls.select { |c| c[:params]["class"] == "02" }
+      expect(deletes.map { |c| c[:attributes]["Medical_Uid"] }).to eq(%w[first-uid appended-uid])
+      expect(result).to be_ok
+    end
+
+    it "says only part is gone when deleting an appended 中途終了データ fails" do
+      gateway.responses = [
+        listed("first-uid"), { "Api_Result" => "00" },
+        listed("appended-uid"), { "Api_Result" => "31", "Api_Result_Message" => "内容が更新されています" }
+      ]
+
+      result = api.cancel(patient_id: "00001", perform_date: date, department_code: "01")
+
+      expect(result).not_to be_ok
+      expect(result.api_result.code).to eq("31")
+      expect(result.api_result.message).to include("一部だけ消えています")
+    end
+
+    it "says only part is gone when the rest was re-saved on the 日レセ screen" do
+      gateway.responses = [listed("first-uid"), { "Api_Result" => "00" }, listed(nil)]
+
+      result = api.cancel(patient_id: "00001", perform_date: date, department_code: "01")
+
+      expect(gateway.calls.count { |c| c[:params]["class"] == "02" }).to eq(1)
+      expect(result).not_to be_ok
+      expect(result.api_result.message).to include("日レセの画面で開かれた分")
     end
 
     it "does nothing when the 日レセ has no 中途終了データ for the day" do

@@ -24,6 +24,11 @@ module Integrations
       # 既に同日の診療データが登録されている。削除 → 再登録に倒す合図。
       ALREADY_REGISTERED = "80".freeze
 
+      # 外来追加(class=04)で足した分は日レセの中で別の中途終了データになり、別の Medical_Uid を持つ。
+      # tmedicalgetv2 は 1 患者・1 診療科につき 1 件しか返さず、先頭を消すと次の分が現れる。
+      # 消し切るまで引いては消すので、その回数の上限(40 剤 × 20 = 800 剤ぶん)。
+      MAX_DELETES = 20
+
       # 同日の中途終了データ。uid が無いのは「日レセ画面で一度展開して再度中途終了した」もので、
       # 仕様上 API からは削除も変更もできない。opened は展開中(Medical_Mode=1)または
       # 日レセ画面で登録された分(Medical_Mode2=1)。
@@ -85,12 +90,10 @@ module Integrations
         first, *rest = classes.each_slice(MAX_CLASSES).to_a
         result = post(REGISTER, first, **request)
         if result.api_result.code == ALREADY_REGISTERED
-          # 日レセに同日のデータが既にある。Medical_Uid を引いて 削除 → 再登録 に倒す。
+          # 日レセに同日のデータが既にある。追記した分まで消してから登録し直す。
           # UID が無いのに削除を送っても「ＵＩＤが未設定です」で止まるだけなので、80 をそのまま返す。
-          uid = find_uid(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
-          return result if uid.blank?
-
-          deleted = delete(uid, patient_id: patient_id, perform_date: perform_date, department_code: department_code)
+          deleted = delete_all(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
+          return result if deleted.nil?
           return deleted unless deleted.ok?
 
           result = post(REGISTER, first, **request)
@@ -112,16 +115,40 @@ module Integrations
         verify_insurance(result, coverage_set_key)
       end
 
+      # 消すものが無ければ nil。
       def cancel(patient_id:, perform_date:, department_code:)
-        uid = find_uid(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
-        return nil if uid.blank?
-
-        delete(uid, patient_id: patient_id, perform_date: perform_date, department_code: department_code)
+        delete_all(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
       end
 
       private
 
       attr_reader :gateway
+
+      # 同日・同じ診療科の中途終了データを、追記した分まで消し切る。最初から消せるものが無ければ nil。
+      # 途中で止まったら、一部だけ消えたことを伝える(消した分は戻せない)。
+      def delete_all(patient_id:, perform_date:, department_code:)
+        last = nil
+        MAX_DELETES.times do
+          entry = find_entry(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
+          return last if entry.nil?
+          # 日レセの画面で展開・再保存された分は Medical_Uid が消え、API からは消せない。
+          return last && partially_deleted(last, "日レセの画面で開かれた分が残っています") if entry.uid.blank?
+
+          deleted = delete(entry.uid, patient_id: patient_id, perform_date: perform_date,
+                                      department_code: department_code)
+          unless deleted.ok?
+            return last ? partially_deleted(deleted, deleted.api_result.message) : deleted
+          end
+
+          last = deleted
+        end
+        partially_deleted(last, "消す回数の上限に達しました")
+      end
+
+      def partially_deleted(result, reason)
+        with_result(result, code: result.api_result.ok? ? "partially_deleted" : result.api_result.code,
+                            message: "医事会計側のデータは一部だけ消えています。日レセの画面で確かめてください(#{reason})")
+      end
 
       def delete(uid, patient_id:, perform_date:, department_code:)
         attributes = {
