@@ -675,7 +675,7 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
     label: "傷病名(継続中・全区分)",
     expression: "%conditions",
     description:
-      "転帰が「継続」の傷病名を、開始日の新しい順に「、」区切りで並べます。プロブレム・既往歴・保険病名の区別はしません。歯の部位がある病名は前に歯式(765┘ など)を付けます。",
+      "転帰が「継続」の傷病名を、開始日の新しい順に「、」区切りで並べます。プロブレム・既往歴・保険病名の区別はしません。歯の部位がある病名は前に歯の部位(右上765 など)を付けます。",
     sample: "2型糖尿病、高血圧症、脂質異常症",
   },
   {
@@ -684,7 +684,7 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
     label: "傷病名(継続中・1 件ずつ)",
     expression: "%conditionList[0].name",
     description:
-      "転帰が「継続」の傷病名を、開始日の新しい順に 1 件ずつ持ちます(name・code・icd10・startDate)。歯の部位がある病名は name の前に歯式(765┘ など)を付けます。code はレセ電算用の傷病名コードです。[0] を [1]・[2] に書き換えて 2 件目・3 件目を取ります。",
+      "転帰が「継続」の傷病名を、開始日の新しい順に 1 件ずつ持ちます(name・code・icd10・startDate)。歯の部位がある病名は name の前に歯の部位(右上765 など)を付けます。code はレセ電算用の傷病名コードです。[0] を [1]・[2] に書き換えて 2 件目・3 件目を取ります。",
     sample: "2型糖尿病",
   },
   {

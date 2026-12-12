@@ -28,6 +28,8 @@ export const SEGMENT_SEPARATOR = ",";
 /** 連続する歯をまとめる本数(4 本以上は「7−4」)。 */
 const RANGE_MIN = 4;
 export const RANGE_MARK = "−";
+/** 文字だけの表記の範囲の印(「右上7〜4」)。 */
+const TEXT_RANGE_MARK = "〜";
 
 interface QuadrantTooth {
   label: string;
@@ -116,13 +118,46 @@ export function toothNotationGroups(codes: string[]): ToothNotationGroups {
   };
 }
 
-/** 罫線の文字で書いた表記(CSV・帳票など線を引けない出力先用)。上顎と下顎は空白で区切る。 */
+/** 正中をまたいで左右同じ番号まで続く歯だけの顎なら、その番号(「7〜7」の 7)。 */
+function symmetricSpan({ right, left, crossing }: JawNotation): string | undefined {
+  if (!crossing || right.length !== 1 || left.length !== 1) return undefined;
+  const from = right[0][0].slice(0, -RANGE_MARK.length);
+  return left[0][0].slice(RANGE_MARK.length) === from ? from : undefined;
+}
+
+/**
+ * 象限の名前で書いた表記(文書・CSV など線を引けない出力先用)。「右上765・左上12」「右上7〜4,2」、
+ * 正中をまたいで続く歯は「右上4〜左上2」。象限の間は「・」で区切る。
+ * 正中をまたいで左右同じ番号まで続く歯だけの顎は「上顎7〜7」、上下とも同じなら「上下顎7〜7」。
+ */
 export function toothNotationText(codes: string[]): string {
   const g = toothNotationGroups(codes);
-  const text = (segments: ToothNotationSegment[]) => segments.map((segment) => segment.join("")).join(SEGMENT_SEPARATOR);
-  const jaw = ({ right, left }: JawNotation, rightMark: string, leftMark: string) =>
-    `${right.length ? `${text(right)}${rightMark}` : ""}${left.length ? `${leftMark}${text(left)}` : ""}`;
-  return [jaw(g.upper, "┘", "└"), jaw(g.lower, "┐", "┌")].filter(Boolean).join(" ");
+  const text = (segments: ToothNotationSegment[]) =>
+    segments
+      .map((segment) => segment.join(""))
+      .join(SEGMENT_SEPARATOR)
+      .replaceAll(RANGE_MARK, TEXT_RANGE_MARK);
+  const span = (tooth: string) => `${tooth}${TEXT_RANGE_MARK}${tooth}`;
+  const upperSpan = symmetricSpan(g.upper);
+  if (upperSpan && upperSpan === symmetricSpan(g.lower)) return `上下顎${span(upperSpan)}`;
+  const jaw = (notation: JawNotation, jawName: string, rightName: string, leftName: string): string[] => {
+    const { right, left, crossing } = notation;
+    if (!crossing) {
+      return [right.length ? `${rightName}${text(right)}` : "", left.length ? `${leftName}${text(left)}` : ""];
+    }
+    const symmetric = symmetricSpan(notation);
+    if (symmetric) return [`${jawName}${span(symmetric)}`];
+    const from = right[right.length - 1][0].slice(0, -RANGE_MARK.length);
+    const to = left[0][0].slice(RANGE_MARK.length);
+    const rightRest = right.slice(0, -1);
+    const leftRest = left.slice(1);
+    return [
+      rightRest.length ? `${rightName}${text(rightRest)}` : "",
+      `${rightName}${from}${TEXT_RANGE_MARK}${leftName}${to}`,
+      leftRest.length ? `${leftName}${text(leftRest)}` : "",
+    ];
+  };
+  return [...jaw(g.upper, "上顎", "右上", "左上"), ...jaw(g.lower, "下顎", "右下", "左下")].filter(Boolean).join("・");
 }
 
 /** 読み上げ・ツールチップ用(「右上7、右上6」)。 */

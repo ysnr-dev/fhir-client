@@ -418,7 +418,7 @@ export function conditionTeeth(condition: fhir4.Condition): string[] {
   return sortToothCodes([...new Set(codes)]);
 }
 
-/** 文字だけの出力先(文書・CSV など)向けの病名。歯の部位があれば「765┘ う蝕第２度」。 */
+/** 文字だけの出力先(文書・CSV など)向けの病名。歯の部位があれば「右上765・左上12 う蝕第２度」。 */
 export function conditionNameText(summary: { name: string; teeth: string[] }): string {
   return summary.teeth.length ? `${toothNotationText(summary.teeth)} ${summary.name}` : summary.name;
 }
