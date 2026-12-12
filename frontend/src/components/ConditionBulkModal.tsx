@@ -11,6 +11,7 @@ import {
   type OutcomeCode,
 } from "../fhir/conditionHelpers";
 import { today } from "../lib/dates";
+import { ConditionName } from "./ConditionName";
 import { ConditionCategoryBadge } from "./ConditionTable";
 import { ErrorBanner } from "./ErrorBanner";
 import { Modal } from "./Modal";
@@ -199,7 +200,7 @@ export function ConditionBulkModal({
                     <ConditionCategoryBadge summary={summary} />
                   </td>
                   <td>
-                    {summary.name}
+                    <ConditionName summary={summary} />
                     {rowError && <div className="condition-bulk__error">{rowError}</div>}
                   </td>
                   <td>{summary.startDate || "-"}</td>

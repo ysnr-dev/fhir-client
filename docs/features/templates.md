@@ -106,7 +106,8 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
   - 分類「体格・バイタル」の eGFR(`%egfr`、日本腎臓学会の式)とクレアチニンクリアランス(`%ccr`、Cockcroft-Gault の式)は、
     直近のクレアチニンと年齢・性別(CCr は体重も)から求めます(処方の用量チェックと同じ値)。式が参照するときだけ検査結果を読みます。
   - 分類「傷病名」の `%conditionList` は、継続中の傷病名を 1 件ずつ(名称 `name`・レセ電算用の傷病名コード `code`・ICD-10 `icd10`・
-    開始日 `startDate`)持ちます。`%conditionList[0].name` のように添字で 1 件目・2 件目を取り、様式の「傷病名（1）（2）（3）」の欄に使います。
+    開始日 `startDate`)持ちます。歯の部位がある病名の `name` は前に歯式が付きます(「765┘ う蝕第２度」)。
+    `%conditionList[0].name` のように添字で 1 件目・2 件目を取り、様式の「傷病名（1）（2）（3）」の欄に使います。
   - 分類「口腔診査」の `%oralFunction` は、標準テンプレート「口腔機能の検査」(`ORAL_FUNC_01`)の最新の 1 回分の検査値
     (`tci`・`moisture`・`biteForce`・`odkPa` など)と、下位症状ごとの低下の判定 `low`(`%oralFunction.low.dryness` が低下なら true、
     基準内なら false、測っていなければ空)です。回答から作られた Observation を読みます。

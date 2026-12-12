@@ -17,6 +17,7 @@ import {
   type FavoriteConditionBody,
   type OutcomeCode,
 } from "../fhir/conditionHelpers";
+import { isDeciduous } from "../fhir/oralExamHelpers";
 import { useBulkStartDate } from "../hooks/useBulkStartDate";
 import { useDefinitionOwners } from "../hooks/useDefinitionOwners";
 import { ConditionDiseaseFields, type DiseaseFieldValues } from "./ConditionDiseaseFields";
@@ -24,6 +25,9 @@ import { ErrorBanner } from "./ErrorBanner";
 import { DiseaseSearchModal } from "./DiseaseSearchModal";
 import { FavoriteConditionEditorModal } from "./FavoriteConditionEditorModal";
 import { FavoriteConditionPickerModal } from "./FavoriteConditionPickerModal";
+import { ToothIcon } from "./icons/ToothIcon";
+import { ToothNotation } from "./ToothNotation";
+import { ToothPicker } from "./ToothPicker";
 
 interface ConditionFormProps {
   initialValues?: ConditionFormValues;
@@ -67,6 +71,9 @@ export function ConditionForm({
   const [values, setValues] = useState<ConditionFormValues>(initialValues ?? emptyConditionForm);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [modal, setModal] = useState<ModalState>(null);
+  const [pickingTeeth, setPickingTeeth] = useState(false);
+  const [showDeciduous, setShowDeciduous] = useState(() => (initialValues?.teeth ?? []).some(isDeciduous));
+  const teeth = values.teeth ?? [];
 
   const update = makeFieldUpdater(setValues);
   useBulkStartDate(bulkStartDate, (date) => update("startDate", date));
@@ -124,6 +131,10 @@ export function ConditionForm({
         ? "病名を入力してください。"
         : "病名を選択してください。";
     }
+    // 歯式と歯科の部位の修飾語(区分 9)を両方付けると部位が二重になる。
+    if (teeth.length && values.prefixModifiers.some((m) => m.modifier_category?.charAt(1) === "9")) {
+      return "歯式を選んだ病名には歯科の部位の修飾語を付けないでください。";
+    }
     if (!setMode && !values.startDate) return "開始日は必須です。";
     if (values.endDate && values.endDate < values.startDate) {
       return "終了日は開始日以降の日付を入力してください。";
@@ -161,6 +172,42 @@ export function ConditionForm({
   };
 
   const freeName = values.diseaseMode === "free" ? conditionDisplayName(values) : "";
+
+  // 歯の部位。患者ごとの値なのでオーダーセットの登録では出さない。
+  const teethField = setMode ? undefined : (
+    <div className="condition-form__teeth">
+      <span className="condition-form__teeth-label">部位</span>
+      <div className="condition-form__teeth-row">
+        <button
+          type="button"
+          className={`rp-card__compact-button oral-exam__teeth-button${pickingTeeth ? " is-active" : ""}`}
+          aria-pressed={pickingTeeth}
+          onClick={() => setPickingTeeth((open) => !open)}
+        >
+          <ToothIcon />
+          歯式
+        </button>
+        {pickingTeeth && (
+          <label className="qe-item__checkbox">
+            <input
+              type="checkbox"
+              checked={showDeciduous}
+              onChange={(e) => setShowDeciduous(e.target.checked)}
+            />
+            乳歯
+          </label>
+        )}
+        <ToothNotation codes={teeth} />
+      </div>
+      {pickingTeeth && (
+        <ToothPicker
+          selected={teeth}
+          onChange={(toothCodes) => update("teeth", toothCodes)}
+          showDeciduous={showDeciduous}
+        />
+      )}
+    </div>
+  );
 
   return (
     <form className="prescription-form" onSubmit={handleSubmit} onKeyDown={handleKeyDown}>
@@ -260,6 +307,7 @@ export function ConditionForm({
           <ConditionDiseaseFields
             values={values}
             onChange={updateDiseaseFields}
+            siteField={teethField}
             previewAction={
               canSaveFavorite && values.disease ? (
                 <button type="button" className="rp-card__compact-button" onClick={openFavoriteSave}>
@@ -269,6 +317,8 @@ export function ConditionForm({
             }
           />
         )}
+
+        {values.diseaseMode === "free" && teethField}
 
         {freeName && (
           <p className="condition-form__preview">

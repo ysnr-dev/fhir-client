@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { splitConditions, summarizeCondition } from "../../fhir/conditionHelpers";
+import { ConditionName } from "../ConditionName";
 import { KartePrintEmptyRow, KartePrintGroupRow, KartePrintSheet } from "./KartePrintSheet";
 
 // カルテ印刷の病名・プロブレム。1 号用紙の傷病名欄と同じく期間で切らずに累積で出し、
@@ -39,7 +40,9 @@ function ConditionGroup({ label, conditions }: { label: string; conditions: fhir
         return (
           <tr key={summary.id}>
             <td>{summary.problemNumber === undefined ? "" : `#${summary.problemNumber}`}</td>
-            <td>{summary.name}</td>
+            <td>
+              <ConditionName summary={summary} />
+            </td>
             <td>{summary.startDate}</td>
             <td>{summary.endDate}</td>
             <td>{summary.outcomeDisplay}</td>

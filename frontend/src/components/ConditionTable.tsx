@@ -4,6 +4,7 @@ import {
   summarizeCondition,
   type ConditionSummary,
 } from "../fhir/conditionHelpers";
+import { ConditionName } from "./ConditionName";
 import { ErrorBanner } from "./ErrorBanner";
 import { RowMenu } from "./RowMenu";
 
@@ -49,7 +50,9 @@ export function ConditionTable({ conditions, onView, onEdit }: ConditionTablePro
                 <td>
                   <ConditionCategoryBadge summary={summary} />
                 </td>
-                <td>{summary.name}</td>
+                <td>
+                  <ConditionName summary={summary} />
+                </td>
                 <td>{summary.startDate || "-"}</td>
                 <td>{summary.endDate || "-"}</td>
                 <td>{summary.outcomeDisplay || "-"}</td>

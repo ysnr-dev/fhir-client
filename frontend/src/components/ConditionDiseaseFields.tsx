@@ -15,13 +15,15 @@ interface ConditionDiseaseFieldsProps {
   onChange: (patch: Partial<DiseaseFieldValues>) => void;
   /** プレビュー行の右に置くもの(「頻用登録」など)。 */
   previewAction?: ReactNode;
+  /** 接尾語の下に置く部位の入力(病名フォームの歯式)。 */
+  siteField?: ReactNode;
 }
 
 type ModifierKind = "prefix" | "postfix";
 
 // 疑い病名のチェック・接頭語・接尾語・連結した病名のプレビュー。病名を選ぶ行は呼び出し側が持つ
 // (病名フォームはマスタ検索か頻用病名、頻用病名の編集はマスタ検索だけ)。
-export function ConditionDiseaseFields({ values, onChange, previewAction }: ConditionDiseaseFieldsProps) {
+export function ConditionDiseaseFields({ values, onChange, previewAction, siteField }: ConditionDiseaseFieldsProps) {
   const [modal, setModal] = useState<ModifierKind | null>(null);
 
   function handleModifierSelect(modifier: Modifier) {
@@ -97,6 +99,8 @@ export function ConditionDiseaseFields({ values, onChange, previewAction }: Cond
           + 接尾語追加
         </button>
       </div>
+
+      {siteField}
 
       {fullName && (
         <p className="condition-form__preview">

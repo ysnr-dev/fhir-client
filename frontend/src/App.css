@@ -5718,6 +5718,39 @@ fieldset.rp-card {
   color: var(--text);
 }
 
+/* 歯式の付いた病名(歯式 + 病名)。 */
+.condition-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 歯の部位。歯式のボタンの行の下に歯の選択を開く。 */
+.condition-form__teeth {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.condition-form__teeth-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 他の項目のラベル(フォームの label)と同じ見た目。 */
+.condition-form__teeth-label {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.condition-form__teeth-row + .tooth-picker {
+  margin-top: 2px;
+}
+
 /* fieldset 既定(flex row・nowrap)のままだとヒント文が縦に潰れるため折返しを許す */
 .practitioner-form__login {
   flex-wrap: wrap;

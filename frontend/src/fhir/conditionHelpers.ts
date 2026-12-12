@@ -1,5 +1,7 @@
 import { today } from "../lib/dates";
 import { codingBySystem } from "./shared";
+import { sortToothCodes, TOOTH_CODE_SYSTEM, toothLabel } from "./oralExamHelpers";
+import { toothNotationText } from "./toothNotation";
 import type { Disease, Modifier } from "../api/masterClient";
 
 // JP Core / 電子カルテ情報共有サービス(eCS)で定義されている正式な URI 群。
@@ -220,7 +222,7 @@ export function nextProblemNumber(problems: fhir4.Condition[]): number {
 
 // 「#1 2型糖尿病」形式の表示名。番号が無いプロブレムは名称のみ。
 export function problemLabel(condition: fhir4.Condition): string {
-  const name = summarizeCondition(condition).name;
+  const name = conditionNameText(summarizeCondition(condition));
   const number = problemNumberOf(condition);
   return number === undefined ? name : `#${number} ${name}`;
 }
@@ -315,6 +317,11 @@ export interface ConditionFormValues {
   freeText: string;
   prefixModifiers: Modifier[];
   postfixModifiers: Modifier[];
+  /**
+   * 歯の部位(MEDIS 標準歯式の 4 桁の歯種コード)。歯科の病名を複数の歯に付ける。
+   * 患者ごとの値なので頻用病名・オーダーセットには持たない(保存済みのセットには無い)。
+   */
+  teeth?: string[];
   startDate: string;
   endDate: string;
   outcome: OutcomeCode;
@@ -332,6 +339,7 @@ export function emptyConditionForm(): ConditionFormValues {
     freeText: "",
     prefixModifiers: [],
     postfixModifiers: [],
+    teeth: [],
     startDate: today(),
     endDate: "",
     outcome: "active",
@@ -392,6 +400,31 @@ export function withSuspected(postfixModifiers: Modifier[], suspected: boolean):
     (m) => m.management_number !== SUSPECTED_MODIFIER.management_number,
   );
   return suspected ? [...others, SUSPECTED_MODIFIER] : others;
+}
+
+// ---- 歯の部位 ----
+
+/** 歯の部位の bodySite(歯 1 本で 1 要素)。 */
+function toothBodySite(toothCode: string): fhir4.CodeableConcept {
+  const label = toothLabel(toothCode);
+  return { coding: [{ system: TOOTH_CODE_SYSTEM, code: toothCode, display: label }], text: label };
+}
+
+/** 病名の歯の部位(歯種コード、歯式の並び)。歯式で部位を持たない病名は空。 */
+export function conditionTeeth(condition: fhir4.Condition): string[] {
+  const codes = (condition.bodySite ?? []).flatMap((site) =>
+    (site.coding ?? []).filter((c) => c.system === TOOTH_CODE_SYSTEM && c.code).map((c) => c.code as string),
+  );
+  return sortToothCodes([...new Set(codes)]);
+}
+
+/** 文字だけの出力先(文書・CSV など)向けの病名。歯の部位があれば「765┘ う蝕第２度」。 */
+export function conditionNameText(summary: { name: string; teeth: string[] }): string {
+  return summary.teeth.length ? `${toothNotationText(summary.teeth)} ${summary.name}` : summary.name;
+}
+
+function sameTeeth(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((code, index) => code === b[index]);
 }
 
 // ---- 頻用病名(docs/features/patient-profile.md「頻用病名」) ----
@@ -526,6 +559,8 @@ export function buildCondition(
   };
 
   if (conditionId) condition.id = conditionId;
+  const teeth = sortToothCodes(values.teeth ?? []);
+  if (teeth.length) condition.bodySite = teeth.map(toothBodySite);
   // プロブレム番号と関連はプロブレム区分のときだけ持たせる(区分を変えたら落とす)。
   if (values.category === "problem") {
     const extensions: fhir4.Extension[] = [];
@@ -610,6 +645,7 @@ export function applyBulkConditionChange(
 export function buildDoConditionForm(values: ConditionFormValues): ConditionFormValues {
   return {
     ...values,
+    teeth: [],
     startDate: today(),
     endDate: "",
     outcome: "active",
@@ -621,7 +657,7 @@ export function buildDoConditionForm(values: ConditionFormValues): ConditionForm
 /**
  * フォーム値と同じ病名で継続中の既存 Condition。オーダーセットの適用で、既に付いている
  * 病名を二重に登録しないために使う。「同じ病名」は接頭語+病名+接尾語の表示名
- * (code.text)の完全一致(修飾語違い・「の疑い」付きは別の病名)。区分は問わない。
+ * (code.text)と歯の部位の完全一致(修飾語違い・「の疑い」付き・歯違いは別の病名)。区分は問わない。
  */
 export function findActiveSameCondition(
   values: ConditionFormValues,
@@ -629,7 +665,12 @@ export function findActiveSameCondition(
 ): fhir4.Condition | undefined {
   const name = conditionDisplayName(values);
   if (!name) return undefined;
-  return conditions.find((c) => isActiveCondition(c) && summarizeCondition(c).name === name);
+  const teeth = sortToothCodes(values.teeth ?? []);
+  return conditions.find((c) => {
+    if (!isActiveCondition(c)) return false;
+    const summary = summarizeCondition(c);
+    return summary.name === name && sameTeeth(summary.teeth, teeth);
+  });
 }
 
 /**
@@ -659,6 +700,8 @@ export function buildConditionBundle(
 export interface ConditionSummary {
   id: string;
   name: string;
+  /** 歯の部位(歯種コード、歯式の並び)。 */
+  teeth: string[];
   startDate: string;
   endDate: string;
   outcomeDisplay: string;
@@ -670,6 +713,7 @@ export function summarizeCondition(condition: fhir4.Condition): ConditionSummary
   return {
     id: condition.id ?? "",
     name: condition.code?.text ?? codingBySystem(condition.code?.coding, DISEASE_KEY_NUMBER_SYSTEM)?.display ?? "",
+    teeth: conditionTeeth(condition),
     startDate: condition.onsetDateTime?.slice(0, 10) ?? "",
     endDate: condition.abatementDateTime?.slice(0, 10) ?? "",
     outcomeDisplay: outcomeDisplay(condition.clinicalStatus?.coding?.[0]?.code),
@@ -770,6 +814,7 @@ export function parseConditionForm(condition: fhir4.Condition): ConditionFormVal
     freeText: disease ? "" : freeTextFromCode(condition.code, prefixModifiers, postfixModifiers),
     prefixModifiers,
     postfixModifiers,
+    teeth: conditionTeeth(condition),
     startDate: condition.onsetDateTime?.slice(0, 10) ?? "",
     endDate: condition.abatementDateTime?.slice(0, 10) ?? "",
     outcome,

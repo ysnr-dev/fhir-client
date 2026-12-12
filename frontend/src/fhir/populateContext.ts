@@ -26,6 +26,7 @@ import {
   DISEASE_RECEIPT_SYSTEM,
   ICD10_SYSTEM,
   isActiveCondition,
+  conditionNameText,
   summarizeCondition,
 } from "./conditionHelpers";
 import {
@@ -674,7 +675,7 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
     label: "傷病名(継続中・全区分)",
     expression: "%conditions",
     description:
-      "転帰が「継続」の傷病名を、開始日の新しい順に「、」区切りで並べます。プロブレム・既往歴・保険病名の区別はしません。",
+      "転帰が「継続」の傷病名を、開始日の新しい順に「、」区切りで並べます。プロブレム・既往歴・保険病名の区別はしません。歯の部位がある病名は前に歯式(765┘ など)を付けます。",
     sample: "2型糖尿病、高血圧症、脂質異常症",
   },
   {
@@ -683,7 +684,7 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
     label: "傷病名(継続中・1 件ずつ)",
     expression: "%conditionList[0].name",
     description:
-      "転帰が「継続」の傷病名を、開始日の新しい順に 1 件ずつ持ちます(name・code・icd10・startDate)。code はレセ電算用の傷病名コードです。[0] を [1]・[2] に書き換えて 2 件目・3 件目を取ります。",
+      "転帰が「継続」の傷病名を、開始日の新しい順に 1 件ずつ持ちます(name・code・icd10・startDate)。歯の部位がある病名は name の前に歯式(765┘ など)を付けます。code はレセ電算用の傷病名コードです。[0] を [1]・[2] に書き換えて 2 件目・3 件目を取ります。",
     sample: "2型糖尿病",
   },
   {
@@ -1391,8 +1392,9 @@ const slashDate = (date: string) => date.replaceAll("-", "/");
 // 絞り込みは取得時の clinical-status=active 検索で済んでいる。
 export function formatConditions(conditions: fhir4.Condition[]): string {
   return conditions
-    .map((c) => summarizeCondition(c).name)
-    .filter(Boolean)
+    .map((c) => summarizeCondition(c))
+    .filter((s) => s.name)
+    .map(conditionNameText)
     .join("、");
 }
 
@@ -1404,7 +1406,7 @@ export function conditionListValues(
     .map((c) => {
       const summary = summarizeCondition(c);
       return {
-        name: summary.name,
+        name: summary.name && conditionNameText(summary),
         code: codingBySystem(c.code?.coding, DISEASE_RECEIPT_SYSTEM)?.code ?? "",
         icd10: codingBySystem(c.code?.coding, ICD10_SYSTEM)?.code ?? "",
         startDate: summary.startDate,
@@ -1420,7 +1422,7 @@ export function formatProblems(conditions: fhir4.Condition[]): string {
     .map((c) => summarizeCondition(c))
     .filter((s) => s.name)
     .sort((a, b) => (a.problemNumber ?? Infinity) - (b.problemNumber ?? Infinity))
-    .map((s) => (s.problemNumber === undefined ? s.name : `#${s.problemNumber} ${s.name}`))
+    .map((s) => (s.problemNumber === undefined ? conditionNameText(s) : `#${s.problemNumber} ${conditionNameText(s)}`))
     .join("\n");
 }
 
@@ -1439,7 +1441,7 @@ export function formatPastHistory(conditions: fhir4.Condition[]): string {
     .filter((c) => conditionCategoryOf(c) === "past")
     .map((c) => summarizeCondition(c))
     .filter((s) => s.name)
-    .map((s) => (s.startDate ? `${s.name}(${slashDate(s.startDate)})` : s.name))
+    .map((s) => (s.startDate ? `${conditionNameText(s)}(${slashDate(s.startDate)})` : conditionNameText(s)))
     .join("\n");
 }
 

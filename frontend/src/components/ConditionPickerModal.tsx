@@ -3,9 +3,11 @@ import { useKarteConditions } from "../api/queries";
 import {
   CATEGORY_LABELS,
   OUTCOME_OPTIONS,
+  conditionNameText,
   summarizeCondition,
   type ConditionCategory,
 } from "../fhir/conditionHelpers";
+import { ConditionName } from "./ConditionName";
 import { ErrorBanner } from "./ErrorBanner";
 import { Modal } from "./Modal";
 
@@ -119,7 +121,7 @@ export function ConditionPickerModal({
               <tr
                 key={summary.id}
                 className="master-search__row"
-                onClick={() => onSelect({ conditionId: summary.id, name: summary.name })}
+                onClick={() => onSelect({ conditionId: summary.id, name: conditionNameText(summary) })}
               >
                 <td>
                   <span
@@ -135,7 +137,9 @@ export function ConditionPickerModal({
                         : "保険"}
                   </span>
                 </td>
-                <td>{summary.name}</td>
+                <td>
+                  <ConditionName summary={summary} />
+                </td>
                 <td>{summary.startDate || "-"}</td>
                 <td>{summary.endDate || "-"}</td>
                 <td>{summary.outcomeDisplay || "-"}</td>

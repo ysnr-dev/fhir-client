@@ -2,6 +2,7 @@ import { useCondition } from "../api/queries";
 import { CATEGORY_LABELS, parseConditionForm, summarizeCondition } from "../fhir/conditionHelpers";
 import { isPatientMismatch } from "../fhir/patientHelpers";
 import { ErrorBanner } from "./ErrorBanner";
+import { ToothNotation } from "./ToothNotation";
 import { JsonBlock } from "./JsonBlock";
 
 // 病名の内容表示。詳細ページとカルテ画面の病名タブの双方から使う。
@@ -52,6 +53,8 @@ export function ConditionDetailPanel({
                 <dd>{form.prefixModifiers.map((m) => m.name).join("、") || "-"}</dd>
                 <dt>接尾語</dt>
                 <dd>{form.postfixModifiers.map((m) => m.name).join("、") || "-"}</dd>
+                <dt>部位(歯式)</dt>
+                <dd>{summary.teeth.length ? <ToothNotation codes={summary.teeth} /> : "-"}</dd>
                 <dt>病名管理番号</dt>
                 <dd>{form.disease?.management_number || "-"}</dd>
                 <dt>ICD10</dt>
