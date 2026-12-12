@@ -28,14 +28,6 @@ module Integrations
                               { "identifier" => PatientResource.identifier_query(number) })
       end
 
-      # レセコンで削除された患者。カルテの記録は残すので active を下ろすだけにする。
-      def deactivate(patient_number)
-        existing = find(patient_number)
-        return nil if existing.nil?
-
-        store.put("Patient", existing["id"], PatientResource.deactivate(existing))
-      end
-
       # 桁揃え違いも同じ患者として拾う(レセコンは "00002"、カルテは "2" のことがある)。
       # 候補をまとめて 1 回で引き、レセコンの番号そのままの患者を優先する。
       def find(patient_number)

@@ -11,14 +11,14 @@ RSpec.describe Integrations::ReceiptComputer::EventHandler do
   let(:log) { double("log", write: nil) }
   let(:patient_importer) { instance_double(Integrations::ReceiptComputer::PatientImporter) }
   let(:coverage_importer) { instance_double(Integrations::ReceiptComputer::CoverageImporter, call: { imported: 0, cancelled: 0 }) }
-  let(:notice) { instance_double(Integrations::ReceiptComputer::PatientMismatchNotice, call: nil) }
+  let(:notice) { instance_double(Integrations::ReceiptComputer::PatientNotice, mismatch: nil, deleted: nil) }
 
   subject(:handler) { described_class.new(adapter: adapter, store: store, log: log) }
 
   before do
     allow(Integrations::ReceiptComputer::PatientImporter).to receive(:new).and_return(patient_importer)
     allow(Integrations::ReceiptComputer::CoverageImporter).to receive(:new).and_return(coverage_importer)
-    allow(Integrations::ReceiptComputer::PatientMismatchNotice).to receive(:new).and_return(notice)
+    allow(Integrations::ReceiptComputer::PatientNotice).to receive(:new).and_return(notice)
   end
 
   def mismatch
@@ -31,12 +31,12 @@ RSpec.describe Integrations::ReceiptComputer::EventHandler do
 
     expect { handler.call({ "type" => "patient.changed", "patient_number" => "00002" }) }
       .to raise_error(Integrations::ReceiptComputer::PatientMismatch)
-    expect(notice).to have_received(:call).with(error)
+    expect(notice).to have_received(:mismatch).with(error)
   end
 
   it "still raises the mismatch when the notice cannot be written" do
     allow(patient_importer).to receive(:call).and_raise(mismatch)
-    allow(notice).to receive(:call).and_raise(Integrations::FhirStore::UpstreamError, "boom")
+    allow(notice).to receive(:mismatch).and_raise(Integrations::FhirStore::UpstreamError, "boom")
 
     expect { handler.call({ "type" => "patient.changed", "patient_number" => "00002" }) }
       .to raise_error(Integrations::ReceiptComputer::PatientMismatch)
@@ -55,5 +55,22 @@ RSpec.describe Integrations::ReceiptComputer::EventHandler do
     end.to raise_error(Integrations::ReceiptComputer::PatientMismatch)
     expect(adapter).to have_received(:fetch_patient).with("00002")
     expect(reception_importer).not_to have_received(:call)
+  end
+  # 削除された患者はレセコンから読めず本人確認ができないので、カルテの患者には触らず知らせるだけにする。
+  it "leaves the カルテ patient alone and notifies when the レセコン deletes a patient" do
+    allow(patient_importer).to receive(:find).with("00022").and_return({ "id" => "pat-22" })
+
+    result = handler.call({ "type" => "patient.deleted", "patient_number" => "00022" })
+
+    expect(notice).to have_received(:deleted).with(patient_fhir_id: "pat-22", patient_number: "00022")
+    expect(result).to eq({ patient_fhir_id: "pat-22", noticed: true })
+  end
+
+  it "does nothing when no カルテ patient carries the deleted number" do
+    allow(patient_importer).to receive(:find).and_return(nil)
+
+    handler.call({ "type" => "patient.deleted", "patient_number" => "00022" })
+
+    expect(notice).not_to have_received(:deleted)
   end
 end

@@ -92,10 +92,6 @@ module Integrations
         patient
       end
 
-      def deactivate(existing)
-        existing.merge("active" => false)
-      end
-
       def merged_identifiers(patient, number)
         others = Array(patient["identifier"]).reject do |i|
           i["system"] == IDENTIFIER_SYSTEM || i["system"].blank?

@@ -56,7 +56,7 @@ app/services/integrations/
     billing_claim_builder.rb   上流から 1 日ぶんの診療行為を集める(中立)
     diagnosis_collector.rb     その日に有効な保険病名を集める(中立)
     diagnosis_sync.rb          病名だけの送信。レセコンの病名と突き合わせて追加・更新・削除
-    patient_mismatch_notice.rb 取り込みを止めた「同じ番号の別人」の通知(Task)
+    patient_notice.rb          医事課への通知(Task)。同じ番号の別人・レセコンでの削除
     billing_sender.rb          会計送信。プレビュー・送信・取消
     claim_fingerprint.rb       送った内容の指紋(送信後の変更の検知)
     billing_changes.rb         外来一覧の「変更あり」
@@ -157,8 +157,13 @@ write_diagnoses(patient_number:, date:, coverage_set_key:, updates:, deletions:)
 払い出されることがある(`docs/receipt-billing-backlog.md` C-8)。取り込み(`PatientImporter`)は既存の患者と生年月日・
 性別・カナ氏名を照らし(`PatientResource.identity_differences`)、別人に見えれば書き込まずに `PatientMismatch` を上げる。
 カナ氏名は姓と名の両方が違うときだけ別人とみなす(結婚で姓だけ変わるのは同じ人)。受付の通知でも、既にカルテに居る
-患者を毎回取り直してこの確認を通す(同じ番号の別人に受付を付けない)。通知経由で止めたときは `PatientMismatchNotice` が
+患者を毎回取り直してこの確認を通す(同じ番号の別人に受付を付けない)。通知経由で止めたときは `PatientNotice` が
 医事課のチームあての通知(Task)を出し、エージェントには 422 を返して再送させない(再送しても直らない)。
+
+**レセコンで削除された患者には触らない。** 削除された患者はレセコンから読めず、同じ番号のカルテの患者が同じ人かを
+確かめられない。番号が衝突していると別人を無効にしてしまうので、カルテの患者は無効にせず、医事課のチームあての
+通知「医事の患者削除」だけを出す(`PatientNotice#deleted`)。日レセで患者を消すのは主に誤登録・重複登録の片付けで、
+カルテの患者をどうするか(無効にするか、別の番号の患者と同じ人か)は人が決める。
 
 **Medical_Uid は持たない。** 日レセは同じ患者・同じ日に 2 度目の登録を受け付けず
 (`Api_Result=80`)、送り直しは置換(class=03)で Medical_Uid が要る。カルテ側に

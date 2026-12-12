@@ -62,11 +62,20 @@ module Integrations
         when "patient.changed"
           import_patient(patient_number)
         when "patient.deleted"
-          patient = PatientImporter.new(store: store).deactivate(patient_number)
-          { patient_fhir_id: patient&.dig("id") }
+          patient_deleted(patient_number)
         else
           handle_reception(type, patient_number, payload)
         end
+      end
+
+      # 削除された患者はレセコンから読めず、同じ番号のカルテの患者が同じ人か確かめられない。
+      # 番号が衝突していると別人を無効にしてしまうので、カルテの患者には触らず医事課に知らせる。
+      def patient_deleted(patient_number)
+        patient = PatientImporter.new(store: store).find(patient_number)
+        return { patient_fhir_id: nil } if patient.nil?
+
+        PatientNotice.new(store: store).deleted(patient_fhir_id: patient["id"], patient_number: patient_number)
+        { patient_fhir_id: patient["id"], noticed: true }
       end
 
       def handle_reception(type, patient_number, payload)
@@ -105,7 +114,7 @@ module Integrations
 
       # 通知の作成に失敗しても、取り込みの失敗(本来の例外)を上げることを優先する。
       def notify_mismatch(error)
-        PatientMismatchNotice.new(store: store).call(error)
+        PatientNotice.new(store: store).mismatch(error)
       rescue StandardError => e
         log.write(direction: :in, action: "patient.mismatch_notice", outcome: "failed",
                   patient_number: error.record.number, code: e.class.name, message: e.message)
