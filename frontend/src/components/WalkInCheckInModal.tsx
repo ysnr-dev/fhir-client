@@ -125,7 +125,7 @@ export function WalkInPatientSearch({ onSelect }: { onSelect: (patient: fhir4.Pa
 
   return (
     <>
-      <div className="master-search__form">
+      <div className="master-search__form master-search__form--row">
         <label>
           患者番号
           <input
