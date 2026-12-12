@@ -34,9 +34,14 @@ import { type OutpatientOrderSummary } from "../fhir/outpatientOrderProgressHelp
 import { DateStepper } from "../components/DateStepper";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { BillingSendModal, type BillingSendTarget } from "../components/BillingSendModal";
-import { useReceiptStatus, useReceptionBillingStates } from "../api/receiptQueries";
+import {
+  useBillingChanges,
+  useReceiptStatus,
+  useReceptionBillingStates,
+} from "../api/receiptQueries";
 import {
   ROW_BILLING_LABEL,
+  billingChanged,
   indexReceptionBillingStates,
   receptionBillingState,
   type RowBillingState,
@@ -112,7 +117,7 @@ interface Filters {
   practitionerId: string;
   locationId: string;
   status: string;
-  /** 医事送信の状態。unsent / sent / settled(sent は医事側で展開済みも含む)。 */
+  /** 医事送信の状態。unsent / sent / settled / changed(sent は医事側で展開済みも含む)。 */
   billing: string;
 }
 
@@ -128,6 +133,7 @@ const BILLING_FILTER_OPTIONS = [
   { code: "unsent", label: "未送信" },
   { code: "sent", label: "送信済" },
   { code: "settled", label: "会計済" },
+  { code: "changed", label: "変更あり" },
 ];
 
 // 診察日と絞り込みは URL に持つ。カルテの「戻る」は遷移元の検索文字列ごと戻すので、
@@ -217,6 +223,23 @@ export function OutpatientListPage() {
     },
     [receiptEnabled, statesLoaded, statesByNumber],
   );
+  // 送信後にカルテが変わった受診。送ったときの指紋と今の送信内容を backend が比べる。
+  const billingChanges = useBillingChanges(date, {
+    enabled: receiptEnabled,
+    refetchInterval: polling ? OUTPATIENT_POLLING_INTERVAL : false,
+  });
+  const billingChangedOf = useCallback(
+    (row: OutpatientRow): boolean => {
+      const state = billingStateOf(row);
+      if (!state || state === "unsent" || !billingChanges.data) return false;
+      return billingChanged(
+        billingChanges.data.changes,
+        row.patient?.id ?? appointmentActorId(row.appointment, "Patient"),
+        appointmentDepartmentCode(row.appointment) || undefined,
+      );
+    },
+    [billingStateOf, billingChanges.data],
+  );
   const [billingTarget, setBillingTarget] = useState<BillingSendTarget | null>(null);
   // その日の予約の Web 問診の状態(未発行 / 発行済 / 回答済 / 取込済)。
   const intakeLinks = useIntakeLinks((list.data?.rows ?? []).map((row) => row.appointment.id ?? ""));
@@ -273,8 +296,11 @@ export function OutpatientListPage() {
   }, [practitionerId, roles.isPending, roles.role, searchParams]);
 
   const rows = useMemo(
-    () => (list.data?.rows ?? []).filter((row) => matchesFilters(row, filters, billingStateOf)),
-    [list.data, filters, billingStateOf],
+    () =>
+      (list.data?.rows ?? []).filter((row) =>
+        matchesFilters(row, filters, billingStateOf, billingChangedOf),
+      ),
+    [list.data, filters, billingStateOf, billingChangedOf],
   );
 
   // 行を押すと右に患者プロファイルを出す。行は予約ごとなので予約で選ぶ
@@ -293,10 +319,10 @@ export function OutpatientListPage() {
     () =>
       outpatientStatusCounts(
         (list.data?.rows ?? []).filter((row) =>
-          matchesFilters(row, { ...filters, status: "" }, billingStateOf),
+          matchesFilters(row, { ...filters, status: "" }, billingStateOf, billingChangedOf),
         ),
       ),
-    [list.data, filters, billingStateOf],
+    [list.data, filters, billingStateOf, billingChangedOf],
   );
 
   // 送り忘れ(診察終了済みで未送信)の件数。状態と医事の絞り込みは外し、診療科・担当医・
@@ -305,10 +331,21 @@ export function OutpatientListPage() {
     () =>
       (list.data?.rows ?? []).filter(
         (row) =>
-          matchesFilters(row, { ...filters, status: "", billing: "" }, billingStateOf) &&
+          matchesFilters(row, { ...filters, status: "", billing: "" }, billingStateOf, billingChangedOf) &&
           billingStateOf(row) === "unsent",
       ).length,
-    [list.data, filters, billingStateOf],
+    [list.data, filters, billingStateOf, billingChangedOf],
+  );
+
+  // 送信後にカルテが変わった受診の件数。数え方は未送信と同じ。
+  const changedCount = useMemo(
+    () =>
+      (list.data?.rows ?? []).filter(
+        (row) =>
+          matchesFilters(row, { ...filters, status: "", billing: "" }, billingStateOf, billingChangedOf) &&
+          billingChangedOf(row),
+      ).length,
+    [list.data, filters, billingStateOf, billingChangedOf],
   );
 
   // 行の患者ぶんの注意(ピクトグラム)と当日オーダー。絞り込みで隠れた行のぶんも
@@ -512,6 +549,11 @@ export function OutpatientListPage() {
                 未送信 <strong>{unsentCount}</strong>
               </span>
             )}
+            {receiptEnabled && receptionStates.data && billingChanges.data && (
+              <span className="outpatient__summary-item">
+                変更あり <strong>{changedCount}</strong>
+              </span>
+            )}
           </p>
           <div className="outpatient-wrap sticky-table-wrap">
             <table className="outpatient sticky-table">
@@ -544,6 +586,7 @@ export function OutpatientListPage() {
                     key={row.appointment.id}
                     row={row}
                     billingState={billingStateOf(row)}
+                    billingChanged={billingChangedOf(row)}
                     waitingMinutes={isToday ? waitingMinutes(row, now) : undefined}
                     pictograms={
                       <RowPictograms
@@ -650,10 +693,17 @@ export function OutpatientListPage() {
   );
 }
 
+function billingBadgeTitle(state: RowBillingState, changed: boolean | undefined): string | undefined {
+  const base = state === "opened" ? "医事会計側で展開・編集されています" : undefined;
+  if (!changed) return base;
+  return `${ROW_BILLING_LABEL[state]}${base ? `(${base})` : ""}。医事送信の後にカルテが変わっています`;
+}
+
 function matchesFilters(
   row: OutpatientRow,
   filters: Filters,
   billingStateOf: (row: OutpatientRow) => RowBillingState | undefined,
+  billingChangedOf: (row: OutpatientRow) => boolean,
 ): boolean {
   const { appointment } = row;
   if (filters.departmentCode && appointmentDepartmentCode(appointment) !== filters.departmentCode) {
@@ -671,7 +721,9 @@ function matchesFilters(
   if (filters.status && outpatientStatusCode(appointment, row.encounter) !== filters.status) {
     return false;
   }
-  if (filters.billing) {
+  if (filters.billing === "changed") {
+    if (!billingChangedOf(row)) return false;
+  } else if (filters.billing) {
     const state = billingStateOf(row);
     // 展開済み(医事側で触られた)も送信済みに含める。
     const code = state === "opened" ? "sent" : state;
@@ -843,6 +895,7 @@ interface OutpatientRowActions {
 function OutpatientTableRow({
   row,
   billingState,
+  billingChanged,
   waitingMinutes,
   pictograms,
   orders,
@@ -853,6 +906,8 @@ function OutpatientTableRow({
   row: OutpatientRow;
   /** 医事送信の状態。レセコン連携が無効・診察が終わっていない未送信の行は undefined。 */
   billingState?: RowBillingState;
+  /** 送信後にカルテが変わったか(送り直しが要る)。 */
+  billingChanged?: boolean;
   /** Web 問診の状態。リンクを発行していなければ undefined。 */
   intakeStatus?: IntakeLinkStatus;
   /** 受付からの待ち時間(分)。待っていない行・当日でない一覧は undefined。 */
@@ -908,12 +963,14 @@ function OutpatientTableRow({
         >
           {outpatientStatusLabel(appointment, encounter)}
         </span>
+        {/* 送信後にカルテが変わった受診は、送信済・会計済の印を「変更あり」に置き換える
+            (元の状態はツールチップに出す)。 */}
         {billingState && (
           <span
-            className={`outpatient__billing outpatient__billing--${billingState}`}
-            title={billingState === "opened" ? "医事会計側で展開・編集されています" : undefined}
+            className={`outpatient__billing outpatient__billing--${billingChanged ? "changed" : billingState}`}
+            title={billingBadgeTitle(billingState, billingChanged)}
           >
-            {ROW_BILLING_LABEL[billingState]}
+            {billingChanged ? "変更あり" : ROW_BILLING_LABEL[billingState]}
           </span>
         )}
       </td>

@@ -9,12 +9,13 @@ module Integrations
       end
 
       def status
-        result = sender.status(patient_fhir_id: params.require(:patient_id),
-                               perform_date: params.require(:date),
-                               department_code: params[:department_code])
+        result, sent_fingerprint = sender.status(patient_fhir_id: params.require(:patient_id),
+                                                 perform_date: params.require(:date),
+                                                 department_code: params[:department_code])
         render json: {
           sent: result.sent?, state: result.state, message: result.message,
-          settlements: result.settlements&.map(&:to_h)
+          settlements: result.settlements&.map(&:to_h),
+          sent_fingerprint: sent_fingerprint
         }.compact
       end
 
@@ -22,6 +23,12 @@ module Integrations
       def states
         rows = sender.reception_states(perform_date: params.require(:date))
         render json: { states: rows.map(&:to_h) }
+      end
+
+      # 控えのある受診ごとに、送信後にカルテが変わったか(外来一覧の「変更あり」)。
+      def changes
+        rows = ReceiptComputer::BillingChanges.new.call(perform_date: params.require(:date))
+        render json: { changes: rows }
       end
 
       def create

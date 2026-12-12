@@ -65,11 +65,20 @@ function performedTime(value: string | undefined): string {
   return `${String(time.getHours()).padStart(2, "0")}:${String(time.getMinutes()).padStart(2, "0")}`;
 }
 
+type SentChange = "unchanged" | "changed" | "unknown";
+
+const SENT_CHANGE_LABELS: Record<SentChange, string> = {
+  unchanged: "なし",
+  changed: "あり",
+  unknown: "判定できません",
+};
+
 /**
  * 診察終了時の会計送信。何が送られて何が送られないかを見せてから送る。
  *
- * 送信済みかはレセコンに訊く(カルテ側に控えを持たない)。送り直しの扱いは
- * レセコンごとに違うので backend のアダプタに任せ、ここでは区別しない。
+ * 送信済みかはレセコンに訊く。送り直しの扱いはレセコンごとに違うので backend のアダプタに任せ、
+ * ここでは区別しない。送信後にカルテが変わったかは、送ったときの指紋(状態照会)と今の送信内容の
+ * 指紋(プレビュー)を比べて出す。送ったときの指紋が無ければ判定できない。
  */
 export function BillingSendModal({
   target,
@@ -98,6 +107,14 @@ export function BillingSendModal({
   const alreadySent = sentStatus.data?.sent ?? false;
   // 会計済み・医事側で編集済みのときは送り直しも取消もできない(理由は backend が返す)。
   const locked = sentStatus.data?.state === "opened" || sentStatus.data?.state === "settled";
+  const sentChange: SentChange | undefined =
+    !sentStatus.data || sentStatus.data.state === "none" || !preview.data
+      ? undefined
+      : !sentStatus.data.sent_fingerprint
+        ? "unknown"
+        : sentStatus.data.sent_fingerprint === preview.data.fingerprint
+          ? "unchanged"
+          : "changed";
   // 担当医がレセコンの医師コードに対応付いていなければ、送っても弾かれるので先に止める。
   const physicianProblem =
     preview.data?.physician && !preview.data.physician.mapped ? preview.data.physician.message : undefined;
@@ -124,6 +141,14 @@ export function BillingSendModal({
         <dl className="prescription-detail__common">
           <dt>診療日</dt>
           <dd>{target.performDate}</dd>
+          {sentChange && (
+            <>
+              <dt>送信後の変更</dt>
+              <dd className={sentChange === "changed" ? "receipt-send__ng" : undefined}>
+                {SENT_CHANGE_LABELS[sentChange]}
+              </dd>
+            </>
+          )}
         </dl>
 
         {locked && sentStatus.data?.message && (
@@ -280,7 +305,7 @@ export function BillingSendModal({
             disabled={send.isPending || items.length === 0 || locked || !!physicianProblem}
             onClick={() => send.mutate(body)}
           >
-            {send.isPending ? "送信中..." : alreadySent ? "送り直す" : "送信"}
+            {send.isPending ? "送信中..." : alreadySent ? "再送信" : "送信"}
           </button>
           {alreadySent && (
             <button

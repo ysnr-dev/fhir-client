@@ -57,6 +57,8 @@ app/services/integrations/
     diagnosis_collector.rb     その日に有効な保険病名を集める(中立)
     diagnosis_sync.rb          病名だけの送信。レセコンの病名と突き合わせて追加・更新・削除
     billing_sender.rb          会計送信。プレビュー・送信・取消
+    claim_fingerprint.rb       送った内容の指紋(送信後の変更の検知)
+    billing_changes.rb         外来一覧の「変更あり」
   orca/
     adapter.rb        ポートの実装。ここから下が日レセの世界
     gateway.rb xml.rb api_result.rb text.rb

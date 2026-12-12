@@ -64,19 +64,20 @@ module Integrations
       # 食い違う中途データを作るので、その状態を画面に伝えて送信を止める。
       def billing_status(patient_number:, date:, department_code:)
         translate do
+          entry = medical_api.find_entry(patient_id: patient_number, perform_date: date,
+                                         department_code: department_code)
           if accept_api.settled?(patient_id: patient_number, date: date, department_code: department_code)
-            return BillingStatus.new(state: :settled, message: "医事会計で会計済みです。変更は医事会計側で行ってください",
+            return BillingStatus.new(state: :settled, registration_key: entry&.uid,
+                                     message: "医事会計で会計済みです。変更は医事会計側で行ってください",
                                      settlements: income_api.settlements(patient_id: patient_number, date: date))
           end
 
-          entry = medical_api.find_entry(patient_id: patient_number, perform_date: date,
-                                         department_code: department_code)
           if entry.nil?
             BillingStatus.new(state: :none)
           elsif entry.controllable?
-            BillingStatus.new(state: :sent, detail: entry.uid)
+            BillingStatus.new(state: :sent, registration_key: entry.uid)
           else
-            BillingStatus.new(state: :opened, detail: entry.uid,
+            BillingStatus.new(state: :opened, registration_key: entry.uid,
                               message: "医事会計側で展開・編集された診療データがあり、カルテからは送り直し・取消ができません")
           end
         end
@@ -132,7 +133,11 @@ module Integrations
                                medical_fee_auto: claim.auto_basic_fee != false)
         end
 
-        to_result(result, skipped: dropped)
+        sent = to_result(result, skipped: dropped)
+        # 最初の登録(class=01)の Medical_Uid。外来追加で足した分があっても、中途終了データ一覧には
+        # この値で並び続ける(実機で確認)。
+        sent.registration_key = result.body["Medical_Uid"].presence unless sent.failed?
+        sent
       end
 
       def cancel_billing(patient_number:, date:, department_code:)

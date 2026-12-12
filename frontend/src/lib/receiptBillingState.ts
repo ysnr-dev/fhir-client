@@ -1,4 +1,4 @@
-import type { ReceptionBillingState } from "../api/receiptClient";
+import type { BillingChange, ReceptionBillingState } from "../api/receiptClient";
 
 /**
  * 外来一覧の 1 行(受診)の医事送信の状態。unsent は診察終了済みでレセコンに何も無い受診
@@ -48,5 +48,22 @@ export function receptionBillingState(
   return candidates.reduce<ReceptionBillingState["state"] | undefined>(
     (best, s) => (!best || PRIORITY[s.state] > PRIORITY[best] ? s.state : best),
     undefined,
+  );
+}
+
+/**
+ * 受診(患者 + 診療科)が送信後に変わったか。診療科がどちらかに無ければ患者だけで合わせる。
+ * 控えの無い受診(送っていない・控える前に送った)は false。
+ */
+export function billingChanged(
+  changes: BillingChange[],
+  patientId: string | undefined,
+  departmentCode: string | undefined,
+): boolean {
+  return changes.some(
+    (c) =>
+      c.changed &&
+      c.patient_id === patientId &&
+      (!departmentCode || !c.department_code || c.department_code === departmentCode),
   );
 }

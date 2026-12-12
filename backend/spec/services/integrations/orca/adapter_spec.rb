@@ -69,6 +69,13 @@ RSpec.describe Integrations::Orca::Adapter do
       expect(result.code).to eq("00")
     end
 
+    # 送った内容の控えが同じ登録かを後で確かめるのに、最初の登録の Medical_Uid を返す。
+    it "returns the Medical_Uid of the registration as the registration key" do
+      stub_post(xml(Api_Result: "00", Medical_Uid: "uid-9"))
+
+      expect(adapter.send_billing(claim([item(:lab)])).registration_key).to eq("uid-9")
+    end
+
     # レセコンが受理していても、送れなかった項目があれば「そのまま成功」とは言わない。
     it "falls back to a warning when a 剤 could not be mapped" do
       stub_post(xml(Api_Result: "00"))
@@ -140,7 +147,7 @@ RSpec.describe Integrations::Orca::Adapter do
       stub_path("/api01rv2/tmedicalgetv2", tmedical_xml(uid: "uid-1"))
 
       expect(status.state).to eq(:sent)
-      expect(status.detail).to eq("uid-1")
+      expect(status.registration_key).to eq("uid-1")
       expect(status).to be_sent
     end
 
@@ -160,8 +167,10 @@ RSpec.describe Integrations::Orca::Adapter do
       expect(status.state).to eq(:opened)
     end
 
-    it "is :settled once the 会計 is done, with the 会計結果, without asking for 中途終了データ" do
+    # 会計済みでも中途終了データが残っていれば、その登録キーを返す(送ったときの控えと同じ登録かを確かめるため)。
+    it "is :settled once the 会計 is done, with the 会計結果 and the registration key" do
       stub_path("/api01rv2/acceptlstv2", acceptlst_xml("00001"))
+      stub_path("/api01rv2/tmedicalgetv2", tmedical_xml(uid: "uid-1"))
       stub_path("/api01rv2/incomeinfv2", %(<xmlio2><res type="record"><Api_Result type="string">0000</Api_Result>
         <Income_Information type="array"><Income_Information_child type="record">
           <Perform_Date type="string">2026-09-20</Perform_Date><InOut type="string">2</InOut>
@@ -173,7 +182,7 @@ RSpec.describe Integrations::Orca::Adapter do
       expect(status.state).to eq(:settled)
       expect(status.message).to include("会計済み")
       expect(status.settlements.first).to have_attributes(charge: 1230, paid: 1230, unpaid: 0, points: 410)
-      expect(WebMock).not_to have_requested(:post, %r{tmedicalgetv2})
+      expect(status.registration_key).to eq("uid-1")
     end
 
     it "lists the state of every 受診 of a day with one call each to 受付一覧 and 中途終了データ一覧" do

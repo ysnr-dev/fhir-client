@@ -4,6 +4,7 @@ module Integrations
     #
     # 送信済みかどうかはレセコンに訊く。カルテ側に控えを持つと、医事課が
     # レセコン側で展開・取消したときに食い違い、送り直しの判断を誤る。
+    # 例外は「最後に送った内容の指紋」(ReceiptBillingSubmission)で、送信後の変更を見つけるためだけに使う。
     class BillingSender
       include Records
 
@@ -21,22 +22,29 @@ module Integrations
                              patient: store.read_or_nil("Patient", patient_fhir_id))
         diagnoses = collector.call(patient_fhir_id: patient_fhir_id, perform_date: perform_date)
         described, dropped = describe(built.items)
+        fingerprint = ClaimFingerprint.of(items: built.items, diagnoses: diagnoses)
+        ReceiptBillingSubmission.note_fingerprint(patient_fhir_id: patient_fhir_id, perform_date: perform_date,
+                                                  fingerprint: fingerprint)
 
         {
           items: described.map { |i| item_json(i) },
           diagnoses: diagnoses.map { |d| diagnosis_json(d) },
           skipped: built.skipped.map(&:to_h) + dropped,
-          physician: physician_json(practitioner_id)
+          physician: physician_json(practitioner_id),
+          # 今の送信内容の指紋。状態照会の sent_fingerprint と違えば、送信後にカルテが変わっている。
+          fingerprint: fingerprint
         }
       end
 
+      # レセコン側の状態と、送ったときの指紋。指紋は控えの登録キーがレセコンの登録と一致したときだけ返す
+      # (一致しなければ、控えの後にレセコン側で別の登録に変わっているので比べられない)。
       def status(patient_fhir_id:, perform_date:, department_code:)
         number = patient_number!(store.read("Patient", patient_fhir_id))
         status = adapter.billing_status(patient_number: number, date: perform_date,
                                         department_code: mapped_department(department_code))
         # 会計の診療科はレセコンのコードで返るので、カルテのコードに読み替える。
         Array(status.settlements).each { |s| s.department_code = mapper.to_local("department", s.department_code) }
-        status
+        [status, sent_fingerprint(status, patient_fhir_id, perform_date, department_code)]
       end
 
       # その日の受診ごとの状態。外来一覧に「送信済」「会計済」を出し、送り忘れを見つけるためのもので、
@@ -64,8 +72,10 @@ module Integrations
                    diagnoses: nil }
         end
 
+        collected_at = Time.current
+        diagnoses = collector.call(patient_fhir_id: patient_fhir_id, perform_date: perform_date)
         diagnosis_result = send_diagnoses(
-          number, perform_date, department, coverage_set_key, patient_fhir_id, requested_by
+          number, perform_date, department, coverage_set_key, diagnoses, patient_fhir_id, requested_by
         )
 
         built = builder.call(patient_fhir_id: patient_fhir_id, perform_date: perform_date, patient: patient)
@@ -83,6 +93,8 @@ module Integrations
         record("billing.send", result, patient_fhir_id: patient_fhir_id, patient_number: number,
                                        perform_date: perform_date, department_code: department,
                                        requested_by: requested_by)
+        remember(result, diagnosis_result, patient_fhir_id, perform_date, department_code,
+                 ClaimFingerprint.of(items: built.items, diagnoses: diagnoses), collected_at)
 
         { billing: result, diagnoses: diagnosis_result }
       end
@@ -95,6 +107,10 @@ module Integrations
         record("billing.cancel", result, patient_fhir_id: patient_fhir_id, patient_number: number,
                                          perform_date: perform_date, department_code: department,
                                          requested_by: requested_by)
+        unless result.failed?
+          ReceiptBillingSubmission.forget(patient_fhir_id: patient_fhir_id, perform_date: perform_date,
+                                          department_code: department_code)
+        end
         result
       end
 
@@ -123,8 +139,7 @@ module Integrations
         mapper.to_external("department", department_code)
       end
 
-      def send_diagnoses(number, perform_date, department, coverage_set_key, patient_fhir_id, requested_by)
-        diagnoses = collector.call(patient_fhir_id: patient_fhir_id, perform_date: perform_date)
+      def send_diagnoses(number, perform_date, department, coverage_set_key, diagnoses, patient_fhir_id, requested_by)
         result = adapter.send_diagnoses(patient_number: number, date: perform_date,
                                         department_code: department,
                                         coverage_set_key: coverage_set_key,
@@ -146,8 +161,34 @@ module Integrations
         Result.new(
           outcome: result.outcome == :succeeded ? :warning : result.outcome,
           code: result.code, message: result.message,
-          warnings: result.warnings, skipped: result.skipped + extra
+          warnings: result.warnings, skipped: result.skipped + extra,
+          registration_key: result.registration_key
         )
+      end
+
+      # 送れたら、送った内容の指紋を控える。登録キーが返らないレセコンでは同じ登録かを確かめられないので控えない。
+      # 会計が失敗したときは前の控えを残す(登録キーが合わなくなれば使われない)。病名だけが落ちたときは、
+      # 指紋に入れた病名がレセコンに届いていないので控えを消す(「変更なし」と言わず「判定できない」にする)。
+      def remember(result, diagnosis_result, patient_fhir_id, perform_date, department_code, fingerprint, sent_at)
+        return if result.failed? || result.registration_key.blank?
+
+        if diagnosis_result&.failed?
+          ReceiptBillingSubmission.forget(patient_fhir_id: patient_fhir_id, perform_date: perform_date,
+                                          department_code: department_code)
+          return
+        end
+
+        ReceiptBillingSubmission.record!(patient_fhir_id: patient_fhir_id, perform_date: perform_date,
+                                         department_code: department_code, fingerprint: fingerprint,
+                                         registration_key: result.registration_key, sent_at: sent_at)
+      end
+
+      def sent_fingerprint(status, patient_fhir_id, perform_date, department_code)
+        return nil if status.state == :none || status.registration_key.blank?
+
+        row = ReceiptBillingSubmission.for_visit(patient_fhir_id: patient_fhir_id, perform_date: perform_date,
+                                                 department_code: department_code)
+        row.fingerprint if row && row.registration_key == status.registration_key
       end
 
       # 診療の開始時刻。その日の外来の Encounter(診察開始で作られる)の period.start。

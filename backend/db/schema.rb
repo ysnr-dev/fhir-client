@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -3419,6 +3419,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.datetime "updated_at", null: false
     t.index ["code"], name: "index_questionnaire_categories_on_code", unique: true
     t.index ["name"], name: "index_questionnaire_categories_on_name", unique: true
+  end
+
+  create_table "receipt_billing_submissions", force: :cascade do |t|
+    t.string "patient_fhir_id", null: false
+    t.date "perform_date", null: false
+    t.string "department_code", default: "", null: false
+    t.string "fingerprint", null: false
+    t.string "registration_key", null: false
+    t.datetime "sent_at", null: false
+    t.datetime "checked_at"
+    t.boolean "content_changed", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["patient_fhir_id", "perform_date", "department_code"], name: "index_receipt_billing_submissions_on_visit", unique: true
+    t.index ["perform_date"], name: "index_receipt_billing_submissions_on_perform_date"
   end
 
   create_table "reception_number_counters", force: :cascade do |t|

@@ -26918,8 +26918,8 @@ button.chemo-calendar__cell[draggable="true"] {
   white-space: nowrap;
 }
 
-/* 外来一覧の医事送信の状態。状態の横に小さく添える。診察終了済みで未送信は送り忘れなので
-   注意の色にする。 */
+/* 外来一覧の医事送信の状態。状態の横に小さく添える。診察終了済みで未送信は送り忘れ、
+   送信後にカルテが変わったものは送り直しが要るので、どちらも注意の色にする。 */
 .outpatient__billing {
   display: inline-block;
   margin-left: 4px;
@@ -26941,7 +26941,8 @@ button.chemo-calendar__cell[draggable="true"] {
   color: var(--success);
 }
 
-.outpatient__billing--unsent {
+.outpatient__billing--unsent,
+.outpatient__billing--changed {
   border-color: var(--warning);
   color: var(--warning);
 }

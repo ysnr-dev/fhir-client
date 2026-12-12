@@ -95,6 +95,8 @@ export interface BillingPreview {
   skipped: ReceiptSkipped[];
   /** 担当医を渡したときだけ付く。 */
   physician?: BillingPhysician;
+  /** 今の送信内容の指紋。BillingStatus.sent_fingerprint と違えば送信後にカルテが変わっている。 */
+  fingerprint: string;
 }
 
 export interface BillingSendResult {
@@ -208,6 +210,23 @@ export interface BillingStatus {
   message?: string;
   /** 会計済みのときの会計(伝票ごと)。 */
   settlements?: Settlement[];
+  /**
+   * 送ったときの指紋。送信の控えがレセコンの登録と同じときだけ付く。レセコンに登録があるのに
+   * 無ければ、送信後の変更は判定できない。
+   */
+  sent_fingerprint?: string;
+}
+
+/** 控えのある受診ごとの、送信後にカルテが変わったか。診療科はカルテのコード。 */
+export interface BillingChange {
+  patient_id: string;
+  department_code: string | null;
+  changed: boolean;
+}
+
+export function fetchBillingChanges(date: string): Promise<{ changes: BillingChange[] }> {
+  const query = new URLSearchParams({ date }).toString();
+  return receiptJson<{ changes: BillingChange[] }>(`${BASE}/billings/changes?${query}`);
 }
 
 /**

@@ -4,6 +4,7 @@ import {
   fetchBillingPreview,
   fetchBillingStatus,
   fetchDiagnosisSyncPreview,
+  fetchBillingChanges,
   fetchReceptionBillingStates,
   fetchReceiptStatus,
   refreshReceiptPatient,
@@ -13,6 +14,7 @@ import {
 
 const STATUS_KEY = ["receipt", "status"];
 const RECEPTION_STATES_KEY = ["receipt", "states"];
+const BILLING_CHANGES_KEY = ["receipt", "changes"];
 
 function billingKey(patientId: string, date: string, suffix: string) {
   return ["receipt", "billing", suffix, patientId, date];
@@ -74,7 +76,22 @@ export function useReceptionBillingStates(
   });
 }
 
-/** 送信済みかはレセコンに訊く。カルテ側に控えを持たない。 */
+/** 送信後にカルテが変わった受診(外来一覧の「変更あり」)。カルテ側の記録の更新で変わる。 */
+export function useBillingChanges(
+  date: string,
+  options: { enabled?: boolean; refetchInterval?: number | false } = {},
+) {
+  return useQuery({
+    queryKey: [...BILLING_CHANGES_KEY, date],
+    queryFn: () => fetchBillingChanges(date),
+    enabled: options.enabled !== false && !!date,
+    staleTime: 30_000,
+    refetchInterval: options.refetchInterval ?? false,
+    retry: false,
+  });
+}
+
+/** 送信済みかはレセコンに訊く。送ったときの指紋だけは backend が控えている。 */
 export function useBillingStatus(
   patientId: string,
   date: string,
@@ -100,6 +117,7 @@ export function useSendBilling() {
         queryKey: billingKey(variables.patient_id, variables.date, "status"),
       });
       queryClient.invalidateQueries({ queryKey: [...RECEPTION_STATES_KEY, variables.date] });
+      queryClient.invalidateQueries({ queryKey: [...BILLING_CHANGES_KEY, variables.date] });
     },
   });
 }
@@ -114,6 +132,7 @@ export function useCancelBilling() {
         queryKey: billingKey(variables.patient_id, variables.date, "status"),
       });
       queryClient.invalidateQueries({ queryKey: [...RECEPTION_STATES_KEY, variables.date] });
+      queryClient.invalidateQueries({ queryKey: [...BILLING_CHANGES_KEY, variables.date] });
     },
   });
 }

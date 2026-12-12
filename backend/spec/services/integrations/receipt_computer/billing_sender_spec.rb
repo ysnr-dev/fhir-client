@@ -181,4 +181,110 @@ RSpec.describe Integrations::ReceiptComputer::BillingSender do
       expect(result[:billing].skipped.first[:reason]).to include("まだ医事会計へ送りません")
     end
   end
+
+  describe "送信後の変更" do
+    # 登録キーを返し、状態照会でその登録を見せるレセコン。
+    let(:adapter) do
+      Class.new do
+        attr_accessor :registered_key, :result_outcome
+
+        def initialize
+          @registered_key = "uid-1"
+          @result_outcome = :succeeded
+        end
+
+        def system_type = "orca"
+        def code_kinds = Integrations::Orca::Adapter::CODE_KINDS
+        def describe_billing(items) = Integrations::Orca::Adapter.allocate.describe_billing(items)
+        attr_accessor :diagnosis_outcome
+
+        def send_diagnoses(**)
+          return nil if diagnosis_outcome.nil?
+
+          Integrations::ReceiptComputer::Records::Result.new(outcome: diagnosis_outcome, message: "病名")
+        end
+
+        def send_billing(_claim)
+          Integrations::ReceiptComputer::Records::Result.new(outcome: result_outcome, code: "00", message: "処理終了",
+                                                             registration_key: "uid-1")
+        end
+
+        def billing_status(**)
+          Integrations::ReceiptComputer::Records::BillingStatus.new(state: :sent, registration_key: registered_key)
+        end
+
+        def cancel_billing(**) = Integrations::ReceiptComputer::Records::Result.new(outcome: :succeeded)
+      end.new
+    end
+
+    before do
+      allow(Integrations::CodeMapper).to receive(:new)
+        .and_return(instance_double(Integrations::CodeMapper, to_external: "01", to_local: "01"))
+    end
+
+    def status = sender.status(patient_fhir_id: "pat-1", perform_date: date, department_code: "01")
+    def fingerprint = sender.preview(patient_fhir_id: "pat-1", perform_date: date)[:fingerprint]
+
+    it "keeps the fingerprint of what was sent, equal to the preview while nothing changed" do
+      sender.call(patient_fhir_id: "pat-1", perform_date: date, department_code: "01")
+
+      _, sent = status
+      expect(sent).to be_present
+      expect(sent).to eq(fingerprint)
+      expect(ReceiptBillingSubmission.sole).to have_attributes(registration_key: "uid-1", department_code: "01")
+    end
+
+    it "differs from the preview once the chart changed after sending" do
+      sender.call(patient_fhir_id: "pat-1", perform_date: date, department_code: "01")
+      medical_procedure!("140000210", name: "熱傷処置", chapter: "J", section: "001")
+      store.add(child_procedure(order_type: "treatment", code: "140000210", name: "熱傷処置"))
+
+      _, sent = status
+      expect(sent).not_to eq(fingerprint)
+    end
+
+    it "does not compare when the レセコン holds another registration" do
+      sender.call(patient_fhir_id: "pat-1", perform_date: date, department_code: "01")
+      adapter.registered_key = "uid-2"
+
+      _, sent = status
+      expect(sent).to be_nil
+    end
+
+    it "keeps the previous fingerprint when a send fails" do
+      sender.call(patient_fhir_id: "pat-1", perform_date: date, department_code: "01")
+      adapter.result_outcome = :failed
+
+      expect { sender.call(patient_fhir_id: "pat-1", perform_date: date, department_code: "01") }
+        .not_to(change { ReceiptBillingSubmission.sole.attributes })
+    end
+
+    # 外来一覧は最終更新で絞るので削除を拾えない。モーダルで指紋を作れば一覧の判定も戻る。
+    it "rewrites the list's judgement whenever the preview builds the fingerprint" do
+      sender.call(patient_fhir_id: "pat-1", perform_date: date, department_code: "01")
+      ReceiptBillingSubmission.sole.update!(content_changed: true)
+
+      fingerprint
+
+      expect(ReceiptBillingSubmission.sole.content_changed).to be(false)
+    end
+
+    it "does not keep a fingerprint when the 病名 did not reach the レセコン" do
+      sender.call(patient_fhir_id: "pat-1", perform_date: date, department_code: "01")
+      adapter.diagnosis_outcome = :failed
+
+      sender.call(patient_fhir_id: "pat-1", perform_date: date, department_code: "01")
+
+      _, sent = status
+      expect(sent).to be_nil
+    end
+
+    it "forgets the fingerprint once the send is canceled" do
+      sender.call(patient_fhir_id: "pat-1", perform_date: date, department_code: "01")
+
+      sender.cancel(patient_fhir_id: "pat-1", perform_date: date, department_code: "01")
+
+      expect(ReceiptBillingSubmission.count).to eq(0)
+    end
+  end
 end

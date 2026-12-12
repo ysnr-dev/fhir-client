@@ -98,14 +98,16 @@ module Integrations
       # state は :none(未送信)/ :sent(カルテから送ってあり、送り直し・取消ができる)/
       # :opened(レセコン側で展開・編集されていて、カルテからは触れない)/ :settled(会計済み)。
       # message は :opened / :settled のときに画面へ出す理由。settlements は :settled のときの
-      # 会計(伝票ごと)。
-      BillingStatus = Struct.new(:state, :detail, :message, :settlements, keyword_init: true) do
+      # 会計(伝票ごと)。registration_key はレセコンにある登録の不透明な識別子で、送ったときの
+      # 控えと同じ登録かを確かめるのに使う(無ければ確かめられない)。
+      BillingStatus = Struct.new(:state, :registration_key, :message, :settlements, keyword_init: true) do
         def sent? = state == :sent
         def locked? = %i[opened settled].include?(state)
       end
 
-      # 連携 1 回の結果。outcome は :succeeded / :warning / :failed。
-      Result = Struct.new(:outcome, :code, :message, :warnings, :skipped, keyword_init: true) do
+      # 連携 1 回の結果。outcome は :succeeded / :warning / :failed。registration_key は会計の登録が
+      # できたときのレセコン側の識別子(BillingStatus#registration_key と同じもの)。
+      Result = Struct.new(:outcome, :code, :message, :warnings, :skipped, :registration_key, keyword_init: true) do
         def initialize(*)
           super
           self.warnings ||= []
