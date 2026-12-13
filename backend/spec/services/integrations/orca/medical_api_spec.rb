@@ -44,24 +44,24 @@ RSpec.describe Integrations::Orca::MedicalApi do
                           coverage_set_key: "0001")
   end
 
+  # 登録の電文(class=01)。前に一覧の照会や削除が挟まる。
+  def registration = gateway.calls.find { |c| c[:params]["class"] == "01" }
+
   it "registers with class=01 when the day has no data yet" do
+    gateway.responses = [listed, { "Api_Result" => "00", "Medical_Uid" => "new-uid" }]
+
     result = register
 
-    expect(gateway.calls.map { |c| c[:params] }).to eq([{ "class" => "01" }])
-    expect(result.body["Medical_Uid"]).to eq("uid-1")
+    expect(gateway.calls.map { |c| c[:path] }).to eq(%w[/api01rv2/tmedicalgetv2 /api21/medicalmodv2])
+    expect(registration[:params]).to eq({ "class" => "01" })
+    expect(result.body["Medical_Uid"]).to eq("new-uid")
     expect(result).to be_ok
   end
 
-  # 日レセは同じ患者・同じ日に 2 度目の登録を受け付けない(80)。外来の送り直しは仕様上
-  # 削除しかできないので、Medical_Uid を日レセから引き直して 削除 → 再登録 する。
-  it "deletes the existing 中途終了データ and registers again when the day already has data" do
+  # 外来の送り直しは仕様上削除しかできないので、Medical_Uid を日レセから引いて 削除 → 登録 する。
+  it "deletes the existing 中途終了データ before registering again" do
     gateway.responses = [
-      { "Api_Result" => "80", "Api_Result_Message" => "既に同日の診療データが登録されています" },
-      { "Api_Result" => "00",
-        "Tmedical_List_Information" => [
-          { "Patient_Information" => { "Patient_ID" => "00001" },
-            "Department_Code" => "01", "Medical_Uid" => "existing-uid" }
-        ] },
+      listed("existing-uid"), listed("existing-uid"),
       { "Api_Result" => "00", "Api_Result_Message" => "削除処理終了" },
       listed,
       { "Api_Result" => "00", "Api_Result_Message" => "登録処理終了", "Medical_Uid" => "new-uid" }
@@ -69,26 +69,33 @@ RSpec.describe Integrations::Orca::MedicalApi do
 
     result = register
 
-    expect(gateway.calls.map { |c| c[:path] })
-      .to eq(%w[/api21/medicalmodv2 /api01rv2/tmedicalgetv2 /api21/medicalmodv2 /api01rv2/tmedicalgetv2
-                /api21/medicalmodv2])
-    expect(gateway.calls.map { |c| c[:params]["class"] }).to eq(["01", nil, "02", nil, "01"])
+    expect(gateway.calls.map { |c| c[:params]["class"] }).to eq([nil, nil, "02", nil, "01"])
     expect(gateway.calls[2][:attributes]["Medical_Uid"]).to eq("existing-uid")
     expect(result).to be_ok
     expect(result.body["Medical_Uid"]).to eq("new-uid")
   end
 
-  # 削除は通ったのに再登録が落ちると、医事側にはもう何も無い。それを言わずに
-  # 「失敗」とだけ出すと、前のデータが残っていると思われる。
-  it "says that the 医事側 data is gone when the re-registration fails after the delete" do
+  # 日レセが 2 度目の登録を弾くのは保険組合せまで同じときだけ。W02 でゼロのまま登録された分を
+  # 残したまま別の組合せで登録すると、同じ受診の中途終了データが 2 つ並ぶ。
+  it "removes the data registered with another 保険組合せ instead of leaving it next to the new one" do
     gateway.responses = [
-      { "Api_Result" => "80" },
-      { "Api_Result" => "00",
-        "Tmedical_List_Information" => [
-          { "Patient_Information" => { "Patient_ID" => "00001" },
-            "Department_Code" => "01", "Medical_Uid" => "existing-uid" }
-        ] },
-      { "Api_Result" => "00" },
+      listed("zero-combination-uid"), listed("zero-combination-uid"), { "Api_Result" => "00" },
+      listed,
+      { "Api_Result" => "00", "Medical_Uid" => "new-uid" }
+    ]
+
+    register
+
+    deletes = gateway.calls.select { |c| c[:params]["class"] == "02" }
+    expect(deletes.map { |c| c[:attributes]["Medical_Uid"] }).to eq(%w[zero-combination-uid])
+    expect(gateway.calls.last[:params]).to eq({ "class" => "01" })
+  end
+
+  # 削除は通ったのに登録が落ちると、医事側にはもう何も無い。それを言わずに
+  # 「失敗」とだけ出すと、前のデータが残っていると思われる。
+  it "says that the 医事側 data is gone when the registration fails after the delete" do
+    gateway.responses = [
+      listed("existing-uid"), listed("existing-uid"), { "Api_Result" => "00" },
       listed,
       { "Api_Result" => "13", "Api_Result_Message" => "ドクターコードが未設定です" }
     ]
@@ -100,27 +107,49 @@ RSpec.describe Integrations::Orca::MedicalApi do
     expect(result.api_result.message).to include("ドクターコード")
   end
 
-  it "does not register again when the delete itself fails" do
+  # W02 は登録したうえでの失敗なので、医事側のデータは消えていない。
+  it "does not say the data is gone when the registration went through with W02" do
     gateway.responses = [
-      { "Api_Result" => "80" },
-      { "Api_Result" => "00",
-        "Tmedical_List_Information" => [
-          { "Patient_Information" => { "Patient_ID" => "00001" },
-            "Department_Code" => "01", "Medical_Uid" => "existing-uid" }
-        ] },
+      listed("existing-uid"), listed("existing-uid"), { "Api_Result" => "00" },
+      listed,
+      { "Api_Result" => "00", "Medical_Uid" => "zero-combination-uid",
+        "Medical_Message_Information" => { "Medical_Warning_Info" => [
+          { "Medical_Warning" => "W02", "Medical_Warning_Message" => "保険組合せをゼロで登録しました" }
+        ] } }
+    ]
+
+    result = register
+
+    expect(result).not_to be_ok
+    expect(result.api_result.message).not_to include("消えています")
+  end
+
+  it "reports the error as is when nothing had to be deleted" do
+    gateway.responses = [listed, { "Api_Result" => "13", "Api_Result_Message" => "ドクターコードが未設定です" }]
+
+    result = register
+
+    expect(result.api_result.code).to eq("13")
+    expect(result.api_result.message).not_to include("消えています")
+  end
+
+  it "does not register when the delete itself fails" do
+    gateway.responses = [
+      listed("existing-uid"), listed("existing-uid"),
       { "Api_Result" => "31", "Api_Result_Message" => "内容が更新されています" }
     ]
 
     result = register
 
     expect(gateway.calls.length).to eq(3)
+    expect(registration).to be_nil
     expect(result.api_result.code).to eq("31")
   end
 
   # 外来追加で足した分は別の中途終了データとして残り、先頭を消すと次の分が見えるようになる。
   it "deletes the appended 中途終了データ too before registering again" do
     gateway.responses = [
-      { "Api_Result" => "80" },
+      listed("first-uid"),
       listed("first-uid"), { "Api_Result" => "00" },
       listed("appended-uid"), { "Api_Result" => "00" },
       listed,
@@ -135,24 +164,22 @@ RSpec.describe Integrations::Orca::MedicalApi do
     expect(result).to be_ok
   end
 
-  # UID が引けないのに class=03 を送ると「ＵＩＤが未設定です」になるだけなので、
-  # 送らずに 80 をそのまま返す。
-  it "reports the original error when no existing Medical_Uid can be found" do
-    gateway.responses = [
-      { "Api_Result" => "80", "Api_Result_Message" => "既に同日の診療データが登録されています" },
-      { "Api_Result" => "00", "Tmedical_List_Information" => [] }
-    ]
+  # 日レセの画面で展開・再保存した分は Medical_Uid が無く API から消せない。その横に登録すると
+  # 同じ受診が 2 つになるので送らない。
+  it "does not register next to data re-saved on the 日レセ screen" do
+    gateway.responses = [listed("")]
 
     result = register
 
-    expect(gateway.calls.map { |c| c[:params]["class"] }).to eq(["01", nil])
-    expect(result.api_result.code).to eq("80")
+    expect(registration).to be_nil
     expect(result).not_to be_ok
+    expect(result.api_result.message).to include("日レセの画面で開かれた")
   end
 
   # 保険組合せ番号が不正でも日レセはエラーにせず、ゼロで登録して W02 を返す。
   it "fails when the 日レセ registered a different 保険組合せ than the one sent" do
     gateway.responses = [
+      listed,
       { "Api_Result" => "00", "Api_Result_Message" => "登録処理終了",
         "Patient_Information" => { "HealthInsurance_Information" => { "Insurance_Combination_Number" => "0000" } } }
     ]
@@ -166,6 +193,7 @@ RSpec.describe Integrations::Orca::MedicalApi do
 
   it "accepts the 保険組合せ echoed back with different zero padding" do
     gateway.responses = [
+      listed,
       { "Api_Result" => "00",
         "Patient_Information" => { "HealthInsurance_Information" => { "Insurance_Combination_Number" => "1" } } }
     ]
@@ -177,19 +205,18 @@ RSpec.describe Integrations::Orca::MedicalApi do
     api.register(classes, patient_id: "00001", perform_date: date, perform_time: "19:45",
                           department_code: "01", physician_code: "10001", coverage_set_key: "0001")
 
-    expect(gateway.calls.first[:attributes]["Perform_Time"]).to eq("19:45:00")
+    expect(registration[:attributes]["Perform_Time"]).to eq("19:45:00")
   end
 
   it "omits Perform_Time when the chart has no 診察開始時刻" do
     register
 
-    expect(gateway.calls.first[:attributes]).not_to have_key("Perform_Time")
+    expect(registration[:attributes]).not_to have_key("Perform_Time")
   end
 
-  # 別の診療科のデータを掴んで置換すると、他科の中途終了データを壊す。
-  it "ignores an existing 中途終了データ from another 診療科" do
+  # 別の診療科のデータを消すと、他科の中途終了データを壊す。
+  it "leaves an existing 中途終了データ from another 診療科 alone" do
     gateway.responses = [
-      { "Api_Result" => "80" },
       { "Api_Result" => "00",
         "Tmedical_List_Information" => [
           { "Patient_Information" => { "Patient_ID" => "00001" },
@@ -197,7 +224,8 @@ RSpec.describe Integrations::Orca::MedicalApi do
         ] }
     ]
 
-    expect(register).not_to be_ok
+    expect(register).to be_ok
+    expect(gateway.calls.none? { |c| c[:params]["class"] == "02" }).to be(true)
   end
 
   # カルテの患者番号はゼロ埋めなし("2")、日レセは 1009 の連番桁数でゼロ埋めした形
@@ -227,14 +255,14 @@ RSpec.describe Integrations::Orca::MedicalApi do
     it "registers the first 40 with class=01 and appends the rest with class=04" do
       register_many
 
-      expect(gateway.calls.map { |c| c[:params]["class"] }).to eq(%w[01 04])
-      expect(gateway.calls[0][:attributes]["Diagnosis_Information"]["Medical_Information"].length).to eq(40)
-      expect(gateway.calls[1][:attributes]["Diagnosis_Information"]["Medical_Information"].length).to eq(5)
-      expect(gateway.calls[1][:attributes]["Request_Number"]).to eq("04")
+      expect(gateway.calls.map { |c| c[:params]["class"] }).to eq([nil, "01", "04"])
+      expect(gateway.calls[1][:attributes]["Diagnosis_Information"]["Medical_Information"].length).to eq(40)
+      expect(gateway.calls[2][:attributes]["Diagnosis_Information"]["Medical_Information"].length).to eq(5)
+      expect(gateway.calls[2][:attributes]["Request_Number"]).to eq("04")
     end
 
     it "says how far the registration got when an append fails" do
-      gateway.responses = [{ "Api_Result" => "00" }, { "Api_Result" => "41", "Api_Result_Message" => "ドクターコードが違います" }]
+      gateway.responses = [listed, { "Api_Result" => "00" }, { "Api_Result" => "41", "Api_Result_Message" => "ドクターコードが違います" }]
 
       result = register_many
 
@@ -292,7 +320,7 @@ RSpec.describe Integrations::Orca::MedicalApi do
   it "sends 外来 and lets the 日レセ price the 診察料" do
     register
 
-    attributes = gateway.calls.first[:attributes]
+    attributes = registration[:attributes]
     expect(attributes["InOut"]).to eq("")
     expect(attributes["Medical_Fee_Auto"]).to eq("Yes")
     expect(attributes["Diagnosis_Information"]["Department_Code"]).to eq("01")

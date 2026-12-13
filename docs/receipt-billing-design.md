@@ -137,6 +137,10 @@ PreviewItem   画面用。区分(class_code/class_name)を添えて剤を分け�
 
 - 外来の送り直しは **class=02(削除)→ class=01(再登録)**。置換 class=03 は入院用に残す。再登録で
   落ちたときは「医事会計側のデータは消えています。もう一度送ってください」と伝える。
+- 日レセが 2 度目の登録を `Api_Result=80` で弾くのは保険組合せまで同じときだけで、組合せを変えると
+  別の中途データとして並ぶ(W02 でゼロのまま登録された後の送り直しなど)。そのため送信のたびに
+  先に `tmedicalgetv2` で同日・同じ診療科の分を引いて消し切ってから登録する。`Medical_Uid` の無い分
+  (日レセ画面で再保存された分)が残っていれば登録しない。
 - `billing_status` は **none / sent / opened / settled**。会計済み(`acceptlstv2` class=02)と
   日レセ画面で展開・再保存された中途データ(`tmedicalgetv2` の `Medical_Mode` / `Medical_Mode2`、
   または `Medical_Uid` が消えたもの)は画面で送信・取消を止める。

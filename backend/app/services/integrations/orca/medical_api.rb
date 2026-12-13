@@ -2,9 +2,11 @@ module Integrations
   module Orca
     # 中途終了データ(medicalmodv2)の送信・再送・取消。
     #
-    # 日レセは同じ患者・同じ日に 2 度目の登録(class=01)を受け付けない
-    # (Api_Result=80)。外来の送り直しは仕様上「削除のみ可能」なので、class=02 で消してから
-    # class=01 で登録し直す(置換 class=03 は入院だけ)。そのとき要る Medical_Uid は
+    # 送信は同じ患者・同じ日・同じ診療科の中途終了データの置き換え。外来の送り直しは仕様上
+    # 「削除のみ可能」なので、class=02 で消してから class=01 で登録する(置換 class=03 は入院だけ)。
+    # 日レセが 2 度目の登録を弾く(Api_Result=80)のは保険組合せまで同じときだけで、組合せを
+    # 変えた送り直し(保険の選び直し、W02 でゼロのまま登録された後)は別のデータとして並んでしまう。
+    # そのため弾かれるのを待たず、登録の前に同日の分を消し切る。要る Medical_Uid は
     # カルテ側に持たず、そのつど日レセへ照会する。持つと二重管理になり、
     # 医事課が日レセの画面で触ったときに食い違う。
     class MedicalApi
@@ -20,9 +22,6 @@ module Integrations
       # 一致条件は患者・診療日・診療科・保険組合せで、ドクターコードが違うと 41 で弾かれる。
       APPEND = "04".freeze
       MAX_CLASSES = 40
-
-      # 既に同日の診療データが登録されている。削除 → 再登録に倒す合図。
-      ALREADY_REGISTERED = "80".freeze
 
       # 外来追加(class=04)で足した分は日レセの中で別の中途終了データになり、別の Medical_Uid を持つ。
       # tmedicalgetv2 は 1 患者・1 診療科につき 1 件しか返さず、先頭を消すと次の分が現れる。
@@ -88,18 +87,14 @@ module Integrations
           coverage_set_key: coverage_set_key, medical_fee_auto: medical_fee_auto
         }
         first, *rest = classes.each_slice(MAX_CLASSES).to_a
-        result = post(REGISTER, first, **request)
-        if result.api_result.code == ALREADY_REGISTERED
-          # 日レセに同日のデータが既にある。追記した分まで消してから登録し直す。
-          # UID が無いのに削除を送っても「ＵＩＤが未設定です」で止まるだけなので、80 をそのまま返す。
-          deleted = delete_all(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
-          return result if deleted.nil?
-          return deleted unless deleted.ok?
+        cleared = clear_day(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
+        return cleared if cleared && !cleared.ok?
 
-          result = post(REGISTER, first, **request)
-          return failed_after_delete(result) unless result.ok?
+        result = post(REGISTER, first, **request)
+        unless result.ok?
+          # W02 のように登録されたうえで失敗になることもある。消したのに登録されなかったときだけそれを伝える。
+          return cleared && result.body["Medical_Uid"].blank? ? failed_after_delete(result) : result
         end
-        return result unless result.ok?
 
         # 40 剤を超える分を外来追加で続ける。途中で落ちたら、どこまで登録されたかを伝える。
         rest.each_with_index do |chunk, index|
@@ -123,6 +118,26 @@ module Integrations
       private
 
       attr_reader :gateway
+
+      # 登録の前に同日・同じ診療科の中途終了データを消し切る。消したら最後の削除の結果、無ければ nil。
+      # 日レセの画面で展開・再保存された分(Medical_Uid が無い)は API から消せないので、
+      # その横に別の登録を並べないよう失敗を返す。
+      def clear_day(patient_id:, perform_date:, department_code:)
+        entry = find_entry(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
+        return nil if entry.nil?
+        return screen_saved if entry.uid.blank?
+
+        delete_all(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
+      end
+
+      def screen_saved
+        Gateway::Result.new(
+          api_result: ApiResult.new(code: "screen_saved",
+                                    message: "日レセの画面で開かれた同日の中途終了データがあるため送れません。" \
+                                             "日レセの画面で確かめてください"),
+          body: {}, request_xml: nil, response_body: nil
+        )
+      end
 
       # 同日・同じ診療科の中途終了データを、追記した分まで消し切る。最初から消せるものが無ければ nil。
       # 途中で止まったら、一部だけ消えたことを伝える(消した分は戻せない)。
