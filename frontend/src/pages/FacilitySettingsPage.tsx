@@ -2291,7 +2291,7 @@ export function FacilitySettingsPage() {
                 </label>
               ))}
 
-              <h3 className="facility-settings__subheading">輸血の手技</h3>
+              <h3 className="facility-settings__subheading">輸血</h3>
               {(Object.keys(TRANSFUSION_LABELS) as (keyof ReceiptCodeSettings["transfusion"])[]).map(
                 (key) => (
                   <label key={key}>

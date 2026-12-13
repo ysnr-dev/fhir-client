@@ -340,7 +340,14 @@ class FacilitySettings < ApplicationRecord
       "concentration_smear_addition" => ""
     },
     # 保存血液輸血の手技(K920)。1 回目は最初の 200mL、2 回目以降は 200mL ごと。
-    "transfusion" => { "first" => "", "subsequent" => "" },
+    # 交差適合試験の加算(注 8)。間接クームス検査加算は交差適合試験に間接抗グロブリン法を含める施設だけ設定する。
+    "transfusion" => {
+      "first" => "",
+      "subsequent" => "",
+      "crossmatch_addition" => "150225510",
+      "indirect_coombs_addition" => "",
+      "computer_crossmatch_addition" => "150404970"
+    },
     "dialysis" => DIALYSIS_RECEIPT_CODES,
     "injection" => {
       "outpatient_chemo_addition" => "",

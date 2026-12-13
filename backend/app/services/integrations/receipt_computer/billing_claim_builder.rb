@@ -292,7 +292,7 @@ module Integrations
 
         if definition.perform_input_required?(item_codes)
           skipped << Skipped.new(kind: definition.label, name: name,
-                                 reason: "実施記録がありません(未実施のため送りません)")
+                                 reason: definition.no_record_message)
           return false
         end
 

@@ -190,21 +190,48 @@ module Integrations
       # 200mL が 1 回目、残りは 2 回目以降を 200mL ごと(1 単位 = 200mL 由来で数える)。
       # 製剤はバッグ(MedicationAdministration)ごとに製剤マスタの医薬品コードを 1 袋。
       # 自己血のように医薬品コードの無い製剤は送れない項目として報告する。
+      #
+      # 交差適合試験の加算(K920 注 8)は保存血のバッグ 1 本ごと。投与したバッグを製剤番号で
+      # 出庫記録のバッグ(MedicationDispense)と結び、交差適合試験の結果(適合・不適合)が
+      # 入っているものを数える。加算の種類はオーダーの検査区分で決める。
       class Transfusion < Base
         LABEL = "輸血".freeze
         AUTOLOGOUS = "auto".freeze
+        TEST_TYPE = "#{Coding::LOCAL}/CodeSystem/transfusion-test-type".freeze
+        LOT_NUMBER_EXT = "#{Coding::LOCAL}/StructureDefinition/transfusion-lot-number".freeze
+        PRODUCT_NUMBER = "#{Coding::LOCAL}/IdSystem/blood-product-number".freeze
+        CROSSMATCH_EXT = "#{Coding::LOCAL}/StructureDefinition/transfusion-crossmatch".freeze
+        CROSSMATCH_RESULT = "#{Coding::LOCAL}/CodeSystem/transfusion-crossmatch".freeze
+        DISPENSE_CATEGORY = "#{Coding::LOCAL}/CodeSystem/procedure-category|transfusion-dispense".freeze
+        # 試験を行ったとみなす結果(省略・未入力は数えない)。
+        CROSSMATCH_PERFORMED = %w[compatible incompatible].freeze
+        # 検査区分 → 試験を行ったバッグ 1 本ごとに足す加算(ReceiptCodes のメソッド名と表示名)。
+        # コンピュータクロスマッチは血液交叉試験加算・間接クームス検査加算と併せて算定できない。
+        CROSSMATCH_ADDITIONS = {
+          "crossmatch" => [[:crossmatch_addition, "血液交叉試験加算"], [:indirect_coombs_addition, "間接クームス検査加算"]],
+          "saline-crossmatch" => [[:crossmatch_addition, "血液交叉試験加算"]],
+          "type-screen" => [[:crossmatch_addition, "血液交叉試験加算"]],
+          "computer-crossmatch" => [[:computer_crossmatch_addition, "コンピュータクロスマッチ加算"]]
+        }.freeze
+        # 間接クームス検査加算は、交差適合試験に間接抗グロブリン法を含める施設だけが設定する。空でも報告しない。
+        OPTIONAL_ADDITIONS = %i[indirect_coombs_addition].freeze
+        # 製剤番号で出庫記録と結べないときに報告する検査区分(交差適合試験が必須の区分)。
+        CROSSMATCH_REQUIRED = %w[crossmatch saline-crossmatch computer-crossmatch].freeze
 
-        def call(record, _order)
+        def call(record, order)
           # 入れなかったバッグ(未実施・返却)は status が not-done で残るので数えない。
           bags = record.administrations.select { |bag| bag["status"] == "completed" }
           return skip(LABEL, LABEL, "実施記録に製剤がありません") if bags.empty?
 
-          codes = bags.filter_map { |b| Coding.code_of(b["medicationCodeableConcept"], Coding::TRANSFUSION_PRODUCT) }.uniq
-          products = Master::TransfusionProduct.where(item_code: codes).index_by(&:item_code)
+          product_codes = bags.filter_map { |b| Coding.code_of(b["medicationCodeableConcept"], Coding::TRANSFUSION_PRODUCT) }.uniq
+          products = Master::TransfusionProduct.where(item_code: product_codes).index_by(&:item_code)
 
           product_lines = bags.filter_map { |bag| product_line(bag, products) }
-          technique_lines = technique_lines(bags, products)
-          lines = technique_lines + product_lines
+          stored = stored_bags(bags, products)
+          technique_lines = technique_lines(stored)
+          # 加算は保存血液輸血の手技に足すものなので、手技を送れないときは足さない(手技の側で報告済み)。
+          addition_lines = technique_lines.empty? ? [] : crossmatch_lines(stored, products, record, order)
+          lines = technique_lines + addition_lines + product_lines
           lines.empty? ? nil : [lines, "1"]
         end
 
@@ -221,11 +248,14 @@ module Integrations
           BillingLine.new(code: product.medicine_code, name: name, quantity: "1", unit: "袋", kind: :medicine)
         end
 
-        # 手技。自己血だけの輸血は保存血液輸血ではないので手技を付けない(製剤側で報告済み)。
-        def technique_lines(bags, products)
-          stored = bags.reject do |bag|
-            products[Coding.code_of(bag["medicationCodeableConcept"], Coding::TRANSFUSION_PRODUCT)]&.category == AUTOLOGOUS
-          end
+        def product_of(bag, products) = products[Coding.code_of(bag["medicationCodeableConcept"], Coding::TRANSFUSION_PRODUCT)]
+
+        # 自己血以外のバッグ。自己血だけの輸血は保存血液輸血ではないので手技・加算を付けない(製剤側で報告済み)。
+        def stored_bags(bags, products)
+          bags.reject { |bag| product_of(bag, products)&.category == AUTOLOGOUS }
+        end
+
+        def technique_lines(stored)
           return [] if stored.empty?
 
           first = codes.transfusion_first
@@ -242,6 +272,57 @@ module Integrations
             lines << line(subsequent, "保存血液輸血(2回目以降)", quantity: (units - 1).to_s)
           end
           lines
+        end
+
+        def crossmatch_lines(stored, products, record, order)
+          test_type = Coding.code_of(order&.dig("code"), TEST_TYPE)
+          additions = CROSSMATCH_ADDITIONS[test_type]
+          return [] if additions.nil?
+
+          dispensed = crossmatch_results(record.order_id)
+          tested = 0
+          stored.each do |bag|
+            number = product_number(bag)
+            result = number && dispensed[number]
+            if result
+              tested += 1 if CROSSMATCH_PERFORMED.include?(result)
+            elsif CROSSMATCH_REQUIRED.include?(test_type) && product_of(bag, products)&.requires_crossmatch
+              skip(LABEL, Coding.label_of(bag["medicationCodeableConcept"], Coding::TRANSFUSION_PRODUCT),
+                   "製剤番号で出庫記録と結べないため交差適合試験の加算を送れません")
+            end
+          end
+          return [] if tested.zero?
+
+          additions.filter_map do |method, name|
+            code = codes.public_send(method)
+            next line(code, name, quantity: tested.to_s) if code
+            next if OPTIONAL_ADDITIONS.include?(method)
+
+            skip(LABEL, name, "施設設定に#{name}のレセプト電算コードがありません")
+          end
+        end
+
+        def product_number(bag)
+          Array(bag["extension"]).find { |e| e["url"] == LOT_NUMBER_EXT }&.dig("valueString").to_s.strip.presence
+        end
+
+        # オーダーの出庫記録のバッグ。製剤番号 → 交差適合試験の結果(未入力は "")。
+        def crossmatch_results(order_id)
+          return {} if order_id.blank? || store.nil?
+
+          store.search("Procedure", {
+                         "based-on" => "ServiceRequest/#{order_id}",
+                         "category" => DISPENSE_CATEGORY,
+                         "_revinclude" => "MedicationDispense:part-of"
+                       }).select { |r| r["resourceType"] == "MedicationDispense" && r["status"] == "completed" }
+               .each_with_object({}) do |dispense, acc|
+            number = Array(dispense["identifier"]).find { |i| i["system"] == PRODUCT_NUMBER }&.dig("value").to_s.strip
+            next if number.empty?
+
+            ext = Array(dispense["extension"]).find { |e| e["url"] == CROSSMATCH_EXT }
+            result = Coding.code_of(ext&.dig("valueCodeableConcept"), CROSSMATCH_RESULT).to_s
+            acc[number] = result if acc[number].blank?
+          end
         end
       end
 

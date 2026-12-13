@@ -41,6 +41,11 @@ module Integrations
       def transfusion_first = fetch("transfusion", "first")
       def transfusion_subsequent = fetch("transfusion", "subsequent")
 
+      # 輸血の交差適合試験の加算(K920 注 8)。保存血のバッグ 1 本ごと。
+      def crossmatch_addition = fetch("transfusion", "crossmatch_addition")
+      def indirect_coombs_addition = fetch("transfusion", "indirect_coombs_addition")
+      def computer_crossmatch_addition = fetch("transfusion", "computer_crossmatch_addition")
+
       # 外来化学療法加算(15 歳未満は別コード)と無菌製剤処理料。レジメン由来の注射に 1 日 1 回。
       def outpatient_chemo_addition(child: false)
         fetch("injection", child ? "outpatient_chemo_addition_child" : "outpatient_chemo_addition")

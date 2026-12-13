@@ -1356,4 +1356,133 @@ RSpec.describe Integrations::ReceiptComputer::BillingClaimBuilder, "輸血" do
     expect(result.items.first.lines.map(&:code)).to eq(%w[621772901])
     expect(result.skipped.first.reason).to include("保存血液輸血(1 回目)")
   end
+
+  it "says a 輸血 order without a 実施記録 may simply not have been transfused" do
+    store.resources["Procedure"].clear
+    store.resources["ServiceRequest"].first["occurrenceDateTime"] = "#{date}T10:00:00+09:00"
+
+    expect(build.skipped.map(&:reason)).to eq(["輸血の実施記録がありません(輸血しなかった場合は送るものはありません)"])
+  end
+
+  describe "交差適合試験の加算" do
+    def test_type!(code)
+      store.resources["ServiceRequest"].first["code"] = {
+        "coding" => [{ "system" => "http://fhir-client.local/CodeSystem/transfusion-test-type", "code" => code }]
+      }
+    end
+
+    def numbered_bag(code:, number:, id:, units: 2, status: "completed")
+      bag(code: code, units: units, id: id).merge(
+        "status" => status,
+        "extension" => [{ "url" => "http://fhir-client.local/StructureDefinition/transfusion-lot-number",
+                          "valueString" => number }]
+      )
+    end
+
+    def dispensed(number:, crossmatch:, id: "md-#{number}")
+      dispense = {
+        "resourceType" => "MedicationDispense", "id" => id, "status" => "completed",
+        "identifier" => [{ "system" => "http://fhir-client.local/IdSystem/blood-product-number", "value" => number }],
+        "partOf" => [{ "reference" => "Procedure/disp-1" }]
+      }
+      if crossmatch
+        dispense["extension"] = [{
+          "url" => "http://fhir-client.local/StructureDefinition/transfusion-crossmatch",
+          "valueCodeableConcept" => { "coding" => [{ "system" => "http://fhir-client.local/CodeSystem/transfusion-crossmatch",
+                                                     "code" => crossmatch }] }
+        }]
+      end
+      dispense
+    end
+
+    before do
+      Master::TransfusionProduct.where(item_code: "RBC2").update_all(requires_crossmatch: true)
+      Master::TransfusionProduct.create!(item_code: "FFP2", name: "新鮮凍結血漿-LR 240", category: "ffp", unit_label: "単位",
+                                         medicine_code: "634120001", requires_crossmatch: false)
+      receipt_codes!("transfusion" => { "first" => "150224910", "subsequent" => "150286310" })
+      store.add({ "resourceType" => "Procedure", "id" => "disp-1", "status" => "completed",
+                  "category" => { "coding" => [{ "system" => "http://fhir-client.local/CodeSystem/procedure-category",
+                                                 "code" => "transfusion-dispense" }] },
+                  "basedOn" => [{ "reference" => "ServiceRequest/hdr-1" }],
+                  "performedDateTime" => "#{date}T09:00:00+09:00" })
+    end
+
+    def addition_lines = build.items.first.lines.select { |l| l.code.start_with?("1502255", "1502256", "1504049") }
+                              .map { |l| [l.code, l.quantity] }
+
+    it "adds 血液交叉試験加算 per transfused bag that was crossmatched at 出庫" do
+      test_type!("crossmatch")
+      store.add(numbered_bag(code: "RBC2", number: "A1", id: "b1"), numbered_bag(code: "RBC2", number: "A2", id: "b2"),
+                dispensed(number: "A1", crossmatch: "compatible"), dispensed(number: "A2", crossmatch: "compatible"))
+
+      expect(addition_lines).to eq([%w[150225510 2]])
+      expect(build.items.first.lines.map(&:kind)).to eq(%i[procedure procedure procedure medicine medicine])
+      expect(build.skipped).to be_empty
+    end
+
+    it "adds 間接クームス検査加算 too when the 施設 has set its code" do
+      test_type!("crossmatch")
+      receipt_codes!("transfusion" => { "first" => "150224910", "indirect_coombs_addition" => "150225610" })
+      store.add(numbered_bag(code: "RBC2", number: "A1", id: "b1"), dispensed(number: "A1", crossmatch: "compatible"))
+
+      expect(addition_lines).to eq([%w[150225510 1], %w[150225610 1]])
+    end
+
+    it "sends only コンピュータクロスマッチ加算 for a computer crossmatch" do
+      test_type!("computer-crossmatch")
+      receipt_codes!("transfusion" => { "first" => "150224910", "indirect_coombs_addition" => "150225610" })
+      store.add(numbered_bag(code: "RBC2", number: "A1", id: "b1"), dispensed(number: "A1", crossmatch: "compatible"))
+
+      expect(addition_lines).to eq([%w[150404970 1]])
+    end
+
+    it "does not count bags returned unused, bags whose 試験 was omitted, nor 自己血" do
+      test_type!("crossmatch")
+      store.add(numbered_bag(code: "RBC2", number: "A1", id: "b1"),
+                numbered_bag(code: "RBC2", number: "A2", id: "b2", status: "not-done"),
+                numbered_bag(code: "FFP2", number: "F1", id: "b3"),
+                numbered_bag(code: "AUTO", number: "S1", id: "b4", units: 400),
+                dispensed(number: "A1", crossmatch: "compatible"), dispensed(number: "A2", crossmatch: "compatible"),
+                dispensed(number: "F1", crossmatch: "omitted"), dispensed(number: "S1", crossmatch: "compatible"))
+
+      expect(addition_lines).to eq([%w[150225510 1]])
+    end
+
+    it "adds nothing for T&S bags released without a 交差適合試験" do
+      test_type!("type-screen")
+      store.add(numbered_bag(code: "RBC2", number: "A1", id: "b1"), dispensed(number: "A1", crossmatch: nil))
+
+      expect(addition_lines).to be_empty
+      expect(build.skipped).to be_empty
+    end
+
+    it "reports a bag that cannot be tied to its 出庫 by 製剤番号" do
+      test_type!("crossmatch")
+      store.add(numbered_bag(code: "RBC2", number: "A9", id: "b1"), numbered_bag(code: "FFP2", number: "F9", id: "b2"),
+                dispensed(number: "A1", crossmatch: "compatible"))
+
+      expect(addition_lines).to be_empty
+      expect(build.skipped.map(&:reason)).to eq(["製剤番号で出庫記録と結べないため交差適合試験の加算を送れません"])
+    end
+
+    it "adds no 加算 when the 手技 itself cannot be sent" do
+      test_type!("crossmatch")
+      receipt_codes!("transfusion" => { "first" => "" })
+      store.add(numbered_bag(code: "RBC2", number: "A1", id: "b1"), dispensed(number: "A1", crossmatch: "compatible"))
+
+      expect(build.items.first.lines.map(&:code)).to eq(%w[621772901])
+    end
+
+    it "asks the 上流 for the 出庫記録 of the order" do
+      test_type!("crossmatch")
+      store.add(numbered_bag(code: "RBC2", number: "A1", id: "b1"), dispensed(number: "A1", crossmatch: "compatible"))
+      build
+
+      expect(store.searches).to include(["Procedure", {
+                                          "based-on" => "ServiceRequest/hdr-1",
+                                          "category" => "http://fhir-client.local/CodeSystem/procedure-category|transfusion-dispense",
+                                          "_revinclude" => "MedicationDispense:part-of"
+                                        }])
+    end
+  end
 end

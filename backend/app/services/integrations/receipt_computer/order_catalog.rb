@@ -20,9 +20,12 @@ module Integrations
       # `call(record, order)`、オーダーの種別は `call(header, details)`。
       # continuous: 1 つのオーダーが期間続き、実施が日々積み上がる種別。occurrence は開始日
       # なので「その日に実施記録が無い = 未実施」とは言えず、無くても報告しない。
+      # no_record_reason: 当日のオーダーに実施記録が無いときの報告の文言(既定は「未実施」)。
       Definition = Struct.new(:order_type, :label, :model_name, :code_column, :source, :coded_hub, :resolver,
-                              :continuous, keyword_init: true) do
+                              :continuous, :no_record_reason, keyword_init: true) do
         def model = model_name&.constantize
+
+        def no_record_message = no_record_reason || "実施記録がありません(未実施のため送りません)"
 
         def coded_hub? = coded_hub != false && resolver.nil?
 
@@ -88,8 +91,10 @@ module Integrations
                        resolver: Resolvers::NutritionGuidance, continuous: true),
         Definition.new(order_type: "radiotherapy", label: "放射線治療", source: :procedure,
                        resolver: Resolvers::Radiotherapy, continuous: true),
+        # T&S は輸血しないことも多く、記録が無くても送り漏れとは限らない。入力忘れに気づけるよう報告は残す。
         Definition.new(order_type: "transfusion", label: "輸血", source: :procedure,
-                       resolver: Resolvers::Transfusion),
+                       resolver: Resolvers::Transfusion,
+                       no_record_reason: "輸血の実施記録がありません(輸血しなかった場合は送るものはありません)"),
         Definition.new(order_type: "dialysis", label: "透析", source: :procedure, resolver: Resolvers::Dialysis,
                        continuous: true),
         # 医学管理料・在宅。登録と同時に実施記録を書くので、記録の無い日のヘッダは報告しない。

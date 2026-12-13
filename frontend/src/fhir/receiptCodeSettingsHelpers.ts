@@ -55,8 +55,17 @@ export interface ReceiptCodeSettings {
     susceptibility_3: string;
     concentration_smear_addition: string;
   };
-  /** 保存血液輸血の手技。1 回目(最初の 200mL)と 2 回目以降(200mL ごと)。 */
-  transfusion: { first: string; subsequent: string };
+  /**
+   * 保存血液輸血の手技。1 回目(最初の 200mL)と 2 回目以降(200mL ごと)。交差適合試験の加算は
+   * バッグ 1 本ごと(間接クームス検査加算は交差適合試験に間接抗グロブリン法を含める施設だけ)。
+   */
+  transfusion: {
+    first: string;
+    subsequent: string;
+    crossmatch_addition: string;
+    indirect_coombs_addition: string;
+    computer_crossmatch_addition: string;
+  };
   /** 透析。浄化方法 × 時間区分(維持透析)、浄化方法ごと(急性血液浄化)。 */
   dialysis: DialysisReceiptCodes;
   /** 外来化学療法加算(15 歳未満は別コード)と無菌製剤処理料。レジメン由来の注射に 1 日 1 回足す。 */
@@ -97,7 +106,13 @@ export const DEFAULT_RECEIPT_CODES: ReceiptCodeSettings = {
     susceptibility_3: "160146410",
     concentration_smear_addition: "",
   },
-  transfusion: { first: "", subsequent: "" },
+  transfusion: {
+    first: "",
+    subsequent: "",
+    crossmatch_addition: "150225510",
+    indirect_coombs_addition: "",
+    computer_crossmatch_addition: "150404970",
+  },
   dialysis: emptyDialysis(),
   injection: {
     outpatient_chemo_addition: "",
@@ -141,6 +156,9 @@ export const NUTRITION_LABELS: Record<keyof ReceiptCodeSettings["nutrition_guida
 export const TRANSFUSION_LABELS: Record<keyof ReceiptCodeSettings["transfusion"], string> = {
   first: "保存血液輸血(1 回目)",
   subsequent: "保存血液輸血(2 回目以降)",
+  crossmatch_addition: "血液交叉試験加算",
+  indirect_coombs_addition: "間接クームス検査加算",
+  computer_crossmatch_addition: "コンピュータクロスマッチ加算",
 };
 
 export const MICRO_LABELS: Record<keyof ReceiptCodeSettings["micro"], string> = {
