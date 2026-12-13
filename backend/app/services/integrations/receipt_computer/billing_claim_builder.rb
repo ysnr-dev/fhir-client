@@ -276,7 +276,7 @@ module Integrations
           if definition.resolver
             definition.resolver_for(skipped: skipped, store: store).call(header, details)
           else
-            build_order_item(definition, item_details(details, definition, details_by_parent), skipped)
+            build_order_item(definition, OrderItemEntries.new(definition, details_by_parent).call(details), skipped)
           end
         end
       end
@@ -300,34 +300,20 @@ module Integrations
         false
       end
 
-      # 請求する明細。項目コードを持たない明細(細菌検査の検体グループ)はその下の項目に置き換える。
-      # 項目コードを持つ明細(検体検査のパネル)は 1 行で請求するので、構成項目へは降りない。
-      def item_details(details, definition, details_by_parent)
-        details.flat_map do |detail|
-          next [detail] if Coding.code_of(detail["code"], definition.coding_system)
+      def build_order_item(definition, entries, skipped)
+        receipt_codes = definition.receipt_codes(entries.filter_map(&:item_code))
 
-          details_by_parent[detail["id"]].presence || [detail]
-        end
-      end
-
-      def build_order_item(definition, details, skipped)
-        item_codes = details.filter_map { |d| Coding.code_of(d["code"], definition.coding_system) }
-        receipt_codes = definition.receipt_codes(item_codes)
-
-        lines = details.filter_map do |detail|
-          item_code = Coding.code_of(detail["code"], definition.coding_system)
-          name = detail.dig("code", "text").presence || ""
-          receipt_code = receipt_codes[item_code]
+        lines = entries.filter_map do |entry|
+          receipt_code = receipt_codes[entry.item_code]
 
           if receipt_code.blank?
-            skipped << Skipped.new(kind: definition.label, name: name,
+            skipped << Skipped.new(kind: definition.label, name: entry.name,
                                    reason: "項目マスタにレセプト電算コードが設定されていません")
             next
           end
 
-          quantity = detail.dig("quantityQuantity", "value")
-          BillingLine.new(code: receipt_code, name: name, kind: :procedure,
-                          quantity: quantity ? Numbers.format(quantity) : "1")
+          BillingLine.new(code: receipt_code, name: entry.name, kind: :procedure,
+                          quantity: entry.quantity ? Numbers.format(entry.quantity) : "1")
         end
         return nil if lines.empty?
 

@@ -24,7 +24,7 @@
 | source | 種別 | 集め方 |
 |---|---|---|
 | `:procedure` | rad / physio / endoscopy / treatment / surgery / injection(Phase 2〜: transfusion / rehab / radiotherapy / nutrition-guidance) | `Procedure?subject&date=当日&status=completed&_revinclude=Procedure:part-of&_revinclude:iterate=MedicationAdministration:part-of` → ハブ(`partOf` 無し、category = order-type)ごとに 1 剤 |
-| `:order` | lab / micro(Phase 3: pathology) | ヘッダ SR を `occurrence=当日` で集め、明細 SR を `_revinclude=ServiceRequest:based-on`。細菌検査の検査項目は検体グループ明細の下なので `_revinclude:iterate` で辿り、項目コードを持たない明細はその下の項目に置き換える(`item_details`) |
+| `:order` | lab / micro(Phase 3: pathology) | ヘッダ SR を `occurrence=当日` で集め、明細 SR を `_revinclude=ServiceRequest:based-on`。細菌検査の検査項目は検体グループ明細の下なので `_revinclude:iterate` で辿る。レセ電算コードを持たない明細は中身に降りる(`OrderItemEntries`): 下に明細があればその明細(検体グループの検査項目、画面で展開したパネルの構成項目)、無ければ検体検査は項目マスタのパネル構成(オーダーセットなどで入ったセット、セットの中のセット)。コードを持つパネル(末梢血液一般など)は 1 行で送り、包括はレセコンが算定する。同じ項目が 2 つのセットに入っていても 1 回 |
 | 処方 | prescription | 同じ検索の `_revinclude:iterate=MedicationRequest:based-on`。処方のヘッダは `order-type|prescription`。RP 番号ごとに 1 剤 |
 
 ［事実］上流への往復は Procedure 1 回 + ServiceRequest 1 回。Task の照会は「実施記録が無いのに
@@ -260,7 +260,7 @@ API と画面:
 | 指導・管理料 `medical-management` | 130 / 140 | — | **対応済み(2026-10-29)**。登録と同時に書く実施記録のハブ(項目)と子(加算)のコードをそのまま送る。1 項目 1 剤で、区分は章から決まる(B 130・C 140)。`docs/medical-management-order-design.md` |
 | 化学療法 `chemo-regimen` | 注射 + 加算 | — | **対応済み(2026-09-23)**。レジメン由来の注射(ヘッダの `requisition` が regimen-instance)の剤に、施設設定の外来化学療法加算(15 歳未満は別コード。患者の生年月日で判定)と無菌製剤処理料を 1 日 1 回足す |
 | 麻酔(手術配下) | 540 | — | §2 の剤分割で自動(2026-09-23 に spec で固定)。麻酔時間の加算は実施入力で足す |
-| 食事・看護・他科依頼・チーム依頼 | — | 出来高の項目が無い | 対象外(`OrderCatalog::IGNORED`。`skipped` にも出さない) |
+| 食事・看護・他科依頼・チーム依頼・紹介 | — | 出来高の項目が無い | 対象外(`OrderCatalog::IGNORED`。`skipped` にも出さない)。紹介の診療情報提供料は指導・管理料オーダーで入れる |
 
 ［決定］**施設で 1 値に決まるコードは `FacilitySettings.receipt_codes`**(項目表に足すだけで migration 不要)、
 **製品・技法ごとのコードはマスタの列**。`FacilitySettings` を backend が読むのはこれが初めてになるので、

@@ -103,7 +103,8 @@ module Integrations
       PENDING = { "medication-guidance" => "服薬指導" }.freeze
 
       # 出来高で請求する項目が無い種別と、別経路で送る処方。報告もしない。
-      IGNORED = %w[prescription meal nursing consult team-request chemo-regimen].freeze
+      # 紹介は台帳で、診療情報提供料は指導・管理料オーダーで入れる。
+      IGNORED = %w[prescription meal nursing consult team-request chemo-regimen referral].freeze
 
       # 用法マスタの基本区分コード(1=内服 2=外用 3=注射 4=注入)。
       USAGE_CATEGORY_ORAL = "1".freeze

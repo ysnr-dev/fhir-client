@@ -289,9 +289,10 @@ RSpec.describe Integrations::ReceiptComputer::BillingClaimBuilder do
       expect(build.skipped).to be_empty
     end
 
-    it "says nothing about 種別 that have nothing to bill (看護指示・食事・他科依頼・チーム依頼)" do
+    it "says nothing about 種別 that have nothing to bill (看護指示・食事・他科依頼・チーム依頼・紹介)" do
       store.add(order_header(order_type: "nursing", id: "n-1"), order_header(order_type: "meal", id: "m-1"),
-                order_header(order_type: "consult", id: "c-1"), order_header(order_type: "team-request", id: "t-1"))
+                order_header(order_type: "consult", id: "c-1"), order_header(order_type: "team-request", id: "t-1"),
+                order_header(order_type: "referral", id: "r-1"))
 
       expect(build.skipped).to be_empty
     end
@@ -355,6 +356,41 @@ RSpec.describe Integrations::ReceiptComputer::BillingClaimBuilder do
                 order_detail(item_code: "L1", system: lab_system, name: "AST", id: "member", parent: "panel"))
 
       expect(build.items.first.lines.map(&:code)).to eq(%w[160008010])
+    end
+
+    it "bills the 構成項目 of a パネル that has no レセ電算コード of its own" do
+      Master::LabOrderItem.create!(order_item_code: "SET-01", name: "生化学セット", receipt_code: nil)
+      Master::LabOrderItem.create!(order_item_code: "L1", name: "AST", receipt_code: "160022510")
+      Master::LabOrderItem.create!(order_item_code: "L2", name: "ALT", receipt_code: "160022610")
+      store.add(order_header(order_type: "lab"),
+                order_detail(item_code: "SET-01", system: lab_system, name: "生化学セット", id: "panel"),
+                order_detail(item_code: "L1", system: lab_system, name: "AST", id: "m-1", parent: "panel"),
+                order_detail(item_code: "L2", system: lab_system, name: "ALT", id: "m-2", parent: "panel"))
+
+      result = build
+
+      expect(result.items.first.lines.map(&:code)).to eq(%w[160022510 160022610])
+      expect(result.skipped).to be_empty
+    end
+
+    it "follows the 項目マスタ's パネル構成 when the セット was ordered without its 構成項目 (nested セット included)" do
+      Master::LabOrderItem.create!(order_item_code: "SET-06", name: "術前セット", receipt_code: nil)
+      Master::LabOrderItem.create!(order_item_code: "SET-01", name: "生化学セット", receipt_code: nil)
+      Master::LabOrderItem.create!(order_item_code: "P1", name: "末梢血液一般", receipt_code: "160008010")
+      Master::LabOrderItem.create!(order_item_code: "P1-1", name: "白血球数", receipt_code: nil)
+      Master::LabOrderItem.create!(order_item_code: "L1", name: "AST", receipt_code: "160022510")
+      Master::LabPanelItem.create!(panel_item_code: "SET-06", member_item_code: "P1", display_order: 1, member_type: "required")
+      Master::LabPanelItem.create!(panel_item_code: "SET-06", member_item_code: "SET-01", display_order: 2, member_type: "required")
+      Master::LabPanelItem.create!(panel_item_code: "SET-06", member_item_code: "L1", display_order: 3, member_type: "required")
+      Master::LabPanelItem.create!(panel_item_code: "SET-01", member_item_code: "L1", display_order: 1, member_type: "required")
+      Master::LabPanelItem.create!(panel_item_code: "P1", member_item_code: "P1-1", display_order: 1, member_type: "required")
+      store.add(order_header(order_type: "lab"),
+                order_detail(item_code: "SET-06", system: lab_system, name: "術前セット", id: "set"))
+
+      result = build
+
+      expect(result.items.first.lines.map(&:code)).to eq(%w[160008010 160022510])
+      expect(result.skipped).to be_empty
     end
 
     it "ignores a cancelled 伝票" do
