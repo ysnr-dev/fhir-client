@@ -117,11 +117,18 @@ module Integrations
         medication_requests[id] = included["MedicationRequest/#{id}"] || store&.read_or_nil("MedicationRequest", id)
       end
 
+      # 手技を 1 つも入れずに保存した実施記録は手技料が送れない。薬剤・材料は送り、手技が無いことを報告する。
       def procedure_lines(record, definition)
-        [record.hub, *record.children].filter_map do |procedure|
-          concept = procedure["code"]
-          next nil if concept.nil?
+        procedures = [record.hub, *record.children].select { |procedure| procedure["code"] }
+        if procedures.empty?
+          name = order_for(record)&.dig("code", "text").presence || definition.label
+          skipped << BillingClaimBuilder::Skipped.new(kind: definition.label, name: name,
+                                                     reason: "実施記録に手技がありません")
+          return []
+        end
 
+        procedures.filter_map do |procedure|
+          concept = procedure["code"]
           code = Coding.code_of(concept, definition.procedure_code_system)
           name = Coding.label_of(concept, definition.procedure_code_system)
           if code.blank?

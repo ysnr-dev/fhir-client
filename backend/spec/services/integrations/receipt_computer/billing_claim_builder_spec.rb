@@ -771,6 +771,21 @@ RSpec.describe Integrations::ReceiptComputer::BillingClaimBuilder do
       expect(build.items).to be_empty
       expect(build.skipped.first.reason).to include("診療行為コード")
     end
+
+    it "reports a 実施記録 saved without any 手技 instead of dropping it" do
+      store.add(order_header(order_type: "rad", name: "胸部X線"), procedure_hub(order_type: "rad", code: nil))
+
+      expect(build.items).to be_empty
+      expect(build.skipped.map { |s| [s.kind, s.name, s.reason] }).to eq([["放射線検査", "胸部X線", "実施記録に手技がありません"]])
+    end
+
+    it "sends the 薬剤 of a 実施記録 without 手技 and reports the missing 手技" do
+      store.add(order_header(order_type: "treatment"), procedure_hub(order_type: "treatment", code: nil),
+                administration(code: "620009999", dose: 10, name: "イソジン液"))
+
+      expect(build.items.first.lines.map { |l| [l.kind, l.code] }).to eq([[:medicine, "620009999"]])
+      expect(build.skipped.map(&:reason)).to eq(["実施記録に手技がありません"])
+    end
   end
 
   describe "注射" do
