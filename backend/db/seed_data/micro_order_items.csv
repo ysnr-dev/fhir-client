@@ -4,7 +4,7 @@ item_code,name,short_name,display_order,separate_container,billing_method,receip
 3,薬剤感受性,感受性,30,0,susceptibility,
 4,嫌気性菌培養,嫌気培養,40,0,anaerobic,
 5,真菌培養,真菌,50,0,fungal,
-6,抗酸菌塗抹,抗酸菌塗抹,60,0,afb-smear,
-7,抗酸菌培養,抗酸菌培養,70,0,afb-culture,
+6,抗酸菌塗抹,抗酸菌塗抹,60,0,afb-smear,160057510
+7,抗酸菌培養,抗酸菌培養,70,0,afb-culture,160059210
 8,血液培養（好気ボトル）,血培好気,80,1,culture,
 9,血液培養（嫌気ボトル）,血培嫌気,90,1,anaerobic,

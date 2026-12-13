@@ -303,6 +303,8 @@ end
 # 別表A を取り込み直したときは db:seed を再実行すること。
 # 細菌検査オーダーの独自マスタ3種(検査項目・採取部位・採取方法)。
 # いずれも施設で直す前提の初期値なので、既存行は上書きしない。
+# 検査項目の receipt_code は塗抹(抗酸菌は蛍光顕微鏡)と抗酸菌培養(液体培地法)だけ。培養は検体種別の
+# culture_receipt_code、感受性と培養の加算は施設設定のコードで送るので空。
 {
   "micro_order_items" => [Master::MicroOrderItem, :item_code, lambda { |row|
     {
@@ -620,6 +622,10 @@ end
 #   - 所要時間は予約枠を押さえる目安の初期値。予約枠(appointment_schedule_id)は施設ごとに
 #     作るものなので入れていない。実施入力のデータセット(dataset_code)は撮影区分ごとに
 #     上の rad_datasets.csv のものを割り当ててある(セットは撮影そのものではないので持たない)。
+#   - receipt_code は割り当てたデータセットの撮影料(単純撮影・乳房撮影・造影剤使用撮影はデジタル撮影、
+#     CT・MRI はデータセットと同じ装置区分)。site_comment_code は撮影部位の選択式コメント(820 系)で、
+#     部位が 1 つに決まる単純撮影・CT・MRI だけに入れてある。四肢・肩・股関節は左右などを書き足す
+#     830 系になり、胸腹部・全脊椎は部位が 2 つになるので空。
 #   - 既存行は上書きしない。セット構成は行単位、伝票は同名があればマスごとスキップする
 #     (施設で直した内容を戻さない)。
 rad_items_csv = Rails.root.join("db/seed_data/rad_items.csv")
@@ -647,6 +653,8 @@ if File.exist?(rad_items_csv)
       groupable: row["groupable"].to_s.strip != "0",
       requires_appointment: row["requires_appointment"].to_s.strip == "1",
       requires_perform_input: row["requires_perform_input"].to_s.strip != "0",
+      receipt_code: row["receipt_code"].to_s.strip.presence,
+      site_comment_code: row["site_comment_code"].to_s.strip.presence,
       dataset_code: row["dataset_code"].to_s.strip.presence,
       duration_minutes: row["duration_minutes"].to_s.strip.presence&.to_i,
       display_order: row["display_order"].to_s.strip.presence&.to_i
@@ -1646,6 +1654,11 @@ end
 # 休止/中止理由は CSV、治療プロトコル(定型処方)は標的と Phase が入れ子なので JSON。
 # 標準コードとの対応(reference_*)は mCODE の値セット(SNOMED CT)を参考に付けたもので、
 # オーダーには焼かない。定位照射・全身照射は mCODE の値セットに無いので空。
+# 照射技法の receipt_code(体外照射 1 回目)・receipt_code_second(同日 2 回目)・management_receipt_code
+# (放射線治療管理料)は照射 1 回ごとに算定する体外照射の技法だけに入れてある。門数で点数が変わるので
+# 2 次元照射は対向 2 門、電子線照射は 1 門、全身皮膚電子線照射は 4 門以上の区分。IMRT は同日 2 回目の
+# コードが無い。定位照射・全身照射・粒子線・密封小線源は一連につき 1 回、術中照射は体外照射への加算で、
+# 照射ごとに送ると重ねて請求になるので空(医事送信では送れない項目として報告される)。
 # 治療装置は施設ごとに違うので初期値を持たない(画面から登録する)。既存行は上書きしない。
 # 警告の確認理由(docs/advisory-design.md §3.1)・処方監査の介入種別(docs/rx-verification-design.md §4.1)・
 # ライン・ドレーン種別(docs/line-drain-design.md §3)・植込み機器の種別(docs/implant-device-design.md §3)・ワクチン種類(docs/immunization-design.md §3.1)も同じ形の CSV。
