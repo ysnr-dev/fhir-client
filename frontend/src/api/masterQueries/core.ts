@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchMedicalProcedureImportFiles, importMaster, type MasterType } from "../masterClient";
+import { fetchMasterImportFiles, importMaster, type MasterType } from "../masterClient";
 
-/** 医科診療行為マスタの、取り込んだ全件ファイル。取込のあとは "master" の無効化で引き直される。 */
-export function useMedicalProcedureImportFiles(enabled = true) {
+/** 世代を持つマスタの、取り込んだ全件ファイル。取込のあとは "master" の無効化で引き直される。 */
+export function useMasterImportFiles(masterType: MasterType, enabled = true) {
   return useQuery({
-    queryKey: ["master", "medical_procedures", "import_files"],
-    queryFn: fetchMedicalProcedureImportFiles,
+    queryKey: ["master", masterType, "import_files"],
+    queryFn: () => fetchMasterImportFiles(masterType),
     enabled,
   });
 }

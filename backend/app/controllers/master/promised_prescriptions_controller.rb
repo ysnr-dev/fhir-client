@@ -56,8 +56,7 @@ module Master
     def items_by_prescription(ids)
       Master::PromisedPrescriptionItem
         .where(promised_prescription_id: ids)
-        .joins("LEFT JOIN master_medicines " \
-               "ON master_medicines.medicine_code = master_promised_prescription_items.medicine_code")
+        .joins(Master::Medicine.left_join_resolved("master_promised_prescription_items.medicine_code"))
         .select("master_promised_prescription_items.*", "master_medicines.name AS medicine_name")
         .order(Arel.sql("master_promised_prescription_items.display_order NULLS LAST"))
         .order(:id)

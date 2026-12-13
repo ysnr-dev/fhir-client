@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -1602,8 +1602,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_110000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "search_basic_name"
+    t.date "valid_from", null: false
+    t.date "valid_to"
     t.index ["abolished_on"], name: "index_master_medical_materials_on_abolished_on"
-    t.index ["material_code"], name: "index_master_medical_materials_on_material_code", unique: true
+    t.index ["material_code", "valid_from"], name: "index_master_medical_materials_on_code_and_valid_from", unique: true
     t.index ["name"], name: "index_master_medical_materials_on_name"
   end
 
@@ -1891,8 +1893,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_110000) do
     t.string "search_name"
     t.string "search_kana"
     t.string "search_generic"
+    t.date "valid_from", null: false
+    t.date "valid_to"
     t.index ["generic_name_code"], name: "index_master_medicines_on_generic_name_code"
-    t.index ["medicine_code"], name: "index_master_medicines_on_medicine_code", unique: true
+    t.index ["medicine_code", "valid_from"], name: "index_master_medicines_on_code_and_valid_from", unique: true
     t.index ["name"], name: "index_master_medicines_on_name"
     t.index ["search_generic"], name: "idx_master_medicines_search_generic_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["search_kana"], name: "idx_master_medicines_search_kana_trgm", opclass: :gin_trgm_ops, using: :gin

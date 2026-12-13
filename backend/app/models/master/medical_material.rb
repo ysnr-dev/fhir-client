@@ -1,16 +1,18 @@
 module Master
   # 特定器材(特定保険医療材料)。レセプト電算処理システムの特定器材マスター
   # (t_ALL*.csv)の写し。放射線検査の実施入力で使った器材を選ぶために使う。
+  # 同じコードの行を世代ごとに持つ(Master::Generational。docs/medical-procedure-versioning-design.md)。
   class MedicalMaterial < ApplicationRecord
     self.table_name = "master_medical_materials"
 
     # 廃止年月日は「99999999」= 廃止されていない、を表す(レセ電算の慣行)。
     NOT_ABOLISHED = "99999999".freeze
 
-    validates :material_code, presence: true, uniqueness: true
+    include Master::Generational
 
-    # 有効な器材。廃止済みは選ばせない。
-    scope :active, -> { where(abolished_on: [nil, "", NOT_ABOLISHED]) }
+    self.generation_code_column = :material_code
+
+    validates :material_code, presence: true, uniqueness: { scope: :valid_from }
 
     # 材料価格基準の別表(告示別表番号)。区分の選択肢をこの順にまとめる。0 は別表に属さない器材(酸素・検査用フィルムなど)。
     TABLES = {
@@ -31,9 +33,10 @@ module Master
     # 共通する先頭の部分(「・」の区切りまで)にする。配布マスタは区分の名前そのものを持たない。
     # key は「別表番号-区分番号」。別表ごとの選択肢は区分番号を空にする。
     # matched(検索に当たった器材の scope)を渡すと、区分ごとの当たった件数 hits を添える。
-    def self.groups(matched = nil)
+    # 数えるのは基準日 on に有効な器材。
+    def self.groups(matched = nil, on: FacilityClock.today)
       hits = matched&.reorder(nil)&.group(:notification_table_number, :notification_section_number)&.count
-      rows = active.order(Arel.sql("publication_order NULLS LAST"), :material_code)
+      rows = self.on(on).order(Arel.sql("publication_order NULLS LAST"), :material_code)
                    .pluck(:notification_table_number, :notification_section_number, :basic_name, :name)
       rows.group_by { |table, section, _, _| WHOLE_TABLES.include?(table) ? [table, ""] : [table, section] }
           .map do |(table, section), members|

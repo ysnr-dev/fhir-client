@@ -84,7 +84,7 @@ module Dpc
       term = Master::SearchNormalizer.normalize(weak.length >= 3 ? weak : base)
       like = "%#{ActiveRecord::Base.sanitize_sql_like(term)}%"
       yj7 = Master::Medicine.where("search_generic LIKE :q OR search_name LIKE :q", q: like)
-                            .where.not(yakka_code: [nil, ""]).limit(500).pluck(:yakka_code)
+                            .where.not(yakka_code: [nil, ""]).distinct.limit(500).pluck(:yakka_code)
                             .to_set { |code| code[0, 7] }
       rest.select { |item| yj7.include?(item.medicine.yj_code[0, 7]) }.map { |item| Match.new(item: item, via: "yj") }
     end

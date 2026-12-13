@@ -10,7 +10,7 @@ module Master
       rows = where(gtin: gtin).order(confirmed_on: :desc, list_number: :asc).to_a
       return if rows.empty?
 
-      codes = Master::MedicalMaterial.active.where(material_code: rows.flat_map(&:material_codes)).distinct.pluck(:material_code)
+      codes = Master::MedicalMaterial.on.where(material_code: rows.flat_map(&:material_codes)).distinct.pluck(:material_code)
       {
         name: rows.first.name,
         manufacturer: rows.first.manufacturer,

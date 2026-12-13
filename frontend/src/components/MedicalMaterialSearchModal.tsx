@@ -27,10 +27,12 @@ interface Props {
    * 候補があるときはそちらから始まる。渡さなければ全件検索だけ。
    */
   datasetPick?: DatasetPickProps;
+  /** 世代を選ぶ基準日(YYYY-MM-DD。実施日)。省略は今日。 */
+  on?: string;
   onClose: () => void;
 }
 
-export function MedicalMaterialSearchModal({ onSelect, onClose, datasetPick }: Props) {
+export function MedicalMaterialSearchModal({ onSelect, onClose, datasetPick, on }: Props) {
   const [mode, setMode] = useDatasetPickMode(datasetPick);
   const [input, setInput] = useState("");
   const [name, setName] = useState("");
@@ -39,7 +41,7 @@ export function MedicalMaterialSearchModal({ onSelect, onClose, datasetPick }: P
   const [page, setPage] = useState(1);
 
   const term = name.trim();
-  const groups = useMedicalMaterialGroups(term);
+  const groups = useMedicalMaterialGroups(term, on);
   const allGroups = groups.data ?? [];
   const tables = [...new Map(allGroups.map((g) => [g.table, g.table_label])).entries()];
   const inTable = allGroups.filter((g) => !table || g.table === table);
@@ -50,7 +52,7 @@ export function MedicalMaterialSearchModal({ onSelect, onClose, datasetPick }: P
 
   const scope = group || (table ? `${table}-` : "");
   const searching = term.length > 0 || scope !== "";
-  const list = useMedicalMaterialSearch({ name: term, group: scope }, page, searching);
+  const list = useMedicalMaterialSearch({ name: term, group: scope, on }, page, searching);
   const hasNext = list.data ? page * list.data.per < list.data.total : false;
 
   function handleSearch(e: FormEvent) {

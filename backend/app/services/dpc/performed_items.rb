@@ -83,15 +83,16 @@ module Dpc
 
     def medicine_items(administrations)
       codes = administrations.filter_map { |a| medicine_code(a) }.uniq
-      masters = Master::Medicine.where(medicine_code: codes).index_by(&:medicine_code)
+      generations = Master::Medicine.where(medicine_code: codes).group_by(&:medicine_code)
       administrations.filter_map do |administration|
-        master = masters[medicine_code(administration)]
+        date = local_date(effective_at(administration))
+        master = Master::Medicine.nearest(generations[medicine_code(administration)] || [], master_day(date))
         next if master.nil?
 
         medicine = Medicine.new(code: master.medicine_code, name: master.name,
                                 generic_name: master.generic_name_description, basic_name: master.basic_name,
                                 dosage_form: master.dosage_form, yj_code: master.yakka_code)
-        Item.new(code: nil, name: master.name, date: local_date(effective_at(administration)), source: "performed",
+        Item.new(code: nil, name: master.name, date: date, source: "performed",
                  ref: "MedicationAdministration/#{administration['id']}", medicine: medicine)
       end
     end

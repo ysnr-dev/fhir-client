@@ -29,7 +29,7 @@ module Master
     # (取込で消えた薬も行は残るので、名称は NULL になりうる)。
     def entries_by_group
       @entries_by_group ||= Master::FormularyEntry
-        .joins("LEFT JOIN master_medicines ON master_medicines.medicine_code = master_formulary_entries.medicine_code")
+        .joins(Master::Medicine.left_join_resolved("master_formulary_entries.medicine_code"))
         .joins("LEFT JOIN master_medicine_types ON master_medicine_types.code = LEFT(master_medicines.yakka_code, 4)")
         .select(
           "master_formulary_entries.*",

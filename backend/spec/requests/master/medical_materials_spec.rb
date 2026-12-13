@@ -7,7 +7,7 @@ RSpec.describe "Master::MedicalMaterials", type: :request do
 
   describe "POST /master/medical_materials/import" do
     it "imports the uploaded file" do
-      file = fixture_file_upload("medical_materials_sample.csv", "text/csv")
+      file = Rack::Test::UploadedFile.new(Rails.root.join("spec/fixtures/files/medical_materials_sample.csv"), "text/csv", original_filename: "t_ALL20260227.csv")
 
       post "/master/medical_materials/import", params: { file: file }
 
@@ -99,6 +99,44 @@ RSpec.describe "Master::MedicalMaterials", type: :request do
       # 区分番号が空なら別表ごと。
       get "/master/medical_materials", params: { group: "1-" }
       expect(body["items"].map { |i| i["material_code"] }).to eq(%w[700010000])
+    end
+  end
+
+  describe "GET /master/medical_materials (世代)" do
+    before do
+      Master::MedicalMaterial.create!(material_code: "710010004", name: "中心静脈用カテーテル", price: 1790,
+                                      notification_table_number: "2", notification_section_number: "21",
+                                      valid_from: "2024-06-01", valid_to: "2026-05-31")
+      Master::MedicalMaterial.create!(material_code: "710010004", name: "中心静脈用カテーテル", price: 1650,
+                                      notification_table_number: "2", notification_section_number: "21",
+                                      valid_from: "2026-06-01")
+      Master::MedicalMaterial.create!(material_code: "710019999", name: "終わったカテーテル", price: 500,
+                                      notification_table_number: "2", notification_section_number: "21",
+                                      valid_from: "2024-06-01", valid_to: "2026-05-31")
+    end
+
+    def prices(params)
+      get "/master/medical_materials", params: params
+      body["items"].to_h { |i| [i["material_code"], i["price"]] }
+    end
+
+    it "active=true は基準日 on の世代だけを 1 コード 1 行で返す(省略は今日)" do
+      expect(prices(active: "true", name: "カテーテル")).to eq("710010004" => "1650.0")
+      expect(prices(active: "true", name: "カテーテル", on: "2026-05-31")).to eq(
+        "710010004" => "1790.0", "710019999" => "500.0"
+      )
+    end
+
+    it "コード指定は、終わった器材も最も近い世代で返す" do
+      expect(prices(material_code: "710010004,710019999")).to eq("710010004" => "1650.0", "710019999" => "500.0")
+    end
+
+    it "区分の件数は基準日に使える器材で数える" do
+      get "/master/medical_materials/groups"
+      expect(body["items"].sum { |g| g["count"] }).to eq(1)
+
+      get "/master/medical_materials/groups", params: { on: "2026-05-31" }
+      expect(body["items"].sum { |g| g["count"] }).to eq(2)
     end
   end
 

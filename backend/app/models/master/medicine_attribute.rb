@@ -196,7 +196,7 @@ module Master
     def settings_applicable
       return unless settings.is_a?(Hash)
 
-      allowed = self.class.applicable(Master::Medicine.find_by(medicine_code: medicine_code))
+      allowed = self.class.applicable(Master::Medicine.resolve_one(medicine_code))
       settings.each_key do |key|
         errors.add(:settings, "#{ATTRIBUTES.dig(key, :label)} はこの薬には設定できません") if allowed[key] == false
       end

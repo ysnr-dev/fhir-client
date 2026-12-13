@@ -556,6 +556,7 @@ export function RadPerformInputModal({
           title="造影剤を選択"
           contrastMedium
           datasetPick={datasetPick("medicine")}
+          availableOn={performedAt.slice(0, 10)}
           onSelect={(m: Medicine) => {
             setAdding(null);
             patch({

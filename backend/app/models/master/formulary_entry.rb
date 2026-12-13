@@ -9,9 +9,9 @@ module Master
     validates :medicine_code, presence: true, uniqueness: { scope: :formulary_group_id }
     validates :rank, numericality: { only_integer: true, greater_than_or_equal_to: 1 }
 
-    # 医薬品マスタの行。FK は無いので取込で消えていれば nil。
+    # 医薬品マスタの行(今日の世代)。FK は無いので医薬品マスタに無ければ nil。
     def medicine
-      Master::Medicine.find_by(medicine_code: medicine_code)
+      Master::Medicine.resolve_one(medicine_code)
     end
   end
 end

@@ -289,7 +289,8 @@ UKE に無いのはデータ識別番号・病棟コード・診療科区分・�
 **［未確定］** 計算に使うマスタの版。点数改定の月をまたいだ取込では、実施日に有効なマスタ行
 (`valid_from` / `valid_to`)を使う必要がある。医科診療行為マスタは世代を持つので、実施日の世代を
 `Master::MedicalProcedure.resolve(codes, on:, nearest: false)` で引く(`docs/medical-procedure-versioning-design.md`)。
-医薬品・特定器材は全件置き換えで旧版を持たないので、改定月は警告を出し、旧版の薬価・価格は扱わない。
+医薬品・特定器材も世代を持つので、同じく `Master::Medicine` / `Master::MedicalMaterial` の `resolve(codes, on:, nearest: false)` で
+実施日の薬価・価格を引く。
 
 ### 5.5 出来高レセプトの患者の EF — SI/IY/TO を日ごとに展開
 

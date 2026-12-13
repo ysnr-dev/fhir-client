@@ -4,18 +4,15 @@ module Master
   class MedicineAttributesController < BaseController
     before_action :set_record, only: %i[show update destroy]
 
-    MEDICINE_JOIN = "LEFT JOIN master_medicines ON master_medicines.medicine_code = " \
-                    "master_medicine_attributes.medicine_code".freeze
-
     # 登録済みの行。default=true で、行が無くても既定で対象になる薬(生物学的製剤の印のある薬)も並べる。
     def index
-      records = Master::MedicineAttribute.joins(MEDICINE_JOIN)
+      records = Master::MedicineAttribute.joins(Master::Medicine.left_join_resolved("master_medicine_attributes.medicine_code"))
                                          .select("master_medicine_attributes.*",
                                                  "master_medicines.name AS medicine_name",
                                                  "master_medicines.unit_name AS medicine_unit_name")
                                          .order("master_medicines.name NULLS LAST", :medicine_code)
                                          .to_a
-      medicines = Master::Medicine.where(medicine_code: records.map(&:medicine_code)).index_by(&:medicine_code)
+      medicines = Master::Medicine.resolve(records.map(&:medicine_code))
       names = reference_names(records)
       rows = records.map { |record| row(record, medicines[record.medicine_code], names) }
       rows += default_rows(records.map(&:medicine_code)) if params[:default].to_s == "true"
@@ -31,7 +28,7 @@ module Master
     def lookup
       codes = params[:medicine_code].to_s.split(",").map(&:strip).reject(&:blank?).uniq
       records = Master::MedicineAttribute.where(medicine_code: codes).index_by(&:medicine_code)
-      medicines = Master::Medicine.where(medicine_code: codes).index_by(&:medicine_code)
+      medicines = Master::Medicine.resolve(codes)
       render json: codes.to_h { |code|
         effective = Master::MedicineAttribute.effective(records[code], medicines[code])
         [code, effective.merge("last_available_on" => medicines[code]&.last_available_on&.iso8601)]
@@ -39,7 +36,7 @@ module Master
     end
 
     def show
-      render json: row(@record, Master::Medicine.find_by(medicine_code: @record.medicine_code))
+      render json: row(@record, Master::Medicine.resolve_one(@record.medicine_code))
     end
 
     # 院内採用薬の一括取込(CSV)。
@@ -53,7 +50,7 @@ module Master
     def create
       record = Master::MedicineAttribute.new(record_params)
       if record.save
-        render json: row(record, Master::Medicine.find_by(medicine_code: record.medicine_code)), status: :created
+        render json: row(record, Master::Medicine.resolve_one(record.medicine_code)), status: :created
       else
         render_validation_errors(record)
       end
@@ -61,7 +58,7 @@ module Master
 
     def update
       if @record.update(record_params.except(:medicine_code))
-        render json: row(@record, Master::Medicine.find_by(medicine_code: @record.medicine_code))
+        render json: row(@record, Master::Medicine.resolve_one(@record.medicine_code))
       else
         render_validation_errors(@record)
       end
@@ -85,7 +82,7 @@ module Master
       medicine_codes = records.filter_map { |record| record.settings["substitute_code"] }.uniq
       usage_codes = records.filter_map { |record| record.settings["default_usage_code"] }.uniq
       {
-        medicines: Master::Medicine.where(medicine_code: medicine_codes).pluck(:medicine_code, :name).to_h,
+        medicines: Master::Medicine.resolve(medicine_codes).transform_values(&:name),
         usages: Master::MedicineUsage.where(usage_code: usage_codes).pluck(:usage_code, :usage_name).to_h
       }
     end
@@ -108,7 +105,7 @@ module Master
 
     # 行は無いが、既定で項目が真になる薬(いまは生物学的製剤の印がある薬のロット管理)。
     def default_rows(registered_codes)
-      Master::Medicine.where(biological_product_flag: "1").where.not(medicine_code: registered_codes)
+      Master::Medicine.on.where(biological_product_flag: "1").where.not(medicine_code: registered_codes)
                       .order(:name).map do |medicine|
         {
           id: nil,

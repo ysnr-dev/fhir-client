@@ -49,7 +49,7 @@ module Master
     end
 
     def medicine(code)
-      @medicines.fetch(code) { @medicines[code] = Master::Medicine.find_by(medicine_code: code) }
+      @medicines.fetch(code) { @medicines[code] = Master::Medicine.resolve_one(code, on: Date.iso8601(@day)) }
     end
 
     def attribute(code)

@@ -22,7 +22,7 @@ module Master
     # 薬剤マスタの名称・薬価算定単位・剤形・YJ コードを添える。FK が無いので
     # LEFT JOIN(参照先が未取込・削除済みでも行は出す)。
     scope :with_names, lambda {
-      joins("LEFT JOIN master_medicines ON master_medicines.medicine_code = master_regimen_drugs.medicine_code")
+      joins(Master::Medicine.left_join_resolved("master_regimen_drugs.medicine_code"))
         .select(
           "master_regimen_drugs.*",
           "master_medicines.name AS resolved_name",

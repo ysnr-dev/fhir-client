@@ -1,8 +1,14 @@
 module Master
+  # 医薬品。レセプト電算処理システムの医薬品マスター(y_ALL*.csv)の写し。
+  # 同じコードの行を世代ごとに持つ(Master::Generational。docs/medical-procedure-versioning-design.md)。
   class Medicine < ApplicationRecord
     self.table_name = "master_medicines"
 
-    validates :medicine_code, presence: true, uniqueness: true
+    include Master::Generational
+
+    self.generation_code_column = :medicine_code
+
+    validates :medicine_code, presence: true, uniqueness: { scope: :valid_from }
 
     before_save :set_search_columns
 

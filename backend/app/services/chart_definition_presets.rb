@@ -130,7 +130,7 @@ class ChartDefinitionPresets
   # 画面の chartDrugOf と同じく YJ 先頭 7 桁でまとめる。YJ コードを持たない処方(HOT に無い薬剤)も
   # 拾えるよう、その成分・投与経路の薬剤のレセ電コードを薬価基準コードから集めて codes に持つ。
   def build_drug(spec)
-    codes = Master::Medicine.where("yakka_code LIKE ?", "#{spec['yj7']}%").order(:medicine_code).pluck(:medicine_code)
+    codes = Master::Medicine.where("yakka_code LIKE ?", "#{spec['yj7']}%").distinct.order(:medicine_code).pluck(:medicine_code)
     { "key" => "yj7:#{spec['yj7']}", "name" => spec["name"], "yj7" => spec["yj7"], "codes" => codes }
   end
 end

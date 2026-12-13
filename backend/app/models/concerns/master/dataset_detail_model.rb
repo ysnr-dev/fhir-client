@@ -40,12 +40,12 @@ module Master
         joins(Master::MedicalProcedure.left_join_resolved(
                 "#{details}.code", condition: "#{details}.detail_type = 'procedure'"
               ))
-          .joins("LEFT JOIN master_medicines " \
-                 "ON #{details}.detail_type = 'medicine' " \
-                 "AND master_medicines.medicine_code = #{details}.code")
-          .joins("LEFT JOIN master_medical_materials " \
-                 "ON #{details}.detail_type = 'material' " \
-                 "AND master_medical_materials.material_code = #{details}.code")
+          .joins(Master::Medicine.left_join_resolved(
+                   "#{details}.code", condition: "#{details}.detail_type = 'medicine'"
+                 ))
+          .joins(Master::MedicalMaterial.left_join_resolved(
+                   "#{details}.code", condition: "#{details}.detail_type = 'material'"
+                 ))
           .select(
             "#{details}.*",
             "COALESCE(master_medical_procedures.name, master_medicines.name, " \

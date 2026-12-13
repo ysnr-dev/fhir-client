@@ -18,7 +18,7 @@ module Master
     def receipt_material
       return nil if receipt_material_code.blank?
 
-      Master::MedicalMaterial.find_by(material_code: receipt_material_code)
+      Master::MedicalMaterial.resolve_one(receipt_material_code)
     end
 
     private

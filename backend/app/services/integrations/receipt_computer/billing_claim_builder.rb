@@ -234,9 +234,7 @@ module Integrations
       def representative_brand(general_code)
         @brands ||= {}
         @brands.fetch(general_code) do
-          # 廃止年月日は「99999999」= 廃止されていない(レセ電算の慣行)。
-          @brands[general_code] = Master::Medicine.where(generic_name_code: general_code)
-                                                  .where(abolished_on: [nil, "", "99999999"])
+          @brands[general_code] = Master::Medicine.on.where(generic_name_code: general_code)
                                                   .order(:price, :medicine_code).pick(:medicine_code)
         end
       end

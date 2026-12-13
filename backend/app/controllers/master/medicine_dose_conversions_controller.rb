@@ -35,7 +35,7 @@ module Master
     def unmapped
       kind = params[:kind].presence_in(Master::MedicineDoseConversion::KINDS)
       kind_condition = kind ? Master::MedicineDoseConversion.sanitize_sql([" AND c.kind = ?", kind]) : ""
-      scope = Master::Medicine
+      scope = Master::Medicine.on
         .where("NOT EXISTS (SELECT 1 FROM master_medicine_dose_conversions c " \
                "WHERE c.medicine_code = master_medicines.medicine_code#{kind_condition})")
         .select("master_medicines.id", "master_medicines.medicine_code", "master_medicines.name",
@@ -76,8 +76,7 @@ module Master
     # メンテ画面では医薬品名・剤形と、換算の根拠になった規格単位を並べて見る。
     def conversions_with_medicine
       Master::MedicineDoseConversion
-        .joins("LEFT JOIN master_medicines ON master_medicines.medicine_code = " \
-               "master_medicine_dose_conversions.medicine_code")
+        .joins(Master::Medicine.left_join_resolved("master_medicine_dose_conversions.medicine_code"))
         .select(
           "master_medicine_dose_conversions.*",
           "master_medicines.name AS medicine_name",
@@ -95,7 +94,7 @@ module Master
     end
 
     def default_to_unit(medicine_code)
-      Master::Medicine.where(medicine_code: medicine_code).pick(:unit_name)
+      Master::Medicine.resolve_one(medicine_code)&.unit_name
     end
 
     # 画面から登録・修正したものは導出根拠を manual に固定する。

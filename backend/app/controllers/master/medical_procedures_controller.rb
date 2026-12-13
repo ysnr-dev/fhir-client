@@ -2,6 +2,8 @@ module Master
   # 医科診療行為マスタ。配布の全件ファイルの取込(世代の突き合わせ)と、実施入力の手技検索のための
   # 一覧を持つ。手動メンテはしないので create/update/destroy は無い。
   class MedicalProceduresController < BaseController
+    include GenerationImportable
+
     # 同じコードの世代から、基準日 on(YYYY-MM-DD、省略は今日)のものを 1 行ずつ返す。
     def index
       # active=true はその日に使える診療行為だけ(実施入力の検索はこちらを使う)。それ以外は、その日に
@@ -18,31 +20,6 @@ module Master
       end
 
       render json: paginate(scope.order(Arel.sql("publication_order NULLS LAST")).order(:procedure_code))
-    end
-
-    # 全件ファイルの取込。reset=true は全世代と取込の記録を消してから取り込む(古い年度版から入れ直すとき)。
-    def import
-      return render json: { error: "file is required" }, status: :unprocessable_content if params[:file].blank?
-
-      result = MasterImport::MedicalProcedureImporter.call(
-        params[:file], filename: params[:file].try(:original_filename), reset: params[:reset] == "true"
-      )
-      render json: { imported: result.imported_count, file_date: result.file_date, edition: result.edition,
-                     counts: result.counts, warnings: result.warnings }
-    end
-
-    # 取り込んだ全件ファイル(新しい順)。
-    def import_files
-      files = Master::ImportFile.of(MasterImport::MedicalProcedureImporter::MASTER).order(imported_at: :desc).limit(50)
-      render json: { items: files.as_json(only: %i[id filename file_date edition counts imported_at]) }
-    end
-
-    private
-
-    def on_date
-      @on_date ||= Date.iso8601(params[:on].to_s)
-    rescue Date::Error
-      @on_date = FacilityClock.today
     end
   end
 end

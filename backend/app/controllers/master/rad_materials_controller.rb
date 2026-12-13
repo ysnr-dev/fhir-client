@@ -48,8 +48,7 @@ module Master
     # LEFT JOIN する。配布マスタが未取込・廃止コードでも一覧は出せるよう外部結合にする。
     def with_receipt_material
       Master::RadMaterial
-        .joins("LEFT JOIN master_medical_materials " \
-               "ON master_medical_materials.material_code = master_rad_materials.receipt_material_code")
+        .joins(Master::MedicalMaterial.left_join_resolved("master_rad_materials.receipt_material_code"))
         .select(
           "master_rad_materials.*",
           "master_medical_materials.name AS receipt_material_name",

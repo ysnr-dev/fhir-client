@@ -31,9 +31,9 @@ module Master
       joins(Master::MedicalProcedure.left_join_resolved(
               "master_rad_dataset_details.code", condition: "master_rad_dataset_details.detail_type = 'procedure'"
             ))
-        .joins("LEFT JOIN master_medicines " \
-               "ON master_rad_dataset_details.detail_type = 'medicine' " \
-               "AND master_medicines.medicine_code = master_rad_dataset_details.code")
+        .joins(Master::Medicine.left_join_resolved(
+                 "master_rad_dataset_details.code", condition: "master_rad_dataset_details.detail_type = 'medicine'"
+               ))
         .joins("LEFT JOIN master_rad_materials " \
                "ON master_rad_dataset_details.detail_type = 'material' " \
                "AND master_rad_materials.material_code = master_rad_dataset_details.code")

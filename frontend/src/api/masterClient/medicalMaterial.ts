@@ -16,6 +16,9 @@ export interface MedicalMaterial {
   /** 廃止年月日。"99999999" は廃止されていないことを表す(レセ電算の慣行)。 */
   abolished_on: string | null;
   basic_name: string | null;
+  /** 世代の適用開始日・最終日(YYYY-MM-DD)。 */
+  valid_from: string;
+  valid_to: string | null;
 }
 
 export async function searchMedicalMaterials(params: {
@@ -25,8 +28,10 @@ export async function searchMedicalMaterials(params: {
   material_category?: string;
   /** 告示の区分(MedicalMaterialGroup の key)。 */
   group?: string;
-  /** true なら廃止されていないものだけ。 */
+  /** true なら基準日に使えるものだけ。 */
   active?: boolean;
+  /** 世代を選ぶ基準日(YYYY-MM-DD)。省略は今日。 */
+  on?: string;
   page?: number;
   per?: number;
 }): Promise<MasterSearchResult<MedicalMaterial>> {
@@ -36,6 +41,7 @@ export async function searchMedicalMaterials(params: {
   if (params.material_code) search.set("material_code", params.material_code);
   if (params.material_category) search.set("material_category", params.material_category);
   if (params.active) search.set("active", "true");
+  if (params.on) search.set("on", params.on);
   if (params.page) search.set("page", String(params.page));
   if (params.per) search.set("per", String(params.per));
 
@@ -57,10 +63,11 @@ export interface MedicalMaterialGroup {
   hits?: number;
 }
 
-/** 区分の一覧。name を渡すと、区分ごとの当たった件数が付く。 */
-export async function fetchMedicalMaterialGroups(name?: string): Promise<MedicalMaterialGroup[]> {
+/** 基準日 on(省略は今日)に使える器材の区分の一覧。name を渡すと、区分ごとの当たった件数が付く。 */
+export async function fetchMedicalMaterialGroups(name?: string, on?: string): Promise<MedicalMaterialGroup[]> {
   const search = new URLSearchParams();
   if (name) search.set("name", name);
+  if (on) search.set("on", on);
   const res = await masterFetch(`/master/medical_materials/groups?${search.toString()}`);
   if (!res.ok) throw await buildError(res);
   return ((await res.json()) as { items: MedicalMaterialGroup[] }).items;

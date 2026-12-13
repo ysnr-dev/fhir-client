@@ -219,6 +219,7 @@ Rails.application.routes.draw do
     resources :medicines, only: %i[index show create update destroy] do
       collection do
         post :import
+        get :import_files
         get :codes
         get :substitutes
       end
@@ -407,6 +408,7 @@ Rails.application.routes.draw do
     resources :medical_materials, only: %i[index] do
       collection do
         post :import
+        get :import_files
         get :groups
       end
     end

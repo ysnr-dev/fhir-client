@@ -601,6 +601,7 @@ function PerformForm({
       {picking?.kind === "medicine" && (
         <MedicineSearchModal
           title="薬剤を選択"
+          availableOn={values.startAt.slice(0, 10)}
           onSelect={(m: Medicine) => {
             patch({
               medicines: [
@@ -623,6 +624,7 @@ function PerformForm({
       )}
       {picking?.kind === "material" && (
         <MedicalMaterialSearchModal
+          on={values.startAt.slice(0, 10)}
           onSelect={(m: MedicalMaterial) => {
             patch({
               materials: [

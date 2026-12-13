@@ -743,6 +743,7 @@ export function SurgeryPerformInputModal({
       {adding === "medicine" && (
         <MedicineSearchModal
           title="薬剤を選択"
+          availableOn={values.enteredAt.slice(0, 10)}
           onSelect={(medicine: Medicine) => {
             setAdding(null);
             const line: SurgeryMedicineLine = {
@@ -761,6 +762,7 @@ export function SurgeryPerformInputModal({
 
       {adding === "material" && (
         <MedicalMaterialSearchModal
+          on={values.enteredAt.slice(0, 10)}
           onSelect={(material: MedicalMaterial) => {
             patch({ materials: [...values.materials, materialLine(material, pendingImplant ?? undefined)] });
             closeMaterialSearch();

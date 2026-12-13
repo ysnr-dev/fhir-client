@@ -1,6 +1,6 @@
 module Master
   class MedicinesController < BaseController
-    include Importable
+    include GenerationImportable
     before_action :set_record, only: %i[show update destroy]
 
     def index
@@ -17,9 +17,14 @@ module Master
         return render json: paginate(scope)
       end
 
-      scope = medicines_with_type
-      # カンマ区切りで複数指定できる(保存済みのオーダーの薬をまとめて引き直すとき)。
-      scope = scope.where(medicine_code: params[:medicine_code].split(",")) if params[:medicine_code].present?
+      # 同じコードの世代から、基準日(投与開始日 available_on、省略は今日)のものを 1 行ずつ返す。
+      # medicine_code はカンマ区切りで複数指定できる(保存済みのオーダーの薬をまとめて引き直すとき)。
+      # その日に有効な世代が無いコードも最も近い世代で返す。検索は、その日に有効な薬だけを出す。
+      scope = if params[:medicine_code].present?
+                medicines_with_type(Master::Medicine.resolved_on(on_date, codes: params[:medicine_code].split(",")))
+              else
+                medicines_with_type(Master::Medicine.on(on_date))
+              end
       scope = scope.where(yakka_code: params[:yakka_code]) if params[:yakka_code].present?
       # 剤形区分(1:内用薬、4:注射薬、6:外用薬、8:歯科用薬剤)。注射オーダーの医薬品検索で使う。
       scope = scope.where(dosage_form: params[:dosage_form]) if params[:dosage_form].present?
@@ -49,7 +54,8 @@ module Master
       day = params[:on].to_s.match?(/\A\d{4}-\d{2}-\d{2}\z/) ? params[:on] : FacilityClock.today.iso8601
       resolved = Master::MedicineSubstitution.new(day: day, internal: params[:internal] == "true")
                                              .resolve(code_list(:medicine_code, /\A\d{9}\z/))
-      medicines = medicines_with_type.where(medicine_code: resolved.values.map { |r| r[:code] }).index_by(&:medicine_code)
+      medicines = medicines_with_type(Master::Medicine.resolved_on(Date.iso8601(day), codes: resolved.values.map { |r| r[:code] }))
+                  .index_by(&:medicine_code)
       render json: resolved.transform_values { |r| { reason: r[:reason], medicine: medicines[r[:code]] } }
     end
 
@@ -63,11 +69,18 @@ module Master
       scopes = [yakko_scope, ingredient_scope].compact
       return render json: { codes: [] } if scopes.empty?
 
-      codes = scopes.reduce { |merged, scope| merged.or(scope) }.order(:medicine_code).pluck(:medicine_code)
+      codes = scopes.reduce { |merged, scope| merged.or(scope) }.distinct.order(:medicine_code).pluck(:medicine_code)
       render json: { codes: codes }
     end
 
     private
+
+    # 世代を選ぶ基準日。オーダーの投与開始日(available_on)、無ければ今日。
+    def on_date
+      @on_date ||= Date.iso8601(params[:available_on].to_s)
+    rescue Date::Error
+      @on_date = FacilityClock.today
+    end
 
     def code_list(name, pattern)
       params[name].to_s.split(",").map(&:strip).select { |value| value.match?(pattern) }.uniq
@@ -163,8 +176,8 @@ module Master
     # レセプト電算コード(medicine_code = receipt_code_1)で引く相関サブクエリで付与する。
     # 1件に複数の包装(HOT行)が対応しうるが個別医薬品コードは同一なので LIMIT 1 でよく、
     # JOIN と違い件数(paginate の COUNT)を増やさない。
-    def medicines_with_type
-      Master::Medicine
+    def medicines_with_type(base)
+      base
         .joins("LEFT JOIN master_medicine_types ON master_medicine_types.code = LEFT(master_medicines.yakka_code, 4)")
         .select(
           "master_medicines.*",
@@ -186,7 +199,7 @@ module Master
     # 呼び出し側が銘柄と取り違えないよう generic=true を立てる。
     def generic_medicines
       # 使える銘柄が 1 つも残っていない一般名は出さない。
-      representative_ids = available_on(Master::Medicine)
+      representative_ids = available_on(Master::Medicine.on(on_date))
         .where.not(generic_name_code: [nil, ""])
         .where.not(generic_name_description: [nil, ""])
         .group(:generic_name_code)

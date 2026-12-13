@@ -451,6 +451,7 @@ export function ExamPerformInputModal({
         <MedicineSearchModal
           title="薬剤を選択"
           datasetPick={datasetPick("medicine")}
+          availableOn={performedAt.slice(0, 10)}
           onSelect={(m: Medicine) => {
             setAdding(null);
             patch({
@@ -473,6 +474,7 @@ export function ExamPerformInputModal({
       {adding === "material" && (
         <MedicalMaterialSearchModal
           datasetPick={datasetPick("material")}
+          on={performedAt.slice(0, 10)}
           onSelect={(m: MedicalMaterial) => {
             setAdding(null);
             patch({

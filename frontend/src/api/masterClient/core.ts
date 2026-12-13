@@ -144,9 +144,9 @@ export async function importMaster(
   return (await res.json()) as MasterImportResult;
 }
 
-/** 医科診療行為マスタの、取り込んだ全件ファイル(新しい順)。 */
-export async function fetchMedicalProcedureImportFiles(): Promise<MasterImportFile[]> {
-  const res = await masterFetch("/master/medical_procedures/import_files");
+/** 世代を持つマスタの、取り込んだ全件ファイル(新しい順)。 */
+export async function fetchMasterImportFiles(masterType: MasterType): Promise<MasterImportFile[]> {
+  const res = await masterFetch(`/master/${masterType}/import_files`);
   if (!res.ok) throw await buildError(res);
   return ((await res.json()) as { items: MasterImportFile[] }).items;
 }

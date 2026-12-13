@@ -107,7 +107,7 @@ module Master
     private
 
     def medicine_columns
-      Master::Medicine.pluck(:medicine_code, :unit_name, :yakka_code, :injection_volume, :name, :dosage_form)
+      Master::Medicine.on.pluck(:medicine_code, :unit_name, :yakka_code, :injection_volume, :name, :dosage_form)
     end
 
     def row_for(code, unit_name, conversion, review:, kind: nil)

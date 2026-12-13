@@ -7,7 +7,7 @@ RSpec.describe "Master::Medicines", type: :request do
 
   describe "POST /master/medicines/import" do
     it "imports the uploaded file" do
-      file = fixture_file_upload("medicines_sample.csv", "text/csv")
+      file = Rack::Test::UploadedFile.new(Rails.root.join("spec/fixtures/files/medicines_sample.csv"), "text/csv", original_filename: "y_ALL20260319.csv")
 
       post "/master/medicines/import", params: { file: file }
 
@@ -406,6 +406,65 @@ RSpec.describe "Master::Medicines", type: :request do
       get "/master/medicines", params: { name: "ガスター" }
       names = JSON.parse(response.body)["items"].map { |i| i["name"] }
       expect(names).to contain_exactly("ガスター散２％", "ガスター錠１０ｍｇ")
+    end
+  end
+
+  describe "GET /master/medicines (世代)" do
+    before do
+      Master::Medicine.create!(medicine_code: "610000001", name: "ロキソニン錠６０ｍｇ", price: 10.10,
+                               generic_name_code: "1149019F1ZZZ", generic_name_description: "【般】ロキソプロフェンＮａ錠６０ｍｇ",
+                               valid_from: "2025-04-01", valid_to: "2026-03-31")
+      Master::Medicine.create!(medicine_code: "610000001", name: "ロキソニン錠６０ｍｇ", price: 9.80,
+                               generic_name_code: "1149019F1ZZZ", generic_name_description: "【般】ロキソプロフェンＮａ錠６０ｍｇ",
+                               valid_from: "2026-04-01")
+      Master::Medicine.create!(medicine_code: "610000002", name: "ロキソニン細粒１０％", price: 20.00,
+                               valid_from: "2025-04-01", valid_to: "2026-03-31", abolished_on: "20260331")
+      Master::Medicine.create!(medicine_code: "610000003", name: "ロキソニンテープ（来年収載）", valid_from: "2099-04-01")
+    end
+
+    def prices(params)
+      get "/master/medicines", params: params
+      JSON.parse(response.body)["items"].to_h { |i| [i["medicine_code"], i["price"]] }
+    end
+
+    it "検索は今日の世代だけを 1 コード 1 行で返す(終わった薬・始まっていない薬は出さない)" do
+      expect(prices(name: "ロキソニン")).to eq("610000001" => "9.8")
+    end
+
+    it "available_on を渡すと、その日の世代を返す" do
+      expect(prices(name: "ロキソニン", available_on: "2026-01-10")).to eq("610000001" => "10.1", "610000002" => "20.0")
+    end
+
+    it "コード指定は、その日に有効な世代が無い薬も最も近い世代で返す" do
+      expect(prices(medicine_code: "610000001,610000002,610000003")).to eq(
+        "610000001" => "9.8", "610000002" => "20.0", "610000003" => nil
+      )
+      expect(prices(medicine_code: "610000001", available_on: "2025-12-01")).to eq("610000001" => "10.1")
+    end
+
+    it "一般名検索は世代があっても 1 行にまとめる" do
+      get "/master/medicines", params: { generic: "true", name: "ロキソプロフェン" }
+
+      expect(JSON.parse(response.body)["items"].map { |i| i["medicine_code"] }).to eq(["1149019F1ZZZ"])
+    end
+
+    it "codes は全世代から重複なく返す" do
+      Master::Medicine.where(medicine_code: "610000001").update_all(yakka_code: "1149019F1560")
+
+      get "/master/medicines/codes", params: { yakko_prefix: "1149" }
+
+      expect(JSON.parse(response.body)["codes"]).to eq(["610000001"])
+    end
+
+    it "取り込んだ全件ファイルを返す" do
+      Master::ImportFile.create!(master: "medicines", filename: "y_ALL20261203.zip", file_date: "2026-12-03",
+                                 edition: "2026-04-01", counts: { created: 3 }, imported_at: Time.current)
+      Master::ImportFile.create!(master: "medical_procedures", filename: "s_ALL20261201.csv", file_date: "2026-12-01",
+                                 edition: "2026-06-01", counts: {}, imported_at: Time.current)
+
+      get "/master/medicines/import_files"
+
+      expect(JSON.parse(response.body)["items"].map { |i| i["filename"] }).to eq(["y_ALL20261203.zip"])
     end
   end
 

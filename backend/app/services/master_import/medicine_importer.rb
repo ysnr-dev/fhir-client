@@ -1,7 +1,7 @@
 module MasterImport
-  # Parses the medicine master CSV (y_r07_ALL*.csv, no header row, 42 columns)
-  # and replaces master_medicines wholesale within one transaction.
-  class MedicineImporter < CsvImporter
+  # 医薬品マスターの全件ファイル(y_ALL{YYYYMMDD}.csv / .zip、ヘッダなし・42 列)を取り込む。
+  # 年度の最終版(y_r07_ALL{YYYYMMDD})も同じ形。世代の突き合わせは GenerationImporter。
+  class MedicineImporter < GenerationImporter
     self.model = Master::Medicine
     self.columns = %i[
       change_category master_type medicine_code
@@ -24,5 +24,14 @@ module MasterImport
       search_kana: :name_kana,
       search_generic: :generic_name_description
     }.freeze
+
+    MASTER = "medicines".freeze
+
+    self.master = MASTER
+    self.code_column = :medicine_code
+    self.code_label = "医薬品コード"
+    self.full_filename = /\Ay_(?:r\d{2}_)?ALL(\d{8})\.(csv|zip)\z/i
+    self.diff_filename = /\Ay_\d{8}\.csv\z/i
+    self.filename_hint = "y_ALL{YYYYMMDD}.csv / .zip"
   end
 end

@@ -1,10 +1,10 @@
 module MasterImport
-  # Parses the medical material master CSV (t_ALL*.csv, no header row, 38 columns)
-  # and replaces master_medical_materials wholesale within one transaction.
+  # 特定器材マスターの全件ファイル(t_ALL{YYYYMMDD}.csv / .zip、ヘッダなし・38 列)を取り込む。
+  # 世代の突き合わせは GenerationImporter。
   #
   # レイアウトは診療報酬情報提供サービスの「ファイルレイアウト」(R08rec3.pdf)
   # 〈特定器材マスター〉の項番順。予備(未使用)の項目も落とさず取り込む。
-  class MedicalMaterialImporter < CsvImporter
+  class MedicalMaterialImporter < GenerationImporter
     self.model = Master::MedicalMaterial
     # 項番17・18はレコード仕様上「予備(未使用)」。実データでは改定前の金額種別・金額が
     # 残っている行があるが、仕様が未使用と定める以上これを算定には使わない
@@ -26,5 +26,14 @@ module MasterImport
     ].freeze
     self.decimal_columns = %i[price].freeze
     self.search_columns = { search_name: :name, search_kana: :name_kana, search_basic_name: :basic_name }.freeze
+
+    MASTER = "medical_materials".freeze
+
+    self.master = MASTER
+    self.code_column = :material_code
+    self.code_label = "特定器材コード"
+    self.full_filename = /\At_ALL(\d{8})\.(csv|zip)\z/i
+    self.diff_filename = /\At_\d{8}\.csv\z/i
+    self.filename_hint = "t_ALL{YYYYMMDD}.csv / .zip"
   end
 end

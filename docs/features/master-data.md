@@ -10,7 +10,7 @@ JSON REST**（snake_case、`OperationOutcome` は使わず `{error: ...}` / `{er
 | マスタ | エンドポイント | ソースファイル形式 |
 |---|---|---|
 | HOTコード | `/master/hot_codes` | MEDIS HOT9マスタ（CSV, Shift_JIS） |
-| 医薬品 | `/master/medicines` | 医薬品マスタ（CSV, Shift_JIS, ヘッダーなし） |
+| 医薬品 | `/master/medicines` | レセプト電算 医薬品マスター 全件 `y_ALL*.csv` / `.zip`（Shift_JIS, ヘッダーなし。世代を持つ） |
 | 用法 | `/master/medicine_usages` | 電子処方箋用法マスタ（xlsx） |
 | 薬効分類 | `/master/medicine_types` | 薬効分類番号(4桁)→名称。`db/seed_data/medicine_types.csv` を `db:seed` で投入（日本標準商品分類「87」由来） |
 | 成分 | `/master/medicine_ingredients` | コードの上 7 桁・上 9 桁 → 成分(ATC コード・配合剤の含量つき)。`bin/rails medicine_ingredients:generate` で作った `medicine_ingredients.csv`（UTF-8, ヘッダーあり）。検索は全件、編集なし（`docs/drug-check-master-design.md` §1.1） |
@@ -74,23 +74,31 @@ curl -X POST http://localhost:3001/master/medicine_usages/import \
   **同じ版（改定の開始日）の行だけ**を入れ替えます（改定をまたぐ入院を退院日の版で判定するため。下の「DPC」）。
   手術基幹コード（STEM7）の対応表（`/master/dpc_stem7_codes/import`。厚生労働省の改定ページの「（別表）Kコードに
   対応する手術基幹コード（STEM7）」）は総洗い替えです。
-- もう 1 つの例外は **医科診療行為マスタ**(`/master/medical_procedures/import`)で、全件削除をせず、同じコードの行を
-  適用開始日で区切った**世代**として持ちます(設計は `docs/medical-procedure-versioning-design.md`)。
-  - 取り込めるのは支払基金の全件ファイルだけで、ファイル名は配布のまま(`s_ALL{YYYYMMDD}.csv` / `.zip`)にします。
+- もう 1 つの例外は **医科診療行為マスタ**(`/master/medical_procedures/import`)・**医薬品マスタ**
+  (`/master/medicines/import`)・**特定器材マスタ**(`/master/medical_materials/import`)で、全件削除をせず、
+  同じコードの行を適用開始日で区切った**世代**として持ちます(設計は `docs/medical-procedure-versioning-design.md`。
+  医薬品・特定器材は §10)。
+  - 取り込めるのは支払基金の全件ファイルだけで、ファイル名は配布のまま(診療行為 `s_ALL{YYYYMMDD}`、医薬品
+    `y_ALL{YYYYMMDD}`・年度の最終版 `y_r07_ALL{YYYYMMDD}`、特定器材 `t_ALL{YYYYMMDD}`。`.csv` / `.zip`)にします。
     配布日はファイル名から、年度版(改定の施行日)は行の変更年月日の最頻値から決めます。改定分ファイル
-    (`s_{YYYYMMDD}.csv`)は 422 です。
+    (`s_{YYYYMMDD}.csv` など)は 422 です。
   - 行の変更年月日が手元の世代の開始日と同じなら上書き(訂正)、後なら前の世代を前日で閉じて新しい世代を足します。
     全件から無くなったコードは消さずに終わらせます(年度版が替わったときは施行日の前日、同じ年度版なら配布日の
     前日にして警告)。まだ始まっていない世代は、日付が動けば開始日を付け替え、無くなれば取り下げます。
+    医薬品の改定前の全件に載る廃止の行(廃止年月日が変更年月日より前)は、手元の世代をその日で終わらせます。
   - 応答は `{ imported, file_date, edition, counts, warnings }`。`counts` は `created`(追加)・`revised`(改定)・
     `corrected`(訂正)・`redated`(開始日の付け替え)・`closed`(終了)・`erased`(取り下げ)・`unchanged`。
   - 取込済みより古い年度版・古い配布日のファイルは 422。古い年度版から入れ直すときは `reset=true`
     (画面の「全世代を削除して入れ直す」)で全世代を消してから取り込みます。取り込んだファイルは
-    `GET /master/medical_procedures/import_files` と取込画面の一覧で確かめられます。
+    `GET /master/{medical_procedures,medicines,medical_materials}/import_files` と取込画面の一覧で確かめられます。
   - 一覧(`GET /master/medical_procedures`)は基準日 `on`(YYYY-MM-DD、省略は今日)の世代を 1 コード 1 行で返します。
     `active=true` はその日に使える行だけ(実施入力の手技検索は実施日を渡します)。それ以外は、その日に有効な世代が
     無いコードも最も近い世代で返します(保存済みのコードから名称を戻すため)。指導・管理料の項目
     (`GET /master/management_fee_items`)も `on`(算定日)の世代から点数と回数の上限を添えます。
+  - 特定器材の一覧(`GET /master/medical_materials`・`groups`)も同じ `on` / `active` で引きます。医薬品の一覧
+    (`GET /master/medicines`)は基準日が `available_on`(投与開始日・実施日、省略は今日)で、検索はその日に有効な
+    世代だけ、`medicine_code` の指定はその日に有効な世代が無い薬も最も近い世代で返します。実施入力の薬剤・器材の
+    検索は実施日を渡します。
 - `file` 未指定の場合は 422。
 
 ### 検索例

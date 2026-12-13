@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useImportMaster, useMedicalProcedureImportFiles } from "../api/masterQueries";
+import { useImportMaster, useMasterImportFiles } from "../api/masterQueries";
 import type { MasterGenerationCounts, MasterType } from "../api/masterClient";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { MasterBackLink } from "../components/MasterBackLink";
@@ -41,8 +41,9 @@ const MASTER_OPTIONS: MasterOption[] = [
   {
     type: "medicines",
     label: "医薬品マスタ",
-    formatHint: "薬価基準収載医薬品 / CSV（Shift_JIS、ヘッダなし・42列）",
-    accept: ".csv",
+    formatHint: "レセプト電算 医薬品マスター 全件 y_ALL*.csv / .zip（配布のままのファイル名、Shift_JIS、ヘッダなし・42列）",
+    accept: ".csv,.zip",
+    generations: true,
   },
   {
     type: "medicine_usages",
@@ -136,8 +137,9 @@ const MASTER_OPTIONS: MasterOption[] = [
   {
     type: "medical_materials",
     label: "特定器材マスタ",
-    formatHint: "レセプト電算 特定器材マスター t_ALL*.csv（Shift_JIS、ヘッダなし・38列）",
-    accept: ".csv",
+    formatHint: "レセプト電算 特定器材マスター 全件 t_ALL*.csv / .zip（配布のままのファイル名、Shift_JIS、ヘッダなし・38列）",
+    accept: ".csv,.zip",
+    generations: true,
   },
   {
     type: "medical_device_codes",
@@ -279,7 +281,7 @@ export function MasterImportPage() {
   const importMaster = useImportMaster();
 
   const selected = MASTER_OPTIONS.find((o) => o.type === masterType)!;
-  const importFiles = useMedicalProcedureImportFiles(masterType === "medical_procedures");
+  const importFiles = useMasterImportFiles(masterType, !!selected.generations);
 
   function handleMasterTypeChange(type: MasterType) {
     setMasterType(type);
@@ -371,7 +373,7 @@ export function MasterImportPage() {
         )}
         <ErrorBanner error={importMaster.error} />
       </form>
-      {masterType === "medical_procedures" && !!importFiles.data?.length && (
+      {selected.generations && !!importFiles.data?.length && (
         <table className="patient-table master-import-files">
           <thead>
             <tr>
