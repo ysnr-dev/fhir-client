@@ -18,6 +18,7 @@ import {
   useEarlyWarningSettings,
   useLatestEarlyWarning,
 } from "../api/queries";
+import { ReceiptUnregisteredMark } from "./PatientRegistration";
 import { bloodTypeUnconfirmedLabel } from "../fhir/bloodTypeHelpers";
 import { dateTimeLabel } from "../lib/dates";
 import {
@@ -95,7 +96,9 @@ export function PatientHeader({ patientId, cds = false }: PatientHeaderProps) {
     <div className="patient-header">
       <span className="patient-header__item">
         <span className="patient-header__label">患者番号</span>
-        <span className="patient-header__value">{p.identifier?.[0]?.value ?? "-"}</span>
+        <span className="patient-header__value">
+          {p.identifier?.[0]?.value ?? "-"} <ReceiptUnregisteredMark patient={p} />
+        </span>
       </span>
       <span className="patient-header__item">
         <span className="patient-header__label">氏名</span>

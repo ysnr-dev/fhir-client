@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  useCreatePatient,
   useSelfDepartments,
   useLocationOptions,
   usePractitionerOptions,
@@ -18,6 +17,7 @@ import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { ErrorBanner } from "./ErrorBanner";
 import { Modal } from "./Modal";
 import { NewPatientFields } from "./NewPatientFields";
+import { usePatientRegistration } from "../hooks/usePatientRegistration";
 import {
   ReceptionFields,
   emptyReceptionSelects,
@@ -51,10 +51,10 @@ export function NewPatientCheckInModal({ onClose }: NewPatientCheckInModalProps)
   const departments = useSelfDepartments();
   const practitioners = usePractitionerOptions();
   const locations = useLocationOptions();
-  const createPatient = useCreatePatient();
+  const registration = usePatientRegistration();
   const checkIn = useWalkInCheckIn();
 
-  const submitting = createPatient.isPending || checkIn.isPending;
+  const submitting = registration.isPending || checkIn.isPending;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -66,8 +66,7 @@ export function NewPatientCheckInModal({ onClose }: NewPatientCheckInModalProps)
     }
     setValidationError(null);
 
-    createPatient.mutate(buildPatient(values), {
-      onSuccess: (result) => {
+    registration.submitNew(buildPatient(values), (patient) => {
         const department = departments.departments.find((d) => d.id === selects.departmentId);
         const practitioner = practitioners.practitioners.find(
           (p) => p.id === selects.practitionerId,
@@ -75,7 +74,7 @@ export function NewPatientCheckInModal({ onClose }: NewPatientCheckInModalProps)
         const location = locations.locations.find((l) => l.id === selects.locationId);
 
         const appointment = buildWalkInAppointment(
-          result.data,
+          patient,
           {
             departmentCode: department ? departmentCode(department) : "",
             departmentName: department ? departmentDisplayName(department) : "",
@@ -88,14 +87,13 @@ export function NewPatientCheckInModal({ onClose }: NewPatientCheckInModalProps)
           new Date(),
         );
         checkIn.mutate(appointment, { onSuccess: onClose });
-      },
     });
   }
 
   return (
     <Modal title="新患登録" onClose={onClose}>
       <ErrorBanner error={departments.error ?? practitioners.error ?? locations.error} />
-      <ErrorBanner error={createPatient.error ?? checkIn.error} />
+      <ErrorBanner error={registration.error ?? checkIn.error} />
       {validationError && (
         <div className="error-banner" role="alert">
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
@@ -103,7 +101,7 @@ export function NewPatientCheckInModal({ onClose }: NewPatientCheckInModalProps)
       )}
 
       <form className="patient-fields" onSubmit={handleSubmit}>
-        <NewPatientFields values={values} setValues={setValues} />
+        <NewPatientFields values={values} setValues={setValues} hideNumber={registration.receiptEnabled} />
 
         <fieldset className="patient-fields__group-box">
           <legend>受付情報</legend>
@@ -124,6 +122,7 @@ export function NewPatientCheckInModal({ onClose }: NewPatientCheckInModalProps)
           </button>
         </div>
       </form>
+      {registration.prompt}
     </Modal>
   );
 }

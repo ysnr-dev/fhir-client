@@ -110,4 +110,62 @@ RSpec.describe Integrations::ReceiptComputer::PatientResource do
       expect(differences).to eq([])
     end
   end
+  # カルテから患者を登録するとすぐ通知で取り込み直すので、カルテだけが持つ値を消さない。
+  describe ".build over a カルテ patient" do
+    let(:chart) do
+      {
+        "resourceType" => "Patient",
+        "identifier" => [{ "system" => described_class::IDENTIFIER_SYSTEM, "value" => "00002" }],
+        "name" => [
+          { "family" => "テスト", "given" => ["太郎"],
+            "extension" => [{ "url" => described_class::KANA_REPRESENTATION_URL, "valueCode" => "IDE" }] },
+          { "use" => "maiden", "family" => "旧姓" }
+        ],
+        "telecom" => [{ "system" => "phone", "value" => "03-1111-1111", "use" => "home" },
+                      { "system" => "phone", "value" => "090-0000-0000", "use" => "mobile" },
+                      { "system" => "email", "value" => "taro@example.jp" }],
+        "address" => [{ "postalCode" => "113-0021", "state" => "東京都", "city" => "文京区", "line" => ["本駒込1-1"],
+                        "text" => "東京都文京区本駒込1-1" }]
+      }
+    end
+
+    it "keeps 旧姓, the mobile phone, the email and the split address" do
+      built = described_class.build(record(phone: "03-2222-2222", postal_code: "1130021", address: "東京都文京区本駒込1-1"),
+                                    existing: chart)
+
+      expect(built["name"].map { |n| n["use"] }).to eq(["official", "official", "maiden"])
+      expect(built["telecom"].map { |t| t["value"] }).to eq(%w[03-2222-2222 090-0000-0000 taro@example.jp])
+      expect(built["address"].first["city"]).to eq("文京区")
+    end
+
+    it "takes the レセコン address when it differs" do
+      built = described_class.build(record(postal_code: "1000001", address: "東京都千代田区千代田1"), existing: chart)
+
+      expect(built["address"]).to eq([{ "use" => "home", "postalCode" => "1000001", "text" => "東京都千代田区千代田1" }])
+    end
+  end
+
+  describe ".record_of" do
+    it "reads a カルテ patient as the neutral 患者情報" do
+      patient = {
+        "identifier" => [{ "system" => described_class::IDENTIFIER_SYSTEM, "value" => "K3" }],
+        "name" => [
+          { "family" => "採番", "given" => ["検証"],
+            "extension" => [{ "url" => described_class::KANA_REPRESENTATION_URL, "valueCode" => "IDE" }] },
+          { "family" => "サイバン", "given" => ["ケンショウ"],
+            "extension" => [{ "url" => described_class::KANA_REPRESENTATION_URL, "valueCode" => "SYL" }] },
+          { "use" => "nickname", "text" => "さいちゃん" }
+        ],
+        "birthDate" => "1975-06-06", "gender" => "female",
+        "telecom" => [{ "system" => "phone", "value" => "090-0000-0000", "use" => "mobile" }],
+        "address" => [{ "postalCode" => "1130021", "state" => "東京都", "city" => "文京区", "line" => ["本駒込"] }]
+      }
+
+      record = described_class.record_of(patient)
+
+      expect(record.to_h).to include(number: "K3", family: "採番", given: "検証", family_kana: "サイバン",
+                                     given_kana: "ケンショウ", birth_date: "1975-06-06", gender: "female",
+                                     postal_code: "1130021", address: "東京都文京区本駒込", phone: "090-0000-0000")
+    end
+  end
 end

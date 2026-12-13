@@ -28,7 +28,31 @@ module Integrations
       end
     end
 
+    # 登録の前に調べたら、同じ氏名・生年月日の患者がレセコンに居た。登録せずに候補を返す。
+    class DuplicatePatients < Integrations::Error
+      attr_reader :candidates
+
+      def initialize(candidates)
+        @candidates = candidates
+        super("医事会計に同じ氏名・生年月日の患者がいます")
+      end
+    end
+
+    # レセコンが払い出した番号を、カルテの別の患者が既に使っている。カルテには書き込まない
+    # (レセコン側の患者は登録済みなので、医事課が番号を確かめる)。
+    class NumberTaken < Integrations::Error
+      attr_reader :number
+
+      def initialize(number)
+        @number = number
+        super("医事会計が払い出した患者番号 #{number} は、カルテの別の患者が使っています。医事会計の患者 #{number} を確かめてください")
+      end
+    end
+
     SYSTEM_KEY = ExternalSystemConnection::RECEIPT_COMPUTER
+    # 患者をレセコンに登録している間(採番からカルテに書くまで)は、通知からの取り込みを待たせる。
+    # 登録の直後に届く通知が、カルテの患者より先に同じ番号の患者を作らないようにするため。
+    REGISTRATION_LOCK = "receipt:patient-registration".freeze
 
     # カルテ側で発行する識別子の名前空間。連携先の製品名は入れない。
     NAMESPACE = "http://fhir-client.local/integrations/receipt-computer".freeze
@@ -47,6 +71,15 @@ module Integrations
     def enabled? = connection.enabled
 
     def usable? = connection.usable?
+
+    # トランザクションの中で呼ぶ。終わりで自動的に解放される。
+    # 登録は排他(shared: false)、通知からの取り込みは共有(shared: true)で取り、取り込み同士は並ぶ。
+    def lock_registration!(shared:)
+      function = shared ? "pg_advisory_xact_lock_shared" : "pg_advisory_xact_lock"
+      ApplicationRecord.connection.execute(
+        ApplicationRecord.sanitize_sql_array(["SELECT #{function}(hashtext(?))", REGISTRATION_LOCK])
+      )
+    end
 
     def definition = ExternalSystems.find!(SYSTEM_KEY)
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useCoverages } from "../api/queries";
+import { useCoverages, usePatient } from "../api/queries";
 import { useReceiptStatus, useRefreshReceiptPatient } from "../api/receiptQueries";
 import {
   COVERAGE_TABS,
@@ -12,10 +12,13 @@ import {
   type CoverageKind,
   type InsuranceGroup,
 } from "../fhir/coverageFormHelpers";
+import { displayName, hasProvisionalNumber, patientNumberOf } from "../fhir/patientHelpers";
 import { today } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { EditIcon } from "./icons/EditIcon";
 import { HistoryIcon } from "./icons/HistoryIcon";
+import { Modal } from "./Modal";
+import { usePatientRegistration } from "../hooks/usePatientRegistration";
 import { PlusIcon } from "./icons/PlusIcon";
 import { TruncatedNotice } from "./TruncatedNotice";
 
@@ -52,6 +55,12 @@ export function KarteCoverageSection({
   const status = useReceiptStatus();
   const { coverages, truncated, isLoading, error } = useCoverages(patientId);
   const refresh = useRefreshReceiptPatient();
+  const patient = usePatient(patientId).data?.data;
+  const registration = usePatientRegistration();
+  const [confirmRegister, setConfirmRegister] = useState(false);
+  const [registeredNumber, setRegisteredNumber] = useState<string | null>(null);
+  // 仮番号の患者は医事会計に居ないので、取り込みの代わりに医事会計への登録を出す。
+  const provisional = patient ? hasProvisionalNumber(patient) : false;
 
   const overview = coverageOverview(coverages, today());
   const standalone = overview.standalone[kind] ?? [];
@@ -67,7 +76,12 @@ export function KarteCoverageSection({
       <div className="karte-tabpanel__header">
         <h3>保険・公費</h3>
         <div className="karte-tabpanel__actions">
-          {status.data?.enabled && (
+          {status.data?.enabled && provisional && (
+            <button type="button" disabled={registration.isPending} onClick={() => setConfirmRegister(true)}>
+              {registration.isPending ? "登録中..." : "医事へ登録"}
+            </button>
+          )}
+          {status.data?.enabled && !provisional && (
             <button
               type="button"
               disabled={refresh.isPending}
@@ -97,8 +111,14 @@ export function KarteCoverageSection({
         ))}
       </div>
 
-      <ErrorBanner error={refresh.error ?? error} />
+      <ErrorBanner error={registration.error ?? refresh.error ?? error} />
       <TruncatedNotice show={truncated} />
+
+      {registeredNumber && (
+        <p className="connection-settings-form__success" role="status">
+          医事会計に登録しました（患者番号 {registeredNumber}）
+        </p>
+      )}
 
       {refresh.data && (
         <p className="connection-settings-form__success" role="status">
@@ -146,6 +166,32 @@ export function KarteCoverageSection({
           ))}
         </div>
       )}
+      {confirmRegister && patient && (
+        <Modal title="医事へ登録" onClose={() => setConfirmRegister(false)}>
+          <p className="receipt-patient-prompt__message">
+            {displayName(patient)}（仮番号 {patientNumberOf(patient)}）を医事会計に登録し、医事会計の患者番号に付け替えます。
+          </p>
+          <div className="lab-order-item__actions">
+            <button
+              type="button"
+              disabled={registration.isPending}
+              onClick={() => {
+                setConfirmRegister(false);
+                setRegisteredNumber(null);
+                registration.registerProvisional(patientId, (registered) =>
+                  setRegisteredNumber(patientNumberOf(registered) ?? ""),
+                );
+              }}
+            >
+              登録
+            </button>
+            <button type="button" onClick={() => setConfirmRegister(false)}>
+              取消
+            </button>
+          </div>
+        </Modal>
+      )}
+      {registration.prompt}
     </section>
   );
 }

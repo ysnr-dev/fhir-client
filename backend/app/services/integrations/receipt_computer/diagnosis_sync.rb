@@ -115,12 +115,7 @@ module Integrations
                    warnings: result.warnings, skipped: result.skipped + skipped)
       end
 
-      def patient_number!(patient_fhir_id)
-        number = PatientResource.number_of(store.read("Patient", patient_fhir_id))
-        raise NotFound, "患者番号が登録されていません" if number.blank?
-
-        number
-      end
+      def patient_number!(patient_fhir_id) = PatientRegistrar.receipt_number!(store.read("Patient", patient_fhir_id))
 
       def entry_json(entry)
         d = entry.diagnosis

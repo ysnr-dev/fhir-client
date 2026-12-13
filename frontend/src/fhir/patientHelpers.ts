@@ -9,6 +9,34 @@ import { referenceId } from "./shared";
 // JP-Core: 医療記関番号(Medical Record Number)の標準 OID。デフォルトの識別子体系として使用する。
 export const DEFAULT_IDENTIFIER_SYSTEM = "urn:oid:1.2.392.100495.20.3.51";
 
+/**
+ * 仮番号。医事会計(レセコン)と連携していて医事会計に繋がらないときに、カルテ側で付ける番号。
+ * 患者番号には数字でない値(K + 連番)を入れ、同じ値をこの system の identifier にも持つ。
+ * 医事会計に登録すると患者番号は医事会計の番号に替わり、仮番号はこちらに残って検索で引ける。
+ * 数字でないので、カルテの採番(数字だけを数える)にも医事会計の番号にも重ならない。
+ */
+export const PROVISIONAL_NUMBER_SYSTEM = "http://fhir-client.local/identifier/provisional-patient-number";
+export const PROVISIONAL_NUMBER_PREFIX = "K";
+
+/**
+ * 編集フォームから組み直した Patient に、フォームが扱わない identifier(仮番号・他システムの番号)を
+ * 元の患者から引き継ぐ。フォームが扱うのは患者番号(先頭の identifier)だけ。
+ */
+export function withKeptIdentifiers(next: fhir4.Patient, original: fhir4.Patient): fhir4.Patient {
+  const kept = (original.identifier ?? []).slice(1);
+  if (!kept.length) return next;
+  return { ...next, identifier: [...(next.identifier ?? []), ...kept] };
+}
+
+/** 仮番号のまま(医事会計に未登録)の患者か。 */
+export function hasProvisionalNumber(patient: fhir4.Patient): boolean {
+  const number = patientNumberOf(patient);
+  return Boolean(
+    number &&
+      patient.identifier?.some((i) => i.system === PROVISIONAL_NUMBER_SYSTEM && i.value === number),
+  );
+}
+
 // 連絡先の続柄。Patient.contact.relationship の標準値集合(extensible)。
 // 「キーパーソン」に当たる単独のコードは無いので、緊急連絡先(C)・近親者(N)を
 // 別々に登録し、続柄の組み合わせで表す(N + C なら「近親者かつ緊急連絡先」)。

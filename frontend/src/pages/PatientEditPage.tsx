@@ -3,8 +3,14 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { FhirError } from "../api/fhirClient";
 import { usePatient, useUpdatePatient } from "../api/queries";
 import { ErrorBanner } from "../components/ErrorBanner";
+import { useReceiptStatus } from "../api/receiptQueries";
 import { PatientForm } from "../components/PatientForm";
-import { buildPatient, parsePatient, type PatientFormValues } from "../fhir/patientHelpers";
+import {
+  buildPatient,
+  parsePatient,
+  withKeptIdentifiers,
+  type PatientFormValues,
+} from "../fhir/patientHelpers";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
 
 export function PatientEditPage() {
@@ -12,13 +18,14 @@ export function PatientEditPage() {
   const navigate = useNavigate();
   const { data: result, isLoading, error: loadError } = useEditSnapshot(usePatient(id), id);
   const updatePatient = useUpdatePatient();
+  const receiptStatus = useReceiptStatus();
   const [conflict, setConflict] = useState(false);
 
   function handleSubmit(values: PatientFormValues) {
     if (!id || !result?.etag) return;
     setConflict(false);
     updatePatient.mutate(
-      { patient: buildPatient(values, id), etag: result.etag },
+      { patient: withKeptIdentifiers(buildPatient(values, id), result.data), etag: result.etag },
       {
         onSuccess: () => navigate("/patients"),
         onError: (error) => {
@@ -67,6 +74,7 @@ export function PatientEditPage() {
         submitting={updatePatient.isPending}
         submitError={conflict ? undefined : updatePatient.error}
         submitLabel="更新"
+        lockNumber={receiptStatus.data?.enabled === true}
       />
     </div>
   );

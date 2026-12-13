@@ -233,12 +233,7 @@ module Integrations
         text.match?(/\A\d+\z/) ? text.sub(/\A0+(?=\d)/, "") : text
       end
 
-      def patient_number!(patient)
-        number = PatientResource.number_of(patient)
-        raise NotFound, "患者番号が登録されていません" if number.blank?
-
-        number
-      end
+      def patient_number!(patient) = PatientRegistrar.receipt_number!(patient)
 
       def record(action, result, **fields)
         log.write(direction: :out, action: action, outcome: result.outcome,

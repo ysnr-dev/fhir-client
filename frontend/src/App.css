@@ -14826,6 +14826,25 @@ body.page-wide-md-toc .app__main {
 }
 
 /* 身元不明で仮登録した患者。 */
+.receipt-patient-prompt__message {
+  margin: 0 0 12px;
+  color: var(--text-h);
+}
+
+.receipt-patient-prompt__table {
+  margin-bottom: 12px;
+}
+
+.receipt-unregistered-mark {
+  padding: 0 4px;
+  border: 1px solid var(--warning);
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: normal;
+  color: var(--warning);
+  white-space: nowrap;
+}
+
 .emergency__provisional {
   flex-shrink: 0;
   padding: 0 4px;

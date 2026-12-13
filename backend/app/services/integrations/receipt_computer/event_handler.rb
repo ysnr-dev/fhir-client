@@ -125,8 +125,10 @@ module Integrations
       end
 
       # 同じ患者の通知を直列化する。トランザクションの終わりで自動的に解放される。
+      # 患者の登録(PatientRegistrar)が終わるまでは待つ。
       def with_patient_lock(patient_number)
         ApplicationRecord.transaction do
+          ReceiptComputer.lock_registration!(shared: true)
           ApplicationRecord.connection.execute(
             ApplicationRecord.sanitize_sql_array(
               ["SELECT pg_advisory_xact_lock(hashtext(?))", "receipt:#{patient_number}"]

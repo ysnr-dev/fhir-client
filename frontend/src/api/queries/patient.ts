@@ -1,5 +1,10 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DEFAULT_IDENTIFIER_SYSTEM, patientNumberOf } from "../../fhir/patientHelpers";
+import {
+  DEFAULT_IDENTIFIER_SYSTEM,
+  patientNumberOf,
+  PROVISIONAL_NUMBER_PREFIX,
+  PROVISIONAL_NUMBER_SYSTEM,
+} from "../../fhir/patientHelpers";
 import {
   createResource,
   deleteResource,
@@ -130,18 +135,48 @@ async function fetchNextPatientNumber(): Promise<string> {
   return value;
 }
 
+// 仮番号(医事会計に繋がらないときにカルテ側で付ける番号)の払い出し。患者番号と別の system で
+// 採番するので、通常の患者番号の連番とは別に進む。
+async function fetchNextProvisionalNumber(): Promise<string> {
+  const params = new URLSearchParams();
+  params.set("system", PROVISIONAL_NUMBER_SYSTEM);
+  const { data } = await typeOperation<fhir4.Parameters>("Patient", "next-identifier", params);
+  const value = data.parameter?.find((p) => p.name === "value")?.valueString;
+  if (!value) throw new Error("仮番号を採番できませんでした。");
+  return `${PROVISIONAL_NUMBER_PREFIX}${value}`;
+}
+
+/** 仮番号で患者を作る。患者番号と仮番号の identifier に同じ値を入れる。 */
+export async function createProvisionalPatient(patient: fhir4.Patient): Promise<fhir4.Patient> {
+  const value = await fetchNextProvisionalNumber();
+  const others = (patient.identifier ?? []).filter(
+    (i) => i.system && i.system !== DEFAULT_IDENTIFIER_SYSTEM && i.system !== PROVISIONAL_NUMBER_SYSTEM,
+  );
+  const result = await createResource({
+    ...patient,
+    identifier: [
+      { system: DEFAULT_IDENTIFIER_SYSTEM, value },
+      { system: PROVISIONAL_NUMBER_SYSTEM, value },
+      ...others,
+    ],
+  });
+  return result.data;
+}
+
+/** カルテで採番して患者を作る(医事会計と連携していないとき)。患者番号が空欄なら採番してから作る。 */
+export async function createPatientWithNumber(patient: fhir4.Patient): Promise<FhirResult<fhir4.Patient>> {
+  if (patientNumberOf(patient)) return createResource(patient);
+  const value = await fetchNextPatientNumber();
+  return createResource({
+    ...patient,
+    identifier: [{ system: DEFAULT_IDENTIFIER_SYSTEM, value }, ...(patient.identifier ?? [])],
+  });
+}
+
 export function useCreatePatient() {
   const queryClient = useQueryClient();
   return useMutation({
-    // 患者番号が空欄のまま登録されたら、ここで採番してから作る。
-    mutationFn: async (patient: fhir4.Patient) => {
-      if (patientNumberOf(patient)) return createResource(patient);
-      const value = await fetchNextPatientNumber();
-      return createResource({
-        ...patient,
-        identifier: [{ system: DEFAULT_IDENTIFIER_SYSTEM, value }, ...(patient.identifier ?? [])],
-      });
-    },
+    mutationFn: createPatientWithNumber,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["Patient", "search"] });
     },

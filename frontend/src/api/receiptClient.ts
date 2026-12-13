@@ -110,14 +110,50 @@ export interface PatientRefreshResult {
   cancelled: number;
 }
 
+/** 医事会計に居た、同じ氏名・生年月日の患者(登録の前の重複確認)。 */
+export interface ReceiptPatientCandidate {
+  number: string;
+  name: string;
+  kana: string;
+  birth_date: string | null;
+  gender: string | null;
+}
+
+/**
+ * 連携の API の失敗。code で画面の分岐を決める。
+ *   duplicates    医事会計に同じ氏名・生年月日の患者がいる(candidates に候補)
+ *   unreachable   医事会計に接続できない
+ *   mismatch      同じ番号の医事会計の患者が別人に見える
+ *   number_taken  医事会計が払い出した番号をカルテの別の患者が使っている
+ */
+export class ReceiptApiError extends MasterApiError {
+  code: string | undefined;
+  candidates: ReceiptPatientCandidate[];
+
+  constructor(message: string, status: number, code: string | undefined, candidates: ReceiptPatientCandidate[]) {
+    super(message, status);
+    this.name = "ReceiptApiError";
+    this.code = code;
+    this.candidates = candidates;
+  }
+}
+
+export function receiptErrorCode(error: unknown): string | undefined {
+  return error instanceof ReceiptApiError ? error.code : undefined;
+}
+
 const BASE = "/integrations/receipt";
 
 async function receiptJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await masterFetch(path, init);
   if (!response.ok) {
     let message = `${response.status} ${response.statusText}`;
+    let code: string | undefined;
+    let candidates: ReceiptPatientCandidate[] = [];
     try {
       const body = await response.json();
+      if (typeof body?.code === "string") code = body.code;
+      if (Array.isArray(body?.candidates)) candidates = body.candidates;
       if (typeof body?.error === "string") message = body.error;
       else if (Array.isArray(body?.errors)) message = body.errors.join(" / ");
       // 送信・取消の失敗は結果(outcome / message)の形で返る。理由をそのまま出す。
@@ -126,7 +162,7 @@ async function receiptJson<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // ボディが JSON でないときはステータスのまま出す。
     }
-    throw new MasterApiError(message, response.status);
+    throw new ReceiptApiError(message, response.status, code, candidates);
   }
   return (await response.json()) as T;
 }
@@ -165,6 +201,27 @@ export function fetchReceiptStatus(): Promise<ReceiptStatus> {
 }
 
 /** 患者・保険をレセコンから取り直す。通知を取りこぼしたときの回復手段。 */
+/** カルテで登録する患者を医事会計に登録し、医事会計の番号で作る。 */
+export function createReceiptPatient(patient: fhir4.Patient, force: boolean): Promise<fhir4.Patient> {
+  return send<{ patient: fhir4.Patient }>(`${BASE}/patients`, "POST", { patient, force }).then((r) => r.patient);
+}
+
+/** 仮番号の患者を医事会計に登録し、医事会計の番号に付け替える。 */
+export function registerReceiptPatient(patientId: string, force: boolean): Promise<fhir4.Patient> {
+  return send<{ patient: fhir4.Patient }>(`${BASE}/patients/register`, "POST", {
+    patient_id: patientId,
+    force,
+  }).then((r) => r.patient);
+}
+
+/** 重複の候補から選んだ医事会計の患者を取り込む。仮番号の患者を渡すとその番号に付け替える。 */
+export function adoptReceiptPatient(number: string, patientId?: string): Promise<fhir4.Patient> {
+  return send<{ patient: fhir4.Patient }>(`${BASE}/patients/adopt`, "POST", {
+    number,
+    patient_id: patientId,
+  }).then((r) => r.patient);
+}
+
 export function refreshReceiptPatient(patientId: string): Promise<PatientRefreshResult> {
   return send<PatientRefreshResult>(`${BASE}/patients/refresh`, "POST", { patient_id: patientId });
 }

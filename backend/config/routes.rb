@@ -89,6 +89,9 @@ Rails.application.routes.draw do
       resource :status, only: :show, controller: "status"
 
       post "patients/refresh", to: "patients#refresh"
+      post "patients", to: "patients#create"
+      post "patients/register", to: "patients#register"
+      post "patients/adopt", to: "patients#adopt"
 
       get "billings/preview", to: "billings#preview"
       get "billings/status", to: "billings#status"

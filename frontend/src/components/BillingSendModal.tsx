@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useCoverages } from "../api/queries";
+import { useCoverages, usePatient } from "../api/queries";
 import {
   useBillingPreview,
   useBillingStatus,
@@ -8,6 +8,7 @@ import {
 } from "../api/receiptQueries";
 import type { BillingItem, BillingLine } from "../api/receiptClient";
 import { coverageSetsOf } from "../fhir/coverageHelpers";
+import { hasProvisionalNumber, patientNumberOf } from "../fhir/patientHelpers";
 import { ErrorBanner } from "./ErrorBanner";
 import { Modal } from "./Modal";
 
@@ -116,6 +117,9 @@ export function BillingSendModal({
           ? "unchanged"
           : "changed";
   // 担当医がレセコンの医師コードに対応付いていなければ、送っても弾かれるので先に止める。
+  // 仮番号の患者は医事会計に居ないので送れない。先に「保険・公費」の「医事へ登録」で登録する。
+  const patient = usePatient(target.patientId).data?.data;
+  const unregistered = patient && hasProvisionalNumber(patient) ? patientNumberOf(patient) : undefined;
   const physicianProblem =
     preview.data?.physician && !preview.data.physician.mapped ? preview.data.physician.message : undefined;
 
@@ -154,6 +158,11 @@ export function BillingSendModal({
         {locked && sentStatus.data?.message && (
           <p className="receipt-send__locked" role="status">
             {sentStatus.data.message}
+          </p>
+        )}
+        {unregistered && (
+          <p className="receipt-send__locked" role="alert">
+            医事会計に登録されていない患者です（仮番号 {unregistered}）。プロファイルの「保険・公費」の「医事へ登録」で登録してから送信してください。
           </p>
         )}
         {physicianProblem && (
@@ -302,7 +311,7 @@ export function BillingSendModal({
         <div className="connection-settings-form__actions">
           <button
             type="button"
-            disabled={send.isPending || items.length === 0 || locked || !!physicianProblem}
+            disabled={send.isPending || items.length === 0 || locked || !!physicianProblem || !!unregistered}
             onClick={() => send.mutate(body)}
           >
             {send.isPending ? "送信中..." : alreadySent ? "再送信" : "送信"}

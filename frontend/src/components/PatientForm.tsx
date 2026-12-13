@@ -29,6 +29,10 @@ interface PatientFormProps {
   submitLabel: string;
   /** 患者番号を空欄のまま登録できるようにする(登録時に自動採番される)。 */
   autoNumber?: boolean;
+  /** 患者番号を出さない(医事会計と連携中の新規登録。医事会計が採番する)。 */
+  hideNumber?: boolean;
+  /** 患者番号を書き換えさせない(医事会計と連携中の編集。番号で医事会計の患者と結び付いている)。 */
+  lockNumber?: boolean;
 }
 
 export function PatientForm({
@@ -38,6 +42,8 @@ export function PatientForm({
   submitError,
   submitLabel,
   autoNumber = false,
+  hideNumber = false,
+  lockNumber = false,
 }: PatientFormProps) {
   const [values, setValues] = useState<PatientFormValues>(initialValues ?? emptyPatientForm);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -76,7 +82,7 @@ export function PatientForm({
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!autoNumber && !values.identifierValue.trim()) {
+    if (!autoNumber && !hideNumber && !values.identifierValue.trim()) {
       setValidationError("患者番号は必須です。");
       return;
     }
@@ -96,21 +102,24 @@ export function PatientForm({
       <fieldset className="patient-fields__group-box">
         <legend>属性</legend>
 
-        <div className="patient-fields__row">
-          <label className="patient-fields__field--number">
-            <span>
-              患者番号
-              {!autoNumber && <span className="patient-fields__required">必須</span>}
-            </span>
-            <input
-              type="text"
-              value={values.identifierValue}
-              onChange={(e) => update("identifierValue", e.target.value)}
-              placeholder={autoNumber ? "空欄なら自動採番" : undefined}
-              required={!autoNumber}
-            />
-          </label>
-        </div>
+        {!hideNumber && (
+          <div className="patient-fields__row">
+            <label className="patient-fields__field--number">
+              <span>
+                患者番号
+                {!autoNumber && !lockNumber && <span className="patient-fields__required">必須</span>}
+              </span>
+              <input
+                type="text"
+                value={values.identifierValue}
+                onChange={(e) => update("identifierValue", e.target.value)}
+                placeholder={autoNumber ? "空欄なら自動採番" : undefined}
+                required={!autoNumber}
+                readOnly={lockNumber}
+              />
+            </label>
+          </div>
+        )}
 
         <div className="patient-fields__row">
           <span className="patient-fields__group">患者氏名</span>

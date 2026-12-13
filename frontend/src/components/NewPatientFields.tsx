@@ -10,9 +10,12 @@ import { PostalCodeInput } from "./PostalCodeInput";
 export function NewPatientFields({
   values,
   setValues,
+  hideNumber = false,
 }: {
   values: PatientFormValues;
   setValues: Dispatch<SetStateAction<PatientFormValues>>;
+  /** 医事会計と連携中は医事会計が採番するので、患者番号を入れさせない。 */
+  hideNumber?: boolean;
 }) {
   const update = makeFieldUpdater(setValues);
 
@@ -32,17 +35,19 @@ export function NewPatientFields({
       <fieldset className="patient-fields__group-box">
         <legend>属性</legend>
 
-        <div className="patient-fields__row">
-          <label className="patient-fields__field--number">
-            患者番号
-            <input
-              type="text"
-              value={values.identifierValue}
-              onChange={(e) => update("identifierValue", e.target.value)}
-              placeholder="空欄なら自動採番"
-            />
-          </label>
-        </div>
+        {!hideNumber && (
+          <div className="patient-fields__row">
+            <label className="patient-fields__field--number">
+              患者番号
+              <input
+                type="text"
+                value={values.identifierValue}
+                onChange={(e) => update("identifierValue", e.target.value)}
+                placeholder="空欄なら自動採番"
+              />
+            </label>
+          </div>
+        )}
 
         <div className="patient-fields__row">
           <span className="patient-fields__group">患者氏名</span>

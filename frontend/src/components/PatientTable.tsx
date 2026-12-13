@@ -1,3 +1,4 @@
+import { ReceiptUnregisteredMark } from "./PatientRegistration";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { PatientCaution } from "../api/masterClient";
@@ -99,7 +100,9 @@ export function PatientTable({ patients }: { patients: fhir4.Patient[] }) {
         <tbody>
           {patients.map((patient) => (
             <tr key={patient.id} {...drawer.rowProps(patient.id)}>
-              <td>{patient.identifier?.[0]?.value ?? "-"}</td>
+              <td>
+                {patient.identifier?.[0]?.value ?? "-"} <ReceiptUnregisteredMark patient={patient} />
+              </td>
               <td>
                 {/* 外来患者一覧と同じく、カナは氏名の後ろに括弧書きで添え、ピクトグラムを続ける。 */}
                 <span className="outpatient__name-cell">

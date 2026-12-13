@@ -59,6 +59,16 @@ module Integrations
         translate { patient_api.fetch(patient_number) }
       end
 
+      # 氏名・生年月日(・性別)が同じ患者。登録の前の重複確認に使う。
+      def find_patients(record)
+        translate { patient_api.search(record) }
+      end
+
+      # 患者を登録し、レセコンが採番した番号の入った PatientRecord を返す。
+      def register_patient(record)
+        translate { patient_api.register(record) }
+      end
+
       # 会計済み → 日レセ側で展開・編集済み → カルテから送ってある → 未送信 の順に見る。
       # 会計が済んだ後や医事課が画面で触った後に送り直すと、失敗するか確定した会計と
       # 食い違う中途データを作るので、その状態を画面に伝えて送信を止める。

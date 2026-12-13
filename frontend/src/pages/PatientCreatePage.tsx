@@ -1,16 +1,14 @@
 import { Link, useNavigate } from "react-router-dom";
-import { useCreatePatient } from "../api/queries";
 import { PatientForm } from "../components/PatientForm";
+import { usePatientRegistration } from "../hooks/usePatientRegistration";
 import { buildPatient, type PatientFormValues } from "../fhir/patientHelpers";
 
 export function PatientCreatePage() {
   const navigate = useNavigate();
-  const createPatient = useCreatePatient();
+  const registration = usePatientRegistration();
 
   function handleSubmit(values: PatientFormValues) {
-    createPatient.mutate(buildPatient(values), {
-      onSuccess: () => navigate("/patients"),
-    });
+    registration.submitNew(buildPatient(values), () => navigate("/patients"));
   }
 
   return (
@@ -23,11 +21,13 @@ export function PatientCreatePage() {
       </div>
       <PatientForm
         onSubmit={handleSubmit}
-        submitting={createPatient.isPending}
-        submitError={createPatient.error}
+        submitting={registration.isPending}
+        submitError={registration.error}
         submitLabel="登録"
         autoNumber
+        hideNumber={registration.receiptEnabled}
       />
+      {registration.prompt}
     </div>
   );
 }

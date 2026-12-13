@@ -55,9 +55,7 @@ module Integrations
       SEXES = %w[male female].freeze
 
       def kana_differs?(existing, record)
-        kana = Array(existing["name"]).find do |name|
-          Array(name["extension"]).any? { |e| e["url"] == KANA_REPRESENTATION_URL && e["valueCode"] == "SYL" }
-        end
+        kana = Array(existing["name"]).find { |name| kana?(name) }
         return false if kana.nil?
 
         pairs = [[kana["family"], record.family_kana], [Array(kana["given"]).join, record.given_kana]]
@@ -79,17 +77,62 @@ module Integrations
         # ここで振り直すとカルテ側の参照や検索が一斉にずれる。
         existing_number = existing && number_of(existing)
         patient["identifier"] = merged_identifiers(patient, existing_number.presence || record.number)
-        patient["name"] = names(record)
+        # 旧姓・通称名はカルテだけが持つので残す(レセコンが持つのは本名の漢字とカナ)。
+        patient["name"] = names(record) + Array(patient["name"]).reject { |n| real_name?(n) }
         patient["birthDate"] = record.birth_date if record.birth_date.present?
         patient["gender"] = record.gender if record.gender.present?
 
         address = address_of(record)
-        patient["address"] = [address] if address
+        patient["address"] = [address] if address && !same_address?(Array(patient["address"]).first, address)
         telecom = telecom_of(record)
-        patient["telecom"] = telecom if telecom.any?
+        # レセコンが持つのは自宅の電話だけ。携帯電話・メールはカルテの値を残す。
+        patient["telecom"] = telecom + Array(patient["telecom"]).reject { |t| home_phone?(t) } if telecom.any?
 
         patient["active"] = true
         patient
+      end
+
+      # カルテの患者 → 中立の患者情報。レセコンへ患者を登録するときに使う。
+      def record_of(patient)
+        names = Array(patient["name"]).select { |n| real_name?(n) }
+        kana = names.find { |n| kana?(n) }
+        kanji = names.find { |n| !kana?(n) }
+        address = Array(patient["address"]).first || {}
+        phones = Array(patient["telecom"]).select { |t| t["system"] == "phone" }
+        phone = phones.find { |t| t["use"] == "home" } || phones.first
+
+        Records::PatientRecord.new(
+          number: number_of(patient),
+          family: kanji&.dig("family"), given: Array(kanji&.dig("given")).join.presence,
+          family_kana: kana&.dig("family"), given_kana: Array(kana&.dig("given")).join.presence,
+          birth_date: patient["birthDate"], gender: patient["gender"],
+          postal_code: address["postalCode"],
+          address: address["text"].presence || [address["state"], address["city"], *Array(address["line"])].compact.join.presence,
+          phone: phone&.dig("value")
+        )
+      end
+
+      # 本名(漢字・カナ)。カルテは use を付けずに表記の拡張で漢字・カナを分け、レセコン由来は official。
+      # 旧姓(maiden)・通称名(nickname)は本名ではない。
+      def real_name?(name)
+        name["use"].nil? || name["use"] == "official"
+      end
+
+      def kana?(name)
+        Array(name["extension"]).any? { |e| e["url"] == KANA_REPRESENTATION_URL && e["valueCode"] == "SYL" }
+      end
+
+      def home_phone?(telecom)
+        telecom["system"] == "phone" && telecom["use"] == "home"
+      end
+
+      # 郵便番号と住所の文字が同じなら、カルテの住所(都道府県・市区町村・番地に分けた形)を残す。
+      def same_address?(existing, address)
+        return false if existing.nil?
+
+        text = existing["text"].presence || [existing["state"], existing["city"], *Array(existing["line"])].compact.join
+        existing["postalCode"].to_s.delete("^0-9") == address["postalCode"].to_s.delete("^0-9") &&
+          text.to_s.gsub(/[\s　]/, "") == address["text"].to_s.gsub(/[\s　]/, "")
       end
 
       def merged_identifiers(patient, number)

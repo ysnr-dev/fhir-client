@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useCurrentPractitioner } from "../api/authQueries";
 import {
-  useCreatePatient,
   useEmergencyCheckIn,
   useLocationOptions,
   usePractitionerOptions,
@@ -29,6 +28,7 @@ import { nowDateTimeInput, toFhirDateTime } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { Modal } from "./Modal";
 import { NewPatientFields } from "./NewPatientFields";
+import { usePatientRegistration } from "../hooks/usePatientRegistration";
 import { WalkInPatientSearch } from "./WalkInCheckInModal";
 
 // 救急受付。患者を決め(既存患者・新患・身元不明)、来院情報を添えて救急の受診を建てる。
@@ -192,9 +192,9 @@ export function EmergencyCheckInModal({
   const beds = useEmergencyBeds();
   const practitioners = usePractitionerOptions();
   const { practitionerId: currentPractitionerId } = useCurrentPractitioner();
-  const createPatient = useCreatePatient();
+  const registration = usePatientRegistration();
   const checkIn = useEmergencyCheckIn();
-  const submitting = createPatient.isPending || checkIn.isPending;
+  const submitting = registration.isPending || checkIn.isPending;
 
   function practitionerName(id: string | null | undefined): string {
     const found = practitioners.practitioners.find((p) => p.id === id);
@@ -265,7 +265,7 @@ export function EmergencyCheckInModal({
       );
     }
     setValidationError(null);
-    createPatient.mutate(newPatient, { onSuccess: (result) => register(result.data) });
+    registration.submitNew(newPatient, register, { unidentified: mode !== "new" });
   }
 
   const arrivalSection = (
@@ -298,7 +298,7 @@ export function EmergencyCheckInModal({
   return (
     <Modal title="救急受付" onClose={onClose} className="modal--wide">
       <ErrorBanner error={beds.error ?? practitioners.error} />
-      <ErrorBanner error={createPatient.error ?? checkIn.error} />
+      <ErrorBanner error={registration.error ?? checkIn.error} />
       {validationError && (
         <div className="error-banner" role="alert">
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
@@ -352,7 +352,11 @@ export function EmergencyCheckInModal({
 
       {mode === "new" ? (
         <div className="patient-fields">
-          <NewPatientFields values={patientValues} setValues={setPatientValues} />
+          <NewPatientFields
+            values={patientValues}
+            setValues={setPatientValues}
+            hideNumber={registration.receiptEnabled}
+          />
           <fieldset className="patient-fields__group-box">
             <legend>受付情報</legend>
             {arrivalSection}
@@ -376,6 +380,7 @@ export function EmergencyCheckInModal({
           キャンセル
         </button>
       </div>
+      {registration.prompt}
     </Modal>
   );
 }

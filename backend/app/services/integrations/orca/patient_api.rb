@@ -10,6 +10,8 @@ module Integrations
 
       GET_PATH = "/api01rv2/patientgetv2".freeze
       LIST_PATH = "/api01rv2/patientlst6v2".freeze
+      SEARCH_PATH = "/api01rv2/patientlst3v2".freeze
+      MOD_PATH = "/orca12/patientmodv2".freeze
 
       # 患者番号に該当する患者が存在しない(patientgetv2 は 2 桁の 10 を返す)。
       PATIENT_NOT_FOUND = "10".freeze
@@ -17,6 +19,11 @@ module Integrations
       NO_COMBINATION = "E20".freeze
 
       SEX = { "1" => "male", "2" => "female" }.freeze
+      SEX_CODE = SEX.invert.freeze
+      # 同じ氏名・生年月日・性別の患者が既にいる(登録はされる)。重複は登録の前に search で調べる。
+      DUPLICATE_WARNING = "K0".freeze
+      # 氏名検索で該当が無い。
+      SEARCH_NOT_FOUND = "20".freeze
 
       def initialize(gateway)
         @gateway = gateway
@@ -32,9 +39,63 @@ module Integrations
         PatientSnapshot.new(patient: patient, coverages: coverages.values, coverage_sets: sets)
       end
 
+      # 氏名(カナがあればカナ)と生年月日で日レセの患者を探す。性別も渡されていれば絞る。
+      def search(record)
+        name = whole_name(record.family_kana, record.given_kana) || whole_name(record.family, record.given)
+        return [] if name.blank? || record.birth_date.blank?
+
+        attributes = { "WholeName" => name, "Birth_StartDate" => record.birth_date,
+                       "Birth_EndDate" => record.birth_date }
+        attributes["Sex"] = SEX_CODE[record.gender] if SEX_CODE[record.gender]
+        result = gateway.post(SEARCH_PATH, "patientlst3req", attributes, params: { "class" => "01" })
+        return [] if result.api_result.code == SEARCH_NOT_FOUND
+        raise ReceiptComputer::Rejected, result.api_result.message unless result.ok?
+
+        Array(result.body["Patient_Information"]).filter_map { |info| record_of(info) if info.is_a?(Hash) }
+      end
+
+      # 日レセに患者を登録する。番号は日レセが採番し(Patient_ID に *)、登録された患者を返す。
+      def register(record)
+        sex = SEX_CODE[record.gender]
+        raise ReceiptComputer::Rejected, "性別が男性・女性でない患者は医事会計に登録できません" if sex.nil?
+
+        result = gateway.post(MOD_PATH, "patientmodreq", registration_attributes(record, sex),
+                              params: { "class" => "01" }, accepted_codes: [DUPLICATE_WARNING])
+        raise ReceiptComputer::Rejected, result.api_result.message unless result.ok?
+
+        info = result.body["Patient_Information"]
+        info = info.first if info.is_a?(Array)
+        raise ReceiptComputer::Rejected, "医事会計が患者番号を返しませんでした" unless info.is_a?(Hash) && info["Patient_ID"].present?
+
+        record_of(info)
+      end
+
       private
 
       attr_reader :gateway
+
+      def registration_attributes(record, sex)
+        attributes = {
+          "Patient_ID" => "*",
+          "WholeName" => whole_name(record.family, record.given),
+          "WholeName_inKana" => whole_name(record.family_kana, record.given_kana),
+          "BirthDate" => record.birth_date,
+          "Sex" => sex
+        }
+        home = {
+          "Address_ZipCode" => record.postal_code.to_s.delete("^0-9").presence,
+          "WholeAddress1" => record.address.presence,
+          # 電話番号は文字列で送る(入れ子の record にすると文字列化されて桁で切られる)。
+          "PhoneNumber1" => record.phone.presence
+        }.compact
+        attributes["Home_Address_Information"] = home if home.any?
+        attributes.compact
+      end
+
+      # 姓と名は全角空白で区切る(日レセの氏名の書き方)。
+      def whole_name(family, given)
+        [family, given].compact_blank.join("　").presence
+      end
 
       def fetch_patient(patient_number)
         result = gateway.get(GET_PATH, { "id" => patient_number })
@@ -45,11 +106,15 @@ module Integrations
         info = info.first if info.is_a?(Array)
         raise ReceiptComputer::NotFound, "患者 #{patient_number} が見つかりません" unless info.is_a?(Hash)
 
+        record_of(info, fallback_number: patient_number)
+      end
+
+      def record_of(info, fallback_number: nil)
         family, given = split_name(info["WholeName"])
         family_kana, given_kana = split_name(info["WholeName_inKana"])
 
         PatientRecord.new(
-          number: info["Patient_ID"].presence || patient_number,
+          number: info["Patient_ID"].presence || fallback_number,
           family: family, given: given,
           family_kana: family_kana, given_kana: given_kana,
           birth_date: info["BirthDate"].presence,

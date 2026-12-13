@@ -50,9 +50,11 @@ import {
   buildPatient,
   isPatientMismatch,
   parsePatient,
+  withKeptIdentifiers,
   type PatientFormValues,
 } from "../fhir/patientHelpers";
 import { PatientForm } from "./PatientForm";
+import { useReceiptStatus } from "../api/receiptQueries";
 import {
   buildCoverage,
   coverageKindOf,
@@ -470,6 +472,7 @@ function EditForm({
  */
 function PatientEditForm({ patientId, onSaved }: { patientId: string; onSaved: () => void }) {
   const { data: result, isLoading, error: loadError } = useEditSnapshot(usePatient(patientId), patientId);
+  const receiptStatus = useReceiptStatus();
   const updatePatient = useUpdatePatient();
   const [conflict, setConflict] = useState(false);
 
@@ -477,7 +480,7 @@ function PatientEditForm({ patientId, onSaved }: { patientId: string; onSaved: (
     if (!result?.etag) return;
     setConflict(false);
     updatePatient.mutate(
-      { patient: buildPatient(values, patientId), etag: result.etag },
+      { patient: withKeptIdentifiers(buildPatient(values, patientId), result.data), etag: result.etag },
       {
         onSuccess: onSaved,
         onError: (err) => {
@@ -509,6 +512,7 @@ function PatientEditForm({ patientId, onSaved }: { patientId: string; onSaved: (
             submitting={updatePatient.isPending}
             submitError={conflict ? undefined : updatePatient.error}
             submitLabel="更新"
+            lockNumber={receiptStatus.data?.enabled === true}
           />
         )
       )}
