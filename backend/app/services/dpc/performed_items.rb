@@ -67,14 +67,16 @@ module Dpc
           [procedure, coding]
         end
       end
-      masters = Master::MedicalProcedure.where(procedure_code: coded.map { |_, c| c["code"] }.uniq)
-                                        .index_by(&:procedure_code)
+      # 点数表コードは実施日の世代から引く(改定で区分が付け替わる手技がある)。
+      generations = Master::MedicalProcedure.where(procedure_code: coded.map { |_, c| c["code"] }.uniq)
+                                            .group_by(&:procedure_code)
       coded.filter_map do |procedure, coding|
-        master = masters[coding["code"]]
+        date = local_date(performed_at(procedure))
+        master = Master::MedicalProcedure.nearest(generations[coding["code"]] || [], master_day(date))
         code = master&.k_code
         next if code.blank?
 
-        Item.new(code: code, name: master.name || coding["display"], date: local_date(performed_at(procedure)),
+        Item.new(code: code, name: master.name || coding["display"], date: date,
                  source: "performed", ref: "Procedure/#{procedure['id']}")
       end
     end
@@ -140,6 +142,13 @@ module Dpc
 
     def local_date(value)
       Integrations::ReceiptComputer::LocalDate.of(value)
+    end
+
+    # マスタの世代を選ぶ日。実施日が読めない記録は今日の世代で読む。
+    def master_day(local_date)
+      Date.iso8601(local_date.to_s)
+    rescue Date::Error
+      FacilityClock.today
     end
   end
 end

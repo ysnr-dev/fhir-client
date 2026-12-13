@@ -63,6 +63,8 @@ export async function searchManagementFeeItems(params: {
   active?: boolean;
   /** 入外区分で算定できる項目だけに絞る。 */
   setting?: string;
+  /** 点数・回数の上限を引く基準日(算定日、YYYY-MM-DD)。省略は今日。 */
+  on?: string;
   page?: number;
   per?: number;
 }): Promise<MasterSearchResult<ManagementFeeItem>> {
@@ -70,6 +72,7 @@ export async function searchManagementFeeItems(params: {
   if (params.name) search.set("name", params.name);
   if (params.active) search.set("active", "true");
   if (params.setting) search.set("setting", params.setting);
+  if (params.on) search.set("on", params.on);
   if (params.page) search.set("page", String(params.page));
   if (params.per) search.set("per", String(params.per));
 

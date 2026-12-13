@@ -68,8 +68,7 @@ module Master
     # 何の手技を指しているか分からないため(未取込・廃止コードでも出せるよう外部結合)。
     def with_receipt_name(scope)
       scope
-        .joins("LEFT JOIN master_medical_procedures " \
-               "ON master_medical_procedures.procedure_code = master_treatment_items.receipt_code")
+        .joins(Master::MedicalProcedure.left_join_resolved("master_treatment_items.receipt_code"))
         .select("master_treatment_items.*",
                 "master_medical_procedures.name AS receipt_procedure_name")
     end
@@ -98,7 +97,7 @@ module Master
     def receipt_procedure_name_for(code)
       return nil if code.blank?
 
-      Master::MedicalProcedure.where(procedure_code: code).pick(:name)
+      Master::MedicalProcedure.resolve([code])[code]&.name
     end
 
     # 数字だけの項目コードの最大値の次。手入力の英字混じりコードは無視する。

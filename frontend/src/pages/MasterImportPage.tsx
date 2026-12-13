@@ -1,14 +1,34 @@
 import { useRef, useState } from "react";
-import { useImportMaster } from "../api/masterQueries";
-import type { MasterType } from "../api/masterClient";
+import { useImportMaster, useMedicalProcedureImportFiles } from "../api/masterQueries";
+import type { MasterGenerationCounts, MasterType } from "../api/masterClient";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { MasterBackLink } from "../components/MasterBackLink";
+import { dateTimeLabel } from "../lib/dates";
 
 interface MasterOption {
   type: MasterType;
   label: string;
   formatHint: string;
   accept: string;
+  /** 全件削除せず、ファイルと手元の世代を突き合わせるマスタ。 */
+  generations?: boolean;
+}
+
+/** 世代の突き合わせの結果の見出し(0 件のものは出さない)。 */
+const GENERATION_COUNT_LABELS: [keyof MasterGenerationCounts, string][] = [
+  ["created", "追加"],
+  ["revised", "改定"],
+  ["corrected", "訂正"],
+  ["redated", "開始日の付け替え"],
+  ["closed", "終了"],
+  ["erased", "取り下げ"],
+  ["unchanged", "変化なし"],
+];
+
+function generationCountsLabel(counts: Partial<MasterGenerationCounts>): string {
+  return GENERATION_COUNT_LABELS.filter(([key]) => counts[key])
+    .map(([key, label]) => `${label} ${counts[key]}`)
+    .join("・");
 }
 
 const MASTER_OPTIONS: MasterOption[] = [
@@ -129,8 +149,9 @@ const MASTER_OPTIONS: MasterOption[] = [
   {
     type: "medical_procedures",
     label: "医科診療行為マスタ",
-    formatHint: "レセプト電算 医科診療行為マスター s_ALL*.csv（Shift_JIS、ヘッダなし・150列）",
-    accept: ".csv",
+    formatHint: "レセプト電算 医科診療行為マスター 全件 s_ALL*.csv / .zip（配布のままのファイル名、Shift_JIS、ヘッダなし・150列）",
+    accept: ".csv,.zip",
+    generations: true,
   },
   {
     type: "comments",
@@ -253,14 +274,17 @@ const MASTER_OPTIONS: MasterOption[] = [
 export function MasterImportPage() {
   const [masterType, setMasterType] = useState<MasterType>("hot_codes");
   const [file, setFile] = useState<File | null>(null);
+  const [reset, setReset] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importMaster = useImportMaster();
 
   const selected = MASTER_OPTIONS.find((o) => o.type === masterType)!;
+  const importFiles = useMedicalProcedureImportFiles(masterType === "medical_procedures");
 
   function handleMasterTypeChange(type: MasterType) {
     setMasterType(type);
     setFile(null);
+    setReset(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
     importMaster.reset();
   }
@@ -273,7 +297,10 @@ export function MasterImportPage() {
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!file) return;
-    importMaster.mutate({ masterType, file });
+    importMaster.mutate(
+      { masterType, file, reset: selected.generations && reset },
+      { onSuccess: () => setReset(false) },
+    );
   }
 
   return (
@@ -306,9 +333,16 @@ export function MasterImportPage() {
             onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
           />
         </label>
-        <p className="master-import-form__warning">
-          取込を実行すると、選択したマスタの既存データはすべて削除され、ファイルの内容で置き換えられます。
-        </p>
+        {selected.generations ? (
+          <label className="master-import-form__check">
+            <input type="checkbox" checked={reset} onChange={(e) => setReset(e.target.checked)} />
+            全世代を削除して入れ直す
+          </label>
+        ) : (
+          <p className="master-import-form__warning">
+            取込を実行すると、選択したマスタの既存データはすべて削除され、ファイルの内容で置き換えられます。
+          </p>
+        )}
         <div className="master-import-form__actions">
           <button type="submit" disabled={!file || importMaster.isPending}>
             {importMaster.isPending ? "取込中..." : "取込実行"}
@@ -325,10 +359,40 @@ export function MasterImportPage() {
                 .map(([element, count]) => `${element}: ${count}`)
                 .join(" ")}`}
             {importMaster.data.sheet && `／取込シート: ${importMaster.data.sheet}`}
+            {importMaster.data.counts && `（${generationCountsLabel(importMaster.data.counts)}）`}
           </p>
+        )}
+        {importMaster.isSuccess && !!importMaster.data.warnings?.length && (
+          <ul className="master-import-form__warnings">
+            {importMaster.data.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
         )}
         <ErrorBanner error={importMaster.error} />
       </form>
+      {masterType === "medical_procedures" && !!importFiles.data?.length && (
+        <table className="patient-table master-import-files">
+          <thead>
+            <tr>
+              <th>取込日時</th>
+              <th>ファイル</th>
+              <th>年度版(施行日)</th>
+              <th>結果</th>
+            </tr>
+          </thead>
+          <tbody>
+            {importFiles.data.map((record) => (
+              <tr key={record.id}>
+                <td>{dateTimeLabel(record.imported_at)}</td>
+                <td>{record.filename}</td>
+                <td>{record.edition}</td>
+                <td>{generationCountsLabel(record.counts)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

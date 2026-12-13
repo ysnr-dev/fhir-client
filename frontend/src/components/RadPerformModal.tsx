@@ -538,6 +538,7 @@ export function RadPerformInputModal({
       {adding === "procedure" && (
         <MedicalProcedureSearchModal
           datasetPick={datasetPick("procedure")}
+          on={performedAt.slice(0, 10)}
           onSelect={(p: MedicalProcedure) => {
             setAdding(null);
             patch({

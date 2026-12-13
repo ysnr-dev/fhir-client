@@ -52,6 +52,26 @@ RSpec.describe "Master::ManagementFeeItems", type: :request do
       expect(item["additions"].map { |a| [a["code"], a["name"]] })
         .to eq([%w[113034170 外来管理加算的な加算], ["199999999", nil]])
     end
+
+    it "点数は基準日 on の世代から引き、世代の数だけ行を増やさない" do
+      Master::MedicalProcedure.create!(procedure_code: "113001810", name: "特定疾患療養管理料（診療所）", points: 225,
+                                       valid_from: "2024-06-01", valid_to: "2026-05-31")
+      Master::MedicalProcedure.create!(procedure_code: "113001810", name: "特定疾患療養管理料（診療所）", points: 230,
+                                       valid_from: "2026-06-01")
+      Master::MedicalProcedure.create!(procedure_code: "113034170", name: "加算", points: 52,
+                                       valid_from: "2024-06-01", valid_to: "2026-05-31")
+      Master::MedicalProcedure.create!(procedure_code: "113034170", name: "加算", points: 60, valid_from: "2026-06-01")
+      create_item("M0010", addition_codes: %w[113034170])
+
+      get "/master/management_fee_items", params: { item_code: "M0010" }
+      expect(body["total"]).to eq(1)
+      expect(body["items"].first["receipt_points"].to_f).to eq(230)
+      expect(body["items"].first["additions"].first["points"].to_f).to eq(60)
+
+      get "/master/management_fee_items", params: { item_code: "M0010", on: "2026-05-31" }
+      expect(body["items"].first["receipt_points"].to_f).to eq(225)
+      expect(body["items"].first["additions"].first["points"].to_f).to eq(52)
+    end
   end
 
   describe "要件の文書" do

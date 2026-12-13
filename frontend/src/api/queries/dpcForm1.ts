@@ -14,7 +14,7 @@ import { referenceId, transactionBundle } from "../../fhir/shared";
 import { resourceFromBundleResponse } from "../../fhir/schemaImage";
 import { summarizeSurgeryOrder } from "../../fhir/surgeryOrderHelpers";
 import { isSurgeryProcedure } from "../../fhir/surgeryResultHelpers";
-import { today } from "../../lib/dates";
+import { localDay, today } from "../../lib/dates";
 import {
   type FhirResult,
   postBundle,
@@ -101,11 +101,28 @@ async function fetchSurgeries(
   );
   const codeOf = (procedure: fhir4.Procedure) =>
     procedure.code?.coding?.find((c) => c.system === SURGERY_PROCEDURE_CODE_SYSTEM)?.code ?? "";
-  const codes = Array.from(new Set(procedures.map(codeOf).filter(Boolean)));
-  const master = codes.length
-    ? await searchMedicalProcedures({ procedure_code: codes.join(","), per: 100 })
-    : { items: [] };
-  const kCodes = new Map(master.items.map((item) => [item.procedure_code, item.k_code ?? ""]));
+  const dayOf = (procedure: fhir4.Procedure) =>
+    localDay(procedure.performedPeriod?.start ?? procedure.performedDateTime);
+  // 点数表コードは手術日の世代から引く(改定で区分が付け替わる手技がある)。手術日ごとにまとめて引く。
+  const codesByDay = new Map<string, Set<string>>();
+  for (const procedure of procedures) {
+    const code = codeOf(procedure);
+    if (!code) continue;
+    const day = dayOf(procedure);
+    codesByDay.set(day, (codesByDay.get(day) ?? new Set()).add(code));
+  }
+  const kCodeKey = (procedure: fhir4.Procedure) => `${dayOf(procedure)}|${codeOf(procedure)}`;
+  const kCodes = new Map<string, string>();
+  await Promise.all(
+    Array.from(codesByDay, async ([day, codes]) => {
+      const master = await searchMedicalProcedures({
+        procedure_code: Array.from(codes).join(","),
+        on: day || undefined,
+        per: 100,
+      });
+      for (const item of master.items) kCodes.set(`${day}|${item.procedure_code}`, item.k_code ?? "");
+    }),
+  );
   const stem7Candidates = await fetchDpcStem7Codes([...kCodes.values()]);
   const stem7Of = (kCode: string) =>
     singleDpcStem7(stem7Candidates.filter((c) => c.k_code === normalizeDpcKCode(kCode)));
@@ -142,9 +159,9 @@ async function fetchSurgeries(
         procedureId: procedure.id ?? "",
         date: (procedure.performedPeriod?.start ?? procedure.performedDateTime ?? "").slice(0, 10),
         name: procedure.code?.text ?? procedure.code?.coding?.[0]?.display ?? "",
-        kCode: kCodes.get(code) ?? "",
-        stem7: stem7Of(kCodes.get(code) ?? ""),
-        known: kCodes.has(code),
+        kCode: kCodes.get(kCodeKey(procedure)) ?? "",
+        stem7: stem7Of(kCodes.get(kCodeKey(procedure)) ?? ""),
+        known: kCodes.has(kCodeKey(procedure)),
         // 主たる手術(ハブ)を先に並べる。
         hub: !procedure.partOf?.length,
         anesthesiaMethods: order ? summarizeSurgeryOrder(order).anesthesiaMethods : [],

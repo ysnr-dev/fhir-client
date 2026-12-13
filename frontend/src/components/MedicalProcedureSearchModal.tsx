@@ -40,6 +40,8 @@ interface Props {
   datasetPick?: DatasetPickProps;
   /** 最初に選んでおく点数表の章。省略時は E(画像診断)。 */
   defaultSection?: string;
+  /** その日に使える診療行為から選ぶ(実施日など、YYYY-MM-DD)。省略は今日。 */
+  on?: string;
 }
 
 export function MedicalProcedureSearchModal({
@@ -47,6 +49,7 @@ export function MedicalProcedureSearchModal({
   onClose,
   defaultSection = "E",
   datasetPick,
+  on,
 }: Props) {
   const [mode, setMode] = useDatasetPickMode(datasetPick);
   const [input, setInput] = useState("");
@@ -55,7 +58,7 @@ export function MedicalProcedureSearchModal({
   const [page, setPage] = useState(1);
 
   const list = useMedicalProcedureSearch(
-    { name, codeTableNumberAlpha: section },
+    { name, codeTableNumberAlpha: section, on },
     page,
     name.trim().length > 0,
   );

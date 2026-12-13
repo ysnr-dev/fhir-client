@@ -2468,6 +2468,23 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   color: var(--text-h);
 }
 
+.master-import-form label.master-import-form__check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.master-import-form__warnings {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--warning);
+}
+
+.master-import-files {
+  margin-top: 24px;
+}
+
 /* 標準テンプレートの取込(StandardTemplateModal)。件数が多いので表だけを縦にスクロールし、見出しは上に留める。 */
 .standard-template__list {
   max-height: 60vh;

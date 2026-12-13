@@ -28,9 +28,9 @@ module Master
     #   receipt_material_code  … 器材の算定用コード。FHIR の usedCode に載せる
     #   yj_code                … 造影剤の個別医薬品コード。処方・注射と揃える
     scope :with_names, lambda {
-      joins("LEFT JOIN master_medical_procedures " \
-            "ON master_rad_dataset_details.detail_type = 'procedure' " \
-            "AND master_medical_procedures.procedure_code = master_rad_dataset_details.code")
+      joins(Master::MedicalProcedure.left_join_resolved(
+              "master_rad_dataset_details.code", condition: "master_rad_dataset_details.detail_type = 'procedure'"
+            ))
         .joins("LEFT JOIN master_medicines " \
                "ON master_rad_dataset_details.detail_type = 'medicine' " \
                "AND master_medicines.medicine_code = master_rad_dataset_details.code")

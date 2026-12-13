@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_110000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -1187,6 +1187,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_100000) do
     t.index ["code"], name: "index_master_implant_types_on_code", unique: true
   end
 
+  create_table "master_import_files", force: :cascade do |t|
+    t.string "master", null: false
+    t.string "filename", null: false
+    t.date "file_date", null: false
+    t.date "edition", null: false
+    t.jsonb "counts", default: {}, null: false
+    t.datetime "imported_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["master", "edition", "file_date"], name: "index_master_import_files_on_master_and_edition_and_file_date"
+  end
+
   create_table "master_insulin_scale_sets", force: :cascade do |t|
     t.string "name", null: false
     t.string "kind", null: false
@@ -1750,10 +1762,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_100000) do
     t.string "search_kana"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.date "valid_from", null: false
+    t.date "valid_to"
     t.index ["abolished_on"], name: "index_master_medical_procedures_on_abolished_on"
     t.index ["code_table_number_alpha"], name: "index_master_medical_procedures_on_code_table_number_alpha"
     t.index ["name"], name: "index_master_medical_procedures_on_name"
-    t.index ["procedure_code"], name: "index_master_medical_procedures_on_procedure_code", unique: true
+    t.index ["procedure_code", "valid_from"], name: "index_master_medical_procedures_on_code_and_valid_from", unique: true
     t.index ["publication_order"], name: "index_master_medical_procedures_on_publication_order"
     t.index ["search_kana"], name: "idx_master_medical_procedures_search_kana_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["search_name"], name: "idx_master_medical_procedures_search_name_trgm", opclass: :gin_trgm_ops, using: :gin

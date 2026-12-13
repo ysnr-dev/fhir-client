@@ -638,6 +638,7 @@ function PerformForm({
       {picking?.kind === "procedure" && (
         <MedicalProcedureSearchModal
           defaultSection="J"
+          on={values.startAt.slice(0, 10)}
           onSelect={(p: MedicalProcedure) => {
             patch({ procedures: [...values.procedures, { code: p.procedure_code, name: p.name ?? p.procedure_code }] });
             setPicking(null);

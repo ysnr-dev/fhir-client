@@ -434,6 +434,7 @@ export function ExamPerformInputModal({
         <MedicalProcedureSearchModal
           datasetPick={datasetPick("procedure")}
           defaultSection={config.procedureSection}
+          on={performedAt.slice(0, 10)}
           onSelect={(p: MedicalProcedure) => {
             setAdding(null);
             patch({

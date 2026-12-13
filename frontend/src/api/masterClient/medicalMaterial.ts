@@ -87,6 +87,9 @@ export interface MedicalProcedure {
   k_code: string | null;
   /** 廃止年月日。"99999999" は廃止されていないことを表す(レセ電算の慣行)。 */
   abolished_on: string | null;
+  /** この行(世代)の開始日と最終日(YYYY-MM-DD)。最終日が空なら終わりなし。 */
+  valid_from: string;
+  valid_to: string | null;
   basic_name: string | null;
 }
 
@@ -121,8 +124,10 @@ export async function searchMedicalProcedures(params: {
   /** 診療行為コード。カンマ区切りで複数指定できる。 */
   procedure_code?: string;
   code_table_number_alpha?: string;
-  /** true なら廃止されていないものだけ。 */
+  /** true なら基準日に使えるものだけ(始まっていない行・終わった行を除く)。 */
   active?: boolean;
+  /** 世代を選ぶ基準日(YYYY-MM-DD)。省略は今日。 */
+  on?: string;
   page?: number;
   per?: number;
 }): Promise<MasterSearchResult<MedicalProcedure>> {
@@ -133,6 +138,7 @@ export async function searchMedicalProcedures(params: {
     search.set("code_table_number_alpha", params.code_table_number_alpha);
   }
   if (params.active) search.set("active", "true");
+  if (params.on) search.set("on", params.on);
   if (params.page) search.set("page", String(params.page));
   if (params.per) search.set("per", String(params.per));
 

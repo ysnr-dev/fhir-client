@@ -411,7 +411,10 @@ Rails.application.routes.draw do
       end
     end
     resources :medical_procedures, only: %i[index] do
-      collection { post :import }
+      collection do
+        post :import
+        get :import_files
+      end
     end
     # レセプト電算のコメントマスタ。医事会計へ送るコメントコードの参照用(全置換取込)。
     resources :comments, only: %i[index] do

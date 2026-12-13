@@ -81,7 +81,7 @@ export function MedicalManagementOrderForm({
   useBulkStartDate(bulkStartDate, (date) => setValues((v) => ({ ...v, date })));
   const update = makeFieldUpdater(setValues);
 
-  const master = useManagementFeeItems({ active: true, setting: values.setting || undefined });
+  const master = useManagementFeeItems({ active: true, setting: values.setting || undefined, on: values.date });
   const masterItems = useMemo(() => master.data?.items ?? [], [master.data]);
   const records = usePatientMedicalManagementProcedures(setMode ? undefined : patientId);
 

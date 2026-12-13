@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createManagementFeeItem,
   deleteManagementFeeItem,
@@ -15,15 +15,18 @@ const MANAGEMENT_FEE_ITEMS_KEY = ["master", "management_fee_items"];
  * 項目の一覧。施設が登録する数十件程度のものなので 1 ページで全件を引く。
  * active・setting を渡すとオーダーで選べる項目だけになる。
  */
-export function useManagementFeeItems(filters: { active?: boolean; setting?: string } = {}) {
+export function useManagementFeeItems(filters: { active?: boolean; setting?: string; on?: string } = {}) {
   return useQuery({
     queryKey: [...MANAGEMENT_FEE_ITEMS_KEY, "list", filters],
     queryFn: () =>
       searchManagementFeeItems({
         active: filters.active || undefined,
         setting: filters.setting || undefined,
+        on: filters.on || undefined,
         per: 500,
       }),
+    // 算定日を変えて点数を引き直す間も、選択肢を出したままにする。
+    placeholderData: keepPreviousData,
   });
 }
 

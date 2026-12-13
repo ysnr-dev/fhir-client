@@ -8,8 +8,9 @@ module Master
 
     included do
       scope :active_on, lambda { |date = FacilityClock.today|
-        where("valid_from IS NULL OR valid_from <= ?", date)
-          .where("valid_to IS NULL OR valid_to >= ?", date)
+        # 同じ名前の列を持つマスタ(診療行為の世代など)と結合しても曖昧にならないよう、テーブル名を付ける。
+        where("#{table_name}.valid_from IS NULL OR #{table_name}.valid_from <= ?", date)
+          .where("#{table_name}.valid_to IS NULL OR #{table_name}.valid_to >= ?", date)
       }
     end
 

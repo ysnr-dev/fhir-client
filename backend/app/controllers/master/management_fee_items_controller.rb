@@ -38,11 +38,18 @@ module Master
       master_management_fee_items.search_kana
     ].freeze
 
-    # 診療行為マスタの名称・点数・算定回数の上限を添える(未取込・廃止コードでも出せるよう外部結合)。
+    # 点数を引く基準日。on(YYYY-MM-DD。オーダーの算定日)を省くと今日。
+    def on_date
+      @on_date ||= Date.iso8601(params[:on].to_s)
+    rescue Date::Error
+      @on_date = FacilityClock.today
+    end
+
+    # 診療行為マスタの名称・点数・算定回数の上限を、基準日の世代から添える
+    # (未取込・廃止コードでも出せるよう外部結合)。
     def with_receipt_columns(scope)
       scope
-        .joins("LEFT JOIN master_medical_procedures " \
-               "ON master_medical_procedures.procedure_code = master_management_fee_items.receipt_code")
+        .joins(Master::MedicalProcedure.left_join_resolved("master_management_fee_items.receipt_code", on: on_date))
         .select("master_management_fee_items.*",
                 "master_medical_procedures.name AS receipt_procedure_name",
                 "master_medical_procedures.points AS receipt_points",
@@ -54,9 +61,9 @@ module Master
       codes = records.flat_map(&:addition_codes).uniq
       documents = DocumentTemplate.where(code: records.flat_map(&:document_template_codes).uniq)
                                   .pluck(:code, :name).to_h
-      procedures = Master::MedicalProcedure.where(procedure_code: codes)
-                                           .pluck(:procedure_code, :name, :points)
-                                           .to_h { |code, name, points| [code, { code: code, name: name, points: points }] }
+      procedures = Master::MedicalProcedure.resolve(codes, on: on_date).transform_values do |procedure|
+        { code: procedure.procedure_code, name: procedure.name, points: procedure.points }
+      end
       records.map do |record|
         record.as_json.merge(
           "additions" => record.addition_codes.map { |code| procedures[code] || { code: code, name: nil, points: nil } },

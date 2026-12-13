@@ -63,7 +63,7 @@ export function useCommentRelations(procedureCodes: string[]) {
 }
 
 export function useMedicalProcedureSearch(
-  filters: { name?: string; codeTableNumberAlpha?: string },
+  filters: { name?: string; codeTableNumberAlpha?: string; on?: string },
   page: number,
   enabled = true,
 ) {
@@ -73,8 +73,9 @@ export function useMedicalProcedureSearch(
       searchMedicalProcedures({
         name: filters.name || undefined,
         code_table_number_alpha: filters.codeTableNumberAlpha || undefined,
-        // 廃止済みの診療行為は選べても仕方がないので既定で除く。
+        // 基準日(省略は今日)に使えない診療行為は選べても仕方がないので除く。
         active: true,
+        on: filters.on || undefined,
         page,
         per: 20,
       }),

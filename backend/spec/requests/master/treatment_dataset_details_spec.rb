@@ -44,6 +44,17 @@ RSpec.describe "Master::TreatmentDatasetDetails", type: :request do
       )
     end
 
+    it "手技に世代があっても明細は 1 行で、今日の世代の名称を出す" do
+      Master::MedicalProcedure.where(procedure_code: "140002910")
+                              .update_all(name: "創傷処置（旧名称）", valid_from: "2024-06-01", valid_to: "2026-05-31")
+      Master::MedicalProcedure.create!(procedure_code: "140002910", name: "創傷処置（新名称）", valid_from: "2026-06-01")
+
+      get "/master/treatment_dataset_details", params: { dataset_code: "000001" }
+
+      expect(body["items"].map { |i| i["detail_type"] }).to eq(%w[procedure medicine])
+      expect(body["items"].first["resolved_name"]).to eq("創傷処置（新名称）")
+    end
+
     it "器材は特定保険医療材料マスタから直接引く(施設内の器材マスタを挟まない)" do
       get "/master/treatment_dataset_details", params: { dataset_code: "000002" }
 

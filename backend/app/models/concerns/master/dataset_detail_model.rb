@@ -37,9 +37,9 @@ module Master
       # 算定用の特定器材コードなので、別に持つ必要がない。
       scope :with_names, lambda {
         details = table_name
-        joins("LEFT JOIN master_medical_procedures " \
-              "ON #{details}.detail_type = 'procedure' " \
-              "AND master_medical_procedures.procedure_code = #{details}.code")
+        joins(Master::MedicalProcedure.left_join_resolved(
+                "#{details}.code", condition: "#{details}.detail_type = 'procedure'"
+              ))
           .joins("LEFT JOIN master_medicines " \
                  "ON #{details}.detail_type = 'medicine' " \
                  "AND master_medicines.medicine_code = #{details}.code")

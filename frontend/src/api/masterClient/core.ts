@@ -49,6 +49,41 @@ export interface MasterImportResult {
   categories?: Record<string, number>;
   /** JANIS 病原体コード: 実際に読んだ版シート名(最新版だけを読むため)。 */
   sheet?: string;
+  /** 医科診療行為: ファイル名から読んだ配布日(YYYY-MM-DD)。 */
+  file_date?: string;
+  /** 医科診療行為: 年度版(改定の施行日、YYYY-MM-DD)。 */
+  edition?: string;
+  /** 医科診療行為: 世代の突き合わせの結果ごとの件数。 */
+  counts?: MasterGenerationCounts;
+  /** 医科診療行為: 確認が要る行(最終日を近似にしたコードなど)。 */
+  warnings?: string[];
+}
+
+/** 世代を持つマスタの取込で、行がどう扱われたか。 */
+export interface MasterGenerationCounts {
+  /** 新しいコード。 */
+  created: number;
+  /** 前の世代を閉じて足した世代。 */
+  revised: number;
+  /** その場で上書きした世代(訂正)。 */
+  corrected: number;
+  /** 開始日を付け替えた、まだ始まっていない世代。 */
+  redated: number;
+  /** 全件から無くなって終わらせたコード。 */
+  closed: number;
+  /** 始まる前に取り下げられた世代。 */
+  erased: number;
+  unchanged: number;
+}
+
+/** 世代を持つマスタの、取り込んだ全件ファイルの記録。 */
+export interface MasterImportFile {
+  id: number;
+  filename: string;
+  file_date: string;
+  edition: string;
+  counts: Partial<MasterGenerationCounts>;
+  imported_at: string;
 }
 
 export interface MasterSearchResult<T> {
@@ -90,9 +125,15 @@ export async function buildError(res: Response): Promise<MasterApiError> {
 }
 
 /** マスタ取込(/master/<type>/import)。どのマスタも同じ形で受ける。 */
-export async function importMaster(masterType: MasterType, file: File): Promise<MasterImportResult> {
+export async function importMaster(
+  masterType: MasterType,
+  file: File,
+  options: { reset?: boolean } = {},
+): Promise<MasterImportResult> {
   const formData = new FormData();
   formData.append("file", file);
+  // 全世代を消してから取り込む(世代を持つマスタだけが見る)。
+  if (options.reset) formData.append("reset", "true");
 
   // Content-Type は指定しない（ブラウザが multipart boundary 付きで設定する）
   const res = await masterFetch(`/master/${masterType}/import`, {
@@ -101,4 +142,11 @@ export async function importMaster(masterType: MasterType, file: File): Promise<
   });
   if (!res.ok) throw await buildError(res);
   return (await res.json()) as MasterImportResult;
+}
+
+/** 医科診療行為マスタの、取り込んだ全件ファイル(新しい順)。 */
+export async function fetchMedicalProcedureImportFiles(): Promise<MasterImportFile[]> {
+  const res = await masterFetch("/master/medical_procedures/import_files");
+  if (!res.ok) throw await buildError(res);
+  return ((await res.json()) as { items: MasterImportFile[] }).items;
 }

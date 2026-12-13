@@ -726,6 +726,7 @@ export function SurgeryPerformInputModal({
       {(adding === "procedure-k" || adding === "procedure-l") && (
         <MedicalProcedureSearchModal
           defaultSection={adding === "procedure-k" ? "K" : "L"}
+          on={values.enteredAt.slice(0, 10)}
           onSelect={(procedure: MedicalProcedure) => {
             setAdding(null);
             patch({
