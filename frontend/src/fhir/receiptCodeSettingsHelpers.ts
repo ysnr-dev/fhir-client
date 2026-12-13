@@ -41,8 +41,20 @@ export interface ReceiptCodeSettings {
   radiotherapy: { site_comment: string };
   /** 栄養食事指導料。初回 / 2 回目以降 / 集団。 */
   nutrition_guidance: { initial: string; "follow-up": string; group: string };
-  /** 血液採取(B-V)。検体検査に血液の検体があるとき 1 日 1 回足す。 */
+  /** 血液採取(B-V)。検体検査に血液の検体があるか、細菌検査に血液の培養があるとき 1 日 1 回足す。 */
   lab: { blood_draw: string };
+  /**
+   * 細菌検査。細菌培養同定検査の加算(嫌気性培養・真菌培養)、細菌薬剤感受性検査の菌種の数、
+   * 抗酸菌塗抹に足す集菌塗抹法加算(行う施設だけ)。
+   */
+  micro: {
+    anaerobic_addition: string;
+    fungal_addition: string;
+    susceptibility_1: string;
+    susceptibility_2: string;
+    susceptibility_3: string;
+    concentration_smear_addition: string;
+  };
   /** 保存血液輸血の手技。1 回目(最初の 200mL)と 2 回目以降(200mL ごと)。 */
   transfusion: { first: string; subsequent: string };
   /** 透析。浄化方法 × 時間区分(維持透析)、浄化方法ごと(急性血液浄化)。 */
@@ -77,6 +89,14 @@ export const DEFAULT_RECEIPT_CODES: ReceiptCodeSettings = {
   radiotherapy: { site_comment: "" },
   nutrition_guidance: { initial: "", "follow-up": "", group: "" },
   lab: { blood_draw: "" },
+  micro: {
+    anaerobic_addition: "160058970",
+    fungal_addition: "160244770",
+    susceptibility_1: "160146210",
+    susceptibility_2: "160146310",
+    susceptibility_3: "160146410",
+    concentration_smear_addition: "",
+  },
   transfusion: { first: "", subsequent: "" },
   dialysis: emptyDialysis(),
   injection: {
@@ -123,6 +143,15 @@ export const TRANSFUSION_LABELS: Record<keyof ReceiptCodeSettings["transfusion"]
   subsequent: "保存血液輸血(2 回目以降)",
 };
 
+export const MICRO_LABELS: Record<keyof ReceiptCodeSettings["micro"], string> = {
+  anaerobic_addition: "嫌気性培養加算",
+  fungal_addition: "真菌培養加算",
+  susceptibility_1: "薬剤感受性(1 菌種)",
+  susceptibility_2: "薬剤感受性(2 菌種)",
+  susceptibility_3: "薬剤感受性(3 菌種以上)",
+  concentration_smear_addition: "集菌塗抹法加算",
+};
+
 export const DIALYSIS_DURATION_LABELS: Record<DialysisDurationKey, string> = {
   under4: "4 時間未満",
   from4to5: "4〜5 時間",
@@ -147,6 +176,7 @@ export function receiptCodesValid(settings: ReceiptCodeSettings): boolean {
     ...Object.values(settings.rehab).flatMap((row) => Object.values(row)),
     ...Object.values(settings.nutrition_guidance),
     ...Object.values(settings.lab),
+    ...Object.values(settings.micro),
     ...Object.values(settings.radiotherapy),
     ...Object.values(settings.transfusion),
     ...Object.values(settings.dialysis).flatMap((row) => Object.values(row)),

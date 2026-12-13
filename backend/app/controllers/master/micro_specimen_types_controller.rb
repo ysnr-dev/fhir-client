@@ -1,7 +1,7 @@
 module Master
   # 細菌検査オーダーの検体種別(JANIS 材料コード)。配布ファイル由来の
-  # 標準コード(source=official)は取込で洗い替えるためこの画面では読むだけ。
-  # 書けるのは施設追加分(source=local)だけ。
+  # 標準コード(source=official)は取込で洗い替えるため、画面から直せるのは
+  # 培養のレセプト電算コードだけ(取込で引き継ぐ)。施設追加分(source=local)は自由に書ける。
   class MicroSpecimenTypesController < BaseController
     include OfficialLocalRecords
     include Importable
@@ -17,6 +17,15 @@ module Master
       end
 
       render json: paginate(scope.order(Arel.sql("display_order NULLS LAST")).order(:id))
+    end
+
+    def update
+      permitted = @record.official? ? record_params.slice("culture_receipt_code") : record_params.except(*protected_record_keys)
+      if @record.update(permitted)
+        render json: @record
+      else
+        render_validation_errors(@record)
+      end
     end
 
     private

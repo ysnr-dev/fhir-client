@@ -310,7 +310,9 @@ end
       name: row["name"].to_s.strip,
       short_name: row["short_name"].to_s.strip.presence,
       display_order: row["display_order"].to_s.strip.presence&.to_i,
-      separate_container: row["separate_container"].to_s.strip == "1"
+      separate_container: row["separate_container"].to_s.strip == "1",
+      billing_method: row["billing_method"].to_s.strip.presence,
+      receipt_code: row["receipt_code"].to_s.strip.presence
     }
   }],
   "micro_collection_sites" => [Master::MicroCollectionSite, :code, lambda { |row|

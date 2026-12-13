@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from "react";
-import type {
-  MicroCollectionMethod,
-  MicroCollectionSite,
-  MicroOrderItem,
+import {
+  MICRO_BILLING_METHOD_LABELS,
+  MICRO_FIXED_CODE_METHODS,
+  type MicroBillingMethod,
+  type MicroCollectionMethod,
+  type MicroCollectionSite,
+  type MicroOrderItem,
 } from "../api/masterClient";
 import {
   useMicroCollectionMethodMutations,
@@ -74,7 +77,7 @@ function OrderItemTab() {
         <button type="button" onClick={() => setEditing("new")}>
           検査項目追加
         </button>
-        <HelpTip text="オーダー画面にチェックボックスとして並ぶ検査項目です。廃止は削除ではなく有効終了日で行うと、過去のオーダーの表示が保たれます。" align="start" />
+        <HelpTip text="オーダー画面にチェックボックスとして並ぶ検査項目です。廃止は削除ではなく有効終了日で行うと、過去のオーダーの表示が保たれます。医事会計へは送り方で送ります。培養は検体種別の培養コード、薬剤感受性は最終報告の菌種の数と施設設定のコードで送り、レセ電算コードは塗抹・抗酸菌塗抹・抗酸菌培養だけで使います。" align="start" />
       </div>
 
       <ErrorBanner error={list.error} />
@@ -86,6 +89,8 @@ function OrderItemTab() {
             <th>名称</th>
             <th>略称</th>
             <th className="rad-code__compact">別容器</th>
+            <th>送り方</th>
+            <th className="rad-code__compact">レセ電算コード</th>
             <th>有効期間</th>
             <th>備考</th>
           </tr>
@@ -97,6 +102,12 @@ function OrderItemTab() {
               <td>{item.name}</td>
               <td>{item.short_name}</td>
               <td className="rad-code__compact">{item.separate_container ? "○" : ""}</td>
+              <td>{item.billing_method ? MICRO_BILLING_METHOD_LABELS[item.billing_method] : ""}</td>
+              <td className="rad-code__compact">
+                {item.billing_method && MICRO_FIXED_CODE_METHODS.includes(item.billing_method)
+                  ? item.receipt_code
+                  : ""}
+              </td>
               <td>
                 {item.valid_from || item.valid_to
                   ? `${item.valid_from ?? ""} 〜 ${item.valid_to ?? ""}`
@@ -107,7 +118,7 @@ function OrderItemTab() {
           ))}
           {list.data && list.data.items.length === 0 && (
             <tr>
-              <td colSpan={6} className="master-search__empty">
+              <td colSpan={8} className="master-search__empty">
                 検査項目がありません
               </td>
             </tr>
@@ -141,7 +152,10 @@ function OrderItemEditModal({
     receipt_code: item?.receipt_code ?? "",
     note: item?.note ?? "",
     separate_container: item?.separate_container ?? false,
+    billing_method: (item?.billing_method ?? "") as MicroBillingMethod | "",
   });
+  const fixedCode =
+    draft.billing_method !== "" && MICRO_FIXED_CODE_METHODS.includes(draft.billing_method);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -153,9 +167,10 @@ function OrderItemEditModal({
       display_order: draft.display_order ? Number(draft.display_order) : null,
       valid_from: draft.valid_from || null,
       valid_to: draft.valid_to || null,
-      receipt_code: draft.receipt_code || null,
+      receipt_code: fixedCode ? draft.receipt_code || null : null,
       note: draft.note || null,
       separate_container: draft.separate_container,
+      billing_method: draft.billing_method || null,
     };
     if (item === null) {
       await mutations.create.mutateAsync({ ...payload, item_code: draft.item_code });
@@ -229,11 +244,29 @@ function OrderItemEditModal({
             />
           </label>
           <label>
+            送り方
+            <select
+              value={draft.billing_method}
+              onChange={(e) =>
+                setDraft({ ...draft, billing_method: e.target.value as MicroBillingMethod | "" })
+              }
+            >
+              <option value="">未設定</option>
+              {(Object.keys(MICRO_BILLING_METHOD_LABELS) as MicroBillingMethod[]).map((method) => (
+                <option key={method} value={method}>
+                  {MICRO_BILLING_METHOD_LABELS[method]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             レセ電算コード
             <input
               type="text"
-              value={draft.receipt_code}
+              value={fixedCode ? draft.receipt_code : ""}
               onChange={(e) => setDraft({ ...draft, receipt_code: e.target.value })}
+              disabled={!fixedCode}
+              pattern="\d{9}"
             />
           </label>
           <label>

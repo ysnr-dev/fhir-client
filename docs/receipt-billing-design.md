@@ -253,6 +253,7 @@ API と画面:
 |---|---|---|---|
 | 注射 `injection` | 310 皮下筋注 / 320 静注 / 330 点滴 / 340 その他 / 350 中心静脈 | — | **対応済み(2026-09-23)**。実施記録(ハブ + MedicationAdministration)から薬剤行だけを送り、手技料は区分から日レセが算定する。区分は 手技 31 → 350、点滴(オーダーの usage-type)→ 330、手技 30 → 320、32/33/34 → 310、他の手技 → 340、手技が無ければ経路(IV 320 / IM・SC・ID 310 / 他 340)。1 施用(ハブ)が 1 剤で、同じ内容の施用は回数にまとめる。途中で中止・実施せずの記録は請求せず理由を出す |
 | 輸血 `transfusion` | 510 | — | **対応済み(2026-09-23)**。製剤は `master_transfusion_products.medicine_code`(レセ電算の医薬品コード。seed は item_code と同じ 9 桁を写す)でバッグごとに 1 袋。手技は施設設定 `receipt_codes.transfusion`(保存血液輸血 1 回目 / 2 回目以降)で、1 単位 = 200mL 由来として 1 回目 ×1、2 回目以降 ×(単位数 − 1)。自己血は医薬品コードが無いので送れない項目として報告 |
+| 細菌検査 `micro` | 600 | — | **対応済み(2026-12-13、バックログ B-16)**。`:order` 経路の resolver(`Resolvers::Micro`)。検査項目マスタの `billing_method`(smear / afb-smear / culture / anaerobic / fungal / susceptibility / afb-culture / none)で振り分け、検体グループ明細ごとに 1 剤。塗抹は 1 検体 1 回(afb-smear を優先)で項目の `receipt_code`、培養は 1 検体 1 回で検体種別の `culture_receipt_code`(材料別の D018)、嫌気性培養・真菌培養の加算は一般培養(culture)と一緒のときだけ、薬剤感受性は最終報告(final / amended / corrected / appended)の DiagnosticReport の結果のうち `derivedFrom` で指される分離菌の菌種の数で施設設定 `receipt_codes.micro` のコード。結果は送信の検索に `_revinclude=DiagnosticReport:based-on` と `_include:iterate=DiagnosticReport:result` で載せる。採取の記録(`Specimen.collection.collectedDateTime`)・部門 Task の受付(accepted 以降)・結果のいずれも無い検体は送らず、Task が cancelled のオーダーも送らない。血液(D018 血液のコード)の培養があれば採血料を足す |
 | 病理 `pathology` | 640 | — | **対応済み(2026-09-23)**。施設設定 `receipt_codes.pathology`(検査区分 N000/N004/N003 → コード)。`:order` 経路で、数量 = 検体(明細)の数。判断料・診断料は日レセの自動算定 |
 | リハビリ `rehab` | 800 | — | **対応済み(2026-09-23)**。施設設定 `receipt_codes.rehab`(疾患別区分 × 療法士 PT/OT/ST → コード。2024 年改定で担い手ごとにコードが分かれた)。回数 = 実施単位数(同じ日の同じコードは合算) |
 | 放射線治療 `radiotherapy` | 840 | — | **対応済み(2026-09-23)**。`master_radiotherapy_techniques` の `receipt_code`(体外照射 1 回目)・`receipt_code_second`(同日 2 回目)・`management_receipt_code`(放射線治療管理料。コースの初回の照射だけ)。治療終了サマリーは送らない |
@@ -272,8 +273,9 @@ API と画面:
 - **Phase 3**(2026-09-23 済み)施設設定 `receipt_codes`(`FacilitySettings`。backend は
   `ReceiptComputer::ReceiptCodes` で読む)と病理・リハ・栄養指導・放射線治療の resolver
   (`receipt_computer/resolvers.rb`。実施記録の種別は `call(record, order) -> [lines, count]`、
-  オーダーの種別は `call(header, details) -> BillingItem`)、照射技法マスタの 3 列。
-  採血料(血液の検体があれば `receipt_codes.lab.blood_draw` を最初の検体検査の剤末尾に 1 回)と
+  オーダーの種別は `call(header, details) -> BillingItem`(細菌検査は検体ごとの配列))、照射技法マスタの 3 列。
+  採血料(血液の検体があれば `receipt_codes.lab.blood_draw` を最初の検体検査の剤末尾に 1 回。
+  細菌検査の血液培養も 2026-12-13 から数え、検体検査が無ければ最初の細菌検査の剤に足す)と
   化学療法の加算もここで入れた。
 - **Phase 4**(2026-09-23 済み)外用の日数(総量 × 1)、一般名処方(一般名コード → 薬価最安の
   銘柄 + `Medication_Generic_Flg=yes`)、院内 / 院外の区分(211/212 系)、40 剤超の class=04 追記、

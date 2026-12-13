@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -1936,6 +1936,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_100000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.boolean "separate_container", default: false, null: false
+    t.string "billing_method"
     t.index ["item_code"], name: "index_master_micro_order_items_on_item_code", unique: true
   end
 
@@ -1961,6 +1962,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_100000) do
     t.string "search_name"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "culture_receipt_code"
     t.index ["code"], name: "index_master_micro_specimen_types_on_code", unique: true
     t.index ["search_name"], name: "index_master_micro_specimen_types_on_search_name"
   end

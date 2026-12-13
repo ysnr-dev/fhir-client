@@ -5,22 +5,25 @@ module Integrations
     # 共通の入口は `call(record, order)`。record は PerformedRecordCollector::Record、
     # order はそのハブが basedOn で指すオーダー(ServiceRequest)。返すのは
     # `[lines, count]`(行の配列と回数)。送れないときは skipped に理由を積んで nil を返す。
+    # オーダーの種別は `call(header, details)` で剤(BillingItem。細菌検査は検体ごとの配列)を返す。
     # 1 回の会計の組み立てごとに new する(放射線治療は同じ日の 2 回目を数えるため)。
+    # resources は当日のオーダーの検索で一緒に引いたもの(明細・結果)で、細菌検査が使う。
     module Resolvers
       Skipped = BillingClaimBuilder::Skipped
 
       class Base
         include Records
 
-        def initialize(skipped:, store:, codes: ReceiptCodes.new)
+        def initialize(skipped:, store:, codes: ReceiptCodes.new, resources: [])
           @skipped = skipped
           @store = store
           @codes = codes
+          @resources = resources
         end
 
         private
 
-        attr_reader :skipped, :store, :codes
+        attr_reader :skipped, :store, :codes, :resources
 
         def skip(kind, name, reason)
           skipped << Skipped.new(kind: kind, name: name, reason: reason)
@@ -321,6 +324,178 @@ module Integrations
           count = [details.length, 1].max
           BillingItem.new(category: :pathology, name: LABEL, lines: [line(code, name, quantity: count.to_s)],
                           source_ref: "ServiceRequest/#{header['id']}")
+        end
+      end
+
+      # 細菌検査。実施入力を持たないのでオーダーから組み、検体(検体グループ明細)ごとに 1 剤にする。
+      # 検査項目は項目マスタの送り方(billing_method)で振り分ける。
+      #
+      # - 塗抹(smear / afb-smear): 細菌顕微鏡検査は染色法をいくつ使っても 1 検体 1 回なので、
+      #   両方あれば抗酸菌塗抹(集菌塗抹法加算を足せる方)で送る。コードは項目マスタ。
+      # - 培養(culture / anaerobic / fungal): 細菌培養同定検査は 1 検体 1 回で、コードは検体種別の材料で決まる。
+      #   嫌気性培養・真菌培養は一般培養と一緒に頼んだときだけ加算を足す(それだけなら所定点数のみ)。
+      #   血液培養の好気ボトルは一般培養、嫌気ボトルは嫌気性培養として同じ規則に乗る。
+      # - 抗酸菌培養(afb-culture): 項目マスタのコード。
+      # - 薬剤感受性(susceptibility): 最終報告の分離菌のうち感受性を測った菌種の数で決まる。
+      #   最終報告が無ければ送らず理由を出す(報告後は送信内容が変わり、再送信で足す)。
+      # 採取の記録が無く、検査室の受付も結果も無い検体は送らない。検査室で中止したオーダーも送らない。
+      class Micro < Base
+        LABEL = "細菌検査".freeze
+        ITEM_SYSTEM = "#{Coding::LOCAL}/CodeSystem/micro-order-item".freeze
+        SPECIMEN_TYPE = "#{Coding::LOCAL}/CodeSystem/janis-specimen-type".freeze
+        ORGANISM = "#{Coding::LOCAL}/CodeSystem/janis-organism".freeze
+        DEAD_STATUSES = BillingClaimBuilder::DEAD_STATUSES
+        FINAL_REPORT_STATUSES = %w[final amended corrected appended].freeze
+        # 部門の Task(micro-exam)。受付済・報告済なら検体は検査室に届いている。
+        RECEIVED_TASK_STATUSES = %w[accepted in-progress completed].freeze
+        CULTURE_METHODS = %w[culture anaerobic fungal].freeze
+        SMEAR_METHODS = %w[afb-smear smear].freeze
+
+        Item = Struct.new(:name, :method, :receipt_code, keyword_init: true)
+
+        def call(header, details)
+          task_status = task_of(header)&.dig("status")
+          if task_status == "cancelled"
+            return [skip(LABEL, header.dig("code", "text").presence || LABEL, "検査室で中止されています")].compact
+          end
+
+          reports = reports_of(header)
+          received = reports.any? || RECEIVED_TASK_STATUSES.include?(task_status)
+          details.filter_map { |group| build(header, group, reports, received) }
+        end
+
+        private
+
+        def build(header, group, reports, received)
+          items = items_of(group)
+          return nil if items.empty?
+
+          specimen = Array(group["contained"]).find { |r| r["resourceType"] == "Specimen" } || {}
+          type_code = Coding.code_of(specimen["type"], SPECIMEN_TYPE)
+          specimen_name = Coding.label_of(specimen["type"], SPECIMEN_TYPE).presence || group.dig("code", "text").presence || LABEL
+          if specimen.dig("collection", "collectedDateTime").blank? && !received
+            return skip(LABEL, "#{specimen_name}(#{items.map(&:name).join('・')})", "検体が未採取です")
+          end
+
+          lines = smear_lines(items) + culture_lines(items, type_code, specimen_name) +
+                  fixed_lines(items.select { |i| i.method == "afb-culture" }) +
+                  susceptibility_lines(items, reports)
+          return nil if lines.empty?
+
+          ProcedureSections.lookup(lines.map(&:code)).then { |sections| lines.each { |l| l.section = sections[l.code] } }
+          BillingItem.new(category: :micro, name: LABEL, lines: lines,
+                          source_ref: "ServiceRequest/#{group['id']}", order_ref: "ServiceRequest/#{header['id']}")
+        end
+
+        # 検体グループ明細の下の検査項目。送り方の無い項目はここで報告し、「送らない」は黙って外す。
+        def items_of(group)
+          details = children_of(group["id"])
+          codes = details.filter_map { |d| Coding.code_of(d["code"], ITEM_SYSTEM) }
+          masters = Master::MicroOrderItem.where(item_code: codes).index_by(&:item_code)
+
+          details.filter_map do |detail|
+            code = Coding.code_of(detail["code"], ITEM_SYSTEM)
+            name = detail.dig("code", "text").presence || code.to_s
+            master = masters[code]
+            next skip(LABEL, name, "項目マスタに送り方が設定されていません") if master&.billing_method.blank?
+            next if master.billing_method == "none"
+
+            Item.new(name: name, method: master.billing_method, receipt_code: master.receipt_code.presence)
+          end
+        end
+
+        def smear_lines(items)
+          smears = items.select { |i| SMEAR_METHODS.include?(i.method) }
+          return [] if smears.empty?
+
+          chosen = smears.select(&:receipt_code).min_by { |i| SMEAR_METHODS.index(i.method) }
+          return fixed_lines(smears) if chosen.nil?
+
+          lines = [line(chosen.receipt_code, chosen.name)]
+          addition = chosen.method == "afb-smear" && codes.micro_concentration_smear_addition
+          lines << line(addition, "集菌塗抹法加算") if addition
+          lines
+        end
+
+        def culture_lines(items, type_code, specimen_name)
+          cultures = items.select { |i| CULTURE_METHODS.include?(i.method) }
+          return [] if cultures.empty?
+
+          name = cultures.map(&:name).join("・")
+          code = type_code && Master::MicroSpecimenType.find_by(code: type_code)&.culture_receipt_code.presence
+          return [skip(LABEL, name, "検体種別「#{specimen_name}」に培養のレセプト電算コードが設定されていません")].compact if code.nil?
+
+          lines = [line(code, "細菌培養同定検査(#{specimen_name})")]
+          return lines unless cultures.any? { |i| i.method == "culture" }
+
+          lines += addition_lines(cultures, "anaerobic", codes.micro_anaerobic_addition, "嫌気性培養加算")
+          lines + addition_lines(cultures, "fungal", codes.micro_fungal_addition, "真菌培養加算")
+        end
+
+        def addition_lines(cultures, method, code, label)
+          return [] if cultures.none? { |i| i.method == method }
+          return [skip(LABEL, label, "施設設定に#{label}のレセプト電算コードがありません")].compact if code.nil?
+
+          [line(code, label)]
+        end
+
+        def fixed_lines(items)
+          items.filter_map do |item|
+            next skip(LABEL, item.name, "項目マスタにレセプト電算コードが設定されていません") if item.receipt_code.nil?
+
+            line(item.receipt_code, item.name)
+          end
+        end
+
+        def susceptibility_lines(items, reports)
+          item = items.find { |i| i.method == "susceptibility" }
+          return [] if item.nil?
+
+          final = reports.select { |r| FINAL_REPORT_STATUSES.include?(r["status"]) }
+          return [skip(LABEL, item.name, "最終報告前のため送りません")].compact if final.empty?
+
+          species = tested_species(final)
+          return [skip(LABEL, item.name, "感受性を測った分離菌がありません")].compact if species.zero?
+
+          code = codes.micro_susceptibility(species)
+          label = species >= 3 ? "3菌種以上" : "#{species}菌種"
+          return [skip(LABEL, item.name, "施設設定に薬剤感受性(#{label})のレセプト電算コードがありません")].compact if code.nil?
+
+          [line(code, "細菌薬剤感受性検査(#{label})")]
+        end
+
+        # 感受性の行(derivedFrom で分離菌を指す Observation)を持つ分離菌の、菌種の数。
+        def tested_species(reports)
+          result_ids = reports.flat_map { |r| Array(r["result"]).filter_map { |ref| Coding.reference_id(ref["reference"]) } }
+          isolate_ids = result_ids.filter_map { |id| observations[id] }
+                                  .flat_map { |o| Array(o["derivedFrom"]).filter_map { |ref| Coding.reference_id(ref["reference"]) } }
+                                  .uniq
+          isolate_ids.map { |id| Coding.code_of(observations[id]&.dig("valueCodeableConcept"), ORGANISM) || id }.uniq.size
+        end
+
+        def reports_of(header)
+          reference = "ServiceRequest/#{header['id']}"
+          resources.select do |r|
+            r["resourceType"] == "DiagnosticReport" && DEAD_STATUSES.exclude?(r["status"]) &&
+              Array(r["basedOn"]).any? { |b| b["reference"] == reference }
+          end
+        end
+
+        def task_of(header)
+          reference = "ServiceRequest/#{header['id']}"
+          resources.find { |r| r["resourceType"] == "Task" && r.dig("focus", "reference") == reference }
+        end
+
+        def observations
+          @observations ||= resources.select { |r| r["resourceType"] == "Observation" }.index_by { |r| r["id"] }
+        end
+
+        def children_of(parent_id)
+          reference = "ServiceRequest/#{parent_id}"
+          resources.select do |r|
+            r["resourceType"] == "ServiceRequest" && DEAD_STATUSES.exclude?(r["status"]) &&
+              Array(r["basedOn"]).any? { |b| b["reference"] == reference }
+          end
         end
       end
     end

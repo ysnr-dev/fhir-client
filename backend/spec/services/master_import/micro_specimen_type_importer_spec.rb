@@ -34,6 +34,16 @@ RSpec.describe MasterImport::MicroSpecimenTypeImporter do
       .to have_attributes(name: "施設追加材料", source: "local")
   end
 
+  it "培養のコードは施設で直した値を引き継ぎ、新しいコードには系統と名称から初期値を入れる" do
+    Master::MicroSpecimenType.create!(code: "101", name: "喀出痰", culture_receipt_code: "160144410")
+
+    described_class.call(sample_file)
+
+    expect(Master::MicroSpecimenType.find_by(code: "101").culture_receipt_code).to eq("160144410")
+    expect(Master::MicroSpecimenType.find_by(code: "102").culture_receipt_code).to eq("160144510")
+    expect(Master::MicroSpecimenType.find_by(code: "203").culture_receipt_code).to eq("160058410")
+  end
+
   it "施設追加コードと重複したら取込ごと止める" do
     Master::MicroSpecimenType.create!(code: "101", name: "施設追加材料", source: "local")
 

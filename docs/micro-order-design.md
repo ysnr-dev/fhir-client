@@ -97,6 +97,7 @@ master_micro_specimen_types        -- 検体種別（JANIS材料コード、取�
 code                -- JANIS材料コード（3桁）。unique
 name                -- 検査材料名
 category            -- 系統（口腔・気道・呼吸器 / 泌尿器・生殖器 など）
+culture_receipt_code -- 細菌培養同定検査の材料別のレセ電算コード（標準コードでも施設で直せる。取込で引き継ぐ）
 source              -- official | local（施設追加分）
 display_order
 search_name         -- name + category
@@ -131,7 +132,9 @@ name
 short_name
 display_order
 valid_from / valid_to   -- 有効期間（date、検体検査・放射線と同じ）
-receipt_code        -- レセ電算コード（任意、将来の会計連携用）
+receipt_code        -- レセ電算コード（送り方が塗抹・抗酸菌塗抹・抗酸菌培養のときだけ使う）
+billing_method      -- 医事会計への送り方（smear / afb-smear / culture / anaerobic / fungal /
+                       susceptibility / afb-culture / none。docs/receipt-billing-design.md §5）
 separate_container  -- boolean。検体と別の容器で出す（血液培養のボトル）。ラベルは1項目=容器1つ（§7.6）
 note
 search_name
@@ -429,8 +432,8 @@ contained Specimen（JP_Specimen_Common）:
 5. **JANIS提出ファイル生成**: 検査部門送信ファイルの生成は結果側実装後の課題。
 6. **容器・ラベル**: ラベル発行と到着確認は実装済み(§7.6)。容器の種類(滅菌容器・スピッツなど)のマスタは持たず、
    ラベルに容器名は刷らない。要るなら検体検査の `master_lab_containers` と同型で足す。
-7. **会計連携**: `receipt_code` 列のみ用意。1 項目 1 コードでは材料・菌種の数で変わるコードを送れないので、
-   送り方の見直しを `docs/receipt-billing-backlog.md` B-16 に記載。
+7. **会計連携**: 実装済み(2026-12-13)。検査項目の送り方(`billing_method`)と検体種別の培養コード
+   (`culture_receipt_code`)から組む(`docs/receipt-billing-design.md` §5、バックログ B-16)。
 8. **JANISコード表の版管理**: 配布ファイルの改版（病原体コードVer6.1→…）への追従は
    全置換取込で対応するが、廃止コードが過去オーダーに残る問題は「オーダー時点の写し」
    方式で吸収される。

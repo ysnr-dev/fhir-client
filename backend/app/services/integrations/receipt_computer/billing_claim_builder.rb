@@ -71,15 +71,17 @@ module Integrations
 
       def on_date?(resource, date) = LocalDate.of(resource["occurrenceDateTime"]) == date
 
-      # 当日実施(予定)のオーダーのヘッダと、その明細・処方薬・部門の Task を 1 往復で引く。
+      # 当日実施(予定)のオーダーのヘッダと、その明細・処方薬・部門の Task・結果を 1 往復で引く。
       # 細菌検査の検査項目はヘッダの孫(検体グループ明細の下)で、検体グループと日が違うことも
-      # あるので、日付の検索に頼らず iterate で辿る。
+      # あるので、日付の検索に頼らず iterate で辿る。結果(DiagnosticReport と Observation)は
+      # 細菌検査の採取の有無と薬剤感受性の菌種の数に使う。
       def order_requests(patient_fhir_id, date)
         store.search("ServiceRequest", {
                        "subject" => "Patient/#{patient_fhir_id}",
                        "occurrence" => date,
-                       "_revinclude" => ["ServiceRequest:based-on", "Task:focus"],
+                       "_revinclude" => ["ServiceRequest:based-on", "Task:focus", "DiagnosticReport:based-on"],
                        "_revinclude:iterate" => ["MedicationRequest:based-on", "ServiceRequest:based-on"],
+                       "_include:iterate" => "DiagnosticReport:result",
                        "_count" => "500"
                      }).uniq { |r| [r["resourceType"], r["id"]] }
       end
@@ -254,7 +256,7 @@ module Integrations
       def order_items(requests, date, skipped, performed_order_ids, completed_tasks)
         details_by_parent = group_by_parent(requests, "ServiceRequest")
 
-        headers_of(requests, date).filter_map do |header|
+        headers_of(requests, date).flat_map do |header|
           order_type = order_type_of(header)
           next if OrderCatalog.ignored?(order_type)
 
@@ -273,12 +275,13 @@ module Integrations
           end
           next if details.empty?
 
-          if definition.resolver
-            definition.resolver_for(skipped: skipped, store: store).call(header, details)
-          else
-            build_order_item(definition, OrderItemEntries.new(definition, details_by_parent).call(details), skipped)
-          end
-        end
+          built = if definition.resolver
+                    definition.resolver_for(skipped: skipped, store: store, resources: requests).call(header, details)
+                  else
+                    build_order_item(definition, OrderItemEntries.new(definition, details_by_parent).call(details), skipped)
+                  end
+          Array.wrap(built)
+        end.compact
       end
 
       # 実施記録の無い当日のオーダー。実施入力をしない項目だけのオーダーは部門が
@@ -349,9 +352,9 @@ module Integrations
 
       # ---- 送信時にルールで足す加算 ----
 
-      # 血液採取(B-V)。検体検査に血液の検体(検体マスタの区分「血液」)があれば、その日の
-      # 最初の検体検査の剤に 1 回だけ足す。設定が無ければ足さず、報告もしない(採血料を
-      # 医事側で入れる運用もある)。
+      # 血液採取(B-V)。検体検査に血液の検体(検体マスタの区分「血液」)があるか、細菌検査に
+      # 血液の培養があれば、その日の最初の検体検査(無ければ細菌検査)の剤に 1 回だけ足す。
+      # 設定が無ければ足さず、報告もしない(採血料を医事側で入れる運用もある)。
       BLOOD_CATEGORY = "血液".freeze
 
       def add_blood_draw(items)
@@ -359,14 +362,23 @@ module Integrations
         return if code.nil?
 
         lab_items = items.select { |i| i.category == :lab }
-        return if lab_items.empty?
+        micro_items = items.select { |i| i.category == :micro }
+        return unless lab_blood?(lab_items) || micro_blood?(micro_items)
+
+        (lab_items.first || micro_items.first).lines <<
+          BillingLine.new(code: code, name: "血液採取", quantity: "1", kind: :procedure)
+      end
+
+      def lab_blood?(lab_items)
+        return false if lab_items.empty?
 
         codes = lab_items.flat_map { |i| i.lines.map(&:code) }
         specimen_codes = Master::LabOrderItem.where(receipt_code: codes).pluck(:specimen_code).compact.uniq
-        return if specimen_codes.empty?
-        return unless Master::LabSpecimen.where(specimen_code: specimen_codes, category: BLOOD_CATEGORY).exists?
+        specimen_codes.present? && Master::LabSpecimen.where(specimen_code: specimen_codes, category: BLOOD_CATEGORY).exists?
+      end
 
-        lab_items.first.lines << BillingLine.new(code: code, name: "血液採取", quantity: "1", kind: :procedure)
+      def micro_blood?(micro_items)
+        micro_items.any? { |i| i.lines.any? { |l| l.code == Master::MicroSpecimenType::BLOOD_CULTURE_CODE } }
       end
 
       # 外来化学療法加算と無菌製剤処理料。レジメン由来の注射(ヘッダの requisition が

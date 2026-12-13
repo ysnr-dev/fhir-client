@@ -26,7 +26,7 @@ module Integrations
 
         def coded_hub? = coded_hub != false && resolver.nil?
 
-        def resolver_for(skipped:, store:) = resolver&.new(skipped: skipped, store: store)
+        def resolver_for(skipped:, store:, **context) = resolver&.new(skipped: skipped, store: store, **context)
 
         def coding_system = "#{LOCAL}/CodeSystem/#{order_type}-order-item"
 
@@ -65,8 +65,9 @@ module Integrations
       ALL = [
         Definition.new(order_type: "lab", label: "検体検査", model_name: "Master::LabOrderItem",
                        code_column: :order_item_code, source: :order),
+        # 細菌検査は材料・結果でコードが変わるので、項目マスタの送り方から組む(Resolvers::Micro)。
         Definition.new(order_type: "micro", label: "細菌検査", model_name: "Master::MicroOrderItem",
-                       code_column: :item_code, source: :order),
+                       code_column: :item_code, source: :order, resolver: Resolvers::Micro),
         Definition.new(order_type: "physio", label: "生理検査", model_name: "Master::PhysioItem",
                        code_column: :item_code, source: :procedure),
         Definition.new(order_type: "endoscopy", label: "内視鏡", model_name: "Master::EndoscopyItem",

@@ -6,8 +6,8 @@ import { HelpTip } from "../components/HelpTip";
 import { Modal } from "../components/Modal";
 import { MasterBackLink } from "../components/MasterBackLink";
 
-// JANIS 材料(検査材料)コード表。標準コードは取込で洗い替えるのでこの画面では
-// 読むだけ。書けるのは施設追加分だけ。
+// JANIS 材料(検査材料)コード表。標準コードは取込で洗い替えるので、直せるのは
+// 培養のコード(取込で引き継ぐ)だけ。施設追加分はすべて書ける。
 export function MicroSpecimenTypePage() {
   const [nameInput, setNameInput] = useState("");
   const [name, setName] = useState("");
@@ -29,7 +29,7 @@ export function MicroSpecimenTypePage() {
       <div className="page__header">
         <h1>
           JANIS材料コード
-          <HelpTip text="細菌検査オーダーの検体種別の選択肢です。施設追加分は取込で消えません。" align="start" />
+          <HelpTip text="細菌検査オーダーの検体種別の選択肢です。施設追加分は取込で消えません。培養コードは医事会計へ送る細菌培養同定検査の材料別のコードで、標準コードでも直せます。" align="start" />
         </h1>
         <div className="page__header-actions">
           <button type="button" onClick={() => setEditing("new")}>
@@ -82,19 +82,17 @@ export function MicroSpecimenTypePage() {
             <th className="rad-code__compact">コード</th>
             <th>検査材料名</th>
             <th>系統</th>
+            <th className="rad-code__compact">培養コード</th>
             <th className="rad-code__compact">区分</th>
           </tr>
         </thead>
         <tbody>
           {list.data?.items.map((type) => (
-            <tr
-              key={type.id}
-              className={type.source === "local" ? "master-search__row" : undefined}
-              onClick={() => type.source === "local" && setEditing(type)}
-            >
+            <tr key={type.id} className="master-search__row" onClick={() => setEditing(type)}>
               <td className="rad-code__compact">{type.code}</td>
               <td>{type.name}</td>
               <td>{type.category}</td>
+              <td className="rad-code__compact">{type.culture_receipt_code}</td>
               <td className="rad-code__compact">
                 {type.source === "local" ? (
                   <span className="rad-code__badge">施設追加</span>
@@ -106,7 +104,7 @@ export function MicroSpecimenTypePage() {
           ))}
           {list.data && list.data.items.length === 0 && (
             <tr>
-              <td colSpan={4} className="master-search__empty">
+              <td colSpan={5} className="master-search__empty">
                 材料がありません。マスタ取込で JANIS 材料コード表を取り込んでください。
               </td>
             </tr>
@@ -148,13 +146,19 @@ function SpecimenTypeEditModal({ specimenType, onClose }: SpecimenTypeEditModalP
     code: specimenType?.code ?? "",
     name: specimenType?.name ?? "",
     category: specimenType?.category ?? "",
+    culture_receipt_code: specimenType?.culture_receipt_code ?? "",
   });
+  // 標準コードは培養のコードだけ直せる。
+  const official = specimenType?.source === "official";
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!draft.code || !draft.name) return;
 
-    const payload = { name: draft.name, category: draft.category || null };
+    const culture_receipt_code = draft.culture_receipt_code || null;
+    const payload = official
+      ? { culture_receipt_code }
+      : { name: draft.name, category: draft.category || null, culture_receipt_code };
     if (specimenType === null) {
       await mutations.create.mutateAsync({ ...payload, code: draft.code });
     } else {
@@ -173,7 +177,9 @@ function SpecimenTypeEditModal({ specimenType, onClose }: SpecimenTypeEditModalP
 
   return (
     <Modal
-      title={specimenType === null ? "施設追加コードを追加" : "施設追加コードを編集"}
+      title={
+        specimenType === null ? "施設追加コードを追加" : official ? "標準コードを編集" : "施設追加コードを編集"
+      }
       onClose={onClose}
     >
       <form onSubmit={handleSubmit}>
@@ -195,6 +201,7 @@ function SpecimenTypeEditModal({ specimenType, onClose }: SpecimenTypeEditModalP
               type="text"
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              disabled={official}
               required
             />
           </label>
@@ -204,7 +211,17 @@ function SpecimenTypeEditModal({ specimenType, onClose }: SpecimenTypeEditModalP
               type="text"
               value={draft.category}
               onChange={(e) => setDraft({ ...draft, category: e.target.value })}
+              disabled={official}
               placeholder="その他"
+            />
+          </label>
+          <label>
+            培養コード
+            <input
+              type="text"
+              value={draft.culture_receipt_code}
+              onChange={(e) => setDraft({ ...draft, culture_receipt_code: e.target.value })}
+              pattern="\d{9}"
             />
           </label>
         </div>
@@ -217,7 +234,7 @@ function SpecimenTypeEditModal({ specimenType, onClose }: SpecimenTypeEditModalP
           <button type="submit" disabled={mutations.create.isPending || mutations.update.isPending}>
             保存
           </button>
-          {specimenType !== null && (
+          {specimenType !== null && !official && (
             <button type="button" onClick={handleDelete} disabled={mutations.remove.isPending}>
               削除
             </button>

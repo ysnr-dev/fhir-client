@@ -306,45 +306,211 @@ RSpec.describe Integrations::ReceiptComputer::BillingClaimBuilder do
 
     describe "細菌検査(ヘッダ ← 検体グループ明細 ← 検査項目明細の 3 層)" do
       let(:micro_system) { "http://fhir-client.local/CodeSystem/micro-order-item" }
+      let(:specimen_system) { "http://fhir-client.local/CodeSystem/janis-specimen-type" }
+      let(:result_item_system) { "http://fhir-client.local/CodeSystem/micro-result-item" }
+      let(:organism_system) { "http://fhir-client.local/CodeSystem/janis-organism" }
 
-      def specimen_group(id: "group-1", parent: "order-1")
+      def specimen_group(id: "group-1", parent: "order-1", type: "101", name: "喀出痰", collected: true)
+        collection = collected ? { "collectedDateTime" => "#{date}T09:30:00+09:00" } : {}
         {
           "resourceType" => "ServiceRequest", "id" => id, "status" => "active",
-          "code" => { "text" => "静脈血" },
+          "code" => { "text" => name },
+          "contained" => [{ "resourceType" => "Specimen", "id" => "specimen",
+                            "type" => { "coding" => [{ "system" => specimen_system, "code" => type }], "text" => name },
+                            "collection" => collection }],
+          "specimen" => [{ "reference" => "#specimen" }],
           "basedOn" => [{ "reference" => "ServiceRequest/#{parent}" }]
         }
       end
 
-      before do
-        Master::MicroOrderItem.create!(item_code: "2", name: "培養・同定", receipt_code: "160060310")
-        Master::MicroOrderItem.create!(item_code: "3", name: "薬剤感受性", receipt_code: "160060710")
-        store.add(order_header(order_type: "micro", id: "order-1"), specimen_group)
+      def micro_items(*codes, group: "group-1")
+        names = Master::MicroOrderItem.where(item_code: codes).pluck(:item_code, :name).to_h
+        codes.map do |code|
+          order_detail(item_code: code, system: micro_system, name: names[code], id: "#{group}-item-#{code}", parent: group)
+        end
       end
 
-      it "reads the 検査項目 under the 検体グループ" do
-        store.add(order_detail(item_code: "2", system: micro_system, name: "培養・同定", id: "item-2", parent: "group-1"),
-                  order_detail(item_code: "3", system: micro_system, name: "薬剤感受性", id: "item-3", parent: "group-1"))
+      def report(status: "final", order: "order-1", isolates: {})
+        observations = isolates.flat_map do |isolate_id, (organism, tested)|
+          isolate = { "resourceType" => "Observation", "id" => isolate_id,
+                      "code" => { "coding" => [{ "system" => result_item_system, "code" => "isolate" }] },
+                      "valueCodeableConcept" => { "coding" => [{ "system" => organism_system, "code" => organism }] } }
+          drugs = tested ? [{ "resourceType" => "Observation", "id" => "#{isolate_id}-abpc",
+                              "derivedFrom" => [{ "reference" => "Observation/#{isolate_id}" }] }] : []
+          [isolate, *drugs]
+        end
+        store.add(observations)
+        store.add("resourceType" => "DiagnosticReport", "id" => "rep-#{order}", "status" => status,
+                  "basedOn" => [{ "reference" => "ServiceRequest/#{order}" }],
+                  "result" => observations.map { |o| { "reference" => "Observation/#{o['id']}" } })
+      end
+
+      def codes_of(item) = item.lines.map(&:code)
+
+      before do
+        rows = [%w[1 塗抹・鏡検 smear 160057710], %w[2 培養・同定 culture], %w[3 薬剤感受性 susceptibility],
+                %w[4 嫌気性菌培養 anaerobic], %w[5 真菌培養 fungal], %w[6 抗酸菌塗抹 afb-smear 160057510],
+                %w[7 抗酸菌培養 afb-culture 160059210], %w[8 血液培養（好気ボトル） culture],
+                %w[9 血液培養（嫌気ボトル） anaerobic]]
+        rows.each do |code, name, method, receipt|
+          Master::MicroOrderItem.create!(item_code: code, name: name, billing_method: method, receipt_code: receipt)
+        end
+        Master::MicroSpecimenType.create!(code: "101", name: "喀出痰", category: "口腔・気道・呼吸器",
+                                          culture_receipt_code: "160144510")
+        Master::MicroSpecimenType.create!(code: "401", name: "静脈血", category: "血液・穿刺液",
+                                          culture_receipt_code: "160058610")
+        store.add(order_header(order_type: "micro", id: "order-1"))
+      end
+
+      it "sends one 細菌培養同定検査 per 検体 with the code of its 材料" do
+        store.add(specimen_group, micro_items("1", "2"))
 
         built = build
 
         expect(built.items.length).to eq(1)
         expect(built.items.first.category).to eq(:micro)
-        expect(built.items.first.lines.map(&:code)).to eq(%w[160060310 160060710])
+        expect(codes_of(built.items.first)).to eq(%w[160057710 160144510])
         expect(built.skipped).to be_empty
+        # 細菌検査は「検査」の 600
+        expect(orca_classes.first["Medical_Class"]).to eq("600")
       end
 
-      it "reports the 検査項目, not the 検体, when the 項目マスタ has no レセ電算コード" do
-        Master::MicroOrderItem.create!(item_code: "1", name: "塗抹・鏡検", receipt_code: nil)
-        store.add(order_detail(item_code: "1", system: micro_system, name: "塗抹・鏡検", id: "item-1", parent: "group-1"))
+      it "adds 嫌気性培養加算 and 真菌培養加算 to the 一般培養 instead of a second 培養" do
+        store.add(specimen_group, micro_items("2", "4", "5"))
 
-        expect(build.skipped.map(&:name)).to eq(["塗抹・鏡検"])
+        expect(codes_of(build.items.first)).to eq(%w[160144510 160058970 160244770])
       end
 
-      it "asks the 上流 for the 検査項目 two levels below the header" do
+      it "sends only the 所定点数 when 嫌気性培養 is ordered without the 一般培養" do
+        store.add(specimen_group, micro_items("4"))
+
+        expect(codes_of(build.items.first)).to eq(%w[160144510])
+      end
+
+      it "bundles the 好気・嫌気 bottles of a 血液培養 into one 培養 with 嫌気性培養加算 and 採血" do
+        receipt_codes!("lab" => { "blood_draw" => "160095710" })
+        store.add(specimen_group(type: "401", name: "静脈血"), micro_items("8", "9"))
+
+        expect(codes_of(build.items.first)).to eq(%w[160058610 160058970 160095710])
+      end
+
+      it "sends each 血液培養 order (2 セット) as its own 培養, merged into one 剤 × 2" do
+        store.add(order_header(order_type: "micro", id: "order-2"),
+                  specimen_group(type: "401", name: "静脈血"), micro_items("8", "9"),
+                  specimen_group(id: "group-2", parent: "order-2", type: "401", name: "静脈血"),
+                  micro_items("8", "9", group: "group-2"))
+
+        items = build.items
+
+        expect(items.length).to eq(1)
+        expect(items.first.count).to eq("2")
+      end
+
+      it "sends one 細菌顕微鏡検査 per 検体 even when 2 stains are ordered, with 集菌塗抹法加算 if set" do
+        receipt_codes!("micro" => { "concentration_smear_addition" => "160185570" })
+        store.add(specimen_group, micro_items("1", "6", "7"))
+
+        expect(codes_of(build.items.first)).to eq(%w[160057510 160185570 160059210])
+      end
+
+      it "does not send a 検体 that is not collected yet" do
+        store.add(specimen_group(collected: false), micro_items("2"))
+
+        built = build
+
+        expect(built.items).to be_empty
+        expect(built.skipped.first.reason).to eq("検体が未採取です")
+      end
+
+      it "treats a 検体 with a result as collected" do
+        store.add(specimen_group(collected: false), micro_items("2"))
+        report(status: "preliminary")
+
+        expect(codes_of(build.items.first)).to eq(%w[160144510])
+      end
+
+      it "treats a 検体 the 検査室 has received as collected" do
+        store.add(specimen_group(collected: false), micro_items("2"),
+                  task(order: "order-1", status: "accepted", code: "micro-exam"))
+
+        expect(codes_of(build.items.first)).to eq(%w[160144510])
+      end
+
+      it "does not send an order the 検査室 cancelled" do
+        store.add(specimen_group, micro_items("2"), task(order: "order-1", status: "cancelled", code: "micro-exam"))
+
+        built = build
+
+        expect(built.items).to be_empty
+        expect(built.skipped.first.reason).to eq("検査室で中止されています")
+      end
+
+      it "reports 項目 without a 送り方 and drops 送らない items silently" do
+        Master::MicroOrderItem.create!(item_code: "10", name: "施設項目")
+        Master::MicroOrderItem.create!(item_code: "11", name: "記録だけ", billing_method: "none")
+        store.add(specimen_group, micro_items("2", "10", "11"))
+
+        built = build
+
+        expect(codes_of(built.items.first)).to eq(%w[160144510])
+        expect(built.skipped.map(&:name)).to eq(["施設項目"])
+        expect(built.skipped.first.reason).to include("送り方")
+      end
+
+      it "reports the 培養 when the 検体種別 has no 培養のコード" do
+        Master::MicroSpecimenType.create!(code: "999", name: "その他の材料", category: "その他")
+        store.add(specimen_group(type: "999", name: "その他の材料"), micro_items("2"))
+
+        built = build
+
+        expect(built.items).to be_empty
+        expect(built.skipped.first.reason).to include("その他の材料")
+      end
+
+      describe "薬剤感受性" do
+        it "waits for the 最終報告" do
+          store.add(specimen_group, micro_items("2", "3"))
+          report(status: "preliminary", isolates: { "iso-1" => ["1301", true] })
+
+          built = build
+
+          expect(codes_of(built.items.first)).to eq(%w[160144510])
+          expect(built.skipped.map(&:reason)).to eq(["最終報告前のため送りません"])
+        end
+
+        it "counts the 菌種 that have 感受性 results" do
+          store.add(specimen_group, micro_items("2", "3"))
+          report(isolates: { "iso-1" => ["1301", true], "iso-2" => ["2101", true], "iso-3" => ["3001", false] })
+
+          expect(codes_of(build.items.first)).to eq(%w[160144510 160146310])
+        end
+
+        it "counts the same 菌種 once and caps at 3 菌種以上" do
+          store.add(specimen_group, micro_items("2", "3"))
+          report(isolates: { "a" => ["1301", true], "b" => ["1301", true], "c" => ["2101", true],
+                             "d" => ["3001", true], "e" => ["4001", true] })
+
+          expect(codes_of(build.items.first).last).to eq("160146410")
+        end
+
+        it "does not send it when no 分離菌 was tested" do
+          store.add(specimen_group, micro_items("2", "3"))
+          report(isolates: { "iso-1" => ["1301", false] })
+
+          built = build
+
+          expect(codes_of(built.items.first)).to eq(%w[160144510])
+          expect(built.skipped.first.reason).to include("分離菌")
+        end
+      end
+
+      it "asks the 上流 for the 検査項目 two levels below the header and the 結果" do
         build
 
         search = store.searches.find { |type, _| type == "ServiceRequest" }.last
         expect(Array(search["_revinclude:iterate"])).to include("ServiceRequest:based-on")
+        expect(Array(search["_revinclude"])).to include("DiagnosticReport:based-on")
+        expect(search["_include:iterate"]).to eq("DiagnosticReport:result")
       end
     end
 

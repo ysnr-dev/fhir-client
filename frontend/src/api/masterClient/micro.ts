@@ -31,6 +31,8 @@ export interface MicroSpecimenType {
   category: string | null;
   source: "official" | "local";
   display_order: number | null;
+  /** 細菌培養同定検査の材料別のレセプト電算コード。標準コードでも施設で直せる。 */
+  culture_receipt_code: string | null;
 }
 
 export interface MicroSpecimenTypePayload {
@@ -38,6 +40,7 @@ export interface MicroSpecimenTypePayload {
   name?: string;
   category?: string | null;
   display_order?: number | null;
+  culture_receipt_code?: string | null;
 }
 
 // 検査項目(塗抹・鏡検 / 培養・同定 など)。施設マスタ。
@@ -53,7 +56,34 @@ export interface MicroOrderItem {
   note: string | null;
   /** 検体と別の容器で出す(血液培養のボトル)。ラベルは 1 項目 = 容器 1 つで刷る。 */
   separate_container: boolean;
+  /** 医事会計への送り方。null は未設定(送れない項目として報告する)。 */
+  billing_method: MicroBillingMethod | null;
 }
+
+export type MicroBillingMethod =
+  | "smear"
+  | "afb-smear"
+  | "culture"
+  | "anaerobic"
+  | "fungal"
+  | "susceptibility"
+  | "afb-culture"
+  | "none";
+
+/** 送り方の表示名。並びは選択肢の順。 */
+export const MICRO_BILLING_METHOD_LABELS: Record<MicroBillingMethod, string> = {
+  smear: "塗抹",
+  "afb-smear": "抗酸菌塗抹",
+  culture: "培養",
+  anaerobic: "嫌気性培養",
+  fungal: "真菌培養",
+  susceptibility: "薬剤感受性",
+  "afb-culture": "抗酸菌培養",
+  none: "送らない",
+};
+
+/** 項目のレセプト電算コードで送る送り方(培養は検体種別、感受性は結果と施設設定から引く)。 */
+export const MICRO_FIXED_CODE_METHODS: readonly MicroBillingMethod[] = ["smear", "afb-smear", "afb-culture"];
 
 export interface MicroOrderItemPayload {
   item_code?: string;
@@ -65,6 +95,7 @@ export interface MicroOrderItemPayload {
   receipt_code?: string | null;
   note?: string | null;
   separate_container?: boolean;
+  billing_method?: MicroBillingMethod | null;
 }
 
 // 採取部位。laterality_applicable が true の部位だけ左右を入力できる。

@@ -44,11 +44,19 @@ RSpec.describe "Master::MicroSpecimenTypes", type: :request do
       expect(Master::MicroSpecimenType.find_by(code: "902").source).to eq("local")
     end
 
-    it "標準コードは編集も削除もできない" do
-      patch "/master/micro_specimen_types/#{official_type.id}", params: { name: "書き換え" }, as: :json
-      expect(response).to have_http_status(:unprocessable_content)
+    it "標準コードは培養のコードだけ直せて、削除はできない" do
+      patch "/master/micro_specimen_types/#{official_type.id}",
+            params: { name: "書き換え", culture_receipt_code: "160144410" }, as: :json
+      expect(response).to have_http_status(:ok)
+      expect(official_type.reload).to have_attributes(name: "喀出痰", culture_receipt_code: "160144410")
 
       delete "/master/micro_specimen_types/#{official_type.id}"
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    it "培養のコードは 9 桁の数字に限る" do
+      patch "/master/micro_specimen_types/#{official_type.id}", params: { culture_receipt_code: "D018" }, as: :json
+
       expect(response).to have_http_status(:unprocessable_content)
     end
 

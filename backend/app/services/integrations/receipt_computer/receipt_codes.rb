@@ -31,6 +31,12 @@ module Integrations
       # 血液採取(B-V)。検体検査に血液の検体があるとき 1 日 1 回。
       def blood_draw = fetch("lab", "blood_draw")
 
+      # 細菌検査。嫌気性培養加算・真菌培養加算、薬剤感受性(菌種の数 1 / 2 / 3 以上)、集菌塗抹法加算。
+      def micro_anaerobic_addition = fetch("micro", "anaerobic_addition")
+      def micro_fungal_addition = fetch("micro", "fungal_addition")
+      def micro_susceptibility(species) = fetch("micro", "susceptibility_#{species.clamp(1, 3)}")
+      def micro_concentration_smear_addition = fetch("micro", "concentration_smear_addition")
+
       # 保存血液輸血の手技。first は最初の 200mL(1 回目)、subsequent は 200mL ごと(2 回目以降)。
       def transfusion_first = fetch("transfusion", "first")
       def transfusion_subsequent = fetch("transfusion", "subsequent")

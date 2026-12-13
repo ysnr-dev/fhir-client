@@ -329,6 +329,16 @@ class FacilitySettings < ApplicationRecord
     "radiotherapy" => { "site_comment" => "" },
     "nutrition_guidance" => { "initial" => "", "follow-up" => "", "group" => "" },
     "lab" => { "blood_draw" => "" },
+    # 細菌検査。細菌培養同定検査の加算(嫌気性培養・真菌培養)、細菌薬剤感受性検査の菌種の数
+    # (1 / 2 / 3 以上)、抗酸菌塗抹に足す集菌塗抹法加算(行う施設だけ設定する)。
+    "micro" => {
+      "anaerobic_addition" => "160058970",
+      "fungal_addition" => "160244770",
+      "susceptibility_1" => "160146210",
+      "susceptibility_2" => "160146310",
+      "susceptibility_3" => "160146410",
+      "concentration_smear_addition" => ""
+    },
     # 保存血液輸血の手技(K920)。1 回目は最初の 200mL、2 回目以降は 200mL ごと。
     "transfusion" => { "first" => "", "subsequent" => "" },
     "dialysis" => DIALYSIS_RECEIPT_CODES,
@@ -345,6 +355,7 @@ class FacilitySettings < ApplicationRecord
       "radiotherapy" => { fields: DEFAULT_RECEIPT_CODES["radiotherapy"].keys.index_with(RECEIPT_CODE) },
       "nutrition_guidance" => { fields: DEFAULT_RECEIPT_CODES["nutrition_guidance"].keys.index_with(RECEIPT_CODE) },
       "lab" => { fields: DEFAULT_RECEIPT_CODES["lab"].keys.index_with(RECEIPT_CODE) },
+      "micro" => { fields: DEFAULT_RECEIPT_CODES["micro"].keys.index_with(RECEIPT_CODE) },
       "transfusion" => { fields: DEFAULT_RECEIPT_CODES["transfusion"].keys.index_with(RECEIPT_CODE) },
       "dialysis" => { fields: DIALYSIS_RECEIPT_CODES.transform_values { |row| { fields: row.keys.index_with(RECEIPT_CODE) } } },
       "injection" => { fields: DEFAULT_RECEIPT_CODES["injection"].keys.index_with(RECEIPT_CODE) }

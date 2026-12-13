@@ -103,6 +103,7 @@ import {
   DIALYSIS_DURATION_LABELS,
   DIALYSIS_MAINTENANCE_KEYS,
   INJECTION_LABELS,
+  MICRO_LABELS,
   NUTRITION_LABELS,
   PATHOLOGY_LABELS,
   REHAB_CATEGORY_KEYS,
@@ -2278,6 +2279,18 @@ export function FacilitySettingsPage() {
               </label>
               <CommentCandidates id="radiotherapy-site-comments" procedureCodes={managementCodes} />
 
+              <h3 className="facility-settings__subheading">細菌検査</h3>
+              {(Object.keys(MICRO_LABELS) as (keyof ReceiptCodeSettings["micro"])[]).map((key) => (
+                <label key={key}>
+                  {MICRO_LABELS[key]}
+                  {receiptCodeInput(
+                    receiptCodes.micro[key],
+                    (next) => updateReceiptCode("micro", key, next),
+                    `${MICRO_LABELS[key]} のレセプト電算コード`,
+                  )}
+                </label>
+              ))}
+
               <h3 className="facility-settings__subheading">輸血の手技</h3>
               {(Object.keys(TRANSFUSION_LABELS) as (keyof ReceiptCodeSettings["transfusion"])[]).map(
                 (key) => (
@@ -2334,7 +2347,7 @@ export function FacilitySettingsPage() {
 
               <h3 className="facility-settings__subheading">送信時に足す加算</h3>
               <label>
-                血液採取(検体検査に血液の検体があるとき)
+                血液採取(検体検査・細菌検査に血液の検体があるとき)
                 {receiptCodeInput(
                   receiptCodes.lab.blood_draw,
                   (next) => updateReceiptCode("lab", "blood_draw", next),

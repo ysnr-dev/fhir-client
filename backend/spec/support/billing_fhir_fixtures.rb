@@ -14,7 +14,8 @@ module BillingFhirFixtures
     # _include の参照先の種別。
     INCLUDE_TARGETS = {
       "Procedure:based-on" => "ServiceRequest",
-      "MedicationAdministration:request" => "MedicationRequest"
+      "MedicationAdministration:request" => "MedicationRequest",
+      "DiagnosticReport:result" => "Observation"
     }.freeze
 
     attr_reader :resources, :searches
