@@ -30,6 +30,8 @@ JSON REST**（snake_case、`OperationOutcome` は使わず `{error: ...}` / `{er
 - `available_on`（YYYY-MM-DD）を渡すと、その日にもう使えない薬（廃止年月日・経過措置年月日がその日より前）を外す。
   処方・注射オーダーの検索モーダルが投与開始日（未入力なら今日）を渡す。一般名検索では、使える銘柄が残る一般名だけを返す。
   過去の薬も探す用途（アレルギー・持参薬・抽出条件・マスタメンテなど）は渡さない
+- 選定療養の行（選定療養区分 `selective_treatment_category` が 2。名称の末尾が「（選）」）は検索に出さない。
+  `medicine_code` を指定した照会では返す
 
 ```bash
 curl -G "http://localhost:3001/master/medicines" --data-urlencode "yakko_name=消化性潰瘍"

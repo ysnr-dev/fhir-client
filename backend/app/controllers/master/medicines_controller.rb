@@ -19,11 +19,12 @@ module Master
 
       # 同じコードの世代から、基準日(投与開始日 available_on、省略は今日)のものを 1 行ずつ返す。
       # medicine_code はカンマ区切りで複数指定できる(保存済みのオーダーの薬をまとめて引き直すとき)。
-      # その日に有効な世代が無いコードも最も近い世代で返す。検索は、その日に有効な薬だけを出す。
+      # その日に有効な世代が無いコードも最も近い世代で返す。検索は、その日に有効な薬だけを出し、
+      # 選定療養の行(名称の末尾が「（選）」)は出さない。
       scope = if params[:medicine_code].present?
                 medicines_with_type(Master::Medicine.resolved_on(on_date, codes: params[:medicine_code].split(",")))
               else
-                medicines_with_type(Master::Medicine.on(on_date))
+                medicines_with_type(Master::Medicine.on(on_date).where(NOT_SELECTIVE_TREATMENT_SQL))
               end
       scope = scope.where(yakka_code: params[:yakka_code]) if params[:yakka_code].present?
       # 剤形区分(1:内用薬、4:注射薬、6:外用薬、8:歯科用薬剤)。注射オーダーの医薬品検索で使う。
@@ -123,6 +124,10 @@ module Master
                           "WHERE m.generic_name_code = master_medicines.generic_name_code " \
                           "AND a.settings->>'adopted' = 'true' " \
                           "AND COALESCE(a.settings->>'discontinued_on', '9999-12-31') > :day)".freeze
+
+    # 選定療養区分 2 は、長期収載品を患者の希望で使うときの請求用の行(元の薬と同じ薬を、名称の末尾に
+    # 「（選）」を付けた別コードで持つ)。オーダーでは元の薬を選ぶ。
+    NOT_SELECTIVE_TREATMENT_SQL = "master_medicines.selective_treatment_category IS DISTINCT FROM '2'".freeze
 
     # available_on(YYYY-MM-DD。オーダーの投与開始日)にもう使えない薬を外す。廃止年月日・経過措置年月日は
     # その薬を使える最後の日(YYYYMMDD)で、8 桁でない値("0"・空)は期限なしを表す。

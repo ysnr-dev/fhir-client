@@ -65,6 +65,17 @@ RSpec.describe "Master::Medicines", type: :request do
       expect(JSON.parse(response.body)["items"]).to be_empty
     end
 
+    it "検索は選定療養の行(（選）)を出さず、医薬品コードの指定では返す" do
+      Master::Medicine.find_by!(medicine_code: "610000002").update!(selective_treatment_category: "1")
+      Master::Medicine.create!(medicine_code: "670000002", name: "ＰＬ配合顆粒（選）", selective_treatment_category: "2")
+
+      get "/master/medicines", params: { name: "ＰＬ配合" }
+      expect(JSON.parse(response.body)["items"].map { |i| i["medicine_code"] }).to eq(["610000002"])
+
+      get "/master/medicines", params: { medicine_code: "670000002" }
+      expect(JSON.parse(response.body)["items"].map { |i| i["medicine_code"] }).to eq(["670000002"])
+    end
+
     it "医薬品コードはカンマ区切りで複数指定できる" do
       get "/master/medicines", params: { medicine_code: "610000001,610000003" }
 
