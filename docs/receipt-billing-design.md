@@ -302,6 +302,8 @@ API と画面:
 入院料は入院基本料の算定単位が日でオーダーと結び付かないので、入退院登録(`hsptinfmodv2`)側の
 自動算定に委ねる。項目表は実機のレコード定義(`weborca-dev` の `scripts/dump-record-defs.sh`)にある。
 
+入院・移動・退院そのものを送る設計は `docs/receipt-admission-design.md`。入院中の診療行為はその後に載せる。
+
 ## 7. 検証
 
 ```
