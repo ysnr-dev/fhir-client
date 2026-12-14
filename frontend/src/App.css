@@ -2834,6 +2834,14 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   min-width: 140px;
 }
 
+/* 候補の切り替えと銘柄 / 一般名の切り替えを 1 行に並べる。 */
+.master-search__mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 32px;
+}
+
 /* 銘柄 / 一般名の切り替え(院外処方の一般名処方)。 */
 .master-search__mode {
   display: flex;

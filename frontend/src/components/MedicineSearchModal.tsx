@@ -196,9 +196,43 @@ export function MedicineSearchModal({
     ...(promisedPick ? [{ mode: "promised" as const, label: "約束処方" }] : []),
   ];
 
+  // 銘柄 / 一般名の切り替えは、医薬品マスタを検索する候補(全件検索・採用薬)のときだけ出す。
+  const searchesMaster =
+    !(datasetPick && mode === "dataset") &&
+    !(formularyPick && mode === "formulary") &&
+    !(promisedPick && mode === "promised");
+  const showGenericSwitch = allowGeneric && searchesMaster;
+
   return (
     <Modal title={title} onClose={onClose} className="modal--wide">
-      {tabs.length > 1 && <DatasetPickModeTabs mode={mode} onChange={handleModeChange} tabs={tabs} />}
+      <div className="master-search__mode-row">
+        {tabs.length > 1 && <DatasetPickModeTabs mode={mode} onChange={handleModeChange} tabs={tabs} />}
+        {showGenericSwitch && (
+          <div className="master-search__mode">
+            <span className="master-search__mode-legend">処方名</span>
+            <div className="master-search__mode-options">
+              <label className="master-search__mode-option">
+                <input
+                  type="radio"
+                  name="medicine-search-mode"
+                  checked={!generic}
+                  onChange={() => handleGenericChange(false)}
+                />
+                銘柄
+              </label>
+              <label className="master-search__mode-option">
+                <input
+                  type="radio"
+                  name="medicine-search-mode"
+                  checked={generic}
+                  onChange={() => handleGenericChange(true)}
+                />
+                一般名
+              </label>
+            </div>
+          </div>
+        )}
+      </div>
       {datasetPick && mode === "dataset" ? (
         <DatasetPickTable {...datasetPick} />
       ) : formularyPick && mode === "formulary" ? (
@@ -217,31 +251,6 @@ export function MedicineSearchModal({
         </>
       ) : (
         <>
-          {allowGeneric && (
-            <div className="master-search__mode">
-              <span className="master-search__mode-legend">処方名</span>
-              <div className="master-search__mode-options">
-                <label className="master-search__mode-option">
-                  <input
-                    type="radio"
-                    name="medicine-search-mode"
-                    checked={!generic}
-                    onChange={() => handleGenericChange(false)}
-                  />
-                  銘柄
-                </label>
-                <label className="master-search__mode-option">
-                  <input
-                    type="radio"
-                    name="medicine-search-mode"
-                    checked={generic}
-                    onChange={() => handleGenericChange(true)}
-                  />
-                  一般名
-                </label>
-              </div>
-            </div>
-          )}
           <div className="master-search__form">
             <label>
               {generic ? "一般名" : "医薬品名"}
