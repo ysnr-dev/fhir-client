@@ -379,3 +379,62 @@ export function sendDiagnosisSync(body: {
 }): Promise<ReceiptResult> {
   return sendResult<ReceiptResult>(`${BASE}/diagnoses`, "POST", body);
 }
+
+/**
+ * 入院 1 件の医事会計との揃い具合。none = 対象外(入院予定など)、unregistered = 仮番号の患者、
+ * unsent = 医事会計に入院が無い、different = 居場所・担当医・退院のどれかが違う、
+ * coverage_pending = 仮の保険で登録されている、synced = 揃っている。
+ */
+export type AdmissionReceiptState =
+  | "none"
+  | "unregistered"
+  | "unsent"
+  | "different"
+  | "coverage_pending"
+  | "synced";
+
+/** 入院を揃えるために送る処理 1 つ(「入院登録 12/01 東3階 301」など)。 */
+export interface AdmissionSyncStep {
+  kind: string;
+  label: string;
+  date?: string;
+}
+
+interface AdmissionSyncPlan {
+  state: AdmissionReceiptState;
+  /** これから送る処理(古い順)。 */
+  steps: AdmissionSyncStep[];
+  /** 送れない・送らなかった理由。 */
+  problems: string[];
+  /** 医事会計の今の居場所がカルテのどの時点か決められない(「今の居場所だけ送る」を選べる)。 */
+  ambiguous: boolean;
+}
+
+export interface AdmissionSyncPreview extends AdmissionSyncPlan {
+  /** 入院登録の保険が 1 つに決まらない(選ばなければ仮で登録する)。 */
+  needs_coverage: boolean;
+  /** 入院日に有効な請求セット。入院登録を送るときだけ付く。 */
+  coverage_sets: { key: string; label: string }[];
+}
+
+/** 揃えた結果。steps は送り残した処理、sent は今回送った処理。 */
+export interface AdmissionSyncResult extends AdmissionSyncPlan {
+  outcome: "none" | "succeeded" | "failed";
+  /** 失敗した処理と理由。 */
+  message?: string;
+  sent: { kind: string; label: string; outcome: ReceiptOutcome; message: string | null }[];
+}
+
+export function fetchAdmissionSyncPreview(encounterId: string): Promise<AdmissionSyncPreview> {
+  const query = new URLSearchParams({ encounter_id: encounterId }).toString();
+  return receiptJson<AdmissionSyncPreview>(`${BASE}/admissions/preview?${query}`);
+}
+
+/** 入院 1 件を医事会計と揃える。mode: "current" は「今の居場所だけ送る」。 */
+export function syncAdmission(body: {
+  encounter_id: string;
+  coverage_set_key?: string;
+  mode?: "current";
+}): Promise<AdmissionSyncResult> {
+  return send<AdmissionSyncResult>(`${BASE}/admissions/sync`, "POST", body);
+}

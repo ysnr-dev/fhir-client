@@ -103,6 +103,10 @@ Rails.application.routes.draw do
       get "diagnoses/preview", to: "diagnoses#preview"
       post "diagnoses", to: "diagnoses#create"
 
+      get "admissions/states", to: "admissions#states"
+      get "admissions/preview", to: "admissions#preview"
+      post "admissions/sync", to: "admissions#sync_one"
+
       # 院内エージェント(fhir-client-agent)からの通知。ログインではなく発行済みトークンで認証する。
       post "events", to: "events#create"
     end

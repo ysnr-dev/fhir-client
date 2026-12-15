@@ -105,6 +105,38 @@ module Integrations
         def locked? = %i[opened settled].include?(state)
       end
 
+      # 病棟・病室。id はカルテの Location の id。
+      Place = Struct.new(:id, :name, keyword_init: true)
+
+      # 入院中のある時点の居場所。department_code はカルテの診療科コード。
+      Stay = Struct.new(:ward, :room, :department_code, :department_name, keyword_init: true)
+
+      # 移動(転科・転棟・転室)。date はその居場所に移った日。
+      Move = Struct.new(:date, :stay, keyword_init: true)
+
+      # カルテの入院 1 件の経過。status は :admitted / :discharged / :cancelled。
+      # initial は入院した時点の居場所、moves は古い順、physician_ids は今の主治医。
+      AdmissionRecord = Struct.new(
+        :encounter_id, :patient_fhir_id, :status, :admitted_on, :initial, :moves,
+        :physician_ids, :discharged_on, :discharge_reason,
+        keyword_init: true
+      )
+
+      # レセコンに渡す居場所。病棟・病室・診療科は連携先のコード。
+      AdmissionPlace = Struct.new(:ward_code, :room_code, :department_code, keyword_init: true)
+
+      # レセコンにある入院 1 件の今の姿。居場所は最後の移動の分。coverage_pending は保険が仮のまま。
+      # coverage_set_key はレセコンが持つ請求セットの不透明なキー(移動を送るときにそのまま返す)。
+      AdmissionSnapshot = Struct.new(
+        :patient_number, :admitted_on, :discharged_on, :place, :physician_codes,
+        :coverage_set_key, :coverage_pending,
+        keyword_init: true
+      )
+
+      # 入院を揃えるために送る処理 1 つ。kind は :register / :correct / :move / :cancel_move /
+      # :physicians / :discharge / :cancel_discharge / :cancel。
+      AdmissionStep = Struct.new(:kind, :date, :place, :label, keyword_init: true)
+
       # 連携 1 回の結果。outcome は :succeeded / :warning / :failed。registration_key は会計の登録が
       # できたときのレセコン側の識別子(BillingStatus#registration_key と同じもの)。
       Result = Struct.new(:outcome, :code, :message, :warnings, :skipped, :registration_key, keyword_init: true) do

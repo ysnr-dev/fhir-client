@@ -4664,6 +4664,12 @@ fieldset.rp-card {
   width: min(340px, calc(100vw - 32px));
 }
 
+/* 医事送信の結果は通知と重ならないよう右下に積む。 */
+.notification-toasts--bottom {
+  top: auto;
+  bottom: 16px;
+}
+
 .notification-toast {
   display: flex;
   flex-direction: column;
@@ -26989,6 +26995,46 @@ button.chemo-calendar__cell[draggable="true"] {
 .outpatient__billing--changed {
   border-color: var(--warning);
   color: var(--warning);
+}
+
+/* 医事送信(入院)に出す、医事会計と揃っていない入院の印。 */
+.inpatient__receipt {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--warning);
+  border-radius: 3px;
+  color: var(--warning);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.inpatient__receipt--unregistered {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+/* 医事送信(入院)の患者名と、送る処理の列。 */
+.receipt-send__patient {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.receipt-send__steps {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.receipt-send__steps li > span {
+  margin-left: 8px;
+  font-size: 12px;
+}
+
+.receipt-send__ok {
+  color: var(--success);
 }
 
 /* 剤の見出しに添える実施時刻。 */

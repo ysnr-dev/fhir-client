@@ -118,6 +118,7 @@ import { SupervisorGroupPage } from "./pages/SupervisorGroupPage";
 import { CareTeamPage } from "./pages/CareTeamPage";
 import { OrderSetPage } from "./pages/OrderSetPage";
 import { FavoriteConditionPage } from "./pages/FavoriteConditionPage";
+import { AdmissionSyncToasts } from "./components/AdmissionSyncToasts";
 import { NotificationBell } from "./components/NotificationBell";
 import { NursingWorklistPage } from "./pages/NursingWorklistPage";
 import { PathoOrganPage } from "./pages/PathoOrganPage";
@@ -323,6 +324,7 @@ function App() {
             依頼科・依頼医師の選択はどの画面でも切り替えられるようにする。 */}
         <OrderContextPicker />
         <NotificationBell />
+        <AdmissionSyncToasts />
         <CurrentUserBadge />
         <WakeButton />
       </header>

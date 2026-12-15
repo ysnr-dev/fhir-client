@@ -8,7 +8,7 @@ RSpec.describe Integrations::ExternalSystems do
       expect(definition.section?(:connection)).to be(true)
       expect(definition.system_types).to eq(%w[orca])
       expect(definition.adapter_class("orca")).to eq(Integrations::Orca::Adapter)
-      expect(definition.code_kinds("orca").map { |kind| kind[:key] }).to eq(%w[department physician])
+      expect(definition.code_kinds("orca").map { |kind| kind[:key] }).to eq(%w[department physician ward room discharge_reason])
       expect(definition.option_fields("orca").map { |field| field[:key] }).to eq(%w[api_prefix])
     end
 

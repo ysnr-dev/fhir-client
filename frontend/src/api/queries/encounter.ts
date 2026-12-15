@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { syncAdmissionsToReceipt } from "../admissionReceiptSync";
 import { locationDisplayName } from "../../fhir/locationHelpers";
 import { partOfId, PHYSICAL_TYPE_SYSTEM, ROOM_PHYSICAL_TYPE, roomClassCode, WARD_PHYSICAL_TYPE, WARD_TYPE_CODE } from "../../fhir/wardHelpers";
 import {
@@ -252,8 +253,14 @@ export function useCommitBedMoves() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (bundle: fhir4.Bundle) => postBundle(bundle),
-    onSuccess: () => {
+    onSuccess: (_data, bundle) => {
       queryClient.invalidateQueries({ queryKey: ["Encounter"] });
+      void syncAdmissionsToReceipt(
+        queryClient,
+        (bundle.entry ?? []).flatMap((entry) =>
+          entry.resource?.resourceType === "Encounter" ? [entry.resource] : [],
+        ),
+      );
     },
   });
 }
@@ -263,8 +270,9 @@ export function useAdmitPatient() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (encounter: fhir4.Encounter) => createResource(encounter),
-    onSuccess: () => {
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["Encounter"] });
+      void syncAdmissionsToReceipt(queryClient, [result.data]);
     },
   });
 }
@@ -342,8 +350,9 @@ export function useDischargePatient() {
         ]),
       );
     },
-    onSuccess: () => {
+    onSuccess: (_data, { encounter }) => {
       queryClient.invalidateQueries({ queryKey: ["Encounter"] });
+      void syncAdmissionsToReceipt(queryClient, [encounter]);
       // 食事・リハビリの終了もこの transaction で書いているので読み直させる。
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest"] });
       // 退院時サマリーの督促(通知 Task)と持参薬の鑑別依頼。
@@ -368,9 +377,10 @@ export function useCancelAdmission() {
           encounter.id ? await dpcRecodingDueCancelEntries(encounter.id) : [],
         ),
       ),
-    onSuccess: () => {
+    onSuccess: (_data, encounter) => {
       queryClient.invalidateQueries({ queryKey: ["Encounter"] });
       queryClient.invalidateQueries({ queryKey: NOTIFICATION_TASK_KEY });
+      void syncAdmissionsToReceipt(queryClient, [encounter]);
     },
   });
 }
@@ -388,9 +398,10 @@ export function useCancelTransfer() {
         ),
       );
     },
-    onSuccess: () => {
+    onSuccess: (_data, encounter) => {
       queryClient.invalidateQueries({ queryKey: ["Encounter"] });
       queryClient.invalidateQueries({ queryKey: NOTIFICATION_TASK_KEY });
+      void syncAdmissionsToReceipt(queryClient, [encounter]);
     },
   });
 }
@@ -414,6 +425,7 @@ export function useUpdateEncounter() {
         : postBundle(buildEncounterUpdateBundle(input.encounter, input.extraEntries)),
     onSuccess: (_data, input) => {
       queryClient.invalidateQueries({ queryKey: ["Encounter"] });
+      void syncAdmissionsToReceipt(queryClient, ["resourceType" in input ? input : input.encounter]);
       if (!("resourceType" in input) && input.extraEntries.length > 0) {
         queryClient.invalidateQueries({ queryKey: ["ServiceRequest"] });
         if (input.extraEntries.some((entry) => entry.resource?.resourceType === "Task")) {

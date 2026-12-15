@@ -7,6 +7,8 @@
 - **［決定］** = 本設計で決めたこと
 - **［未確認］** = 実機で確かめてから固めること(§9)
 
+段階 1 は実装済み。段階 2(外泊・食事)は未着手。
+
 ---
 
 ## 1. 範囲
@@ -28,35 +30,43 @@
 
 ## 2. 日レセの入院の持ち方
 
-［事実］仕様書とレコード定義から。
+［事実］仕様書とレコード定義、検証環境(WebORCA オンプレ receipt 20261207-1)で確かめた内容から。
 
 - 入院 1 件の鍵は **患者番号 + 入院日**。`hsptinfmodv2` のどの処理も `Patient_ID` と `Admission_Date` で入院を指す。外から付けられる ID は無い。
 - `hsptinfmodv2` の処理は `Request_Number` で分かれる。
 
 | 番号 | 処理 | 要るもの |
 |---|---|---|
-| `01` | 入院登録 | 病棟番号・病室番号・診療科・保険組合せ(必須)、ドクターコード(3 件まで) |
+| `01` | 入院登録 | 病棟番号・病室番号・診療科・保険組合せ(必須)、ドクターコード(3 件まで。配列で送る)。入院中の患者に送ると `0028` |
 | `05` / `06` | 入院取消(診療会計の入力を残す / 一緒に取り消す) | 入院日 |
-| `12` | 入院登録の訂正 | 入院日以外を直す。**転科転棟転室を行っていない間だけ**。入院会計を入院日から 2 か月ぶん作り直す |
+| `12` | 入院登録の訂正 | 入院日以外を直す。**転科転棟転室を行っていない間だけ**(異動があると `0204`)。保険は送らなくてよい。入院会計を入院日から 2 か月ぶん作り直す |
 | `03` | 入院登録変更 | 担当医(送らなければ未設定で登録される)、定期請求区分など |
-| `08` | 転科転棟転室 | 異動日・病棟番号・病室番号・診療科(必須)、保険組合せ。前回の異動日より前はエラー(`Force_Update=True` で通すと、異動日より後の履歴が消える) |
-| `09` | 異動取消 | 入院日。応答は取消後の最新の異動歴 |
-| `02` | 退院登録 | 退院日、退院事由(システム管理 5013 のコード)。暦月で 2 か月を超える退院請求はエラー(`Force_Update`) |
-| `07` | 退院取消 | 入院日 |
+| `08` | 転科転棟転室 | 異動日・病棟番号・病室番号・診療科・保険組合せ(必須。無いと `0005`)。**担当医は送らなければ未設定になる**。前回の異動日より前は `0098`(`Force_Update=True` で通すと、異動日より後の履歴が消える)。入院日と同じ日も通る。同じ日に 2 回送ると上書きではなく履歴が 2 件になる。退院済みの入院には `0052`。**異動日の月の入院会計が無いと「異動日を含む診療年月の入院会計が存在しません」**(入院会計は入院月から先の数か月ぶんしか作られず、その先は定期請求で作られる) |
+| `09` | 異動取消 | 入院日。最後の異動を 1 件ずつ取り消す。異動が無いと `0142` |
+| `02` | 退院登録 | 退院日、退院事由(システム管理 5013 のコード。無しでも通る)。暦月で 2 か月を超える退院請求は `0198`(`Force_Update`) |
+| `07` | 退院取消 | 入院日。入院中の入院に送ると `0143` |
 
-- 保険組合せは入院登録に必須。決まっていなければ `Insurance_Combination_Number_Temporary_Set=1` で仮の番号(999)を付けて登録できる。
-  仮の番号のままではレセプト作成・退院登録・定期請求がエラーになる。
+- `hsptinfmodv2` の応答は最上位に `Api_Result` を持たず、**`Api_Results` の配列**(結果コードは 4 桁、`0000` が成功)。
+
+- 保険組合せは入院登録に必須(無いと `0032`)。決まっていなければ `Insurance_Combination_Number_Temporary_Set=1` で仮の番号を付けて登録できる
+  (照会で返る保険組合せ番号は `0999`)。**仮の番号のままでは転科転棟転室(`0005`)も退院登録(`7001`)も通らない。**
 - 入院料は、送らなければシステム管理 5001(病棟管理情報)の入院基本料が算定される。`Hospital_Charge_Auto_Set=1` なら
   入退院登録画面の初期表示と同じ入院料になる。
-- 照会は 2 つ。`hsptinfv2`(患者ごとの入院歴。1 件 = 1 回の入院で、**期間中に異動があれば最後の異動分だけ**を返す。
-  入院日・退院日・病棟・病室・診療科・担当医・保険組合せ)と、`hsfindv3`(入院患者の検索。基準日・病棟・入院日の範囲などで
-  200 件ずつ。患者番号・病棟・病室・入院日・退院日・診療科)。**異動の履歴を一覧で返す照会は無い。**
-- 病棟と病室の一覧は `hsconfwardv2`(`Request_Number` 1: 病棟、2: 病室)。
+- 照会は 2 つ。**異動の履歴を一覧で返す照会は無い。**
+  - `hsptinfv2`(`/api01rv2/`。患者ごとの入院歴)。1 件 = 1 回の入院で、**期間中に異動があれば最後の異動分だけ**を返す
+    (入院日・退院日・病棟・病室・診療科・担当医・保険組合せ)。配列の名前は `Hospital_Stay_Infomation`(綴りはこのとおり)、
+    入院中の退院日は `9999-12-31`。`Admission_Date` を渡すとその入院だけが返り、無ければ `04`。入院歴の無い患者は `00` で配列なし。
+  - `hsfindv3`(**`/orca36/hsfindv3`**、ルートは `hsfindv3req`、`Request_Number=01`。入院患者の検索)。結果コードは 5 桁
+    (`00000` 成功、`E0106` 該当なし、条件なしは `E0100`)。`State=1` が入院中、`2` が退院済み。`Base_Date` は絞り込みに効かないので、
+    「その日に在院していた入院」は (a) `State=1` + 入院日がその日以前 と (b) 入院日がその日以前 + 退院日がその日以降 の 2 回で引く。
+    `Selection` の `First` / `Last` で 200 件ずつ、`Count` が総数。行は患者番号・病棟・病室・入院日・退院日・診療科・保険組合せ(担当医は無い)。
+- 病棟と病室の一覧は `hsconfwardv2`(`/api01rv2/`、`Request_Number` 1)。病棟ごとに病室番号の配列が付く。
 - 外泊(`hsacctmodv2` の `Request_Number=2`)は診療日から終了日まで `Patient_Status`(00 入院中 / 01 外泊 / 02 治療の為の外泊 …)を塗る。
   食事(`Request_Number=4`)は診療日の朝・昼・夕ごとに `Meal_Type`(0 食止め / 1 一般食 / 2 特別食 / 3 流動食)。`Meal_SameAfter=1` で以降の日も同じにする。
   どちらも入院会計が無い月は作ってから登録する(システム日付の月から 3 か月先まで)。
-- 検証環境(WebORCA オンプレ receipt 20260825-1)は入院の設定が無い。`hsconfbasev2` は `02 入院基本情報が取得できません`、
-  患者 00002 の `hsptinfv2` は入院歴なしで `00`。
+- 検証環境の入院の設定(システム管理 5000・5001・5002)は `weborca-dev/scripts/seed-admission.sh` で入れる(DB に直接書く)。
+  病棟 01「東３階病棟」(301・302・303)と 02「西４階病棟」(401・402)。5002 の区分コードは「病棟番号 2 桁 + 病室番号をゼロ埋め 6 桁」、
+  病棟の入院基本料は `tbl_nyuinkhn` にあるコードでないと入院登録が「入院料が算定できません」で落ちる。
 
 ## 3. どちらが何を決めるか
 
@@ -101,22 +111,23 @@
 
 ```ruby
 AdmissionRecord = Struct.new(
-  :encounter_id, :patient_number, :status,        # :admitted / :discharged / :cancelled
+  :encounter_id, :patient_fhir_id, :status,       # :admitted / :discharged / :cancelled
   :admitted_on, :initial,                         # Stay(入院した時点の居場所)
   :moves,                                         # [Move(date, stay)] 古い順
   :physician_ids,                                 # 今の主治医
   :discharged_on, :discharge_reason,
   keyword_init: true
 )
-Stay = Struct.new(:ward, :room, :department_code, keyword_init: true)   # ward / room は Place(id, name)
+Stay = Struct.new(:ward, :room, :department_code, :department_name, keyword_init: true)   # ward / room は Place(id, name)
 ```
 
 - `location` は新しい順に並んでいる(先頭が今のベッド)ので、後ろから読んで古い順にする。各要素のベッドから `partOf` で病室・病棟を引く
   (`Location?_id=…&_include:iterate=Location:partof` の 1 回)。
 - 病棟・病室・診療科のどれも前と同じ要素(転床)は捨てる。
-- **同じ日の移動は最後の 1 つにまとめる**。入院日のうちの移動は移動にせず、入院した時点の居場所にする。
+- **同じ日の移動は最後の 1 つにまとめる**(日レセは同じ日の 2 回目を上書きせず履歴を増やす)。入院日のうちの移動は移動にせず、入院した時点の居場所にする。
 - 診療科は、移動先の `location` に残る `encounter-location-prior-department`(移る前の科)を遡って、各時点の科を決める。
 - `status` が `planned` / `cancelled`(入院予定・入院予定取消)の入院は対象外。`entered-in-error` は `:cancelled`。
+- 居場所をレセコンのコードに読み替えるのは `AdmissionPlaces`(§5-4)。読み替えられない居場所が 1 つでもあれば、送らずに理由を出す。
 
 ### 4-3. レセコンの今の姿と比べる
 
@@ -144,8 +155,9 @@ Stay = Struct.new(:ward, :room, :department_code, keyword_init: true)   # ward /
 ［決定］自動では直さないもの(画面に理由を出して止める):
 
 - **入院日が違う**。日レセは入院日を直せず、入院取消と登録し直しになる(外泊・食事・診療会計に響く)。医事課が医事会計システムで直す。
-- **レセコンにだけある入院**(カルテに対応する入院が無い)。一覧に出すだけで触らない。
+- **レセコンにだけある入院**(カルテに対応する入院が無い)。触らない。
 - **移動の前の内容の直し**(入院した時点の病棟を後から直した、など)。`12`(訂正)は移動の前しか使えないので、移動が無い間だけ訂正で送る。
+- **保険が仮の入院の移動と退院**。日レセが受け付けないので送らず、「医事会計システムで保険を決めてから」と出す(§5-3)。
 
 処理は 1 つずつ送り、**失敗したところで止める**(後ろを送らない)。前回の異動日より前の移動を `Force_Update` で押し込むことはしない(後ろの履歴が消える)。
 
@@ -170,8 +182,10 @@ Stay = Struct.new(:ward, :room, :department_code, keyword_init: true)   # ward /
 - 呼ぶのは `api/queries/encounter.ts` の入院の mutation(`useAdmitPatient`・`useUpdateEncounter`・`useDischargePatient`・
   `useCancelAdmission`・`useCancelTransfer`・`useCommitBedMoves`)の成功時。入院予定の登録など対象外の書き込みは、backend が
   「送るものなし」を返す(画面は種類を見分けない)。病棟マップの転床確定は、動かした入院の数だけ呼ぶ。
-- 送れなかったときは、その場に理由を出す(`Notice`)。入院患者一覧の行に「医事」の印が残る(§7)ので、あとから「医事送信」で流し直せる。
-- 連携が無効な環境(404 `receipt_disabled`)では呼ばない。仮番号の患者は送らない(外来と同じ。印は「未登録」)。
+  呼ぶのは `api/admissionReceiptSync.ts` の `syncAdmissionsToReceipt`。書き込みの完了は待たせない。
+- 送れなかったときは、理由を画面の右下に出す(`AdmissionSyncToasts`。操作したモーダルは書き込みの成功で閉じるので、全体に 1 つ置く。
+  閉じるまで消えない)。あとから入院患者一覧の行の「医事送信」(§7)で流し直せる。
+- 連携が無効な環境(`GET /integrations/receipt/status` の `enabled` が false)では呼ばない。仮番号の患者は送らない(外来と同じ。印は「未登録」)。
 
 外来の会計送信は手で送る(内容を人が確かめてから送る)のに対し、入院情報を自動にする理由: 送る中身はカルテの操作そのもので確かめる余地が無く、
 入院登録が無いと入院中の診療行為・食事・外泊がどれも送れないため。
@@ -186,9 +200,10 @@ backend の中継(`FhirProxyController`)に仕掛けて送る形(SS-MIX2 の `Re
 ```
 app/services/integrations/receipt_computer/
   admission_timeline_builder.rb   Encounter → AdmissionRecord(§4-2)
+  admission_places.rb             居場所をレセコンのコードに読み替える(§5-4)
   admission_sync.rb               照会・比較・送信・控え(§4-3、§4-4)。プレビューも同じ比較を使う
   admission_states.rb             入院患者一覧の印(§7)
-  records.rb                      AdmissionRecord / Stay / Move / AdmissionSnapshot / AdmissionStep を足す
+  records.rb                      AdmissionRecord / Stay / Move / AdmissionPlace / AdmissionSnapshot / AdmissionStep を足す
 app/services/integrations/orca/
   admission_api.rb                hsptinfmodv2 / hsptinfv2 / hsfindv3 / hsconfwardv2
   admission_message.rb            電文の組み立て
@@ -203,14 +218,15 @@ app/models/receipt_admission_submission.rb
 ```ruby
 admission(patient_number:, admitted_on:)          # => AdmissionSnapshot | nil
 admissions(date:)                                 # => [AdmissionSnapshot] その日に在院・退院した入院(一覧の印)
-register_admission(record, coverage_set_key:)     # => Result
-correct_admission(record)                         # 移動の前の直し
-change_admission_physicians(record)
-move_admission(record, move)
-cancel_admission_move(record)
-discharge(record)
-cancel_discharge(record)
-cancel_admission(record)
+# 以下はどれも patient_number: と admitted_on: で入院を指し、Result を返す。place は AdmissionPlace(レセコンのコード)。
+register_admission(place:, physician_codes:, coverage_set_key:)
+correct_admission(place:, physician_codes:)       # 移動の前の直し
+change_admission_physicians(physician_codes:)
+move_admission(date:, place:, physician_codes:, coverage_set_key:)
+cancel_admission_move
+discharge(date:, reason_code:)
+cancel_discharge
+cancel_admission
 ```
 
 `AdmissionSync` は比較の結果を `AdmissionStep`(`kind` と相手)の列にし、1 つずつ上のメソッドに渡す。どの番号の電文になるかはアダプタだけが知る。
@@ -220,8 +236,9 @@ cancel_admission(record)
 - 入院取消は `05`(診療会計の入力を残す)。カルテの入院取消は入院の登録の誤りを指し、医事課が入れた会計まで消すかはカルテから決められない。
 - 入院登録は `Hospital_Charge_Auto_Set=1`(入退院登録画面の初期値と同じ入院料)。入院料・加算・室料差額は送らない。
 - 担当医の変更(`03`)は、定期請求区分などを送らない(変更なし)。担当医は主治医 1 人をドクターコードに引いて送る。対応付けが無ければ
-  送らずに理由を出す(外来の会計送信と同じ)。
-- 移動(`08`)の保険組合せ情報はどれか 1 つが必須なので、照会で得た今の保険組合せ番号をそのまま返す(カルテから保険は変えない)。
+  担当医を付けずに送り、対応付けが要ることを知らせる(入院の送信は止めない)。
+- 移動(`08`)の保険組合せは必須なので、照会で得た今の保険組合せ番号をそのまま返す(カルテから保険は変えない)。担当医も送らないと
+  未設定になるので、主治医のコード(引けなければ照会で得た今の担当医)を付ける。
 - `Save_Request` は送らない(0)。日レセの「オーダ確認画面」に溜めず、失敗はカルテの画面に出す。
 - 退院(`02`)の `Force_Update` は送らない(False)。2 か月を超える退院請求は定期請求が先に要るので、エラーの文言を出して医事課に渡す。
 
@@ -230,19 +247,21 @@ cancel_admission(record)
 ［決定］入院登録のときの保険は次の順で決める。そのあとの変更は医事会計システムで行い、カルテからは送らない。
 
 1. 入院日に有効な請求セット(`Coverage.class` の `billing-set`)が 1 つ → その `coverage_set_key`。
-2. 2 つ以上・0 → 自動の送信では「仮」で登録する(日レセは仮の番号 999)。画面の「医事送信」から送るときは選べる。
+2. 2 つ以上・0 → 自動の送信では「仮」で登録する(日レセの保険組合せ番号は `0999`)。画面の「医事送信」から送るときは選べる。
 
 仮で登録した入院は印を「保険未定」にする(§7)。医事課が医事会計システムで保険を決めると印が消える(照会の保険組合せ番号が仮でなくなる)。
+仮の間は移動も退院も日レセが受け付けないので、送らずに理由を出す。保険が決まったあとの送信で追いつく。
 
 ### 5-4. コードの対応
 
-`Integrations::Orca::Adapter::CODE_KINDS` に足す。対応表の画面(外部システム連携 > コード対応)は種別の宣言から描かれるので、
-足すのはカルテ側の候補の出し方だけ。
+`Integrations::Orca::Adapter::CODE_KINDS` に足す。対応表の画面(外部システム連携 > コード変換設定)は種別の宣言から描かれるので、
+足すのはカルテ側の候補の出し方(`ExternalCodeMappingPage` の `useLocalRows`)だけ。種別の `input: :text` は手入力の欄、
+`fallback: :name` は「未設定(名称を使う)」になる。
 
 | 種別 | カルテ側 | レセコン側の候補 | 対応が無いとき |
 |---|---|---|---|
 | `ward` 病棟 | 病棟の `Location`(`wa`)の id | `hsconfwardv2` の病棟番号 | 送らずに理由を出す |
-| `room` 病室 | 病室の `Location`(`ro`)の id | `hsconfwardv2` の病室番号 | **病室の名称をそのまま病室番号として送る**(301 号室 → `301`) |
+| `room` 病室 | 病室の `Location`(`ro`)の id | `hsconfwardv2` の病室番号 | **病室の名称を病室番号として送る**(全角を半角にし、末尾の「号室」を外す。301号室 → `301`) |
 | `discharge_reason` 退院の理由 | `DISCHARGE_DISPOSITION_OPTIONS` の code | 手入力(システム管理 5013 を返す API は無い) | 退院事由を付けずに送る |
 
 診療科と医師は今ある種別を使う。病室は数が多いので、名称と番号が同じ施設は対応表を作らなくてよい形にする。
@@ -266,7 +285,8 @@ cancel_admission(record)
 
 ［決定］
 
-- **入院患者一覧**(`InpatientListPage`)の「入院患者」「退院患者」タブに「医事」の列を足す。印は次のどれか。
+- **入院患者一覧**(`InpatientListPage`)の「入院患者」「退院患者」タブの行のケバブメニューに「医事送信」(`AdmissionSendModal`)を置く。
+  一覧には列も絞り込みも足さない(一覧を開いただけではレセコンに訊かない)。モーダルに、その入院の状態を印で出す。
 
 | 印 | 意味 |
 |---|---|
@@ -276,16 +296,16 @@ cancel_admission(record)
 | 保険未定 | 仮の保険で登録されている |
 | 未登録 | 仮番号の患者(医事会計に患者が居ない) |
 
-  印は `GET /integrations/receipt/admissions/states?date=`(その日の入院をレセコンに 1 回訊いて、カルテの一覧と突き合わせる)。
-  外来一覧と同じく「医事」の絞り込みを置く。レセコンにだけある入院は、表の下に件数と患者番号を出す。
-- 行のケバブメニューに「医事送信」。モーダルで、これから送る処理の列(「入院登録 12/01 東3階 301」「転棟 12/05 西4階 402」「退院 12/13」)と、
-  止まっている理由を見せて送る。入院登録が含まれ、保険が決まらないときは請求セットを選ぶ。右ペインは使わない。
+- モーダルは、これから送る処理の列(「入院登録 12/01 東3階病棟 301号室 内科」
+  「転科・転棟・転室 12/05 …」「退院 12/13」)と、止まっている理由を見せて送る。送ったあとは処理ごとの結果と残りの処理を出す。
+  入院登録が含まれ、保険が 1 つに決まらないときは請求セットか「仮」を選ぶ。レセコンの居場所がカルテのどの時点か決められないときは
+  「今の居場所だけ送信」が出る。右ペインは使わない。
 - カルテの患者ヘッダーには出さない(入口は入院患者一覧だけ)。
 
 エンドポイント:
 
 ```
-GET  /integrations/receipt/admissions/states?date=          一覧の印
+GET  /integrations/receipt/admissions/states?date=          その日の入院ごとの状態と、レセコンにだけある入院(画面からは呼ばない)
 GET  /integrations/receipt/admissions/preview?encounter_id= 送る処理の列と止まる理由
 POST /integrations/receipt/admissions/sync                  { encounter_id, coverage_set_key?, mode? }  mode=current は「今の居場所だけ送る」
 ```
@@ -303,17 +323,24 @@ POST /integrations/receipt/admissions/sync                  { encounter_id, cove
    `docs/features/ward.md`、`docs/features/admin-integration.md`、`docs/receipt-computer-integration.md` の表)。
 7. 段階 2(外泊・食事)。そのあとに入院中の診療行為(B-13)。
 
-## 9. 実機で確かめること
+## 9. 実機で確かめたこと
 
-検証環境に入院の設定が無く、本設計は仕様書とレコード定義だけで書いている。着手時に次を確かめる。
+検証環境(WebORCA オンプレ receipt 20261207-1)で確かめた結果。細部は §2 に書いた。
 
-1. システム管理 5000(医療機関情報 - 入院基本)・5001(病棟管理情報)・5002(病室管理情報)を、画面を使わずに入れられるか。
-2. 同じ日に `08`(転科転棟転室)を 2 回送ったときの扱い(上書きか、エラーか)。§4-2 の「同じ日は最後の 1 つ」が要るかどうか。
-3. 入院日と同じ日を異動日にした `08` が通るか(仕様書は、仮の保険の直しにこの形を挙げている)。
-4. `09`(異動取消)が取り消すのは最後の異動 1 件か。続けて送ると 1 件ずつ遡るか。
-5. `03`(入院登録変更)で担当医だけを送ったとき、定期請求区分などが変わらないこと。
-6. `08` に保険組合せ番号を送らないとどうなるか(必須なら照会の値を返す。§5-2)。
-7. `hsptinfv2` の保険組合せ番号は、仮の番号のとき何が返るか(「保険未定」の印の判定)。
-8. `hsfindv3` の `Request_Number` と基準日の意味(その日に在院していた入院が返るか、当日の退院を含むか)。レイアウトは PDF。
-9. 定期請求・退院請求が済んだ入院に `08` / `07` / `05` を送ったときのエラー(画面に出す文言の分け方)。
-10. `Hospital_Charge_Auto_Set=1` で、特定入院料の病室(5002)に入院させたときの入院料。
+| # | 確かめたこと | 結果 |
+|---|---|---|
+| 1 | システム管理 5000・5001・5002 を画面を使わずに入れられるか | 入る(`tbl_syskanri` に直接書く。`weborca-dev/scripts/seed-admission.sh`) |
+| 2 | 同じ日に `08` を 2 回送ったとき | 上書きではなく履歴が 2 件になる。「同じ日は最後の 1 つ」にまとめて送る(§4-2) |
+| 3 | 入院日と同じ日を異動日にした `08` | 通る。ただしカルテは入院日のうちの移動を入院した時点の居場所にする(訂正 `12` で送る) |
+| 4 | `09` が取り消すのは最後の異動 1 件か | 1 件ずつ遡る。異動が無ければ `0142` |
+| 5 | `03` で担当医だけを送ったとき | 担当医だけが変わる。送らなければ未設定になる |
+| 6 | `08` に保険組合せ番号を送らないと | `0005`。照会の値を返す。担当医も送らないと消える(§5-2) |
+| 7 | 仮の保険のときの保険組合せ番号 | `0999`。この間は `08`(`0005`)も `02`(`7001`)も通らない(§5-3) |
+| 8 | `hsfindv3` の `Request_Number` と基準日 | `01`。`Base_Date` は効かないので、状態と入院日・退院日の範囲で 2 回引く(§2) |
+| 9 | 退院済みの入院に `08` / 入院中に `07` / 無い入院に `05` | `0052` / `0143` / `8005`。文言をそのまま画面に出す |
+
+［未確認］
+
+- `Hospital_Charge_Auto_Set=1` で、特定入院料の病室(5002)に入院させたときの入院料。
+- 定期請求が済んだ月をまたぐ入院の移動(入院会計が無い月への `08` は「異動日を含む診療年月の入院会計が存在しません」で落ちる。
+  定期請求で入院会計が作られていれば通るはずだが、検証環境では定期請求を回していない)。

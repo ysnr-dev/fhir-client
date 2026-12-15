@@ -727,10 +727,12 @@ export interface ExternalOptionField {
 export interface ExternalCodeKind {
   key: string;
   label: string;
-  /** カルテ側が何のコードか。"ssmix2_department" / "practitioner"。 */
+  /** カルテ側が何のコードか。"ssmix2_department" / "practitioner" / "ward" / "room" / "discharge_disposition"。 */
   local: string;
-  /** 対応が無いときの扱い。"identity" ならそのまま使う。 */
+  /** 対応が無いときの扱い。"identity" ならそのまま使う。"name" なら名称から作る。 */
   fallback?: string | null;
+  /** "text" なら外部システムから候補を引けないので手で入れる。 */
+  input?: string | null;
 }
 
 export interface ExternalSystemSummary {

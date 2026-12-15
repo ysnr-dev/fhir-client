@@ -14,8 +14,16 @@ module Integrations
       # ドクターコード(5桁)に当たる識別子がカルテに無いので対応付けが要る。
       CODE_KINDS = [
         { key: "department", label: "診療科", local: "ssmix2_department", fallback: :identity },
-        { key: "physician", label: "医師", local: "practitioner", fallback: nil }
+        { key: "physician", label: "医師", local: "practitioner", fallback: nil },
+        # 入院情報の送信で使う。病室は対応が無ければ名称をそのまま病室番号にする(「301号室」→ 301)。
+        # 退院事由(システム管理 5013)は日レセから引けないので手で入れる。対応が無ければ付けずに送る。
+        { key: "ward", label: "病棟", local: "ward", fallback: nil },
+        { key: "room", label: "病室", local: "room", fallback: :name },
+        { key: "discharge_reason", label: "退院の理由", local: "discharge_disposition", fallback: nil, input: :text }
       ].freeze
+
+      # 仮の保険で入院登録したときに日レセが付ける保険組合せ番号。
+      PROVISIONAL_COVERAGE = "0999".freeze
 
       OPTION_FIELDS = [
         { key: "api_prefix", label: "API パス接頭辞", default: "/api" }
@@ -50,6 +58,11 @@ module Integrations
           system_api.departments.map { |d| { code: d.code, label: d.name } }
         when "physician"
           system_api.physicians.map { |p| { code: p.code, label: p.name } }
+        when "ward"
+          admission_api.wards(date: FacilityClock.today).map { |w| { code: w[:number], label: w[:name] } }
+        when "room"
+          admission_api.wards(date: FacilityClock.today)
+                       .flat_map { |w| w[:rooms].map { |room| { code: room, label: w[:name] } } }.uniq { |c| c[:code] }
         else
           []
         end
@@ -227,9 +240,94 @@ module Integrations
         merge_results(results)
       end
 
+      # レセコンにある入院 1 件(患者番号 + 入院日で指す)。無ければ nil。
+      def admission(patient_number:, admitted_on:)
+        row = translate { admission_api.stay(patient_id: patient_number, admitted_on: admitted_on) }
+        return nil if row.nil?
+
+        admission_snapshot(
+          patient_number: patient_number, admitted_on: row["Admission_Date"], discharged_on: row["Discharge_Date"],
+          ward: row.dig("Ward_Number", "Data"), room: row.dig("Room_Number", "Data"),
+          department: row.dig("Department_Code", "Data"),
+          physicians: Array.wrap(row["Doctor"]).filter_map { |d| d.is_a?(Hash) ? d["Data"].presence : nil },
+          coverage: row.dig("HealthInsurance_Information", "Insurance_Combination_Number")
+        )
+      end
+
+      # その日に在院していた入院。担当医は返らない(検索の応答に無い)。患者番号は日レセの形(ゼロ埋め)のまま。
+      def admissions(date:)
+        translate { admission_api.stays_on(date) }.map do |row|
+          admission_snapshot(
+            patient_number: row["Patient_ID"], admitted_on: row["Admission_Date"], discharged_on: row["Discharge_Date"],
+            ward: row["Ward_Number"], room: row["Room_Number"], department: row["Department_Code"], physicians: [],
+            coverage: row.dig("HealthInsurance_Information", "Insurance_Combination_Number")
+          )
+        end
+      end
+
+      def register_admission(patient_number:, admitted_on:, place:, physician_codes:, coverage_set_key:)
+        modify_admission(AdmissionMessage.register(patient_id: patient_number, admitted_on: admitted_on, place: place,
+                                                   physician_codes: physician_codes, coverage_set_key: coverage_set_key))
+      end
+
+      # 移動の前の内容の直し。
+      def correct_admission(patient_number:, admitted_on:, place:, physician_codes:)
+        modify_admission(AdmissionMessage.correct(patient_id: patient_number, admitted_on: admitted_on, place: place,
+                                                  physician_codes: physician_codes))
+      end
+
+      def change_admission_physicians(patient_number:, admitted_on:, physician_codes:)
+        modify_admission(AdmissionMessage.physicians(patient_id: patient_number, admitted_on: admitted_on,
+                                                     physician_codes: physician_codes))
+      end
+
+      # coverage_set_key は照会で得た今の値をそのまま返す(カルテから保険は変えない)。
+      def move_admission(patient_number:, admitted_on:, date:, place:, physician_codes:, coverage_set_key:)
+        modify_admission(AdmissionMessage.move(patient_id: patient_number, admitted_on: admitted_on, date: date,
+                                               place: place, physician_codes: physician_codes,
+                                               coverage_set_key: coverage_set_key))
+      end
+
+      # 最後の移動 1 件を取り消す。
+      def cancel_admission_move(patient_number:, admitted_on:)
+        modify_admission(AdmissionMessage.simple(AdmissionMessage::CANCEL_MOVE, patient_id: patient_number,
+                                                                                admitted_on: admitted_on))
+      end
+
+      def discharge(patient_number:, admitted_on:, date:, reason_code:)
+        modify_admission(AdmissionMessage.discharge(patient_id: patient_number, admitted_on: admitted_on, date: date,
+                                                    reason_code: reason_code))
+      end
+
+      def cancel_discharge(patient_number:, admitted_on:)
+        modify_admission(AdmissionMessage.simple(AdmissionMessage::CANCEL_DISCHARGE, patient_id: patient_number,
+                                                                                     admitted_on: admitted_on))
+      end
+
+      def cancel_admission(patient_number:, admitted_on:)
+        modify_admission(AdmissionMessage.simple(AdmissionMessage::CANCEL, patient_id: patient_number,
+                                                                           admitted_on: admitted_on))
+      end
+
       private
 
       attr_reader :config, :gateway
+
+      def modify_admission(attributes)
+        result = translate { admission_api.modify(attributes) }
+        api_result = result.api_result
+        Result.new(outcome: api_result.ok? ? :succeeded : :failed, code: api_result.code, message: api_result.message)
+      end
+
+      def admission_snapshot(patient_number:, admitted_on:, discharged_on:, ward:, room:, department:, physicians:, coverage:)
+        AdmissionSnapshot.new(
+          patient_number: patient_number.to_s, admitted_on: admitted_on.to_s,
+          discharged_on: discharged_on.presence == AdmissionApi::OPEN_END ? nil : discharged_on.presence,
+          place: AdmissionPlace.new(ward_code: ward.to_s, room_code: room.to_s, department_code: department.to_s),
+          physician_codes: physicians, coverage_set_key: coverage.presence,
+          coverage_pending: coverage.to_s == PROVISIONAL_COVERAGE
+        )
+      end
 
       # 何本かに分けて送った結果を 1 つにまとめる。1 本でも失敗なら失敗、警告があれば警告。
       def merge_results(results)
@@ -251,6 +349,7 @@ module Integrations
       def disease_api = @disease_api ||= DiseaseApi.new(gateway)
       def accept_api = @accept_api ||= AcceptApi.new(gateway)
       def income_api = @income_api ||= IncomeApi.new(gateway)
+      def admission_api = @admission_api ||= AdmissionApi.new(gateway)
 
       # 日レセ側の例外を、連携先に依らない意味の例外へ読み替える。
       def translate

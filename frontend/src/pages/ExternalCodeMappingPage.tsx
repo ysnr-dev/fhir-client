@@ -8,7 +8,9 @@ import {
   useUpdateExternalCodeMappings,
 } from "../api/adminQueries";
 import { ErrorBanner } from "../components/ErrorBanner";
-import { useDepartmentList, usePractitionerOptions } from "../api/queries";
+import { useAllRooms, useDepartmentList, usePractitionerOptions, useWardOptions } from "../api/queries";
+import { DISCHARGE_DISPOSITION_OPTIONS } from "../fhir/encounterHelpers";
+import { locationDisplayName } from "../fhir/locationHelpers";
 import { departmentCode, departmentDisplayName } from "../fhir/departmentHelpers";
 import { displayJapaneseName } from "../fhir/humanName";
 
@@ -68,10 +70,18 @@ function useDraft(mappings: ExternalCodeMapping[], kind: string) {
   return [draft, setDraft] as const;
 }
 
+/** 対応を決めていない行の選択肢の文言(対応が無いときの扱いごと)。 */
+const UNSET_LABEL: Record<string, string> = {
+  identity: "未設定（同じコードを使う）",
+  name: "未設定（名称を使う）",
+};
+
 /** カルテ側の一覧。アダプタが宣言する local の種類ごとに引く。 */
 function useLocalRows(local: string) {
   const departments = useDepartmentList({});
   const practitioners = usePractitionerOptions();
+  const wards = useWardOptions();
+  const rooms = useAllRooms();
 
   if (local === "ssmix2_department") {
     // ここに出すのは自院に登録した科だけ。コード表を丸ごと並べても直す対象にならない。
@@ -91,6 +101,34 @@ function useLocalRows(local: string) {
         .filter((r) => r.key),
       error: practitioners.error,
       emptyMessage: "医療従事者が登録されていません",
+    };
+  }
+
+  if (local === "ward") {
+    return {
+      rows: wards.wards
+        .map((w) => ({ key: w.id ?? "", label: locationDisplayName(w) }))
+        .filter((r) => r.key),
+      error: wards.error,
+      emptyMessage: "病棟が登録されていません",
+    };
+  }
+
+  if (local === "room") {
+    return {
+      rows: rooms.rooms
+        .map((r) => ({ key: r.id, label: `${r.wardName} ${r.name}`.trim() }))
+        .filter((r) => r.key),
+      error: wards.error ?? rooms.error,
+      emptyMessage: "病室が登録されていません",
+    };
+  }
+
+  if (local === "discharge_disposition") {
+    return {
+      rows: DISCHARGE_DISPOSITION_OPTIONS.map((o) => ({ key: o.code as string, label: o.display as string })),
+      error: null,
+      emptyMessage: "",
     };
   }
 
@@ -146,19 +184,27 @@ function MappingSection({
               <tr key={row.key}>
                 <td>{row.label}</td>
                 <td>
-                  <select
-                    value={draft[row.key] ?? ""}
-                    onChange={(e) => setDraft({ ...draft, [row.key]: e.target.value })}
-                  >
-                    <option value="">
-                      {kind.fallback === "identity" ? "未設定（同じコードを使う）" : "未設定"}
-                    </option>
-                    {options.map((option) => (
-                      <option key={option.code} value={option.code}>
-                        {option.code} {option.label}
+                  {kind.input === "text" ? (
+                    <input
+                      type="text"
+                      value={draft[row.key] ?? ""}
+                      onChange={(e) => setDraft({ ...draft, [row.key]: e.target.value.trim() })}
+                    />
+                  ) : (
+                    <select
+                      value={draft[row.key] ?? ""}
+                      onChange={(e) => setDraft({ ...draft, [row.key]: e.target.value })}
+                    >
+                      <option value="">
+                        {UNSET_LABEL[kind.fallback ?? ""] ?? "未設定"}
                       </option>
-                    ))}
-                  </select>
+                      {options.map((option) => (
+                        <option key={option.code} value={option.code}>
+                          {option.code} {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </td>
               </tr>
             ))}

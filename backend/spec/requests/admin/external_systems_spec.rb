@@ -33,7 +33,7 @@ RSpec.describe "Admin::ExternalSystems", type: :request do
       expect(body["sections"]).to eq(%w[connection inbound_token code_mappings])
       expect(body["system_types"]).to eq(%w[orca])
       expect(body["option_fields"].map { |f| f["key"] }).to eq(%w[api_prefix])
-      expect(body["code_kinds"].map { |k| k["key"] }).to eq(%w[department physician])
+      expect(body["code_kinds"].map { |k| k["key"] }).to eq(%w[department physician ward room discharge_reason])
       expect(body["usable"]).to be(true)
     end
 

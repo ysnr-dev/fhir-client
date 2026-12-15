@@ -48,6 +48,8 @@ import { RowPictograms } from "../components/PatientListRowParts";
 import { PlannedAdmissionModal } from "../components/PlannedAdmissionModal";
 import { PatientProfileDrawer, useRowDrawer } from "../components/PatientProfileDrawer";
 import { RowMenu } from "../components/RowMenu";
+import { AdmissionSendModal } from "../components/AdmissionSendModal";
+import { useReceiptStatus } from "../api/receiptQueries";
 import { TransferPlanModal } from "../components/TransferPlanModal";
 import {
   ADMISSION_STATUS,
@@ -175,7 +177,7 @@ interface PlannedRow {
 
 /** 入院中の行のケバブから開くモーダル。 */
 interface RowAction {
-  kind: "bedTransfer" | "careStaff" | "leave" | "transferPlan" | "dischargePlan";
+  kind: "bedTransfer" | "careStaff" | "leave" | "transferPlan" | "dischargePlan" | "receiptSend";
   row: InpatientRow;
 }
 
@@ -350,6 +352,9 @@ export function InpatientListPage() {
 
   const byBed = inpatients.data?.byBed;
   const patientsById = inpatients.data?.patientsById;
+
+  // 医事会計と連携している施設では、行のメニューに「医事送信」を出す。
+  const receiptEnabled = useReceiptStatus().data?.enabled === true;
 
   const filtering = Boolean(filters.departmentId || filters.practitionerId || filters.nurseId);
   // 入院患者タブ以外は日付でも絞れるので、「絞り込み中か」の判定が入院患者タブと違う。
@@ -667,6 +672,7 @@ export function InpatientListPage() {
       onCancelTransfer:
         row.encounter && lastTransfer(row.encounter) ? () => handleCancelTransfer(row) : undefined,
       onRowAction: (kind: RowAction["kind"]) => setRowAction({ kind, row }),
+      receiptEnabled,
       cancelling: cancelAdmission.isPending || cancelTransfer.isPending,
     };
   }
@@ -757,6 +763,7 @@ export function InpatientListPage() {
           filtering={filtering}
           occupiedBedIds={occupiedBedIds}
           pictograms={pictograms}
+          receiptEnabled={receiptEnabled}
         />
       );
     }
@@ -1100,6 +1107,14 @@ export function InpatientListPage() {
         />
       )}
 
+      {rowAction?.row.encounter && rowAction.kind === "receiptSend" && (
+        <AdmissionSendModal
+          encounter={rowAction.row.encounter}
+          patient={rowAction.row.patient}
+          onClose={() => setRowAction(null)}
+        />
+      )}
+
       {rowAction?.row.encounter && rowAction.kind === "careStaff" && (
         <CareStaffModal
           encounter={rowAction.row.encounter}
@@ -1158,6 +1173,8 @@ interface InpatientMenuActions {
   /** 直前の移動を取り消す。移動していない入院では undefined(項目を出さない)。 */
   onCancelTransfer?: () => void;
   onRowAction: (kind: RowAction["kind"]) => void;
+  /** レセコン連携が有効か。有効なら「医事送信」を出す。 */
+  receiptEnabled: boolean;
   cancelling: boolean;
 }
 
@@ -1405,6 +1422,7 @@ function InpatientMenuItems({
   onCancelAdmission,
   onCancelTransfer,
   onRowAction,
+  receiptEnabled,
   cancelling,
 }: InpatientMenuActions) {
   return (
@@ -1457,6 +1475,11 @@ function InpatientMenuItems({
       <button type="button" className="row-menu__item" onClick={onDischarge}>
         退院
       </button>
+      {receiptEnabled && (
+        <button type="button" className="row-menu__item" onClick={() => onRowAction("receiptSend")}>
+          医事送信
+        </button>
+      )}
       <button
         type="button"
         className="row-menu__item row-menu__item--danger"

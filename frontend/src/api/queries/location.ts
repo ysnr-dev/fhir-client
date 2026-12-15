@@ -18,7 +18,8 @@ import {
   searchResource,
   updateResource,
 } from "../fhirClient";
-import { hasRelation, resourcesOfType } from "./core";
+import { locationDisplayName } from "../../fhir/locationHelpers";
+import { hasRelation, resourcesOfType, searchAllPages } from "./core";
 
 // ---- 場所(Location) ----
 //
@@ -310,6 +311,40 @@ export function useWardOptions() {
     ...query,
     wards:
       resourcesOfType<fhir4.Location>(query.data?.data, "Location"),
+  };
+}
+
+/**
+ * 全病棟の病室(病棟名つき)。病室ごとに設定を持つ画面(コード変換設定)で使う。
+ * 欠けた一覧では設定できないので、上限を超えたらエラーにする。
+ */
+export function useAllRooms() {
+  const { wards } = useWardOptions();
+  const wardIds = wards.flatMap((ward) => (ward.id ? [ward.id] : []));
+  const query = useQuery({
+    queryKey: ["Location", "rooms", "all", wardIds],
+    enabled: wardIds.length > 0,
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams();
+      params.set("partof", wardIds.map((id) => `Location/${id}`).join(","));
+      params.set("_sort", "name");
+      const { matches } = await searchAllPages<fhir4.Location>("Location", params, {
+        page: 500,
+        maxPages: 4,
+        complete: true,
+        signal,
+      });
+      return matches;
+    },
+  });
+  const wardNames = new Map(wards.map((ward) => [ward.id ?? "", locationDisplayName(ward)]));
+  return {
+    ...query,
+    rooms: (query.data ?? []).map((room) => ({
+      id: room.id ?? "",
+      name: locationDisplayName(room),
+      wardName: wardNames.get(partOfId(room) ?? "") ?? "",
+    })),
   };
 }
 

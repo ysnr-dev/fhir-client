@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cancelBilling,
+  fetchAdmissionSyncPreview,
   fetchBillingPreview,
   fetchBillingStatus,
   fetchDiagnosisSyncPreview,
@@ -10,9 +11,12 @@ import {
   refreshReceiptPatient,
   sendBilling,
   sendDiagnosisSync,
+  syncAdmission,
 } from "./receiptClient";
 
-const STATUS_KEY = ["receipt", "status"];
+export const RECEIPT_STATUS_KEY = ["receipt", "status"];
+const STATUS_KEY = RECEIPT_STATUS_KEY;
+export const ADMISSION_RECEIPT_KEY = ["receipt", "admissions"];
 const RECEPTION_STATES_KEY = ["receipt", "states"];
 const BILLING_CHANGES_KEY = ["receipt", "changes"];
 
@@ -161,6 +165,32 @@ export function useSendDiagnosisSync() {
     retry: false,
     onSettled: (_data, _error, variables) => {
       queryClient.invalidateQueries({ queryKey: [...DIAGNOSIS_SYNC_KEY, variables.patient_id] });
+    },
+  });
+}
+
+/**
+ * 入院 1 件について、これから送る処理と止まっている理由。医事会計の入院は医事課の操作でも変わるので、
+ * 開くたびに取り直し、前の結果を見せない。
+ */
+export function useAdmissionSyncPreview(encounterId: string) {
+  return useQuery({
+    queryKey: [...ADMISSION_RECEIPT_KEY, "preview", encounterId],
+    queryFn: () => fetchAdmissionSyncPreview(encounterId),
+    enabled: !!encounterId,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+}
+
+export function useSyncAdmission() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: syncAdmission,
+    retry: false,
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ADMISSION_RECEIPT_KEY });
     },
   });
 }
