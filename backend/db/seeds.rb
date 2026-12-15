@@ -1239,6 +1239,7 @@ if File.exist?(meal_diets_csv)
         name_kana: row["name_kana"].to_s.strip.presence,
         is_fasting: row["is_fasting"].to_s.strip == "true",
         category_code: row["category_code"].to_s.strip.presence,
+        receipt_meal_class: row["receipt_meal_class"].to_s.strip.presence || "general",
         indication: row["indication"].to_s.strip.presence,
         display_order: row["display_order"].to_s.strip.presence&.to_i
       }.merge(nutrients)

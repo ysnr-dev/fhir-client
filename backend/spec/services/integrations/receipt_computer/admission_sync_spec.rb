@@ -8,8 +8,9 @@ RSpec.describe Integrations::ReceiptComputer::AdmissionSync do
   let(:adapter) do
     double("adapter", system_type: "orca", code_kinds: Integrations::Orca::Adapter::CODE_KINDS).tap do |a|
       allow(a).to receive(:admission) { snapshot }
+      allow(a).to receive(:extend_admission_calendar).and_return(ok)
       %i[register_admission correct_admission move_admission cancel_admission_move change_admission_physicians
-         discharge cancel_discharge cancel_admission].each do |port|
+         discharge cancel_discharge cancel_admission set_admission_leave set_admission_meals].each do |port|
         allow(a).to receive(port) do |**args|
           calls << [port, args]
           ok
@@ -29,12 +30,16 @@ RSpec.describe Integrations::ReceiptComputer::AdmissionSync do
   let(:record) { admission }
   let(:builder) { instance_double(Integrations::ReceiptComputer::AdmissionTimelineBuilder) }
   let(:provisional) { false }
+  let(:days) { {} }
+  let(:daily) { instance_double(Integrations::ReceiptComputer::AdmissionDailyBuilder) }
 
   subject(:sync) { described_class.new(adapter: adapter, store: store, log: log) }
 
   before do
     allow(Integrations::ReceiptComputer::AdmissionTimelineBuilder).to receive(:new).and_return(builder)
     allow(builder).to receive(:call) { record }
+    allow(Integrations::ReceiptComputer::AdmissionDailyBuilder).to receive(:new).and_return(daily)
+    allow(daily).to receive(:call) { days }
     allow(Integrations::ReceiptComputer::PatientRegistrar).to receive(:provisional?) { provisional }
     allow(Integrations::ReceiptComputer::PatientRegistrar).to receive(:receipt_number!).and_return("2")
     { "ward" => { "w1" => "01", "w2" => "02" }, "physician" => { "dr1" => "10001" } }.each do |kind, rows|
@@ -78,6 +83,8 @@ RSpec.describe Integrations::ReceiptComputer::AdmissionSync do
   def run(**options) = sync.call(encounter_id: "e1", **options)
 
   def kinds = calls.map(&:first)
+
+  def day(away: false, meals: nil) = records::AdmissionDay.new(away: away, meals: meals)
 
   context "when the レセコン has no 入院" do
     let(:coverages) { [coverage("0001", "国保 30%")] }
@@ -271,6 +278,70 @@ RSpec.describe Integrations::ReceiptComputer::AdmissionSync do
       result = run
       expect(calls).to be_empty
       expect(result[:problems].join).to include("保険が仮のため")
+    end
+  end
+
+  context "with the 外泊 and the 食事 of each day" do
+    let(:snapshot) { recorded(place("01", "301")) }
+    let(:days) do
+      { "2026-12-01" => day(meals: %i[none general general]),
+        "2026-12-02" => day(away: true, meals: %i[none none none]),
+        "2026-12-03" => day(away: true, meals: %i[none none none]),
+        "2026-12-04" => day(meals: %i[none special special]) }
+    end
+
+    it "sends the 外泊 as runs of days and every 食事 the first time, after preparing the 入院会計" do
+      result = run
+
+      expect(adapter).to have_received(:extend_admission_calendar).with(patient_number: "2", admitted_on: "2026-12-01").once
+      expect(kinds).to eq(%i[set_admission_leave set_admission_meals])
+      expect(calls[0].last).to include(from: "2026-12-02", to: "2026-12-03", away: true)
+      expect(calls[1].last[:meals]).to eq(days.transform_values(&:meals))
+      expect(result[:sent].map { |step| step[:label] }).to eq(["外泊 12/02〜12/03", "食事 12/01〜12/04"])
+      expect(ReceiptAdmissionSubmission.find_by(encounter_id: "e1").days["2026-12-02"])
+        .to eq("away" => true, "meals" => %w[none none none])
+    end
+
+    it "sends only the days and the 食事 that changed since the last time" do
+      run
+      calls.clear
+      expect(run).to include(state: "synced", outcome: "none")
+      expect(calls).to be_empty
+
+      days["2026-12-03"] = day(meals: %i[none none general])
+      run
+
+      expect(kinds).to eq(%i[set_admission_leave set_admission_meals])
+      expect(calls[0].last).to include(from: "2026-12-03", to: "2026-12-03", away: false)
+      expect(calls[1].last[:meals]).to eq("2026-12-03" => [nil, nil, :general])
+    end
+
+    it "leaves the 食事 alone when the 入院 has no 食事オーダー" do
+      days.replace("2026-12-01" => day, "2026-12-02" => day(away: true))
+
+      run
+
+      expect(kinds).to eq(%i[set_admission_leave])
+    end
+
+    it "sends every day again after the 入院登録, before the 退院" do
+      ReceiptAdmissionSubmission.record!(encounter_id: "e1", patient_fhir_id: "p1", admitted_on: "2026-12-01",
+                                         discharged_on: nil, places: [], days: { "2026-12-02" => { "away" => true } })
+      allow(adapter).to receive(:admission).and_return(nil)
+      allow(store).to receive(:search).with("Coverage", anything, anything).and_return([coverage("0001", "国保")])
+      allow(builder).to receive(:call).and_return(admission(status: :discharged, discharged_on: "2026-12-04"))
+
+      run
+
+      expect(kinds).to eq(%i[register_admission set_admission_leave set_admission_meals discharge])
+    end
+
+    it "remembers only the days that went through" do
+      allow(adapter).to receive(:set_admission_meals)
+        .and_return(records::Result.new(outcome: :failed, code: "0076", message: "入院会計が存在しません"))
+
+      expect(run).to include(outcome: "failed", message: "食事 12/01〜12/04: 入院会計が存在しません")
+      expect(ReceiptAdmissionSubmission.find_by(encounter_id: "e1").days["2026-12-02"]).to eq("away" => true)
     end
   end
 

@@ -10,7 +10,7 @@ export const ADMISSION_RECEIPT_LABEL: Partial<Record<AdmissionReceiptState, stri
 
 export const ADMISSION_RECEIPT_TITLE: Partial<Record<AdmissionReceiptState, string>> = {
   unsent: "医事会計に入院がありません",
-  different: "病棟・病室・診療科・退院のどれかが医事会計と違います",
+  different: "病棟・病室・診療科・退院・外泊・食事のどれかが医事会計と違います",
   coverage_pending: "仮の保険で登録されています。医事会計システムで保険を決めてください",
   unregistered: "医事会計に登録されていない患者です(仮番号)",
 };

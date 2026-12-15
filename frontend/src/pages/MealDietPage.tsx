@@ -1,5 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import type { MealDiet, MealDietPayload } from "../api/masterClient";
+import {
+  RECEIPT_MEAL_CLASS_OPTIONS,
+  type MealDiet,
+  type MealDietPayload,
+  type ReceiptMealClass,
+} from "../api/masterClient";
 import {
   useMealCategoryOptions,
   useMealDiet,
@@ -28,6 +33,8 @@ interface Draft {
   is_fasting: boolean;
   // 種別(master_meal_categories)。
   category_code: string;
+  // 医事区分(医事会計へ送る食事の区分)。
+  receipt_meal_class: ReceiptMealClass;
   // 主成分量(1 日あたりの標準値)。空欄は未登録。
   nutrients: Record<MealNutrientKey, string>;
   // 適応・備考。オーダー画面の食種選択で医師に見せる文。
@@ -55,6 +62,7 @@ const emptyDraft: Draft = {
   name_kana: "",
   is_fasting: false,
   category_code: "",
+  receipt_meal_class: "general",
   nutrients: emptyNutrients(),
   indication: "",
   valid_from: "",
@@ -76,6 +84,7 @@ function toPayload(draft: Draft): MealDietPayload {
     name_kana: draft.name_kana || null,
     is_fasting: draft.is_fasting,
     category_code: draft.category_code || null,
+    receipt_meal_class: draft.receipt_meal_class,
     ...nutrients,
     indication: draft.indication || null,
     valid_from: draft.valid_from || null,
@@ -276,6 +285,7 @@ function DietEditModal({ dietId, onClose }: DietEditModalProps) {
       name_kana: d.name_kana ?? "",
       is_fasting: d.is_fasting,
       category_code: d.category_code ?? "",
+      receipt_meal_class: d.receipt_meal_class,
       nutrients,
       indication: d.indication ?? "",
       valid_from: d.valid_from ?? "",
@@ -353,6 +363,21 @@ function DietEditModal({ dietId, onClose }: DietEditModalProps) {
               {(categories.data?.items ?? []).map((category) => (
                 <option key={category.category_code} value={category.category_code}>
                   {category.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            医事区分
+            <select
+              value={draft.receipt_meal_class}
+              onChange={(e) =>
+                setDraft({ ...draft, receipt_meal_class: e.target.value as ReceiptMealClass })
+              }
+            >
+              {RECEIPT_MEAL_CLASS_OPTIONS.map((option) => (
+                <option key={option.code} value={option.code}>
+                  {option.label}
                 </option>
               ))}
             </select>

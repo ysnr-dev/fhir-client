@@ -98,6 +98,8 @@ export interface MealDiet {
   is_fasting: boolean;
   /** 種別(master_meal_categories.category_code)。未分類なら null。 */
   category_code: string | null;
+  /** 医事区分。医事会計へ送る食事の区分(食止めの食種では使わない)。 */
+  receipt_meal_class: ReceiptMealClass;
   /**
    * 主成分量。1 日あたり(朝昼夕の合計)の標準値で、JSON では decimal が文字列で届く。
    * 未登録は null。オーダーには写さない(食種の性質。docs/meal-order-design.md §3.3)。
@@ -118,12 +120,22 @@ export interface MealDiet {
   note: string | null;
 }
 
+/** 食種の医事区分(医事会計へ送る食事の区分)。 */
+export type ReceiptMealClass = "general" | "special" | "liquid";
+
+export const RECEIPT_MEAL_CLASS_OPTIONS: { code: ReceiptMealClass; label: string }[] = [
+  { code: "general", label: "一般食" },
+  { code: "special", label: "特別食" },
+  { code: "liquid", label: "流動食" },
+];
+
 export interface MealDietPayload {
   item_code?: string;
   name?: string;
   name_kana?: string | null;
   is_fasting?: boolean;
   category_code?: string | null;
+  receipt_meal_class?: ReceiptMealClass;
   energy_kcal?: number | null;
   protein_g?: number | null;
   fat_g?: number | null;

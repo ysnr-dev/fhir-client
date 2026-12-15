@@ -1,11 +1,13 @@
 module Integrations
   module ReceiptComputer
-    # 入院 1 件をレセコンと揃える(入院・移動・担当医・退院と、それぞれの取消)。
+    # 入院 1 件をレセコンと揃える(入院・移動・担当医・退院と、それぞれの取消、日ごとの外泊と食事)。
     #
     # カルテの操作 1 つを電文 1 つに対応させず、Encounter から入院 1 件の経過を組み、レセコンの今の姿と比べて
     # 足りない処理を古い順に送る。送れなかった操作を覚えておく台帳が要らず、次に流したときに追いつく。
     # 医事課がレセコンで先に入院登録していれば違いだけを送り、二度流しても結果は変わらない
     # (docs/receipt-admission-design.md §4)。
+    #
+    # 外泊と食事(日ごとの姿)はレセコンから読めないので、送った控えと比べて変わった日だけを送る(§6)。
     class AdmissionSync
       include Records
 
@@ -15,11 +17,15 @@ module Integrations
       COVERAGE_BOUND = %i[move discharge].freeze
       # 担当医を一緒に送る処理(このどれかを送るなら、担当医だけの変更は要らない)。
       WITH_PHYSICIANS = %i[register correct move].freeze
+      # 入院会計を作り直す処理。レセコンの日ごとの姿が初めの状態に戻る。
+      RESETS_DAYS = %i[register correct].freeze
+      # 送る日の月の入院会計が要る処理。
+      NEEDS_CALENDAR = %i[move leave meals].freeze
 
       # state は :none(対象外)/ :unregistered / :unsent / :different / :coverage_pending / :synced。
-      # sent はレセコンに入っているとみなす居場所の列(控えに残す)。
+      # sent はレセコンに入っているとみなす居場所の列、days は同じく日ごとの姿(どちらも控えに残す)。
       Plan = Struct.new(:record, :number, :snapshot, :places, :steps, :problems, :state, :ambiguous,
-                        :coverage_sets, :coverage_set_key, :physician_codes, :sent,
+                        :coverage_sets, :coverage_set_key, :physician_codes, :sent, :days,
                         keyword_init: true) do
         def register? = steps.any? { |step| step.kind == :register }
       end
@@ -64,6 +70,8 @@ module Integrations
       def mapper = @mapper ||= CodeMapper.new(adapter.system_type, adapter.code_kinds)
 
       def builder = @builder ||= AdmissionTimelineBuilder.new(store: store)
+
+      def daily = @daily ||= AdmissionDailyBuilder.new(store: store)
 
       def resolver = @resolver ||= AdmissionPlaces.new(mapper)
 
@@ -112,6 +120,7 @@ module Integrations
         plan.sent = []
         plan.steps << step(:register, plan.places.first)
         plan.steps.concat(plan.places.drop(1).map { |place| step(:move, place) })
+        plan.steps.concat(daily_steps(plan, submission))
         plan.steps << discharge_step(record) if record.status == :discharged
         hold_for_coverage(plan) if plan.coverage_set_key.nil?
       end
@@ -150,6 +159,7 @@ module Integrations
         plan.steps << AdmissionStep.new(kind: :cancel_discharge, label: "退院取消") if reopen
         plan.steps.concat(moves)
         plan.steps << physician_step(plan) if physician_change?(plan)
+        plan.steps.concat(daily_steps(plan, submission))
         plan.steps << discharge_step(record) if discharged && (snapshot.discharged_on.blank? || reopen)
         hold_for_coverage(plan) if snapshot.coverage_pending
         return if plan.steps.any?
@@ -188,6 +198,42 @@ module Integrations
                          "診療科 #{current.department_code})。医事会計システムで入院の内容を確かめてください"
         []
       end
+
+      # 日ごとの姿(外泊・食事)を揃える処理。レセコンから読めないので、控えと比べて変わった日だけを送る。
+      # 控えが無い日は、外泊なし・食事は不明(全部送る)とみなす。
+      def daily_steps(plan, submission)
+        reset = plan.snapshot.nil? || plan.steps.any? { |s| RESETS_DAYS.include?(s.kind) }
+        plan.days = reset ? {} : (submission&.days || {}).deep_dup
+        wanted = daily.call(plan.record)
+        leave_steps(plan.days, wanted) + meal_steps(plan.days, wanted)
+      end
+
+      # 外泊か入院中かが控えと違う日を、続いた日ごとにまとめる。
+      def leave_steps(days, wanted)
+        changed = wanted.select { |date, day| day.away != (days.dig(date, "away") == true) }
+        changed.keys.slice_when { |a, b| Date.parse(a) + 1 != Date.parse(b) || wanted[a].away != wanted[b].away }.map do |run|
+          away = wanted[run.first].away
+          AdmissionStep.new(kind: :leave, date: run.first, to: run.last, away: away,
+                            label: "#{away ? '外泊' : '外泊なし'} #{date_range(run.first, run.last)}")
+        end
+      end
+
+      # 食事の区分が控えと違う食事を 1 つの処理にまとめる。
+      def meal_steps(days, wanted)
+        meals = wanted.each_with_object({}) do |(date, day), changes|
+          next if day.meals.nil?
+
+          before = Array(days.dig(date, "meals"))
+          slots = day.meals.each_with_index.map { |type, index| type.to_s == before[index] ? nil : type }
+          changes[date] = slots if slots.any?
+        end
+        return [] if meals.empty?
+
+        [AdmissionStep.new(kind: :meals, date: meals.keys.first, to: meals.keys.last, meals: meals,
+                           label: "食事 #{date_range(meals.keys.first, meals.keys.last)}")]
+      end
+
+      def date_range(from, to) = from == to ? short_date(from) : "#{short_date(from)}〜#{short_date(to)}"
 
       # 控えとカルテの経過が先頭から何個同じか。先頭(入院した時点)は日付を見ない。
       def common_prefix(sent, places)
@@ -287,7 +333,9 @@ module Integrations
       # 送った処理ごとの [AdmissionStep, Result]。失敗したら後ろは送らない。
       def run(plan)
         executed = []
+        calendar_ready = false
         plan.steps.each do |step|
+          calendar_ready ||= prepare_calendar(plan) if NEEDS_CALENDAR.include?(step.kind)
           result = perform(plan, step)
           executed << [step, result]
           break if result.failed?
@@ -295,6 +343,13 @@ module Integrations
           track(plan, step)
         end
         executed
+      end
+
+      # 入院会計は入院月から先の数か月ぶんしか作られていない。その先の月へ送る前に、今月の 3 か月先までを作る
+      # (作れなければ、続く処理がレセコンの理由で落ちる)。
+      def prepare_calendar(plan)
+        adapter.extend_admission_calendar(patient_number: plan.number, admitted_on: plan.record.admitted_on)
+        true
       end
 
       def perform(plan, step)
@@ -315,11 +370,14 @@ module Integrations
                                    reason_code: mapper.to_external("discharge_reason", plan.record.discharge_reason))
         when :cancel_discharge then adapter.cancel_discharge(**key)
         when :cancel then adapter.cancel_admission(**key)
+        when :leave then adapter.set_admission_leave(**key, from: step.date, to: step.to, away: step.away)
+        when :meals then adapter.set_admission_meals(**key, meals: step.meals)
         end
       end
 
       # 通った処理を、レセコンに入っているとみなす居場所の列に反映する。
       def track(plan, step)
+        track_days(plan, step)
         return if plan.sent.nil?
 
         entry = step.place && { "date" => step.date, "ward" => step.place.ward_code, "room" => step.place.room_code,
@@ -328,6 +386,19 @@ module Integrations
         when :register, :correct then plan.sent = [entry]
         when :move then plan.sent << entry
         when :cancel_move then plan.sent.pop
+        end
+      end
+
+      def track_days(plan, step)
+        case step.kind
+        when :leave
+          (Date.parse(step.date)..Date.parse(step.to)).each { |day| (plan.days[day.iso8601] ||= {})["away"] = step.away }
+        when :meals
+          step.meals.each do |date, slots|
+            day = plan.days[date] ||= {}
+            before = Array(day["meals"])
+            day["meals"] = slots.each_with_index.map { |type, index| type ? type.to_s : before[index] }
+          end
         end
       end
 
@@ -341,7 +412,7 @@ module Integrations
           discharged = executed.any? { |step, result| step.kind == :discharge && !result.failed? } ||
                        (executed.empty? && plan.snapshot&.discharged_on.present?)
           ReceiptAdmissionSubmission.record!(encounter_id: record.encounter_id, patient_fhir_id: record.patient_fhir_id,
-                                             admitted_on: record.admitted_on, places: plan.sent,
+                                             admitted_on: record.admitted_on, places: plan.sent, days: plan.days || {},
                                              discharged_on: discharged ? record.discharged_on : nil)
         end
       end

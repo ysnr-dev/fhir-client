@@ -14,9 +14,12 @@ module Master
     self.table_name = "master_meal_diets"
 
     NUTRIENT_COLUMNS = %w[energy_kcal protein_g fat_g carbohydrate_g water_ml salt_g].freeze
+    # 医事区分(医事会計へ送る食事の区分)。一般食 / 特別食 / 流動食。食止めの食種では使わない。
+    RECEIPT_MEAL_CLASSES = %w[general special liquid].freeze
 
     validates :item_code, presence: true, uniqueness: true
     validates :name, presence: true
+    validates :receipt_meal_class, inclusion: { in: RECEIPT_MEAL_CLASSES }
     validates(*NUTRIENT_COLUMNS, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true)
     validate :valid_period_is_ordered
 

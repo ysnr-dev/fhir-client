@@ -309,12 +309,41 @@ module Integrations
                                                                            admitted_on: admitted_on))
       end
 
+      # 今月の 3 か月先までの入院会計を作る(作ってあれば何もしない)。
+      def extend_admission_calendar(patient_number:, admitted_on:)
+        account_admission([AdmissionAccountMessage.create(patient_id: patient_number, admitted_on: admitted_on)])
+      end
+
+      # from から to までの日を外泊(away)か入院中にする。
+      def set_admission_leave(patient_number:, admitted_on:, from:, to:, away:)
+        account_admission(AdmissionAccountMessage.leave(patient_id: patient_number, admitted_on: admitted_on,
+                                                        from: from, to: to, away: away))
+      end
+
+      # meals は { 日付 => [朝, 昼, 夕] }。区分は :none / :general / :special / :liquid で、nil の食事は変えない。
+      def set_admission_meals(patient_number:, admitted_on:, meals:)
+        account_admission(AdmissionAccountMessage.meals(patient_id: patient_number, admitted_on: admitted_on, meals: meals))
+      end
+
       private
 
       attr_reader :config, :gateway
 
       def modify_admission(attributes)
-        result = translate { admission_api.modify(attributes) }
+        admission_result(translate { admission_api.modify(attributes) })
+      end
+
+      # 電文を順に送り、失敗したところで止める。
+      def account_admission(messages)
+        result = nil
+        messages.each do |attributes|
+          result = admission_result(translate { admission_api.account(attributes) })
+          break if result.failed?
+        end
+        result
+      end
+
+      def admission_result(result)
         api_result = result.api_result
         Result.new(outcome: api_result.ok? ? :succeeded : :failed, code: api_result.code, message: api_result.message)
       end

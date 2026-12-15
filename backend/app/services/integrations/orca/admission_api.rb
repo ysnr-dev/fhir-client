@@ -3,14 +3,16 @@ module Integrations
     # 入院の登録・照会。
     #
     #   hsptinfmodv2  入退院登録(入院・訂正・変更・転科転棟転室・異動取消・退院・退院取消・入院取消)
+    #   hsacctmodv2   入院会計(月ごとの日の表)の作成と、外泊・食事の登録
     #   hsptinfv2     患者の入院歴(1 件 = 1 回の入院。期間中の異動は最後の分だけが返る)
     #   hsfindv3      入院患者の検索(200 件ずつ)
     #   hsconfwardv2  病棟と病室の一覧
     #
-    # hsptinfmodv2 は結果を最上位ではなく Api_Results の配列で返し、結果コードは 4 桁。hsfindv3 は 5 桁で、
-    # 該当なしは E0106。
+    # hsptinfmodv2 と hsacctmodv2 は結果を最上位ではなく Api_Results の配列で返す(hsptinfmodv2 の結果コードは
+    # 4 桁、hsacctmodv2 は成功が 2 桁で失敗が 4 桁)。hsfindv3 は 5 桁で、該当なしは E0106。
     class AdmissionApi
       MODIFY_PATH = "/orca31/hsptinfmodv2".freeze
+      ACCOUNT_PATH = "/orca31/hsacctmodv2".freeze
       HISTORY_PATH = "/api01rv2/hsptinfv2".freeze
       FIND_PATH = "/orca36/hsfindv3".freeze
       WARD_PATH = "/api01rv2/hsconfwardv2".freeze
@@ -30,16 +32,11 @@ module Integrations
         @gateway = gateway
       end
 
-      # 入退院登録。成否は Api_Results の先頭の失敗(無ければ先頭)で決める。
-      def modify(attributes)
-        result = gateway.post(MODIFY_PATH, "private_objects", attributes)
-        rows = Array.wrap(result.body["Api_Results"]).select { |row| row.is_a?(Hash) }
-        return result if rows.empty?
+      # 入退院登録。
+      def modify(attributes) = post_results(MODIFY_PATH, attributes)
 
-        row = rows.find { |r| !ApiResult.zero?(r["Api_Result"]) } || rows.first
-        Gateway::Result.new(api_result: ApiResult.new(code: row["Api_Result"], message: row["Api_Result_Message"]),
-                            body: result.body, request_xml: result.request_xml, response_body: result.response_body)
-      end
+      # 入院会計の作成、外泊・食事の登録。
+      def account(attributes) = post_results(ACCOUNT_PATH, attributes)
 
       # 入院日で指した入院歴。無ければ nil。
       def stay(patient_id:, admitted_on:)
@@ -72,6 +69,17 @@ module Integrations
       private
 
       attr_reader :gateway
+
+      # 成否は Api_Results の先頭の失敗(無ければ先頭)で決める。
+      def post_results(path, attributes)
+        result = gateway.post(path, "private_objects", attributes)
+        rows = Array.wrap(result.body["Api_Results"]).select { |row| row.is_a?(Hash) }
+        return result if rows.empty?
+
+        row = rows.find { |r| !ApiResult.zero?(r["Api_Result"]) } || rows.first
+        Gateway::Result.new(api_result: ApiResult.new(code: row["Api_Result"], message: row["Api_Result_Message"]),
+                            body: result.body, request_xml: result.request_xml, response_body: result.response_body)
+      end
 
       def find(conditions)
         rows = []

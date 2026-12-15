@@ -17,6 +17,7 @@ module Integrations
       ATTENDING = "ATND".freeze
       DISCHARGE_DISPOSITION_SYSTEM = "http://terminology.hl7.org/CodeSystem/discharge-disposition".freeze
       PRIOR_DEPARTMENT_URL = "http://fhir-client.local/StructureDefinition/encounter-location-prior-department".freeze
+      LEAVE_URL = "http://fhir-client.local/StructureDefinition/encounter-leave".freeze
       # _id のカンマ区切りを 1 回の検索に詰める数(URL の長さを抑える)。
       IDS_PER_SEARCH = 50
 
@@ -57,8 +58,22 @@ module Integrations
           physician_ids: attending_ids(encounter),
           discharged_on: status == :discharged ? LocalDate.of(encounter.dig("period", "end")) : nil,
           discharge_reason: Coding.code_of(encounter.dig("hospitalization", "dischargeDisposition"),
-                                           DISCHARGE_DISPOSITION_SYSTEM)
+                                           DISCHARGE_DISPOSITION_SYSTEM),
+          leaves: leaves(encounter)
         )
+      end
+
+      # 外出泊(開始の古い順)。開始の無いものは捨てる。
+      def leaves(encounter)
+        Array(encounter["extension"]).select { |e| e["url"] == LEAVE_URL }.filter_map do |extension|
+          children = Array(extension["extension"]).index_by { |child| child["url"] }
+          start_on = LocalDate.of(children.dig("start", "valueDateTime") || children.dig("start", "valueDate"))
+          next if start_on.nil?
+
+          Leave.new(start_on: start_on,
+                    end_on: LocalDate.of(children.dig("end", "valueDateTime") || children.dig("end", "valueDate")),
+                    returned: children.dig("returned", "valueBoolean") == true)
+        end.sort_by(&:start_on)
       end
 
       # => [入院した時点の Stay, [Move]]

@@ -564,7 +564,8 @@ CodeSystem の URI で区別済みのため)。ところが食止め(`is_fasting
 だったので、既存データの移送は開発環境向けの最小限の `INSERT ... SELECT` だけ。
 
 食種の主な列: `item_code`(一意) / `name` / `name_kana` / `is_fasting` / `category_code`
-(種別) / 主成分量 6 列 / `indication` / `valid_from` / `valid_to` / `display_order` /
+(種別) / `receipt_meal_class`(医事区分。医事会計へ送る食事の区分で、一般食 `general` / 特別食 `special` / 流動食 `liquid`。
+`docs/receipt-admission-design.md` §6) / 主成分量 6 列 / `indication` / `valid_from` / `valid_to` / `display_order` /
 `note` / `search_name` / `search_kana`。主食・副食形態は `kind` があって
 `is_fasting` / `category_code` / 主成分量 / `indication` が無い。
 

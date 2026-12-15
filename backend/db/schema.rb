@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -1513,6 +1513,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
     t.string "search_kana"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "receipt_meal_class", default: "general", null: false
     t.index ["category_code"], name: "index_master_meal_diets_on_category_code"
     t.index ["item_code"], name: "index_master_meal_diets_on_item_code", unique: true
   end

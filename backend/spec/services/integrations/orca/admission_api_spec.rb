@@ -24,6 +24,23 @@ RSpec.describe Integrations::Orca::AdmissionApi do
 
   subject(:api) { described_class.new(gateway) }
 
+  describe "#account" do
+    it "posts to hsacctmodv2 and takes the two-digit 00 in Api_Results as success" do
+      gateway.responses = [{ "Api_Results" => [{ "Api_Result" => "00", "Api_Result_Message" => "処理終了" }] }]
+
+      result = api.account({ "Request_Number" => "9" })
+
+      expect(gateway.calls.first).to include(path: "/orca31/hsacctmodv2", root: "private_objects")
+      expect(result.ok?).to be(true)
+    end
+
+    it "fails with the message of Api_Results" do
+      gateway.responses = [{ "Api_Results" => [{ "Api_Result" => "0076", "Api_Result_Message" => "入院会計が存在しません" }] }]
+
+      expect(api.account({ "Request_Number" => "2" }).api_result.message).to eq("入院会計が存在しません")
+    end
+  end
+
   describe "#modify" do
     it "reads the result from Api_Results, which hsptinfmodv2 returns instead of a top-level Api_Result" do
       gateway.responses = [{ "Api_Results" => [{ "Api_Result" => "0000", "Api_Result_Message" => "処理終了" }] }]

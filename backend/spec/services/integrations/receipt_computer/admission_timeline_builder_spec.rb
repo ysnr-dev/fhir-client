@@ -65,6 +65,23 @@ RSpec.describe Integrations::ReceiptComputer::AdmissionTimelineBuilder do
     expect(record.initial).to have_attributes(department_code: "01", department_name: "内科")
   end
 
+  it "reads the 外出泊 in order, in 日本時間" do
+    leave = lambda do |children|
+      { "url" => described_class::LEAVE_URL, "extension" => children.map { |url, value| { "url" => url }.merge(value) } }
+    end
+    record = builder.call(encounter("extension" => [
+      leave.({ "start" => { "valueDateTime" => "2026-12-10T09:00:00+09:00" }, "returned" => { "valueBoolean" => false } }),
+      leave.({ "start" => { "valueDateTime" => "2026-12-03T23:30:00Z" }, "end" => { "valueDate" => "2026-12-06" },
+               "returned" => { "valueBoolean" => true } }),
+      leave.({ "reason" => { "valueString" => "開始なし" } })
+    ]))
+
+    expect(record.leaves.map(&:to_h)).to eq([
+      { start_on: "2026-12-04", end_on: "2026-12-06", returned: true },
+      { start_on: "2026-12-10", end_on: nil, returned: false }
+    ])
+  end
+
   it "ignores 入院予定 and encounters that are not 入院" do
     expect(builder.call(encounter("status" => "planned"))).to be_nil
     expect(builder.call(encounter("class" => { "code" => "AMB" }))).to be_nil
