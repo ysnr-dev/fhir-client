@@ -8,7 +8,8 @@ import {
 } from "../api/receiptQueries";
 import type { BillingItem, BillingLine } from "../api/receiptClient";
 import { coverageSetsOf } from "../fhir/coverageHelpers";
-import { hasProvisionalNumber, patientNumberOf } from "../fhir/patientHelpers";
+import { displayName, hasProvisionalNumber, patientNumberOf } from "../fhir/patientHelpers";
+import { localDay, today } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { Modal } from "./Modal";
 
@@ -20,6 +21,11 @@ export interface BillingSendTarget {
   practitionerId?: string;
   /** 受付に記録された請求セット。保険の選択の初期値にする。 */
   coverageSetKey?: string;
+  /**
+   * 入院中の診療行為を送るときの入院。診療日を入院期間(admittedOn から lastDate まで)の中で選べ、
+   * 診療科・担当医・保険は入院から決まる。
+   */
+  admission?: { encounterId: string; admittedOn: string; lastDate: string };
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -75,7 +81,8 @@ const SENT_CHANGE_LABELS: Record<SentChange, string> = {
 };
 
 /**
- * 診察終了時の会計送信。何が送られて何が送られないかを見せてから送る。
+ * 診察終了時の会計送信。何が送られて何が送られないかを見せてから送る。入院患者一覧からは、入院中の
+ * 1 日ぶんの診療行為を日付を選んで送る。
  *
  * 送信済みかはレセコンに訊く。送り直しの扱いはレセコンごとに違うので backend のアダプタに任せ、
  * ここでは区別しない。送信後にカルテが変わったかは、送ったときの指紋(状態照会)と今の送信内容の
@@ -88,13 +95,29 @@ export function BillingSendModal({
   target: BillingSendTarget;
   onClose: () => void;
 }) {
+  const admission = target.admission;
+  const encounterId = admission?.encounterId;
+  const [date, setDate] = useState(target.performDate);
+  // 入院の診療日は入院期間の中だけ。消したり外れたりした日付では照会しない。
+  const dateValid = !admission || (!!date && date >= admission.admittedOn && date <= admission.lastDate);
   const { coverages } = useCoverages(target.patientId);
-  const preview = useBillingPreview(target.patientId, target.performDate, {
+  const preview = useBillingPreview(target.patientId, date, {
     practitionerId: target.practitionerId,
+    encounterId,
+    enabled: dateValid,
   });
-  const sentStatus = useBillingStatus(target.patientId, target.performDate, target.departmentCode);
+  const sentStatus = useBillingStatus(target.patientId, date, target.departmentCode, {
+    encounterId,
+    enabled: dateValid,
+  });
   const send = useSendBilling();
   const cancel = useCancelBilling();
+
+  function changeDate(next: string) {
+    setDate(next);
+    send.reset();
+    cancel.reset();
+  }
 
   const [coverageSet, setCoverageSet] = useState("");
   const sets = coverageSetsOf(coverages);
@@ -122,6 +145,7 @@ export function BillingSendModal({
   const unregistered = patient && hasProvisionalNumber(patient) ? patientNumberOf(patient) : undefined;
   const physicianProblem =
     preview.data?.physician && !preview.data.physician.mapped ? preview.data.physician.message : undefined;
+  const admissionProblem = preview.data?.inpatient?.problem;
 
   const items = preview.data?.items ?? [];
   const diagnoses = preview.data?.diagnoses ?? [];
@@ -129,22 +153,44 @@ export function BillingSendModal({
   const result = send.data?.billing;
   const diagnosisResult = send.data?.diagnoses;
 
-  const body = {
-    patient_id: target.patientId,
-    date: target.performDate,
-    department_code: target.departmentCode,
-    practitioner_id: target.practitionerId,
-    coverage_set_key: selected || undefined,
-  };
+  const body = admission
+    ? { patient_id: target.patientId, date, encounter_id: encounterId }
+    : {
+        patient_id: target.patientId,
+        date,
+        department_code: target.departmentCode,
+        practitioner_id: target.practitionerId,
+        coverage_set_key: selected || undefined,
+      };
+  const blocked = locked || !!physicianProblem || !!unregistered || !!admissionProblem || !dateValid;
 
   return (
-    <Modal title={`医事送信 — ${target.patientName}`} onClose={onClose}>
+    <Modal title={`${admission ? "会計送信" : "医事送信"} — ${target.patientName}`} onClose={onClose}>
       <div className="receipt-send">
         <ErrorBanner error={preview.error ?? send.error ?? cancel.error} />
 
         <dl className="prescription-detail__common">
           <dt>診療日</dt>
-          <dd>{target.performDate}</dd>
+          <dd>
+            {admission ? (
+              <input
+                type="date"
+                aria-label="診療日"
+                value={date}
+                min={admission.admittedOn}
+                max={admission.lastDate}
+                onChange={(e) => changeDate(e.target.value)}
+              />
+            ) : (
+              date
+            )}
+          </dd>
+          {preview.data?.inpatient?.department_name && (
+            <>
+              <dt>診療科</dt>
+              <dd>{preview.data.inpatient.department_name}</dd>
+            </>
+          )}
           {sentChange && (
             <>
               <dt>送信後の変更</dt>
@@ -168,6 +214,11 @@ export function BillingSendModal({
         {physicianProblem && (
           <p className="receipt-send__locked" role="alert">
             {physicianProblem}
+          </p>
+        )}
+        {admissionProblem && !unregistered && (
+          <p className="receipt-send__locked" role="alert">
+            {admissionProblem}
           </p>
         )}
         {/* 会計が済んでいれば、その結果(請求額・入金額・未収額)を伝票ごとに見せる。 */}
@@ -198,19 +249,21 @@ export function BillingSendModal({
           </table>
         )}
 
-        <label className="receipt-send__field">
-          保険
-          <select value={selected} onChange={(e) => setCoverageSet(e.target.value)}>
-            {sets.length === 0 && <option value="">（登録なし）</option>}
-            {sets.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!admission && (
+          <label className="receipt-send__field">
+            保険
+            <select value={selected} onChange={(e) => setCoverageSet(e.target.value)}>
+              {sets.length === 0 && <option value="">（登録なし）</option>}
+              {sets.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
-        {preview.isLoading ? (
+        {!dateValid ? null : preview.isLoading ? (
           <p>読み込み中...</p>
         ) : (
           <>
@@ -311,7 +364,7 @@ export function BillingSendModal({
         <div className="connection-settings-form__actions">
           <button
             type="button"
-            disabled={send.isPending || items.length === 0 || locked || !!physicianProblem || !!unregistered}
+            disabled={send.isPending || items.length === 0 || blocked}
             onClick={() => send.mutate(body)}
           >
             {send.isPending ? "送信中..." : alreadySent ? "再送信" : "送信"}
@@ -323,8 +376,9 @@ export function BillingSendModal({
               onClick={() =>
                 cancel.mutate({
                   patient_id: target.patientId,
-                  date: target.performDate,
+                  date,
                   department_code: target.departmentCode,
+                  encounter_id: encounterId,
                 })
               }
             >
@@ -337,5 +391,35 @@ export function BillingSendModal({
         </div>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * 入院中の診療行為の会計送信(入院患者一覧の行の「会計送信」)。診療日は入院日から今日(退院していれば退院日)まで。
+ */
+export function InpatientBillingSendModal({
+  encounter,
+  patient,
+  onClose,
+}: {
+  encounter: fhir4.Encounter;
+  patient?: fhir4.Patient;
+  onClose: () => void;
+}) {
+  const patientId = patient?.id ?? encounter.subject?.reference?.split("/").pop() ?? "";
+  const admittedOn = localDay(encounter.period?.start);
+  const lastDate = encounter.period?.end ? localDay(encounter.period.end) : today();
+  if (!encounter.id || !patientId || !admittedOn) return null;
+
+  return (
+    <BillingSendModal
+      target={{
+        patientId,
+        patientName: patient ? displayName(patient) : (encounter.subject?.display ?? ""),
+        performDate: lastDate,
+        admission: { encounterId: encounter.id, admittedOn, lastDate },
+      }}
+      onClose={onClose}
+    />
   );
 }

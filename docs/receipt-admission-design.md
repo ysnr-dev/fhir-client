@@ -25,7 +25,7 @@
 - **入院予定・転科転棟予定・退院予定**。医事会計には実施したことだけを渡す。
 - **転床**(同じ病室の中でベッドを移る)。日レセの居場所は病棟と病室まで。
 - **入院料・入院加算・室料差額・選定入院・定期請求・分娩の区分**。医事課が医事会計システムで決める(§3)。
-- **入院中の診療行為**(`medicalmodv2` の `InOut=I`)。`docs/receipt-billing-backlog.md` B-13 の残りで、本設計はその前提になる
+- **入院中の診療行為**(`medicalmodv2` の `InOut=I`)。会計送信の側で送る(`docs/receipt-billing-design.md` §6)。本設計はその前提になる
   (日レセは入院登録の無い患者の入院の診療行為を `W05 入院中ではありません` で落とす)。
 
 ## 2. 日レセの入院の持ち方
@@ -352,7 +352,7 @@ POST /integrations/receipt/admissions/sync                  { encounter_id, cove
 6. 文書(`docs/order-flows/admission-discharge.md`「医事会計と SS-MIX2」、`docs/order-flows/receipt-computer.md`、
    `docs/features/ward.md`、`docs/features/admin-integration.md`、`docs/receipt-computer-integration.md` の表)。
 7. 段階 2(外泊・食事)。実装済み。
-8. 入院中の診療行為(B-13)。
+8. 入院中の診療行為(B-13)。実装済み(`docs/receipt-billing-design.md` §6)。
 
 ## 9. 実機で確かめたこと
 

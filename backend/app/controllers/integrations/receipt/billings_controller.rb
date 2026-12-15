@@ -1,17 +1,20 @@
 module Integrations
   module Receipt
-    # カルテ → レセコンへの会計送信。
+    # カルテ → レセコンへの会計送信。encounter_id(入院の Encounter)を付けると、入院中のその日の診療行為として
+    # 扱う(診療科・担当医・保険は入院から決まるので受け取らない)。
     class BillingsController < BaseController
       def preview
         render json: sender.preview(patient_fhir_id: params.require(:patient_id),
                                     perform_date: params.require(:date),
-                                    practitioner_id: params[:practitioner_id])
+                                    practitioner_id: params[:practitioner_id],
+                                    encounter_id: params[:encounter_id])
       end
 
       def status
         result, sent_fingerprint = sender.status(patient_fhir_id: params.require(:patient_id),
                                                  perform_date: params.require(:date),
-                                                 department_code: params[:department_code])
+                                                 department_code: params[:department_code],
+                                                 encounter_id: params[:encounter_id])
         render json: {
           sent: result.sent?, state: result.state, message: result.message,
           settlements: result.settlements&.map(&:to_h),
@@ -38,6 +41,7 @@ module Integrations
           department_code: params[:department_code],
           practitioner_id: params[:practitioner_id],
           coverage_set_key: params[:coverage_set_key],
+          encounter_id: params[:encounter_id],
           requested_by: requested_by
         )
 
@@ -49,6 +53,7 @@ module Integrations
         result = sender.cancel(patient_fhir_id: params.require(:patient_id),
                                perform_date: params.require(:date),
                                department_code: params[:department_code],
+                               encounter_id: params[:encounter_id],
                                requested_by: requested_by)
 
         render json: result_json(result), status: result.failed? ? :bad_gateway : :ok

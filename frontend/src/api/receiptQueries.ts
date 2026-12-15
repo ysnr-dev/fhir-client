@@ -53,12 +53,21 @@ export function useRefreshReceiptPatient() {
 export function useBillingPreview(
   patientId: string,
   date: string,
-  options: { enabled?: boolean; practitionerId?: string } = {},
+  options: { enabled?: boolean; practitionerId?: string; encounterId?: string } = {},
 ) {
   return useQuery({
-    queryKey: [...billingKey(patientId, date, "preview"), options.practitionerId ?? ""],
+    queryKey: [
+      ...billingKey(patientId, date, "preview"),
+      options.practitionerId ?? "",
+      options.encounterId ?? "",
+    ],
     queryFn: () =>
-      fetchBillingPreview({ patient_id: patientId, date, practitioner_id: options.practitionerId }),
+      fetchBillingPreview({
+        patient_id: patientId,
+        date,
+        practitioner_id: options.practitionerId,
+        encounter_id: options.encounterId,
+      }),
     enabled: options.enabled !== false && !!patientId && !!date,
     retry: false,
   });
@@ -100,12 +109,17 @@ export function useBillingStatus(
   patientId: string,
   date: string,
   departmentCode?: string,
-  options: { enabled?: boolean } = {},
+  options: { enabled?: boolean; encounterId?: string } = {},
 ) {
   return useQuery({
-    queryKey: [...billingKey(patientId, date, "status"), departmentCode ?? ""],
+    queryKey: [...billingKey(patientId, date, "status"), departmentCode ?? "", options.encounterId ?? ""],
     queryFn: () =>
-      fetchBillingStatus({ patient_id: patientId, date, department_code: departmentCode }),
+      fetchBillingStatus({
+        patient_id: patientId,
+        date,
+        department_code: departmentCode,
+        encounter_id: options.encounterId,
+      }),
     enabled: options.enabled !== false && !!patientId && !!date,
     retry: false,
   });

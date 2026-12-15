@@ -1,6 +1,6 @@
 module Integrations
   module ReceiptComputer
-    # 外来 1 日ぶんの診療行為を中立の明細に組む。
+    # 1 日ぶんの診療行為を中立の明細に組む。外来の 1 受診と、入院中の 1 日のどちらにも使う。
     #
     # 集める単位は「患者 + 診療日」。オーダーは Encounter を参照していない
     # (カルテでは日付で束ねている)ので、日付で揃えるのが素直。
@@ -34,7 +34,8 @@ module Integrations
       end
 
       # patient は年齢で変わる加算(外来化学療法加算の 15 歳未満)の判定に使う。無ければ成人扱い。
-      def call(patient_fhir_id:, perform_date:, patient: nil)
+      # inpatient は入院中の 1 日。外来でしか算定しないもの(血液採取、外来化学療法加算)を足さない。
+      def call(patient_fhir_id:, perform_date:, patient: nil, inpatient: false)
         date = perform_date.to_s
         skipped = []
 
@@ -55,8 +56,8 @@ module Integrations
         items = prescription_items(requests, date, skipped) +
                 order_items(requests, date, skipped, performed_order_ids, completed_tasks(requests)) +
                 performed_items
-        add_blood_draw(items)
-        add_chemo_additions(items, headers_by_id, patient, date, skipped)
+        add_blood_draw(items) unless inpatient
+        add_chemo_additions(items, headers_by_id, patient, date, skipped, inpatient: inpatient)
 
         Built.new(items: merge_repeats(items), skipped: skipped)
       end
@@ -380,16 +381,23 @@ module Integrations
       end
 
       # 外来化学療法加算と無菌製剤処理料。レジメン由来の注射(ヘッダの requisition が
-      # レジメン適用の uuid)があれば、その日の最初の注射の剤に 1 回だけ足す。
+      # レジメン適用の uuid)があれば、その日の最初の注射の剤に 1 回だけ足す。入院は無菌製剤処理料だけ。
       REGIMEN_INSTANCE = "#{Coding::LOCAL}/Identifier/regimen-instance".freeze
       CHILD_AGE = 15
 
-      def add_chemo_additions(items, headers_by_id, patient, date, skipped)
+      def add_chemo_additions(items, headers_by_id, patient, date, skipped, inpatient: false)
         target = items.find do |i|
           i.category == :injection && regimen_order?(headers_by_id[Coding.reference_id(i.order_ref)])
         end
         return if target.nil?
 
+        add_outpatient_chemo(target, patient, date, skipped) unless inpatient
+
+        aseptic = receipt_codes.aseptic_preparation
+        target.lines << BillingLine.new(code: aseptic, name: "無菌製剤処理料", quantity: "1", kind: :procedure) if aseptic
+      end
+
+      def add_outpatient_chemo(target, patient, date, skipped)
         child = age_on(patient, date)&.<(CHILD_AGE) || false
         chemo = receipt_codes.outpatient_chemo_addition(child: child)
         if chemo
@@ -398,9 +406,6 @@ module Integrations
           skipped << Skipped.new(kind: "注射", name: "外来化学療法加算",
                                  reason: "施設設定に外来化学療法加算#{child ? '(15 歳未満)' : ''}のレセプト電算コードがありません")
         end
-
-        aseptic = receipt_codes.aseptic_preparation
-        target.lines << BillingLine.new(code: aseptic, name: "無菌製剤処理料", quantity: "1", kind: :procedure) if aseptic
       end
 
       def regimen_order?(header)

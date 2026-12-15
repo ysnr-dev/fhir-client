@@ -239,7 +239,7 @@ RSpec.describe Integrations::Orca::MedicalApi do
         ] }
     ]
 
-    uid = api.find_uid(patient_id: "2", perform_date: date, department_code: "01")
+    uid = api.find_entry(patient_id: "2", perform_date: date, department_code: "01")&.uid
 
     expect(uid).to eq("padded-uid")
   end
@@ -391,5 +391,64 @@ RSpec.describe Integrations::Orca::MedicalApi do
       expect(api.cancel(patient_id: "00001", perform_date: date, department_code: "01")).to be_nil
       expect(gateway.calls.length).to eq(1)
     end
+  end
+
+  # 入院の中途終了データは外来とは別に並ぶ。同じ日の 2 度目の登録が弾かれずに重なるので、
+  # 外来と同じく先に消し切ってから登録する。
+  describe "入院" do
+    def register_inpatient(list = classes)
+      api.register(list, patient_id: "00001", perform_date: date, department_code: "01",
+                         physician_code: "10001", coverage_set_key: "0001",
+                         medical_fee_auto: false, admitted_on: "2026-09-01")
+    end
+
+    it "registers with InOut=I and the 入院日, without the 診察料 auto fee" do
+      gateway.responses = [listed, { "Api_Result" => "00", "Medical_Uid" => "new-uid" }]
+
+      register_inpatient
+
+      expect(gateway.calls.first[:attributes]).to include("InOut" => "1")
+      expect(registration[:attributes]).to include("InOut" => "I", "Admission_Date" => "2026-09-01",
+                                                   "Medical_Fee_Auto" => "No")
+    end
+
+    it "deletes the day's 入院 data before registering again" do
+      gateway.responses = [listed("old-uid"), listed("old-uid"), { "Api_Result" => "00" }, listed,
+                           { "Api_Result" => "00", "Medical_Uid" => "new-uid" }]
+
+      register_inpatient
+
+      delete = gateway.calls.find { |c| c[:params]["class"] == "02" }
+      expect(delete[:attributes]).to include("InOut" => "I", "Medical_Uid" => "old-uid")
+      expect(gateway.calls.select { |c| c[:path] == described_class::LIST_PATH }
+                          .map { |c| c[:attributes]["InOut"] }.uniq).to eq(["1"])
+    end
+
+    # 外来追加(class=04)は入院に使えない。
+    it "sends what exceeds 40 剤 as another 登録 instead of 外来追加" do
+      gateway.responses = [listed]
+
+      register_inpatient(Array.new(41) { { "Medical_Class" => "600" } })
+
+      expect(gateway.calls.filter_map { |c| c[:params]["class"] }).to eq(%w[01 01])
+    end
+
+    it "cancels the 入院 data only" do
+      gateway.responses = [listed("old-uid"), { "Api_Result" => "00" }, listed]
+
+      api.cancel(patient_id: "00001", perform_date: date, department_code: "01", inpatient: true)
+
+      expect(gateway.calls.map { |c| c[:attributes]["InOut"] }).to eq(%w[1 I 1])
+    end
+  end
+
+  it "does not ask for 入院 data on an 外来 visit" do
+    gateway.responses = [listed]
+
+    register
+
+    expect(gateway.calls.first[:attributes]).not_to have_key("InOut")
+    expect(registration[:attributes]).to include("InOut" => "")
+    expect(registration[:attributes]).not_to have_key("Admission_Date")
   end
 end

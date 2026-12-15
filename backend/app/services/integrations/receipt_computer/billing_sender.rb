@@ -2,6 +2,9 @@ module Integrations
   module ReceiptComputer
     # カルテ → レセコンへ 1 受診ぶんの会計を送る。
     #
+    # encounter_id(入院の Encounter)を渡すと、入院中のその日の診療行為として送る。診療科・担当医・保険は
+    # 引数ではなく入院から決める(InpatientBillingVisit)。初診・再診料の自動算定は付けない。
+    #
     # 送信済みかどうかはレセコンに訊く。カルテ側に控えを持つと、医事課が
     # レセコン側で展開・取消したときに食い違い、送り直しの判断を誤る。
     # 例外は「最後に送った内容の指紋」(ReceiptBillingSubmission)で、送信後の変更を見つけるためだけに使う。
@@ -17,9 +20,11 @@ module Integrations
       # 画面に出す送信内容。送る剤・病名・送れない項目を一度に返す。
       # 剤はレセコンが実際に送る並び(区分ごと)に分けて見せる。担当医を渡せば、レセコンの
       # 医師コードに対応付いているかも返す(無いまま送るとレセコンで弾かれるので、送る前に出す)。
-      def preview(patient_fhir_id:, perform_date:, practitioner_id: nil)
+      def preview(patient_fhir_id:, perform_date:, practitioner_id: nil, encounter_id: nil)
+        patient = store.read_or_nil("Patient", patient_fhir_id)
         built = builder.call(patient_fhir_id: patient_fhir_id, perform_date: perform_date,
-                             patient: store.read_or_nil("Patient", patient_fhir_id))
+                             patient: patient, inpatient: encounter_id.present?)
+        visit = inpatient_visit(encounter_id, patient, perform_date) if encounter_id.present? && patient
         diagnoses = collector.call(patient_fhir_id: patient_fhir_id, perform_date: perform_date)
         described, dropped = describe(built.items)
         fingerprint = ClaimFingerprint.of(items: built.items, diagnoses: diagnoses)
@@ -31,15 +36,21 @@ module Integrations
           diagnoses: diagnoses.map { |d| diagnosis_json(d) },
           skipped: built.skipped.map(&:to_h) + dropped,
           physician: physician_json(practitioner_id),
+          # 入院中の送信の宛先と、送れない理由。
+          inpatient: visit && { admitted_on: visit.admitted_on, department_name: visit.department_name,
+                                problem: visit.problem }.compact,
           # 今の送信内容の指紋。状態照会の sent_fingerprint と違えば、送信後にカルテが変わっている。
           fingerprint: fingerprint
-        }
+        }.compact
       end
 
       # レセコン側の状態と、送ったときの指紋。指紋は控えの登録キーがレセコンの登録と一致したときだけ返す
       # (一致しなければ、控えの後にレセコン側で別の登録に変わっているので比べられない)。
-      def status(patient_fhir_id:, perform_date:, department_code:)
-        number = patient_number!(store.read("Patient", patient_fhir_id))
+      def status(patient_fhir_id:, perform_date:, department_code:, encounter_id: nil)
+        patient = store.read("Patient", patient_fhir_id)
+        return inpatient_status(patient, perform_date, encounter_id) if encounter_id.present?
+
+        number = patient_number!(patient)
         status = adapter.billing_status(patient_number: number, date: perform_date,
                                         department_code: mapped_department(department_code))
         # 会計の診療科はレセコンのコードで返るので、カルテのコードに読み替える。
@@ -58,9 +69,13 @@ module Integrations
       end
 
       # 病名 → 診療行為の順で送る。病名が先でないとレセコン側で査定に使えない。
-      def call(patient_fhir_id:, perform_date:, department_code:, practitioner_id: nil,
-               coverage_set_key: nil, requested_by: nil)
+      def call(patient_fhir_id:, perform_date:, department_code: nil, practitioner_id: nil,
+               coverage_set_key: nil, requested_by: nil, encounter_id: nil)
         patient = store.read("Patient", patient_fhir_id)
+        if encounter_id.present?
+          return send_inpatient(patient, perform_date, inpatient_visit(encounter_id, patient, perform_date), requested_by)
+        end
+
         number = patient_number!(patient)
         department = mapped_department(department_code)
         physician = mapper.to_external("physician", practitioner_id)
@@ -99,11 +114,19 @@ module Integrations
         { billing: result, diagnoses: diagnosis_result }
       end
 
-      def cancel(patient_fhir_id:, perform_date:, department_code:, requested_by: nil)
-        number = patient_number!(store.read("Patient", patient_fhir_id))
+      def cancel(patient_fhir_id:, perform_date:, department_code: nil, requested_by: nil, encounter_id: nil)
+        patient = store.read("Patient", patient_fhir_id)
+        number = patient_number!(patient)
+        inpatient = encounter_id.present?
+        if inpatient
+          visit = inpatient_visit(encounter_id, patient, perform_date)
+          return Result.new(outcome: :failed, code: "inpatient_unsendable", message: visit.problem) unless visit.sendable?
+
+          department_code = visit.department_code
+        end
         department = mapped_department(department_code)
         result = adapter.cancel_billing(patient_number: number, date: perform_date,
-                                        department_code: department)
+                                        department_code: department, inpatient: inpatient)
         record("billing.cancel", result, patient_fhir_id: patient_fhir_id, patient_number: number,
                                          perform_date: perform_date, department_code: department,
                                          requested_by: requested_by)
@@ -137,6 +160,51 @@ module Integrations
 
       def mapped_department(department_code)
         mapper.to_external("department", department_code)
+      end
+
+      def inpatient_visit(encounter_id, patient, perform_date)
+        InpatientBillingVisit.new(adapter: adapter, mapper: mapper, store: store)
+                             .call(encounter_id: encounter_id, patient: patient, perform_date: perform_date)
+      end
+
+      # 入院は受付を通らないので、会計済みは無い。宛先が決まらなければ未送信として返し、理由はプレビューが出す。
+      def inpatient_status(patient, perform_date, encounter_id)
+        visit = inpatient_visit(encounter_id, patient, perform_date)
+        return [BillingStatus.new(state: :none), nil] unless visit.sendable?
+
+        status = adapter.billing_status(patient_number: patient_number!(patient), date: perform_date,
+                                        department_code: visit.external_department_code, inpatient: true)
+        [status, sent_fingerprint(status, patient["id"], perform_date, visit.department_code)]
+      end
+
+      def send_inpatient(patient, perform_date, visit, requested_by)
+        unless visit.sendable?
+          return { billing: Result.new(outcome: :failed, code: "inpatient_unsendable", message: visit.problem),
+                   diagnoses: nil }
+        end
+
+        number = patient_number!(patient)
+        collected_at = Time.current
+        diagnoses = collector.call(patient_fhir_id: patient["id"], perform_date: perform_date)
+        diagnosis_result = send_diagnoses(number, perform_date, visit.external_department_code,
+                                          visit.coverage_set_key, diagnoses, patient["id"], requested_by)
+
+        built = builder.call(patient_fhir_id: patient["id"], perform_date: perform_date, patient: patient,
+                             inpatient: true)
+        claim = BillingClaim.new(
+          patient_number: number, date: perform_date, admitted_on: visit.admitted_on,
+          department_code: visit.external_department_code, physician_code: visit.physician_code,
+          coverage_set_key: visit.coverage_set_key, items: built.items, auto_basic_fee: false
+        )
+
+        result = merge_skipped(adapter.send_billing(claim), built.skipped)
+        record("billing.send", result, patient_fhir_id: patient["id"], patient_number: number,
+                                       perform_date: perform_date, department_code: visit.external_department_code,
+                                       admitted_on: visit.admitted_on, requested_by: requested_by)
+        remember(result, diagnosis_result, patient["id"], perform_date, visit.department_code,
+                 ClaimFingerprint.of(items: built.items, diagnoses: diagnoses), collected_at)
+
+        { billing: result, diagnoses: diagnosis_result }
       end
 
       def send_diagnoses(number, perform_date, department, coverage_set_key, diagnoses, patient_fhir_id, requested_by)

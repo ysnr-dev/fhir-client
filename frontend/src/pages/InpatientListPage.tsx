@@ -49,6 +49,7 @@ import { PlannedAdmissionModal } from "../components/PlannedAdmissionModal";
 import { PatientProfileDrawer, useRowDrawer } from "../components/PatientProfileDrawer";
 import { RowMenu } from "../components/RowMenu";
 import { AdmissionSendModal } from "../components/AdmissionSendModal";
+import { InpatientBillingSendModal } from "../components/BillingSendModal";
 import { useReceiptStatus } from "../api/receiptQueries";
 import { TransferPlanModal } from "../components/TransferPlanModal";
 import {
@@ -177,7 +178,14 @@ interface PlannedRow {
 
 /** 入院中の行のケバブから開くモーダル。 */
 interface RowAction {
-  kind: "bedTransfer" | "careStaff" | "leave" | "transferPlan" | "dischargePlan" | "receiptSend";
+  kind:
+    | "bedTransfer"
+    | "careStaff"
+    | "leave"
+    | "transferPlan"
+    | "dischargePlan"
+    | "receiptSend"
+    | "billingSend";
   row: InpatientRow;
 }
 
@@ -353,7 +361,7 @@ export function InpatientListPage() {
   const byBed = inpatients.data?.byBed;
   const patientsById = inpatients.data?.patientsById;
 
-  // 医事会計と連携している施設では、行のメニューに「医事送信」を出す。
+  // 医事会計と連携している施設では、行のメニューに「医事送信」(入院情報)と「会計送信」(診療行為)を出す。
   const receiptEnabled = useReceiptStatus().data?.enabled === true;
 
   const filtering = Boolean(filters.departmentId || filters.practitionerId || filters.nurseId);
@@ -1115,6 +1123,14 @@ export function InpatientListPage() {
         />
       )}
 
+      {rowAction?.row.encounter && rowAction.kind === "billingSend" && (
+        <InpatientBillingSendModal
+          encounter={rowAction.row.encounter}
+          patient={rowAction.row.patient}
+          onClose={() => setRowAction(null)}
+        />
+      )}
+
       {rowAction?.row.encounter && rowAction.kind === "careStaff" && (
         <CareStaffModal
           encounter={rowAction.row.encounter}
@@ -1476,9 +1492,14 @@ function InpatientMenuItems({
         退院
       </button>
       {receiptEnabled && (
-        <button type="button" className="row-menu__item" onClick={() => onRowAction("receiptSend")}>
-          医事送信
-        </button>
+        <>
+          <button type="button" className="row-menu__item" onClick={() => onRowAction("receiptSend")}>
+            医事送信
+          </button>
+          <button type="button" className="row-menu__item" onClick={() => onRowAction("billingSend")}>
+            会計送信
+          </button>
+        </>
       )}
       <button
         type="button"

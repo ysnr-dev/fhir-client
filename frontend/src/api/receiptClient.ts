@@ -95,6 +95,8 @@ export interface BillingPreview {
   skipped: ReceiptSkipped[];
   /** 担当医を渡したときだけ付く。 */
   physician?: BillingPhysician;
+  /** 入院中の送信(encounter_id を渡したとき)の宛先。problem は送れない理由。 */
+  inpatient?: { admitted_on?: string; department_name?: string; problem?: string };
   /** 今の送信内容の指紋。BillingStatus.sent_fingerprint と違えば送信後にカルテが変わっている。 */
   fingerprint: string;
 }
@@ -230,6 +232,7 @@ export function fetchBillingPreview(params: {
   patient_id: string;
   date: string;
   practitioner_id?: string;
+  encounter_id?: string;
 }): Promise<BillingPreview> {
   const query = new URLSearchParams(
     Object.entries(params).filter(([, v]) => v) as [string, string][],
@@ -303,11 +306,12 @@ export function fetchReceptionBillingStates(
   return receiptJson<{ states: ReceptionBillingState[] }>(`${BASE}/billings/states?${query}`);
 }
 
-/** レセコン側の状態。控えを持たずレセコンに訊く。 */
+/** レセコン側の状態。控えを持たずレセコンに訊く。encounter_id(入院)を渡すと入院中のその日の分。 */
 export function fetchBillingStatus(params: {
   patient_id: string;
   date: string;
   department_code?: string;
+  encounter_id?: string;
 }): Promise<BillingStatus> {
   const query = new URLSearchParams(
     Object.entries(params).filter(([, v]) => v) as [string, string][],
@@ -321,6 +325,8 @@ export function sendBilling(body: {
   department_code?: string;
   practitioner_id?: string;
   coverage_set_key?: string;
+  /** 入院の Encounter。渡すと入院中の診療行為として送る(診療科・担当医・保険は入院から決まる)。 */
+  encounter_id?: string;
 }): Promise<BillingSendResult> {
   return sendResult<BillingSendResult>(`${BASE}/billings`, "POST", body);
 }
@@ -329,6 +335,7 @@ export function cancelBilling(body: {
   patient_id: string;
   date: string;
   department_code?: string;
+  encounter_id?: string;
 }): Promise<ReceiptResult> {
   return sendResult<ReceiptResult>(`${BASE}/billings`, "DELETE", body);
 }

@@ -33,9 +33,10 @@ module Integrations
       )
 
       # カルテ → レセコンへ送る 1 受診ぶんの会計。time は診療の開始時刻(HH:MM)。
+      # admitted_on があれば入院中の 1 日ぶんで、その入院の入院日。
       BillingClaim = Struct.new(
         :patient_number, :date, :time, :department_code, :physician_code,
-        :coverage_set_key, :items, :auto_basic_fee,
+        :coverage_set_key, :items, :auto_basic_fee, :admitted_on,
         keyword_init: true
       )
 

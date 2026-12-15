@@ -1286,6 +1286,21 @@ RSpec.describe Integrations::ReceiptComputer::BillingClaimBuilder, "施設設定
       expect(result.skipped.first.reason).to include("外来化学療法加算")
     end
 
+    # 血液採取と外来化学療法加算は入院中の患者には算定しない。
+    it "adds neither 血液採取 nor 外来化学療法加算 for an 入院 day, but keeps 無菌製剤処理料" do
+      receipt_codes!("lab" => { "blood_draw" => "160095710" },
+                     "injection" => { "outpatient_chemo_addition" => "130013990", "aseptic_preparation" => "130011070" })
+      Master::LabSpecimen.create!(specimen_code: "250", name: "血清", category: "血液")
+      Master::LabOrderItem.create!(order_item_code: "L1", name: "AST", receipt_code: "160020010", specimen_code: "250")
+      store.add(order_header(order_type: "lab", id: "h1"), order_detail(item_code: "L1", system: lab_system, parent: "h1"))
+      regimen_injection
+
+      result = builder.call(patient_fhir_id: patient_id, perform_date: date, inpatient: true)
+
+      expect(result.items.flat_map(&:lines).map(&:code)).to contain_exactly("160020010", "620007342", "130011070")
+      expect(result.skipped).to be_empty
+    end
+
     it "leaves an ordinary injection alone" do
       receipt_codes!("injection" => { "outpatient_chemo_addition" => "130013990" })
       store.add(order_header(order_type: "injection"), procedure_hub(order_type: "injection", code: nil),

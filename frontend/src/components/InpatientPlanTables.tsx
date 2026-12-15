@@ -23,6 +23,7 @@ import type { RowPictogramSources } from "../hooks/useRowPictogramSources";
 import { KARTE_OPEN_PARAM, formatKarteOpen } from "../karteUrl";
 import { dateTimeLabel } from "../lib/dates";
 import { AdmissionSendModal } from "./AdmissionSendModal";
+import { InpatientBillingSendModal } from "./BillingSendModal";
 import { DischargeModal } from "./DischargeModal";
 import { ErrorBanner } from "./ErrorBanner";
 import { InpatientBodyCells, InpatientHeadCells, KarteLink } from "./InpatientRowCells";
@@ -541,6 +542,7 @@ export function DischargedTable({
   const cancelDischarge = useUpdateEncounter();
   const loadMealSync = useMealSyncContextLoader();
   const [sendTarget, setSendTarget] = useState<DischargedRow | null>(null);
+  const [billingTarget, setBillingTarget] = useState<DischargedRow | null>(null);
 
   async function handleCancel(row: DischargedRow) {
     const label = row.patient ? displayName(row.patient) : "この患者";
@@ -588,9 +590,14 @@ export function DischargedTable({
           </Link>
         )}
         {receiptEnabled && (
-          <button type="button" className="row-menu__item" onClick={() => setSendTarget(row)}>
-            医事送信
-          </button>
+          <>
+            <button type="button" className="row-menu__item" onClick={() => setSendTarget(row)}>
+              医事送信
+            </button>
+            <button type="button" className="row-menu__item" onClick={() => setBillingTarget(row)}>
+              会計送信
+            </button>
+          </>
         )}
         <button
           type="button"
@@ -654,6 +661,14 @@ export function DischargedTable({
           encounter={sendTarget.encounter}
           patient={sendTarget.patient}
           onClose={() => setSendTarget(null)}
+        />
+      )}
+
+      {billingTarget && (
+        <InpatientBillingSendModal
+          encounter={billingTarget.encounter}
+          patient={billingTarget.patient}
+          onClose={() => setBillingTarget(null)}
         />
       )}
 

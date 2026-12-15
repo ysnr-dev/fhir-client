@@ -85,11 +85,14 @@ module Integrations
       # 会計済み → 日レセ側で展開・編集済み → カルテから送ってある → 未送信 の順に見る。
       # 会計が済んだ後や医事課が画面で触った後に送り直すと、失敗するか確定した会計と
       # 食い違う中途データを作るので、その状態を画面に伝えて送信を止める。
-      def billing_status(patient_number:, date:, department_code:)
+      #
+      # 入院(inpatient)の診療行為は受付を通らないので、会計済みは見ない(入院の会計は退院時・定期請求で、
+      # 日ごとには締まらない)。中途終了データも入院の分だけを見る。
+      def billing_status(patient_number:, date:, department_code:, inpatient: false)
         translate do
           entry = medical_api.find_entry(patient_id: patient_number, perform_date: date,
-                                         department_code: department_code)
-          if accept_api.settled?(patient_id: patient_number, date: date, department_code: department_code)
+                                         department_code: department_code, inpatient: inpatient)
+          if !inpatient && accept_api.settled?(patient_id: patient_number, date: date, department_code: department_code)
             return BillingStatus.new(state: :settled, registration_key: entry&.uid,
                                      message: "医事会計で会計済みです。変更は医事会計側で行ってください",
                                      settlements: income_api.settlements(patient_id: patient_number, date: date))
@@ -153,20 +156,21 @@ module Integrations
                                department_code: claim.department_code,
                                physician_code: claim.physician_code,
                                coverage_set_key: claim.coverage_set_key,
-                               medical_fee_auto: claim.auto_basic_fee != false)
+                               medical_fee_auto: claim.auto_basic_fee != false,
+                               admitted_on: claim.admitted_on)
         end
 
         sent = to_result(result, skipped: dropped)
-        # 最初の登録(class=01)の Medical_Uid。外来追加で足した分があっても、中途終了データ一覧には
+        # 最初の登録(class=01)の Medical_Uid。続けて送った分があっても、中途終了データ一覧には
         # この値で並び続ける(実機で確認)。
         sent.registration_key = result.body["Medical_Uid"].presence unless sent.failed?
         sent
       end
 
-      def cancel_billing(patient_number:, date:, department_code:)
+      def cancel_billing(patient_number:, date:, department_code:, inpatient: false)
         result = translate do
           medical_api.cancel(patient_id: patient_number, perform_date: date,
-                             department_code: department_code)
+                             department_code: department_code, inpatient: inpatient)
         end
         if result.nil?
           return Result.new(outcome: :failed, code: "not_found",

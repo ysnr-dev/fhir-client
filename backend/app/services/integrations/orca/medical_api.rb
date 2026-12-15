@@ -3,12 +3,16 @@ module Integrations
     # 中途終了データ(medicalmodv2)の送信・再送・取消。
     #
     # 送信は同じ患者・同じ日・同じ診療科の中途終了データの置き換え。外来の送り直しは仕様上
-    # 「削除のみ可能」なので、class=02 で消してから class=01 で登録する(置換 class=03 は入院だけ)。
+    # 「削除のみ可能」なので、class=02 で消してから class=01 で登録する。
     # 日レセが 2 度目の登録を弾く(Api_Result=80)のは保険組合せまで同じときだけで、組合せを
     # 変えた送り直し(保険の選び直し、W02 でゼロのまま登録された後)は別のデータとして並んでしまう。
     # そのため弾かれるのを待たず、登録の前に同日の分を消し切る。要る Medical_Uid は
     # カルテ側に持たず、そのつど日レセへ照会する。持つと二重管理になり、
     # 医事課が日レセの画面で触ったときに食い違う。
+    #
+    # 入院(admitted_on を渡す)は InOut=I と入院日を付ける。中途終了データは外来とは別に並び、
+    # 照会も入院だけを引く。入院は同じ日の 2 度目の登録が弾かれずに重なるので、外来と同じく
+    # 先に消し切ってから登録する(置換 class=03 は 1 件しか置き換えず、重なった分が残る)。
     class MedicalApi
       PATH = "/api21/medicalmodv2".freeze
       # 中途終了患者情報一覧。同日のデータの Medical_Uid と展開状態を引く。
@@ -16,14 +20,17 @@ module Integrations
 
       REGISTER = "01".freeze
       CANCEL = "02".freeze
-      # 置換。仕様上は入院のみ(外来で通る版もあるが、それに頼らない)。入院の訂正で使う。
-      REPLACE = "03".freeze
       # 外来追加。1 回に送れる剤は 40 までなので、超える分はこれで続けて送る。
       # 一致条件は患者・診療日・診療科・保険組合せで、ドクターコードが違うと 41 で弾かれる。
+      # 入院には使えない(40)ので、入院の超える分は登録(class=01)を重ねる。
       APPEND = "04".freeze
       MAX_CLASSES = 40
 
-      # 外来追加(class=04)で足した分は日レセの中で別の中途終了データになり、別の Medical_Uid を持つ。
+      # 中途終了データ一覧の入外区分(medicalmodv2 の I とは値が違う)。
+      LIST_INPATIENT = "1".freeze
+      INPATIENT = "I".freeze
+
+      # 続けて送った分(外来追加、入院の重ねた登録)は日レセの中で別の中途終了データになり、別の Medical_Uid を持つ。
       # tmedicalgetv2 は 1 患者・1 診療科につき 1 件しか返さず、先頭を消すと次の分が現れる。
       # 消し切るまで引いては消すので、その回数の上限(40 剤 × 20 = 800 剤ぶん)。
       MAX_DELETES = 20
@@ -45,17 +52,20 @@ module Integrations
       #
       # 応答の Patient_ID はゼロ埋めした形で返るので、カルテの番号(ゼロ埋めなし)とは
       # そのままでは一致しない。
-      def find_entry(patient_id:, perform_date:, department_code:)
-        entries(perform_date: perform_date, patient_id: patient_id, department_code: department_code).find do |entry|
+      def find_entry(patient_id:, perform_date:, department_code:, inpatient: false)
+        entries(perform_date: perform_date, patient_id: patient_id, department_code: department_code,
+                inpatient: inpatient).find do |entry|
           ReceiptComputer::PatientResource.same_number?(entry.patient_id, patient_id) &&
             (department_code.blank? || entry.department_code == department_code.to_s)
         end
       end
 
       # その日に中途終了データを持つ受診すべて。患者を指定しなければ日付だけで引ける。
-      def entries(perform_date:, patient_id: nil, department_code: nil)
+      # inpatient なら入院の分だけ、そうでなければ外来の分だけが返る。
+      def entries(perform_date:, patient_id: nil, department_code: nil, inpatient: false)
         attributes = {
           "Perform_Date" => perform_date.to_s,
+          "InOut" => inpatient ? LIST_INPATIENT : nil,
           "Patient_ID" => patient_id,
           "Department_Code" => department_code
         }.compact_blank
@@ -75,19 +85,18 @@ module Integrations
         []
       end
 
-      def find_uid(patient_id:, perform_date:, department_code:)
-        find_entry(patient_id: patient_id, perform_date: perform_date, department_code: department_code)&.uid
-      end
-
+      # admitted_on を渡すと入院の診療行為として登録する。
       def register(classes, patient_id:, perform_date:, perform_time: nil, department_code:, physician_code:,
-                   coverage_set_key:, medical_fee_auto: true)
+                   coverage_set_key:, medical_fee_auto: true, admitted_on: nil)
+        inpatient = admitted_on.present?
         request = {
           patient_id: patient_id, perform_date: perform_date, perform_time: perform_time,
           department_code: department_code, physician_code: physician_code,
-          coverage_set_key: coverage_set_key, medical_fee_auto: medical_fee_auto
+          coverage_set_key: coverage_set_key, medical_fee_auto: medical_fee_auto, admitted_on: admitted_on
         }
         first, *rest = classes.each_slice(MAX_CLASSES).to_a
-        cleared = clear_day(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
+        cleared = clear_day(patient_id: patient_id, perform_date: perform_date, department_code: department_code,
+                            inpatient: inpatient)
         return cleared if cleared && !cleared.ok?
 
         result = post(REGISTER, first, **request)
@@ -96,9 +105,9 @@ module Integrations
           return cleared && result.body["Medical_Uid"].blank? ? failed_after_delete(result) : result
         end
 
-        # 40 剤を超える分を外来追加で続ける。途中で落ちたら、どこまで登録されたかを伝える。
+        # 40 剤を超える分を続けて送る。途中で落ちたら、どこまで登録されたかを伝える。
         rest.each_with_index do |chunk, index|
-          appended = post(APPEND, chunk, **request)
+          appended = post(inpatient ? REGISTER : APPEND, chunk, **request)
           next if appended.ok?
 
           sent = MAX_CLASSES * (index + 1)
@@ -111,8 +120,9 @@ module Integrations
       end
 
       # 消すものが無ければ nil。
-      def cancel(patient_id:, perform_date:, department_code:)
-        delete_all(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
+      def cancel(patient_id:, perform_date:, department_code:, inpatient: false)
+        delete_all(patient_id: patient_id, perform_date: perform_date, department_code: department_code,
+                   inpatient: inpatient)
       end
 
       private
@@ -122,12 +132,14 @@ module Integrations
       # 登録の前に同日・同じ診療科の中途終了データを消し切る。消したら最後の削除の結果、無ければ nil。
       # 日レセの画面で展開・再保存された分(Medical_Uid が無い)は API から消せないので、
       # その横に別の登録を並べないよう失敗を返す。
-      def clear_day(patient_id:, perform_date:, department_code:)
-        entry = find_entry(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
+      def clear_day(patient_id:, perform_date:, department_code:, inpatient:)
+        entry = find_entry(patient_id: patient_id, perform_date: perform_date, department_code: department_code,
+                           inpatient: inpatient)
         return nil if entry.nil?
         return screen_saved if entry.uid.blank?
 
-        delete_all(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
+        delete_all(patient_id: patient_id, perform_date: perform_date, department_code: department_code,
+                   inpatient: inpatient)
       end
 
       def screen_saved
@@ -141,16 +153,17 @@ module Integrations
 
       # 同日・同じ診療科の中途終了データを、追記した分まで消し切る。最初から消せるものが無ければ nil。
       # 途中で止まったら、一部だけ消えたことを伝える(消した分は戻せない)。
-      def delete_all(patient_id:, perform_date:, department_code:)
+      def delete_all(patient_id:, perform_date:, department_code:, inpatient:)
         last = nil
         MAX_DELETES.times do
-          entry = find_entry(patient_id: patient_id, perform_date: perform_date, department_code: department_code)
+          entry = find_entry(patient_id: patient_id, perform_date: perform_date, department_code: department_code,
+                             inpatient: inpatient)
           return last if entry.nil?
           # 日レセの画面で展開・再保存された分は Medical_Uid が消え、API からは消せない。
           return last && partially_deleted(last, "日レセの画面で開かれた分が残っています") if entry.uid.blank?
 
           deleted = delete(entry.uid, patient_id: patient_id, perform_date: perform_date,
-                                      department_code: department_code)
+                                      department_code: department_code, inpatient: inpatient)
           unless deleted.ok?
             return last ? partially_deleted(deleted, deleted.api_result.message) : deleted
           end
@@ -165,9 +178,10 @@ module Integrations
                             message: "医事会計側のデータは一部だけ消えています。日レセの画面で確かめてください(#{reason})")
       end
 
-      def delete(uid, patient_id:, perform_date:, department_code:)
+      def delete(uid, patient_id:, perform_date:, department_code:, inpatient:)
         attributes = {
           "Request_Number" => CANCEL,
+          "InOut" => inpatient ? INPATIENT : nil,
           "Patient_ID" => patient_id,
           "Perform_Date" => perform_date.to_s,
           "Medical_Uid" => uid,
@@ -179,15 +193,17 @@ module Integrations
       end
 
       def post(request_number, classes, patient_id:, perform_date:, perform_time:, department_code:,
-               physician_code:, coverage_set_key:, medical_fee_auto:)
+               physician_code:, coverage_set_key:, medical_fee_auto:, admitted_on:)
         insurance = { "Insurance_Combination_Number" => coverage_set_key } if coverage_set_key.present?
 
         attributes = {
           "Request_Number" => request_number,
-          # 外来は空欄。入院(I)は第2段階。
-          "InOut" => "",
+          # 外来は空欄。
+          "InOut" => admitted_on.present? ? INPATIENT : "",
           "Patient_ID" => patient_id,
           "Perform_Date" => perform_date.to_s,
+          # 入院日。その入院のものでなければ日レセが 24 で弾く。
+          "Admission_Date" => admitted_on.presence&.to_s,
           # 診療時刻。時間外・休日・深夜の判定は日レセがこれで行う(専用の項目は無い)。
           "Perform_Time" => perform_time.present? ? "#{perform_time}:00" : nil,
           "Diagnosis_Information" => {

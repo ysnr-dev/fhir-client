@@ -167,6 +167,17 @@ RSpec.describe Integrations::Orca::Adapter do
       expect(status.state).to eq(:opened)
     end
 
+    # 入院の診療行為は受付を通らないので、受付一覧(会計済み)は引かない。
+    it "looks only at the 入院 中途終了データ for an 入院 day" do
+      list = stub_path("/api01rv2/tmedicalgetv2", tmedical_xml(uid: "uid-1"))
+
+      status = adapter.billing_status(patient_number: "00001", date: "2026-09-20", department_code: "01",
+                                      inpatient: true)
+
+      expect(status.state).to eq(:sent)
+      expect(list.with { |request| request.body.include?(%(<InOut type="string">1</InOut>)) }).to have_been_requested
+    end
+
     # 会計済みでも中途終了データが残っていれば、その登録キーを返す(送ったときの控えと同じ登録かを確かめるため)。
     it "is :settled once the 会計 is done, with the 会計結果 and the registration key" do
       stub_path("/api01rv2/acceptlstv2", acceptlst_xml("00001"))

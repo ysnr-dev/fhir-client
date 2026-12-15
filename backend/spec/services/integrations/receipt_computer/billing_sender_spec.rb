@@ -287,4 +287,47 @@ RSpec.describe Integrations::ReceiptComputer::BillingSender do
       expect(ReceiptBillingSubmission.count).to eq(0)
     end
   end
+
+  describe "入院中の診療行為" do
+    let(:visit_class) { Integrations::ReceiptComputer::InpatientBillingVisit }
+    let(:visit) do
+      visit_class::Visit.new(encounter_id: "enc-1", admitted_on: "2026-09-01", department_code: "01",
+                             department_name: "内科", external_department_code: "01", physician_code: "10001",
+                             coverage_set_key: "0003")
+    end
+
+    before do
+      allow(Integrations::CodeMapper).to receive(:new)
+        .and_return(instance_double(Integrations::CodeMapper, to_external: "01"))
+      allow(visit_class).to receive(:new).and_return(instance_double(visit_class, call: visit))
+    end
+
+    it "sends the day as 入院, with the 診療科・担当医・保険 of the 入院 and no auto 診察料" do
+      result = sender.call(patient_fhir_id: "pat-1", perform_date: date, encounter_id: "enc-1",
+                           coverage_set_key: "9999", requested_by: "u1")
+
+      expect(result[:billing].outcome).to eq(:succeeded)
+      expect(adapter.claims.first).to have_attributes(admitted_on: "2026-09-01", department_code: "01",
+                                                      physician_code: "10001", coverage_set_key: "0003",
+                                                      auto_basic_fee: false)
+    end
+
+    it "does not call the レセコン when the 入院 cannot take it, and says why" do
+      visit.problem = "医事会計に入院が登録されていません"
+
+      result = sender.call(patient_fhir_id: "pat-1", perform_date: date, encounter_id: "enc-1")
+
+      expect(result[:billing]).to have_attributes(outcome: :failed, message: "医事会計に入院が登録されていません")
+      expect(adapter.claims).to be_empty
+    end
+
+    it "shows the reason in the preview" do
+      visit.problem = "入院の保険が仮のままです"
+
+      preview = sender.preview(patient_fhir_id: "pat-1", perform_date: date, encounter_id: "enc-1")
+
+      expect(preview[:inpatient]).to eq(admitted_on: "2026-09-01", department_name: "内科",
+                                        problem: "入院の保険が仮のままです")
+    end
+  end
 end
