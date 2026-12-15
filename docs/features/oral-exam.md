@@ -208,9 +208,14 @@ tf_ref(対応 TF)/ cs_name / cs_oid / note / display_order。
 docker compose exec backend bin/rails "master_oral_exam_codes:csv[tmp/master-data/oral-exam/<マスター形式データ>.xlsx,tmp/master-data/oral-exam/<OID表>.xlsx]"
 ```
 
+## FHIRリソース表示
+
+タブの見出しのケバブメニューの「FHIRリソース表示」で、表示中の診査の Observation 一式(見出しと歯・口腔の記録)を、
+それを指す来歴(Provenance)・Task と合わせて Bundle のままモーダルに出します(`useOralExamSnapshotBundle`)。
+
 ## CSV 出力(口腔状態スナップショット)
 
-タブの見出しの「CSV出力」で、表示中の診査を仕様の CSV ファイル(`.oes`)にしてダウンロードします。
+タブの見出しのケバブメニューの「CSV出力」で、表示中の診査を仕様の CSV ファイル(`.oes`)にしてダウンロードします。
 レコードは画面(`fhir/oralExamCsv.ts`)が組み立て、backend(`POST /reports/oral_exam_file`、`OralExamSnapshotFile`)が
 仕様の記録方式どおりのバイト列にします。
 

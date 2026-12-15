@@ -12,7 +12,7 @@ import {
   type OralExamCodeBook,
   type OralExamSnapshot,
 } from "../../fhir/oralExamHelpers";
-import { hasRelation, resourcesOfType } from "./core";
+import { appendDetailRevincludes, hasRelation, resourcesOfType } from "./core";
 
 // ---- 口腔診査情報(Observation。fhir/oralExamHelpers.ts) ----
 
@@ -70,6 +70,21 @@ export function useOralExamSnapshot(snapshotId: string | undefined) {
   return useQuery({
     queryKey: ["Observation", "search", "oral-exam-snapshot", snapshotId],
     queryFn: () => fetchOralExamSnapshot(snapshotId ?? ""),
+    enabled: Boolean(snapshotId),
+  });
+}
+
+/** 1 回の診査の Bundle(FHIRリソース表示)。診査の Observation に、それを指す来歴と Task を添える。 */
+export function useOralExamSnapshotBundle(snapshotId: string | undefined) {
+  return useQuery({
+    queryKey: ["Observation", "search", "oral-exam-snapshot", snapshotId, "audit"],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      params.set("identifier", `${ORAL_EXAM_SNAPSHOT_SYSTEM}|${snapshotId}`);
+      params.set("_count", String(SNAPSHOT_COUNT));
+      appendDetailRevincludes(params, { audit: true });
+      return searchResource<fhir4.Observation>("Observation", params);
+    },
     enabled: Boolean(snapshotId),
   });
 }

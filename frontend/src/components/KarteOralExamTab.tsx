@@ -6,6 +6,7 @@ import { useOralExamCodes } from "../api/masterQueries";
 import {
   useDeleteOralExam,
   useOralExamSnapshot,
+  useOralExamSnapshotBundle,
   useOralExamSnapshots,
   usePatient,
   useSaveOralExam,
@@ -26,10 +27,13 @@ import { calculateAge, isPatientMismatch } from "../fhir/patientHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { ErrorBanner } from "./ErrorBanner";
+import { FhirJsonView } from "./FhirJsonView";
+import { Modal } from "./Modal";
 import { OralExamChart, OralExamChartSizeButton } from "./OralExamChart";
 import { OralExamMouthDetail, OralExamToothDetail } from "./OralExamDetail";
 import { OralExamForm } from "./OralExamForm";
 import { OralExamLegendButton } from "./OralExamLegend";
+import { RowMenu } from "./RowMenu";
 import { TruncatedNotice } from "./TruncatedNotice";
 
 // カルテ画面の「口腔診査情報」タブ。口腔診査情報標準コード仕様(JDAOES)の口腔状態スナップショットを
@@ -53,6 +57,7 @@ export function KarteOralExamTab({ patientId, view, onViewChange }: KarteOralExa
   const [form, setForm] = useState<FormMode>(null);
   const [selectedTooth, setSelectedTooth] = useState("");
   const [showDiff, setShowDiff] = useState(false);
+  const [jsonOpen, setJsonOpen] = useState(false);
   const codes = useOralExamCodes();
   const book = codes.data;
   const { snapshots, isLoading, error } = useOralExamSnapshots(patientId);
@@ -177,14 +182,20 @@ export function KarteOralExamTab({ patientId, view, onViewChange }: KarteOralExa
               <button type="button" onClick={handleDelete} disabled={deleteOralExam.isPending}>
                 削除
               </button>
-              <button
-                type="button"
-                onClick={handleExport}
-                disabled={exporting || !detail.data || !patient.data}
-                title="口腔状態スナップショット(.oes)"
-              >
-                CSV出力
-              </button>
+              <RowMenu label="口腔診査情報の操作">
+                <button
+                  type="button"
+                  className="row-menu__item"
+                  onClick={handleExport}
+                  disabled={exporting || !detail.data || !patient.data}
+                  title="口腔状態スナップショット(.oes)"
+                >
+                  CSV出力
+                </button>
+                <button type="button" className="row-menu__item" onClick={() => setJsonOpen(true)}>
+                  FHIRリソース表示
+                </button>
+              </RowMenu>
             </>
           )}
         </div>
@@ -247,7 +258,20 @@ export function KarteOralExamTab({ patientId, view, onViewChange }: KarteOralExa
           {snapshot.note && <p className="oral-exam__note">{snapshot.note}</p>}
         </>
       )}
+      {jsonOpen && current && (
+        <OralExamJsonModal snapshotId={current.summary.snapshotId} onClose={() => setJsonOpen(false)} />
+      )}
     </div>
+  );
+}
+
+function OralExamJsonModal({ snapshotId, onClose }: { snapshotId: string; onClose: () => void }) {
+  const query = useOralExamSnapshotBundle(snapshotId);
+  return (
+    <Modal title="FHIRリソース(口腔診査情報)" onClose={onClose} className="modal--wide">
+      <ErrorBanner error={query.error} />
+      {query.isLoading ? <p>読み込み中...</p> : <FhirJsonView resource={query.data?.data} />}
+    </Modal>
   );
 }
 
