@@ -50,9 +50,12 @@ module Integrations
       end
 
       # その日に在院していた入院(今も入院中のものと、その日以降に退院したもの)。検索の応答の行をそのまま返す。
-      def stays_on(date)
-        admitted = { "Admission_Date" => { "Last" => date.to_s } }
-        find(admitted.merge("State" => IN_HOSPITAL)) + find(admitted.merge("Discharge_Date" => { "First" => date.to_s }))
+      def stays_on(date) = stays_between(date, date)
+
+      # 期間のどこかで在院していた入院(終わりの日までに入院し、今も入院中か、始まりの日以降に退院したもの)。
+      def stays_between(from, to)
+        admitted = { "Admission_Date" => { "Last" => to.to_s } }
+        find(admitted.merge("State" => IN_HOSPITAL)) + find(admitted.merge("Discharge_Date" => { "First" => from.to_s }))
       end
 
       # 病棟番号・名称・病室番号の一覧。

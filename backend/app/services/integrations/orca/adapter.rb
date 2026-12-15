@@ -259,8 +259,11 @@ module Integrations
       end
 
       # その日に在院していた入院。担当医は返らない(検索の応答に無い)。患者番号は日レセの形(ゼロ埋め)のまま。
-      def admissions(date:)
-        translate { admission_api.stays_on(date) }.map do |row|
+      def admissions(date:) = admissions_between(from: date, to: date)
+
+      # 期間のどこかで在院していた入院。返る形は admissions と同じ。
+      def admissions_between(from:, to:)
+        translate { admission_api.stays_between(from, to) }.map do |row|
           admission_snapshot(
             patient_number: row["Patient_ID"], admitted_on: row["Admission_Date"], discharged_on: row["Discharge_Date"],
             ward: row["Ward_Number"], room: row["Room_Number"], department: row["Department_Code"], physicians: [],

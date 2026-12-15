@@ -231,7 +231,8 @@ RSpec.describe Integrations::ReceiptComputer::BillingSender do
       _, sent = status
       expect(sent).to be_present
       expect(sent).to eq(fingerprint)
-      expect(ReceiptBillingSubmission.sole).to have_attributes(registration_key: "uid-1", department_code: "01")
+      expect(ReceiptBillingSubmission.sole).to have_attributes(registration_key: "uid-1", department_code: "01",
+                                                               inpatient: false)
     end
 
     it "differs from the preview once the chart changed after sending" do

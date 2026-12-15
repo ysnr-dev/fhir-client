@@ -6,6 +6,7 @@ import {
   fetchBillingStatus,
   fetchDiagnosisSyncPreview,
   fetchBillingChanges,
+  fetchInpatientBillingDays,
   fetchReceptionBillingStates,
   fetchReceiptStatus,
   refreshReceiptPatient,
@@ -19,6 +20,7 @@ const STATUS_KEY = RECEIPT_STATUS_KEY;
 export const ADMISSION_RECEIPT_KEY = ["receipt", "admissions"];
 const RECEPTION_STATES_KEY = ["receipt", "states"];
 const BILLING_CHANGES_KEY = ["receipt", "changes"];
+export const INPATIENT_BILLING_DAYS_KEY = ["receipt", "inpatient-days"];
 
 function billingKey(patientId: string, date: string, suffix: string) {
   return ["receipt", "billing", suffix, patientId, date];
@@ -104,6 +106,20 @@ export function useBillingChanges(
   });
 }
 
+/**
+ * 入院の会計送信の一覧。期間に在院していた入院の、送る内容のある日ごとの状態。
+ * カルテの記録でも送信でも変わるので、開くたびに取り直す。
+ */
+export function useInpatientBillingDays(from: string, to: string, options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: [...INPATIENT_BILLING_DAYS_KEY, from, to],
+    queryFn: () => fetchInpatientBillingDays(from, to),
+    enabled: options.enabled !== false && !!from && !!to && from <= to,
+    staleTime: 0,
+    retry: false,
+  });
+}
+
 /** 送信済みかはレセコンに訊く。送ったときの指紋だけは backend が控えている。 */
 export function useBillingStatus(
   patientId: string,
@@ -136,6 +152,7 @@ export function useSendBilling() {
       });
       queryClient.invalidateQueries({ queryKey: [...RECEPTION_STATES_KEY, variables.date] });
       queryClient.invalidateQueries({ queryKey: [...BILLING_CHANGES_KEY, variables.date] });
+      queryClient.invalidateQueries({ queryKey: INPATIENT_BILLING_DAYS_KEY });
     },
   });
 }
@@ -151,6 +168,7 @@ export function useCancelBilling() {
       });
       queryClient.invalidateQueries({ queryKey: [...RECEPTION_STATES_KEY, variables.date] });
       queryClient.invalidateQueries({ queryKey: [...BILLING_CHANGES_KEY, variables.date] });
+      queryClient.invalidateQueries({ queryKey: INPATIENT_BILLING_DAYS_KEY });
     },
   });
 }

@@ -209,6 +209,8 @@ export const APP_MENU: AppMenuEntry[] = [
     kind: "menu",
     label: "データ",
     items: [
+      // 入院中の診療行為の医事会計への送り忘れを日ごとに並べ、まとめて送る(docs/receipt-billing-design.md §6-1)。
+      { label: "入院会計送信", to: "/inpatients/billing" },
       { label: "DPC患者", to: "/dpc-patients" },
       { label: "DPC様式1", to: "/dpc-form1-export" },
       { label: "データ抽出", to: "/data-extract" },

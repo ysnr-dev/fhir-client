@@ -748,7 +748,7 @@
 }
 
 .vaccine-product__meta {
-  color: var(--text-muted);
+  color: var(--text);
   white-space: nowrap;
 }
 
@@ -34638,4 +34638,44 @@ button.dialysis-board__empty--book:hover {
 
 .receipt-send .condition-badge {
   margin-left: 4px;
+}
+
+/* 入院会計送信(患者 × 診療日の一覧)。理由・結果の列だけ折り返す。 */
+.inpatient-billing th,
+.inpatient-billing td {
+  white-space: nowrap;
+}
+
+.inpatient-billing td.inpatient-billing__note {
+  white-space: normal;
+  font-size: 13px;
+}
+
+.inpatient-billing__check {
+  width: 28px;
+}
+
+.inpatient-billing .outpatient__billing {
+  margin-left: 0;
+}
+
+.inpatient-billing__note--failed {
+  color: var(--danger);
+}
+
+.inpatient-billing__note--done {
+  color: var(--success);
+}
+
+.inpatient-billing__note--problem {
+  color: var(--warning);
+}
+
+.master-search__form--row label.inpatient-billing__narrow {
+  flex: none;
+}
+
+.inpatient-billing__progress {
+  font-size: 13px;
+  color: var(--text);
 }

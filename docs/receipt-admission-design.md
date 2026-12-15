@@ -231,6 +231,7 @@ app/models/receipt_admission_submission.rb
 ```ruby
 admission(patient_number:, admitted_on:)          # => AdmissionSnapshot | nil
 admissions(date:)                                 # => [AdmissionSnapshot] その日に在院・退院した入院(一覧の印)
+admissions_between(from:, to:)                    # => [AdmissionSnapshot] 期間のどこかで在院していた入院(入院会計送信の一覧)
 # 以下はどれも patient_number: と admitted_on: で入院を指し、Result を返す。place は AdmissionPlace(レセコンのコード)。
 register_admission(place:, physician_codes:, coverage_set_key:)
 correct_admission(place:, physician_codes:)       # 移動の前の直し

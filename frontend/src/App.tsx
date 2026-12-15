@@ -222,6 +222,7 @@ import { HomePage } from "./pages/HomePage";
 import { BulletinPage } from "./pages/BulletinPage";
 import { DpcForm1ExportPage } from "./pages/DpcForm1ExportPage";
 import { DpcPatientListPage } from "./pages/DpcPatientListPage";
+import { InpatientBillingPage } from "./pages/InpatientBillingPage";
 import { CancerRegistryPage } from "./pages/CancerRegistryPage";
 import { InfectiousDiseaseReportPage } from "./pages/InfectiousDiseaseReportPage";
 import { AnesthesiaPreopPage } from "./pages/AnesthesiaPreopPage";
@@ -489,6 +490,7 @@ function App() {
           <Route path="/pressure-ulcer" element={<PressureUlcerPage />} />
           <Route path="/line-drains" element={<LineDrainPage />} />
           <Route path="/inpatients/bulk-vitals" element={<BulkVitalEntryPage />} />
+          <Route path="/inpatients/billing" element={<InpatientBillingPage />} />
           <Route path="/nursing-summary-approvals" element={<NursingSummaryApprovalPage />} />
           <Route path="/rad-worklist" element={<RadWorklistPage />} />
           <Route path="/rx-worklist" element={<RxWorklistPage />} />

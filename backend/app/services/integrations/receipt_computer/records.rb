@@ -129,6 +129,9 @@ module Integrations
           super
           self.leaves ||= []
         end
+
+        # その日の居場所。移動した日は移った先。
+        def stay_on(date) = moves.select { |move| move.date <= date.to_s }.last&.stay || initial
       end
 
       # 入院中の 1 日の姿。away は 0 時から 24 時まで院外に居た日(外泊)。meals は朝・昼・夕の食事の区分

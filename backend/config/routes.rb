@@ -97,6 +97,7 @@ Rails.application.routes.draw do
       get "billings/status", to: "billings#status"
       get "billings/states", to: "billings#states"
       get "billings/changes", to: "billings#changes"
+      get "billings/inpatient_days", to: "billings#inpatient_days"
       post "billings", to: "billings#create"
       delete "billings", to: "billings#destroy"
 

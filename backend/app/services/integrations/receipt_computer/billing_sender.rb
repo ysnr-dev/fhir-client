@@ -29,7 +29,7 @@ module Integrations
         described, dropped = describe(built.items)
         fingerprint = ClaimFingerprint.of(items: built.items, diagnoses: diagnoses)
         ReceiptBillingSubmission.note_fingerprint(patient_fhir_id: patient_fhir_id, perform_date: perform_date,
-                                                  fingerprint: fingerprint)
+                                                  fingerprint: fingerprint, inpatient: encounter_id.present?)
 
         {
           items: described.map { |i| item_json(i) },
@@ -202,7 +202,7 @@ module Integrations
                                        perform_date: perform_date, department_code: visit.external_department_code,
                                        admitted_on: visit.admitted_on, requested_by: requested_by)
         remember(result, diagnosis_result, patient["id"], perform_date, visit.department_code,
-                 ClaimFingerprint.of(items: built.items, diagnoses: diagnoses), collected_at)
+                 ClaimFingerprint.of(items: built.items, diagnoses: diagnoses), collected_at, inpatient: true)
 
         { billing: result, diagnoses: diagnosis_result }
       end
@@ -237,7 +237,8 @@ module Integrations
       # 送れたら、送った内容の指紋を控える。登録キーが返らないレセコンでは同じ登録かを確かめられないので控えない。
       # 会計が失敗したときは前の控えを残す(登録キーが合わなくなれば使われない)。病名だけが落ちたときは、
       # 指紋に入れた病名がレセコンに届いていないので控えを消す(「変更なし」と言わず「判定できない」にする)。
-      def remember(result, diagnosis_result, patient_fhir_id, perform_date, department_code, fingerprint, sent_at)
+      def remember(result, diagnosis_result, patient_fhir_id, perform_date, department_code, fingerprint, sent_at,
+                   inpatient: false)
         return if result.failed? || result.registration_key.blank?
 
         if diagnosis_result&.failed?
@@ -248,7 +249,8 @@ module Integrations
 
         ReceiptBillingSubmission.record!(patient_fhir_id: patient_fhir_id, perform_date: perform_date,
                                          department_code: department_code, fingerprint: fingerprint,
-                                         registration_key: result.registration_key, sent_at: sent_at)
+                                         registration_key: result.registration_key, sent_at: sent_at,
+                                         inpatient: inpatient)
       end
 
       def sent_fingerprint(status, patient_fhir_id, perform_date, department_code)

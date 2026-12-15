@@ -1,6 +1,6 @@
 module Integrations
   module ReceiptComputer
-    # 外来一覧の「送信後に変更あり」。その日に控えのある受診について、送信後にカルテが変わったかを返す。
+    # 一覧の「送信後に変更あり」。控えのある受診(入院は 1 日)について、送信後にカルテが変わったかを返す。
     #
     # 行ごとに送信内容を組み直すと上流の検索が行数 × 種別に増えるので、2 段で絞る。まず送信内容の
     # 材料になる型を、控えのある患者まとめて「最終更新が控えより後」で 1 回ずつ引き、当たった患者だけ
@@ -25,19 +25,21 @@ module Integrations
 
       # => [{ patient_id:, department_code:, changed: }]
       def call(perform_date:)
-        rows = ReceiptBillingSubmission.where(perform_date: perform_date).to_a
-        return [] if rows.empty?
-
-        touched = last_updated_by_patient(rows)
-        rows.group_by(&:patient_fhir_id).each do |patient_fhir_id, patient_rows|
-          stale = patient_rows.select { |row| (touched[patient_fhir_id] || Time.at(0)) > baseline(row) }
-          recheck(patient_fhir_id, perform_date, stale) if stale.any?
-        end
-
-        rows.map do |row|
+        refresh(ReceiptBillingSubmission.where(perform_date: perform_date).to_a).map do |row|
           { patient_id: row.patient_fhir_id, department_code: row.department_code.presence,
             changed: row.content_changed }
         end
+      end
+
+      # 渡した控え(診療日は混ざっていてよい)の content_changed を今のカルテに合わせて、同じ控えを返す。
+      def refresh(rows)
+        return rows if rows.empty?
+
+        touched = last_updated_by_patient(rows)
+        stale = rows.select { |row| (touched[row.patient_fhir_id] || Time.at(0)) > baseline(row) }
+        stale.group_by { |row| [row.patient_fhir_id, row.perform_date, row.inpatient] }
+             .each { |(patient_fhir_id, perform_date, inpatient), group| recheck(patient_fhir_id, perform_date, inpatient, group) }
+        rows
       end
 
       private
@@ -66,12 +68,12 @@ module Integrations
         latest
       end
 
-      # 指紋は患者 + 診療日で決まる(送信内容は診療科で分けていない)ので、患者ごとに 1 回だけ組む。
-      def recheck(patient_fhir_id, perform_date, rows)
+      # 指紋は患者 + 診療日 + 外来か入院かで決まる(送信内容は診療科で分けていない)ので、その組ごとに 1 回だけ組む。
+      def recheck(patient_fhir_id, perform_date, inpatient, rows)
         checked_at = Time.current
         built = BillingClaimBuilder.new(store: store)
                                    .call(patient_fhir_id: patient_fhir_id, perform_date: perform_date.to_s,
-                                         patient: store.read_or_nil("Patient", patient_fhir_id))
+                                         patient: store.read_or_nil("Patient", patient_fhir_id), inpatient: inpatient)
         diagnoses = DiagnosisCollector.new(store: store).call(patient_fhir_id: patient_fhir_id,
                                                               perform_date: perform_date.to_s)
         fingerprint = ClaimFingerprint.of(items: built.items, diagnoses: diagnoses)

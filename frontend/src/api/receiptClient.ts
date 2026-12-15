@@ -319,6 +319,35 @@ export function fetchBillingStatus(params: {
   return receiptJson<BillingStatus>(`${BASE}/billings/status?${query}`);
 }
 
+/** 入院の会計送信の一覧の 1 行(患者 + 診療日)。送る内容のある日と、送ったことのある日だけが並ぶ。 */
+export interface InpatientBillingDay {
+  encounter_id: string;
+  patient_id: string;
+  patient_number?: string;
+  patient_name?: string;
+  admitted_on: string;
+  discharged_on?: string;
+  ward_name?: string;
+  room_name?: string;
+  department_name?: string;
+  date: string;
+  /** unsent 送っていない / changed 送信後にカルテが変わった / sent 送信済。 */
+  state: "unsent" | "changed" | "sent";
+  sent_at?: string;
+  /** 送れない理由(医事会計に入院が無い、保険が仮のまま など)。 */
+  problem?: string;
+}
+
+export function fetchInpatientBillingDays(
+  from: string,
+  to: string,
+): Promise<{ days: InpatientBillingDay[]; truncated: boolean }> {
+  const query = new URLSearchParams({ from, to });
+  return receiptJson<{ days: InpatientBillingDay[]; truncated: boolean }>(
+    `${BASE}/billings/inpatient_days?${query}`,
+  );
+}
+
 export function sendBilling(body: {
   patient_id: string;
   date: string;

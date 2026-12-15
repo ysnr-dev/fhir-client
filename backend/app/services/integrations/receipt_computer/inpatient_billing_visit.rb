@@ -16,6 +16,10 @@ module Integrations
         def sendable? = problem.nil?
       end
 
+      NO_DEPARTMENT = "入院の診療科に診療科コードがありません".freeze
+      NOT_ADMITTED = "医事会計に入院が登録されていません。入院患者一覧の「医事送信」で入院情報を送ってから送信してください".freeze
+      COVERAGE_PENDING = "入院の保険が仮のままです。医事会計システムで保険を決めてから送信してください".freeze
+
       def initialize(adapter:, mapper:, store: FhirStore.new)
         @adapter = adapter
         @mapper = mapper
@@ -40,18 +44,16 @@ module Integrations
         visit.admitted_on = record.admitted_on
         return "診療日が入院期間の外です" if date < record.admitted_on || (record.discharged_on && date > record.discharged_on)
 
-        stay = stay_on(record, date)
+        stay = record.stay_on(date)
         visit.department_code = stay&.department_code
         visit.department_name = stay&.department_name
         visit.external_department_code = mapper.to_external("department", stay&.department_code)
-        return "入院の診療科に診療科コードがありません" if visit.external_department_code.blank?
+        return NO_DEPARTMENT if visit.external_department_code.blank?
 
         snapshot = adapter.admission(patient_number: PatientRegistrar.receipt_number!(patient),
                                      admitted_on: record.admitted_on)
-        if snapshot.nil?
-          return "医事会計に入院が登録されていません。入院患者一覧の「医事送信」で入院情報を送ってから送信してください"
-        end
-        return "入院の保険が仮のままです。医事会計システムで保険を決めてから送信してください" if snapshot.coverage_pending
+        return NOT_ADMITTED if snapshot.nil?
+        return COVERAGE_PENDING if snapshot.coverage_pending
 
         visit.coverage_set_key = snapshot.coverage_set_key
         visit.physician_code = mapper.to_external("physician", record.physician_ids.first).presence ||
@@ -63,11 +65,6 @@ module Integrations
       rescue NotFound => e
         # 仮番号の患者(医事会計に居ない)。
         e.message
-      end
-
-      # その日の居場所。移動した日は移った先。
-      def stay_on(record, date)
-        record.moves.select { |move| move.date <= date }.last&.stay || record.initial
       end
     end
   end

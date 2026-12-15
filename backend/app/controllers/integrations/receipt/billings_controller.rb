@@ -34,6 +34,13 @@ module Integrations
         render json: { changes: rows }
       end
 
+      # 期間に在院していた入院の、送る内容のある日ごとの状態(入院会計送信の一覧)。
+      def inpatient_days
+        render json: ReceiptComputer::InpatientBillingDays.new.call(from: params.require(:from), to: params.require(:to))
+      rescue ReceiptComputer::InpatientBillingDays::InvalidPeriod => e
+        render json: { error: e.message }, status: :unprocessable_entity
+      end
+
       def create
         result = sender.call(
           patient_fhir_id: params.require(:patient_id),
