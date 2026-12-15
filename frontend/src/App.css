@@ -5095,6 +5095,29 @@ fieldset.rp-card {
   margin: 12px 0 0;
 }
 
+/* JSON の右上に重ねるコピーボタン。JSON が横にスクロールしても動かないよう、外側の枠に置く。 */
+.json-block__frame {
+  position: relative;
+}
+
+.json-block__copy {
+  position: absolute;
+  top: 18px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+}
+
+.json-block__copy--copied {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.json-block__copy--failed {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
 .json-block code {
   display: inline;
   padding: 0;
