@@ -87,10 +87,10 @@ export function AdmissionSendModal({
                 </>
               )}
 
-              <h3 className="receipt-mapping__title">{result ? "残りの処理" : "送る処理"}</h3>
+              <h3 className="receipt-mapping__title">{result ? "未送信の内容" : "送信内容"}</h3>
               {steps.length === 0 ? (
                 <p className="receipt-mapping__empty">
-                  {plan.state === "synced" ? "医事会計と揃っています" : "送る処理はありません"}
+                  {plan.state === "synced" ? "医事会計システムと差異はありません" : "送信する内容はありません"}
                 </p>
               ) : (
                 <ol className="receipt-send__steps">
