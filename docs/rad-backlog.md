@@ -415,6 +415,8 @@ COMPLETE / SUSPEND / RESUME)という器は既にあり、いま呼んでいる�
 
 ### F-1. ImagingStudy と PACS 連携
 
+> 設計は `docs/modality-pacs-design.md`(未実装。D-4 と G-7 も同じ設計書で扱う)。
+
 ［事実］`JP_ImagingStudy_Radiology` は `series` を持つなら `series.uid` と `series.modality` が 1..1 で、
 DICOM の Study / Series UID が要る(`docs/rad-result-design.md` §7-1)。
 
