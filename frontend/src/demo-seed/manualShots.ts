@@ -149,6 +149,17 @@ const EMERGENCY_PATIENTS: PatientSpec[] = [
   { familyKanji: "見本", givenKanji: "秀子", familyKana: "ミホン", givenKana: "ヒデコ", gender: "female", birthDate: "1940-01-25" },
 ];
 
+// ピクトグラムの写真に使う外来の患者。記録は持たせず、帯にピクトグラムを出す記録はシーンが作って消す
+// (透析・化学療法などの一覧に出る記録も作るので、ほかのシーンの患者と分ける)。
+const PICTOGRAM_PATIENT: PatientSpec = {
+  familyKanji: "見本",
+  givenKanji: "恵子",
+  familyKana: "ミホン",
+  givenKana: "ケイコ",
+  gender: "female",
+  birthDate: "1956-04-10",
+};
+
 // 予防接種の写真に使う小児の外来患者(撮影日に 1 歳 1 か月)。接種歴を持ち、撮影日の接種はシーンが登録する。
 const CHILD_PATIENT: PatientSpec = {
   familyKanji: "見本",
@@ -535,7 +546,7 @@ export async function seedManualShots(env: SeedEnv): Promise<void> {
 
   await createPatient(env, CHEMO_PATIENT);
   await ensureChemoWorkup(env, doctor);
-  for (const spec of [...VISIT_PATIENTS, ...EMERGENCY_PATIENTS]) await createPatient(env, spec);
+  for (const spec of [...VISIT_PATIENTS, ...EMERGENCY_PATIENTS, PICTOGRAM_PATIENT]) await createPatient(env, spec);
   await createPatient(env, CHILD_PATIENT);
   await ensureChildImmunizations(env, doctor);
   await ensureChildVaccineProducts(env);
