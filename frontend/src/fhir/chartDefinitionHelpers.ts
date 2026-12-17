@@ -1349,14 +1349,20 @@ function yj7Of(code: string | null | undefined): string {
 
 /**
  * 行の表示名。成分でまとめる行に「1mg」のような規格や「「F」」のような屋号が残ると
- * その銘柄だけの行に見えるので落とす。
+ * その銘柄だけの行に見えるので落とす。注射薬は規格と屋号の後ろに容量が続く
+ * (「フルオロウラシル注1000mg「トーワ」 1,000mg」)ので、末尾に残らなくなるまで繰り返す。
  */
 function drugDisplayName(name: string): string {
   const normalized = name.normalize("NFKC").trim();
-  const stripped = normalized
-    .replace(/「[^」]*」$/, "")
-    .replace(/\s*\d+(?:\.\d+)?[千万]?\s*(?:mg|μg|µg|g|mL|%|単位)(?:\/\d*(?:\.\d+)?\s*mL)?$/, "")
-    .trim();
+  let stripped = normalized;
+  for (;;) {
+    const next = stripped
+      .replace(/「[^」]*」$/, "")
+      .replace(/\s*\d[\d,]*(?:\.\d+)?[千万]?\s*(?:mg|μg|µg|g|mL|%|単位)(?:\/\d*(?:\.\d+)?\s*mL)?$/, "")
+      .trim();
+    if (next === stripped) break;
+    stripped = next;
+  }
   return stripped || normalized;
 }
 
