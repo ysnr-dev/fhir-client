@@ -1,4 +1,11 @@
-import { KARTE_TABS, type KarteTabKey } from "../karteUrl";
+import {
+  KARTE_TABS,
+  formatChartView,
+  formatMedicationHistoryView,
+  parseChartView,
+  parseMedicationHistoryView,
+  type KarteTabKey,
+} from "../karteUrl";
 import { DASHBOARD_COLUMNS, addTile, normalizeTiles, type GridTile } from "./dashboardLayout";
 
 // 診療ダッシュボードのレイアウト(docs/clinical-dashboard-design.md)。カルテ左ペインのタブを
@@ -17,6 +24,8 @@ export interface ClinicalDashboardCard extends GridTile {
   title?: string;
   /** 中身の表示倍率(%)。無ければ 100。 */
   zoom?: number;
+  /** 開いたときの表示(タブの view のうち保存できる部分。savedCardView)。無ければタブの既定。 */
+  view?: string;
 }
 
 export interface ClinicalDashboardBody {
@@ -31,6 +40,29 @@ export const CLINICAL_CARD_ZOOMS = [100, 90, 80, 70, 60] as const;
 
 export function clinicalCardZoom(card: ClinicalDashboardCard): number {
   return card.zoom ?? 100;
+}
+
+/**
+ * カードに保存できる表示。タブの view から、患者と日付によらない部分(見るチャート・横軸・
+ * 重ね表示・区分の絞り込みなど)だけを残す。基準日・中心の日・全画面は落とす(基準日は
+ * ダッシュボードの基準日に従わせ、どの患者・どの日に開いても同じ見え方にするため)。
+ * 開いているレポートのように患者ごとに違うものしか持たない種別は、ここに載せない。
+ */
+const SAVABLE_CARD_VIEWS: Partial<Record<ClinicalDashboardCardKind, (view: string) => string | null>> = {
+  chart: (view) => {
+    const { unit, columns, chartId, overlay, values } = parseChartView(view);
+    return formatChartView({ unit, columns, chartId, overlay, values }, "");
+  },
+  "medication-history": (view) => {
+    const { unit, columns, setting, hidden } = parseMedicationHistoryView(view);
+    return formatMedicationHistoryView({ unit, columns, setting, hidden }, "");
+  },
+};
+
+/** カードに保存する表示。保存できない種別と、既定のままの表示は undefined(キーを持たない)。 */
+export function savedCardView(kind: string, view: string): string | undefined {
+  const savable = SAVABLE_CARD_VIEWS[kind as ClinicalDashboardCardKind];
+  return savable?.(view) || undefined;
 }
 
 /** カードにできる種別(タブ行の順)。ラベルもタブと同じ。 */

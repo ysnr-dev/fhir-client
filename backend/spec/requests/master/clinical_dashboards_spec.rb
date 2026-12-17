@@ -67,6 +67,17 @@ RSpec.describe "Master::ClinicalDashboards", type: :request do
       expect(response).to have_http_status(:unprocessable_content)
     end
 
+    it "カードの表示を保存し、文字列でないものは拒否する" do
+      viewed = card("c1", x: 0, y: 0).merge("kind" => "chart", "view" => "~y5/12")
+      post "/master/clinical_dashboards", params: { scope: "facility", name: "A", definition: { "cards" => [viewed] } }, as: :json
+      expect(response).to have_http_status(:created), response.body
+      expect(body["definition"]["cards"].first["view"]).to eq("~y5/12")
+
+      post "/master/clinical_dashboards",
+           params: { scope: "facility", name: "B", definition: { "cards" => [viewed.merge("view" => 12)] } }, as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
     it "右端をはみ出すカード・重なった id・多すぎるカード・チームの持ち主は拒否する" do
       post "/master/clinical_dashboards", params: { scope: "facility", name: "A", definition: { "cards" => [card("c1", x: 10, y: 0, w: 3)] } }, as: :json
       expect(response).to have_http_status(:unprocessable_content)

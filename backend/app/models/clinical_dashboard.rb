@@ -8,12 +8,14 @@
 #
 #   { "schema_version": 1,
 #     "cards": [
-#       { "id": "c1", "kind": "flowsheet", "title": "経過表",
-#         "x": 0, "y": 0, "w": 12, "h": 8, "zoom": 80 } ] }
+#       { "id": "c1", "kind": "chart", "title": "処置前",
+#         "x": 0, "y": 0, "w": 12, "h": 8, "zoom": 80, "view": "~y5/12" } ] }
 #
 # 位置と大きさはマス(横 12 列、縦は 1 マスの高さ)の整数。kind はカルテのタブのキーで、
 # 一覧は画面(karteUrl.ts の KARTE_TABS)にしか無いので値は見ない(知らない種別は画面が
 # 「表示できません」と出す)。zoom はカードの中身の表示倍率(%)で、無ければ 100。
+# view は開いたときの表示で、タブの view の書き方のうち患者と日付によらない部分(見るチャート・
+# 横軸など)。書き方はタブごとに画面が決めるので、ここでは文字列であることだけを見る。
 class ClinicalDashboard < ApplicationRecord
   include ScopedDefinition
 
@@ -33,7 +35,8 @@ class ClinicalDashboard < ApplicationRecord
       "y" => { integer: { min: 0, max: MAX_ROWS, unit: "行" } },
       "w" => { integer: { min: 1, max: COLUMNS, unit: "列" } },
       "h" => { integer: { min: 1, max: MAX_ROWS, unit: "行" } },
-      "zoom" => { integer: { min: MIN_ZOOM, max: 100, unit: "%" } }
+      "zoom" => { integer: { min: MIN_ZOOM, max: 100, unit: "%" } },
+      "view" => :string
     },
     required: %w[id kind x y w h],
     check: lambda { |card, path|

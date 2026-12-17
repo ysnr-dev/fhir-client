@@ -10,6 +10,7 @@ import {
   emptyClinicalDashboard,
   isClinicalDashboardCardKind,
   normalizeClinicalDashboard,
+  savedCardView,
   type ClinicalDashboardBody,
   type ClinicalDashboardCard,
 } from "../fhir/clinicalDashboardLayout";
@@ -58,7 +59,8 @@ export function KarteClinicalDashboardTab({ patientId, view, onViewChange, actio
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [baseDate, setBaseDate] = useState(today);
-  // カードごとの表示状態(タブの view に当たるもの)。基準日を変えたら空に戻す。
+  // カードごとのその場の表示状態(タブの view に当たるもの)。無いカードは保存した表示(card.view)で開く。
+  // 基準日を変えたら空に戻す。
   const [views, setViews] = useState<Record<string, string>>({});
   const [initialized, setInitialized] = useState(false);
   // 全画面はビューポート全体ではなく「患者情報の下」から始める(マルチチャートと同じ)。
@@ -132,6 +134,25 @@ export function KarteClinicalDashboardTab({ patientId, view, onViewChange, actio
   // 100% はキーを持たない(undefined は保存の JSON から落ちる)。
   const setZoom = (id: string, zoom: number) =>
     setCards(body.cards.map((card) => (card.id === id ? { ...card, zoom: zoom === 100 ? undefined : zoom } : card)));
+
+  // 編集中にカードの中で変えた表示は、保存できる部分(savedCardView)をカードに持たせる。
+  // 閲覧中に変えた表示はその場限り。
+  function changeCardView(card: ClinicalDashboardCard, next: string | null) {
+    setViews((prev) => ({ ...prev, [card.id]: next ?? "" }));
+    if (!editing) return;
+    const saved = savedCardView(card.kind, next ?? "");
+    if (saved === card.view) return;
+    setCards(body.cards.map((entry) => (entry.id === card.id ? { ...entry, view: saved } : entry)));
+  }
+
+  // 編集中は、保存する表示と食い違うその場の表示(閲覧中に変えたもの、元に戻す・やり直す
+  // の前のもの)を使わない。画面に見えている表示がそのまま保存される。
+  function shownCardView(card: ClinicalDashboardCard): string {
+    const session = views[card.id];
+    if (session === undefined) return card.view ?? "";
+    if (editing && savedCardView(card.kind, session) !== card.view) return card.view ?? "";
+    return session;
+  }
 
   const mutationError = mutations.create.error ?? mutations.update.error ?? mutations.remove.error;
 
@@ -253,8 +274,8 @@ export function KarteClinicalDashboardTab({ patientId, view, onViewChange, actio
                 card={card}
                 patientId={patientId}
                 baseDate={baseDate}
-                view={views[card.id] ?? ""}
-                onViewChange={(next) => setViews((prev) => ({ ...prev, [card.id]: next ?? "" }))}
+                view={shownCardView(card)}
+                onViewChange={(next) => changeCardView(card, next)}
                 actions={actions}
               />
             </DashboardTileFrame>
