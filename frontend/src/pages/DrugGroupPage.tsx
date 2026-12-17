@@ -8,7 +8,7 @@ import { MasterBackLink } from "../components/MasterBackLink";
 import { MedicineSearchModal } from "../components/MedicineSearchModal";
 import { Modal } from "../components/Modal";
 import { TruncatedNotice } from "../components/TruncatedNotice";
-import { drugGroupSummary } from "../fhir/drugGroupHelpers";
+import { drugGroupEntriesByKind } from "../fhir/drugGroupHelpers";
 import { useIngredientPicker } from "../hooks/useIngredientPicker";
 
 // 薬剤群マスタ(docs/drug-group-design.md)。複数の成分に名前を付け、警告の規則・マルチチャート・
@@ -64,7 +64,15 @@ export function DrugGroupPage() {
             <tr key={group.id} onClick={() => setEditing(group)} className="master-search__row">
               <td className="rad-item__compact">{group.code}</td>
               <td className="rad-item__compact">{group.name}</td>
-              <td className="drug-check__note">{drugGroupSummary(group)}</td>
+              <td>
+                <EntryChips entries={group.members} />
+                {group.excludes.length > 0 && (
+                  <div className="drug-group__excluded">
+                    <span className="drug-group__excluded-label">除外</span>
+                    <EntryChips entries={group.excludes} />
+                  </div>
+                )}
+              </td>
               <td className="rad-item__compact">{group.display_order}</td>
             </tr>
           ))}
@@ -82,6 +90,20 @@ export function DrugGroupPage() {
         <DrugGroupEditModal group={editing === "new" ? null : editing} onClose={() => setEditing(null)} />
       )}
     </div>
+  );
+}
+
+/** 一覧の構成・除外。1 件を 1 つのチップにし、分類にはコードを添える。 */
+function EntryChips({ entries }: { entries: DrugGroupEntry[] }) {
+  return (
+    <>
+      {drugGroupEntriesByKind(entries).map((entry) => (
+        <span key={entry.code} className={`drug-group__chip drug-group__chip--${entry.kind}`}>
+          {entry.name}
+          {entry.kind === "class" && <span className="drug-group__chip-code">{entry.code}</span>}
+        </span>
+      ))}
+    </>
   );
 }
 
