@@ -70,12 +70,14 @@ services:
   - type: web
     name: ysnr-fhir-client
     runtime: static
-    rootDir: frontend
-    buildCommand: npm ci && npm run build
-    staticPublishPath: dist
+    # rootDir は付けない。付けると push の先頭コミットが frontend/ の外だけを
+    # 変えたとき、push 内に frontend の変更があってもデプロイされない。
+    buildCommand: cd frontend && npm ci && npm run build
+    staticPublishPath: frontend/dist
+    # main に入ったコミットのうち GitHub の CI が通ったものだけをデプロイする
     autoDeployTrigger: checksPass
     envVars:
-      # rootDir の外にある .node-version に頼らず明示する(.node-version と揃える)
+      # .node-version と揃える
       - key: NODE_VERSION
         value: 26.13.0
     routes:
