@@ -27,6 +27,16 @@ module Master
     # 一覧の並び。表示順の無い群は後ろ。
     scope :ordered, -> { order(Arel.sql("display_order IS NULL, display_order, code")) }
 
+    # この群を指しているもの(画面に出す言い方の並び)。あれば消させない。
+    # 群は式の中で文字列として書かれる(groups contains 'code'・%activeMedicationGroups)ので、
+    # 「groups」と群のコードの文字列の両方を含む式を、指しているものとみなす。
+    def references
+      pattern = "%'#{self.class.sanitize_sql_like(code)}'%"
+      referring = ->(scope) { scope.where("expression ILIKE '%groups%' AND expression LIKE ?", pattern).order(:id) }
+      referring.call(Master::AdvisoryRule).map { |rule| "警告の規則「#{rule.name}」" } +
+        referring.call(Master::PopulateVariable).map { |variable| "変数「#{variable.name}」" }
+    end
+
     def member_codes = entry_codes(members)
     def exclude_codes = entry_codes(excludes)
 

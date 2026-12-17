@@ -5,6 +5,7 @@ import type { Advisory, AdvisoryContext } from "../fhir/advisoryHelpers";
 import {
   type AdvisoryOrderItem,
   type AdvisoryRule,
+  advisoryOrderItemValues,
   evaluateAdvisoryRules,
   rulesForContext,
 } from "../fhir/advisoryRuleHelpers";
@@ -28,13 +29,23 @@ export function useAdvisoryRuleEnv(
   const base = useMemo(
     () =>
       active && patient && !populate.isLoading
-        ? { patient, context: buildPopulateContext({ patient, ...populate.sources }) }
+        ? {
+            patient,
+            context: buildPopulateContext({ patient, ...populate.sources }),
+            drugGroupsOf: populate.sources.drugGroupsOf,
+          }
         : null,
     [active, patient, populate.isLoading, populate.sources],
   );
   // %orderItems は処方・注射以外でも必ず置く(環境に無い変数を参照すると FHIRPath が例外を投げる)。
   const env = useMemo(
-    () => (base ? { patient: base.patient, env: { ...base.context, orderItems } } : null),
+    () =>
+      base
+        ? {
+            patient: base.patient,
+            env: { ...base.context, orderItems: advisoryOrderItemValues(orderItems, base.drugGroupsOf) },
+          }
+        : null,
     [base, orderItems],
   );
   return { env, error: populate.error };

@@ -4,10 +4,11 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { RESULT_ITEM_SYSTEM } from "../../fhir/labResultHelpers";
 import { collectLabCodes, populateLabRow } from "../../fhir/populateLab";
 import { fetchYakkaCodes, type PatientCaution } from "../masterClient";
-import { usePatientCautions, usePopulateVariables } from "../masterQueries";
+import { useDrugGroups, useMedicineIngredients, usePatientCautions, usePopulateVariables } from "../masterQueries";
 import { answerTargetKey, resolveCustomReferences } from "../../fhir/populateCustomVariables";
 import { HAS_LAB_MAPPED_TYPES, summarizeInfections } from "../../fhir/infectionHelpers";
 import {
+  DRUG_GROUP_POPULATE_VARIABLES,
   IMPLANT_POPULATE_VARIABLES,
   SUSPECT_DEVICE_POPULATE_VARIABLES,
   LINE_DRAIN_POPULATE_VARIABLES,
@@ -58,6 +59,8 @@ import {
   medicationHistoryLines,
   type MedicationHistoryEntry,
 } from "../../fhir/medicationHistory";
+import { buildDrugGroupLookup } from "../../fhir/drugGroupHelpers";
+import { buildIngredientIndex } from "../../fhir/ingredientIndex";
 import { isMealServiceRequest, MEAL_ORDER_TYPE } from "../../fhir/mealOrderHelpers";
 import { isRehabServiceRequest, REHAB_ORDER_TYPE, REHAB_POPULATE_VARIABLES } from "../../fhir/rehabOrderHelpers";
 import {
@@ -142,6 +145,7 @@ export function usePopulateSources(
     () => usesVariables(expressions ?? [], MEDICATION_HISTORY_POPULATE_VARIABLES),
     [expressions],
   );
+  const drugGroupsUsed = useMemo(() => usesVariables(expressions ?? [], DRUG_GROUP_POPULATE_VARIABLES), [expressions]);
   // 記入を始めた日で固定する(日付をまたいで開きっぱなしでも値がぶれないように)。
   const [today] = useState(todayString);
 
@@ -500,12 +504,23 @@ export function usePopulateSources(
   const admission = usePatientAdmission(patientId);
   const activeMedications = useActiveMedications(patientId, today);
 
-  // ---- 過去 5 年の処方・注射の成分(式が参照するときだけ) ----
+  // ---- 過去 5 年の処方・注射の成分(式が参照するときだけ)。処方・注射の登録・取消で読み直すよう、オーダーのキーに載せる ----
   const medicationHistory = useQuery({
-    queryKey: ["MedicationRequest", "search", "populate-medication-history", patientId, today],
+    queryKey: ["ServiceRequest", "search", "populate-medication-history", patientId, today],
     queryFn: () => fetchMedicationHistory(patientId ?? "", today),
     enabled: Boolean(patientId && medicationHistoryUsed),
   });
+
+  // ---- 薬剤群(式が参照するときだけ)。群マスタと成分マスタを全件読んで手元で引く ----
+  const drugGroups = useDrugGroups("", drugGroupsUsed);
+  const medicineIngredients = useMedicineIngredients(drugGroupsUsed);
+  const drugGroupsOf = useMemo(
+    () =>
+      drugGroups.data && medicineIngredients.data
+        ? buildDrugGroupLookup(drugGroups.data, buildIngredientIndex(medicineIngredients.data))
+        : undefined,
+    [drugGroups.data, medicineIngredients.data],
+  );
 
   // ---- この入院の回答(式が参照するときだけ) ----
   const answersEncounterId = options.encounterId ?? admission.data?.encounter.id ?? "";
@@ -606,6 +621,8 @@ export function usePopulateSources(
     rehabOrders.isLoading ||
     oralFunctionObservations.isLoading ||
     medicationHistory.isLoading ||
+    drugGroups.isLoading ||
+    medicineIngredients.isLoading ||
     recentLabs.isLoading;
 
   const author = practitioner.data?.data;
@@ -705,6 +722,7 @@ export function usePopulateSources(
         ? resourcesOfType<fhir4.Observation>(oralFunctionObservations.data?.data, "Observation")
         : undefined,
       medicationHistory: medicationHistoryUsed ? medicationHistory.data : undefined,
+      drugGroupsOf: drugGroupsUsed ? drugGroupsOf : undefined,
       customVariables: customVariableSources,
     };
   }, [
@@ -766,6 +784,8 @@ export function usePopulateSources(
     oralFunctionObservations.data,
     medicationHistoryUsed,
     medicationHistory.data,
+    drugGroupsUsed,
+    drugGroupsOf,
     customVariableSources,
   ]);
 
@@ -789,6 +809,8 @@ export function usePopulateSources(
       rehabOrders.error ??
       oralFunctionObservations.error ??
       medicationHistory.error ??
+      drugGroups.error ??
+      medicineIngredients.error ??
       recentLabs.error ??
       null,
     sources,

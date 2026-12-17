@@ -65,6 +65,7 @@ import { oralFunctionPopulateValue } from "./populateOralFunction";
 import { withCustomVariables, type CustomVariableSources } from "./populateCustomVariables";
 import { codingBySystem, LOINC_SYSTEM } from "./shared";
 import { medicationHistoryValues, type MedicationHistoryEntry } from "./medicationHistory";
+import type { DrugGroupLookup } from "./drugGroupHelpers";
 
 export interface PopulateSources {
   patient: fhir4.Patient;
@@ -140,8 +141,16 @@ export interface PopulateSources {
   rehabOrders?: fhir4.ServiceRequest[];
   /** 口腔機能の検査の Observation(新しい順)。式が %oralFunction を参照するときだけ揃う。 */
   oralFunctionObservations?: fhir4.Observation[];
-  /** 過去 5 年に出した処方・注射の成分ごとの最終日(medicationHistory.ts)。式が %medicationHistory を参照するときだけ揃う。 */
+  /**
+   * 過去 5 年に出した処方・注射の成分ごとの最終日(medicationHistory.ts)。式が %medicationHistory を参照するときだけ揃う。
+   * 各要素の groups を引くので、drugGroupsOf も揃ったときだけ変数を置く。
+   */
   medicationHistory?: MedicationHistoryEntry[];
+  /**
+   * 薬が入る薬剤群を引く関数(drugGroupHelpers.ts)。式が薬剤群を読む変数(DRUG_GROUP_POPULATE_VARIABLES)を
+   * 参照するときだけ揃う。
+   */
+  drugGroupsOf?: DrugGroupLookup;
   /** 施設が定義した変数と、式が参照する変数の回答(populateCustomVariables.ts)。 */
   customVariables?: CustomVariableSources;
 }
@@ -159,6 +168,9 @@ export const SUSPECT_DEVICE_POPULATE_VARIABLES = ["suspectDevice"] as const;
 export const RENAL_POPULATE_VARIABLES = ["egfr", "ccr"] as const;
 
 /** 式が変数のどれかを参照しているか(%名前 の後ろに名前の続きが無いもの)。 */
+/** 薬剤群を読む変数。%medicationHistory と %orderItems(施設の規則)は各要素の groups に群のコードを持つ。 */
+export const DRUG_GROUP_POPULATE_VARIABLES = ["activeMedicationGroups", "medicationHistory", "orderItems"] as const;
+
 export function usesVariables(expressions: Iterable<string | undefined>, names: readonly string[]): boolean {
   const pattern = new RegExp(`%(?:${names.join("|")})(?![A-Za-z0-9_])`);
   for (const expression of expressions) {
@@ -1270,11 +1282,20 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
   },
   {
     group: "処方・検査",
+    variable: "activeMedicationGroups",
+    label: "投与中の処方薬の薬剤群",
+    expression: "%activeMedicationGroups",
+    description:
+      "今日の時点で投与期間中の処方の薬剤が入る薬剤群(マスタメンテの「薬剤群」)のコードを並べます。「と等しい」で群のコードを指定し、その群の薬を内服中かを判定するのに使います。中止した処方・注射・持参薬は含みません。",
+    sample: "antithrombotic",
+  },
+  {
+    group: "処方・検査",
     variable: "medicationHistory",
     label: "過去 5 年の処方・注射の成分",
     expression: "%medicationHistory.exists(ingredient = '3999435')",
     description:
-      "過去 5 年に院内で出した処方・注射の薬剤を、成分ごとに 1 件ずつ持ちます(ingredient・name・lastDate・daysAgo)。ingredient は成分コード(YJ コードの上 7 桁)、lastDate はその成分を最後に出した日、daysAgo はその日から今日までの日数です。投与中かどうかによらず、中止した後もリスクが残る薬の投与歴を判定するのに使います。取り消した処方・注射は含みません。持参薬は、継続して処方したものだけが含まれます。",
+      "過去 5 年に院内で出した処方・注射の薬剤を、成分ごとに 1 件ずつ持ちます(ingredient・name・lastDate・daysAgo・groups)。ingredient は成分コード(YJ コードの上 7 桁)、lastDate はその成分を最後に出した日、daysAgo はその日から今日までの日数、groups はその薬が入る薬剤群のコードです(「groups contains 'antiresorptive'」のように書きます)。投与中かどうかによらず、中止した後もリスクが残る薬の投与歴を判定するのに使います。取り消した処方・注射は含みません。持参薬は、継続して処方したものだけが含まれます。",
     sample: "true",
   },
   {
@@ -1522,6 +1543,14 @@ export function prescriptionRpLines(medicationRequests: fhir4.MedicationRequest[
 }
 
 // 投与中の処方薬を 1 行ずつ。同じ薬が複数の処方にあれば、投与終了日の遅い方だけ残す。
+/** %activeMedicationGroups。投与中の処方薬が入る薬剤群のコード(重複なし)。範囲は %activeMedicationCodes と同じ。 */
+export function activeMedicationGroups(medications: ActiveMedication[], groupsOf: DrugGroupLookup): string[] {
+  const codes = medications
+    .filter((m) => !m.brought && m.ingredient)
+    .flatMap((m) => groupsOf(m.lookupCode ?? m.ingredient));
+  return [...new Set(codes)];
+}
+
 /** %activeMedicationCodes。投与中の処方薬の成分コード(重複なし)。持参薬は %activeMedications と同じく含めない。 */
 export function activeMedicationCodes(medications: ActiveMedication[]): string[] {
   return [...new Set(medications.filter((m) => !m.brought && m.ingredient).map((m) => m.ingredient))];
@@ -1744,7 +1773,13 @@ export function buildPopulateContext(sources: PopulateSources): Record<string, u
     activeMedications: formatActiveMedications(sources.activeMedications),
     activeMedicationCodes: activeMedicationCodes(sources.activeMedications),
     // 読めなかったときは置かない(式の評価が失敗して規則が出ない。空で置くと「投与歴なし」と取り違える)。
-    ...(sources.medicationHistory ? { medicationHistory: medicationHistoryValues(sources.medicationHistory, today) } : {}),
+    ...(sources.medicationHistory && sources.drugGroupsOf
+      ? { medicationHistory: medicationHistoryValues(sources.medicationHistory, today, sources.drugGroupsOf) }
+      : {}),
+    // 薬剤群も同じく、読めなかったときは置かない(空で置くと「その群の薬なし」と取り違える)。
+    ...(sources.drugGroupsOf
+      ? { activeMedicationGroups: activeMedicationGroups(sources.activeMedications, sources.drugGroupsOf) }
+      : {}),
     labResults: formatLabResults(sources.labDetail),
     labs: sources.labs,
     prescriptions: formatPrescriptions(sources.prescriptionDetail),

@@ -17,6 +17,16 @@ module Master
       render json: scope.ordered
     end
 
+    # 群を指しているものがあれば消さず、使っている場所を返す。
+    def destroy
+      references = @record.references
+      if references.any?
+        return render json: { errors: ["#{references.join('、')}が使っているため削除できません"] },
+                      status: :unprocessable_content
+      end
+      super
+    end
+
     # 保存前の構成・除外に当たる医薬品(今日の世代。請求用の「（選）」の行は出さない)。
     # ATC の付かない薬の漏れや、広すぎる分類を保存前に確かめるためのもの。
     def preview

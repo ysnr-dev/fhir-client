@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import type { AdvisoryRule, LabResultItem } from "../api/masterClient";
 import { advisoryRuleHooks } from "../api/masterQueries";
-import { useLabResultItem, useVaccineTypes } from "../api/masterQueries";
+import { useDrugGroups, useLabResultItem, useVaccineTypes } from "../api/masterQueries";
 import { usePatientsByNumber } from "../api/queries";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { LabResultItemSearchModal } from "../components/LabResultItemSearchModal";
@@ -18,6 +18,7 @@ import {
   ADVISORY_RULE_EXTRA_OPTIONS,
   ADVISORY_RULE_SEVERITIES,
   type AdvisoryRuleSeverity,
+  drugGroupRuleOptions,
   evaluateAdvisoryRule,
 } from "../fhir/advisoryRuleHelpers";
 import {
@@ -153,6 +154,12 @@ function RuleEditModal({ rule, onClose }: { rule: AdvisoryRule | null; onClose: 
   const mutations = advisoryRuleHooks.useMutations();
   const [draft, setDraft] = useState(() => draftOf(rule));
   const [variablesOpen, setVariablesOpen] = useState(false);
+  // 変数一覧に、薬剤群ごとの変数を足す(モーダルを開く前に読んでおく)。
+  const drugGroups = useDrugGroups().data;
+  const variableOptions = useMemo(
+    () => [...ADVISORY_RULE_EXTRA_OPTIONS, ...drugGroupRuleOptions(drugGroups ?? [])],
+    [drugGroups],
+  );
   const [labSearchOpen, setLabSearchOpen] = useState(false);
   const maintenance = maintenanceOf(draft);
   const vaccineTypes = useVaccineTypes();
@@ -433,7 +440,7 @@ function RuleEditModal({ rule, onClose }: { rule: AdvisoryRule | null; onClose: 
         <PopulateExpressionModal
           condition
           title="条件式の変数"
-          extraOptions={ADVISORY_RULE_EXTRA_OPTIONS}
+          extraOptions={variableOptions}
           onSelect={appendExpression}
           onClose={() => setVariablesOpen(false)}
         />

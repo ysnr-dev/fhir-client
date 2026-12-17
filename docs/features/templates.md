@@ -115,8 +115,11 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
     起算日 `onsetDate`・開始日 `startDate`・療法種別のコードの並び `therapies`(pt・ot・st)です。式が参照するときだけ読みます。
   - 分類「処方・検査」の `%activeMedicationCodes` は、投与中の処方薬の成分コード(YJ コードの上 7 桁)の並びです。「で始まる」と組み合わせて
     薬効分類や成分の有無を判定します(施設の規則の「ワルファリン内服中」など)。持参薬は含みません。
+  - 分類「処方・検査」の `%activeMedicationGroups` は、投与中の処方薬が入る薬剤群([medication.md](medication.md)「薬剤群」)の
+    コードの並びです(`%activeMedicationGroups contains 'antithrombotic'`)。範囲は `%activeMedicationCodes` と同じです。
   - 分類「処方・検査」の `%medicationHistory` は、過去 5 年に院内で出した処方・注射の薬剤を成分ごとに 1 件ずつ持ちます
-    (`ingredient`・`name`・`lastDate`・`daysAgo`)。中止した後もリスクが残る薬の投与歴の判定に使います
+    (`ingredient`・`name`・`lastDate`・`daysAgo`・`groups`。`groups` はその薬が入る薬剤群のコードで、
+    `%medicationHistory.exists(groups contains 'antiresorptive')` のように `contains` で書きます)。中止した後もリスクが残る薬の投与歴の判定に使います
     (デノスマブの投与歴は `%medicationHistory.exists(ingredient = '3999435')`)。
     MedicationRequest を取消・誤登録を除いて読み、式が参照するときだけ読みます。読み込みが上限(5,000 件)に掛かるなどで
     読めなかったときは変数を置かず(「投与歴なし」と取り違えないため)、式は評価の失敗として扱われ、規則は出ません。

@@ -188,8 +188,12 @@ interface Advisory {
 - **読む元データ**: 式が参照する変数の分だけ(`usePopulateSources` の遅延読み込み。`%labs` は参照したコードごとに最新 1 件、
   `%egfr` / `%ccr` は処方のチェックと同じ直近 200 件の検体検査)。**その場面の規則が無ければ何も読まない。**
 - **規則のための変数**:
-  - `%orderItems` … 処方・注射で入力中の薬剤 `{code(YJ), name, ingredient(成分 7 桁)}` の配列。他の場面では空配列(無い変数は FHIRPath が例外にするので必ず置く)。
+  - `%orderItems` … 処方・注射で入力中の薬剤 `{code(YJ), name, ingredient(成分 7 桁), groups(薬が入る薬剤群のコード)}` の配列。他の場面では空配列(無い変数は FHIRPath が例外にするので必ず置く)。
     規則の編集画面の変数一覧だけに出す(`ADVISORY_RULE_EXTRA_OPTIONS`)。
+  - 薬剤群(`docs/drug-group-design.md` §4.1) … `%orderItems`・`%medicationHistory` の各要素の `groups` と、
+    `%activeMedicationGroups`(投与中の処方薬が入る群のコード)。`contains` で書く
+    (`%medicationHistory.exists(groups contains 'antiresorptive')`)。規則の編集画面の変数一覧の分類「薬剤群」から、
+    群ごとの「投与歴」「投与中」「入力中」を選べる(`drugGroupRuleOptions`)。
   - `%labs.….daysAgo`(採取日から今日までの日数)と `%egfr` / `%ccr` はテンプレートでも使える変数として足した(`docs/features/templates.md`)。
   - `%devices` … 留置中の留置物(ライン・ドレーン・カテーテル) `{code, name, kind, bodySite, insertedAt, daysInserted}` の配列
     (`docs/line-drain-design.md` §4.8。種別マスタの警告日数は持たせず、閾値は式に書く。seed の記入例 `cvc-over-14` / `foley-over-7`)。
@@ -285,6 +289,8 @@ seed(`db/seed_data/advisory_override_reasons.csv`): 対応済み / 該当しな�
 
 `Master::AdvisoryRulesController`(`/master/advisory_rules`、`?enabled=true`・`?context=`・`?maintenance=true` で絞れる。コードは更新で変えない)。
 seed(`db/seed_data/advisory_rules.csv`、出す場所は「|」区切り)に記入例を**無効**で入れる(一覧は `docs/features/orders-common.md`「施設の規則」)。
+読み込みは `AdvisoryRulePresets`(同じコードの規則は上書きしない)。本番へ入れる記入例は、同じ CSV からコードを選んで migration で入れる
+(歯科の処置前の 3 件は `SeedDentalAdvisoryRules`)。
 
 ### 3.5 パス
 

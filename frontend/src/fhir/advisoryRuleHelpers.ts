@@ -19,7 +19,9 @@ import {
   maintenanceStatusOf,
   maintenanceStatusText,
 } from "./healthMaintenanceHelpers";
-import { ingredientKey } from "./medicationSafetyHelpers";
+import type { DrugGroup } from "../api/masterClient";
+import type { DrugGroupLookup } from "./drugGroupHelpers";
+import { ingredientKey, medicineLookupCode } from "./medicationSafetyHelpers";
 import type { PopulateExpressionOption } from "./populateContext";
 
 export const ADVISORY_RULE_KIND = "facility-rule";
@@ -47,13 +49,28 @@ export interface AdvisoryRule {
   maintenance: AdvisoryRuleMaintenance | null;
 }
 
-/** %orderItems の 1 要素。入力中の処方・注射の薬剤 1 行。 */
+/** 入力中の処方・注射の薬剤 1 行。フォームが渡す形で、式の環境に置くときに薬剤群を引いて %orderItems の要素にする。 */
 export interface AdvisoryOrderItem {
   /** YJ コード。持たない薬剤は空。 */
   code: string;
   name: string;
   /** 成分のキー(YJ コードの上 7 桁。medicationSafetyHelpers の ingredientKey)。 */
   ingredient: string;
+  /** 成分マスタを引くコード(上 9 桁)。薬剤群を引くのに使い、式からは見せない。 */
+  lookupCode: string;
+}
+
+/** %orderItems の 1 要素。groups はその薬が入る薬剤群のコード(docs/drug-group-design.md §4.1)。 */
+export interface AdvisoryOrderItemValue extends Omit<AdvisoryOrderItem, "lookupCode"> {
+  groups: string[];
+}
+
+/** 式の環境に置く %orderItems。薬剤群を読んでいない(式が参照しない)ときの groups は空。 */
+export function advisoryOrderItemValues(
+  items: readonly AdvisoryOrderItem[],
+  groupsOf: DrugGroupLookup | undefined,
+): AdvisoryOrderItemValue[] {
+  return items.map(({ lookupCode, ...item }) => ({ ...item, groups: groupsOf ? groupsOf(lookupCode) : [] }));
 }
 
 /** 規則の式だけが使う変数。テンプレートの変数一覧には出さず、規則の編集画面の変数一覧に足す。 */
@@ -77,12 +94,54 @@ export const ADVISORY_RULE_EXTRA_OPTIONS: PopulateExpressionOption[] = [
   },
 ];
 
+const DRUG_GROUP_OPTION_GROUP = "薬剤群";
+
+/**
+ * 規則の編集画面の変数一覧に足す、薬剤群ごとの変数(群のコードを覚えなくてよいように)。
+ * 「値がある」を選ぶと、その群の薬の投与歴・投与中・入力中を判定する式になる。
+ */
+export function drugGroupRuleOptions(groups: readonly DrugGroup[]): PopulateExpressionOption[] {
+  return groups.flatMap((group) => [
+    {
+      group: DRUG_GROUP_OPTION_GROUP,
+      variable: "medicationHistory",
+      label: `${group.name}: 投与歴`,
+      expression: `%medicationHistory.where(groups contains '${group.code}')`,
+      description: `過去 5 年に院内で出した処方・注射のうち、薬剤群「${group.name}」に入る成分です。「値がある」で投与歴の有無を判定します。投与中かどうかは問いません。`,
+      sample: "true",
+    },
+    {
+      group: DRUG_GROUP_OPTION_GROUP,
+      variable: "activeMedicationGroups",
+      label: `${group.name}: 投与中`,
+      expression: `%activeMedicationGroups.where($this = '${group.code}')`,
+      description: `今日の時点で投与期間中の処方の薬剤が、薬剤群「${group.name}」に入るかです。「値がある」で内服中かを判定します。注射・持参薬は含みません。`,
+      sample: "true",
+    },
+    {
+      group: DRUG_GROUP_OPTION_GROUP,
+      variable: "orderItems",
+      label: `${group.name}: 入力中`,
+      expression: `%orderItems.where(groups contains '${group.code}')`,
+      description: `処方・注射で入力している薬剤のうち、薬剤群「${group.name}」に入るものです。「値がある」で含まれるかを判定します。処方・注射以外では空です。`,
+      sample: "true",
+    },
+  ]);
+}
+
 /** 薬剤チェックに渡す形の RP から %orderItems を作る。薬剤を選んでいない行は除く。 */
 export function advisoryOrderItemsOf(rps: readonly CheckedRp[]): AdvisoryOrderItem[] {
   return rps.flatMap((rp) =>
     rp.medicines.flatMap((line) =>
       line.medicine
-        ? [{ code: line.medicine.yj_code ?? "", name: line.medicine.name, ingredient: ingredientKey(line.medicine) ?? "" }]
+        ? [
+            {
+              code: line.medicine.yj_code ?? "",
+              name: line.medicine.name,
+              ingredient: ingredientKey(line.medicine) ?? "",
+              lookupCode: medicineLookupCode(line.medicine),
+            },
+          ]
         : [],
     ),
   );

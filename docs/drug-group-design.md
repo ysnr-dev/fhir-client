@@ -3,7 +3,7 @@
 「骨吸収抑制薬」「NSAIDs」「セフェム系」のように、複数の成分をまとめて名前で指すための施設マスタ。
 群の中身を 1 か所に置き、警告の規則・マルチチャート・薬剤チェック・データ抽出から同じ名前で参照する。
 
-**状態: 段階 1(マスタ・画面・seed・「該当する医薬品」・`drugGroupHelpers`)まで実装済み。** 群を使う場所(§4)は未実装で、§7 の段階で進める。
+**状態: 段階 2(マスタと画面、警告の規則・テンプレートの変数、歯科の処置前の規則 3 件)まで実装済み。** マルチチャート・薬剤チェック・データ抽出(§4.2〜§4.4)は未実装で、§7 の段階で進める。
 
 ## 1. ねらい
 
@@ -112,11 +112,22 @@ ATC 分類だけでは群にならない。日本だけの薬は ATC が付か�
       and %medicationHistory.exists(groups contains 'antiresorptive').not()
 
 - `groups = 'antiresorptive'` は使えない。薬が 2 つ以上の群に入ると、並びどうしの比較になって偽になる。
-- 群マスタと成分マスタは、式がこれらの変数を参照するときだけ読む(`usePopulateSources` の `usesVariables`)。
+- 群マスタと成分マスタは、式がこれらの変数を参照するときだけ読む(`usePopulateSources` の `usesVariables`、
+  `DRUG_GROUP_POPULATE_VARIABLES`)。読んだ 2 つから「薬のコード → 群のコード」を引く関数
+  (`drugGroupHelpers.ts` の `buildDrugGroupLookup`)を作り、`buildPopulateContext` に渡す。
   `%orderItems` はフォームが渡すので、群は規則の環境を組むところ(`useAdvisoryRuleEnv`)で付ける。
+- 群は成分マスタを引くコード(YJ コードの上 9 桁。無ければ上 7 桁)で引く。`%medicationHistory` は成分(上 7 桁)ごとに
+  1 件なので、その成分で出した薬の上 9 桁をすべて持っておき、どれかが入る群を `groups` に並べる。
+- 群マスタか成分マスタを読めなかったときは `%activeMedicationGroups`・`%medicationHistory` を置かない
+  (空で置くと「その群の薬なし」と取り違える。式は評価の失敗になり、規則は出ない)。
 - マスタに無い群のコードを書いた式は偽になる(例外にしない)。
-- 規則の編集画面の変数一覧に分類「薬剤群」を足し、群ごとに `%medicationHistory.exists(groups contains '<code>')` を
-  挿入できるようにする(コードを覚えなくてよいように)。
+- `%medicationHistory` の読み込みは、処方・注射の登録・取消で読み直す(オーダーの検索と同じキーに載せる)。
+  「開始前の歯科受診」の規則が、登録した直後から投与歴ありとして扱われるようにするため。
+- 規則の編集画面の変数一覧に分類「薬剤群」を足し、群ごとに「投与歴」「投与中」「入力中」を選べるようにする
+  (コードを覚えなくてよいように。`advisoryRuleHelpers.ts` の `drugGroupRuleOptions`)。変数一覧は選んだ式に比較を足して
+  条件式にするので、式は `where` の形で持ち、「値がある」で `%medicationHistory.where(groups contains '<code>').exists()` になる
+  (`exists(groups contains '<code>')` と同じ意味)。
+- `%activeMedicationGroups` はテンプレートの変数一覧(分類「処方・検査」)にも出す。
 - 歯科の処置前の 3 件(§9.1)を群の式で seed に足す。
   `%activeMedicationCodes`・`ingredient` は残す(成分を名指しする既存の規則はそのまま動く)。
 
@@ -179,8 +190,9 @@ ATC 分類だけでは群にならない。日本だけの薬は ATC が付か�
 - 「該当する医薬品」: 入力中の構成・除外に当たる医薬品をモーダルで一覧する(名称・YJ コード・成分)。
   ATC の付かない薬の漏れや、広すぎる分類を保存前に確かめるためのもの。今日の世代だけを出し、請求用の「（選）」の行は出さない。
 - 削除: その群を指しているもの(警告の規則の式、チャート定義とプリセット、薬剤チェックの規則、データ抽出の条件)が
-  あれば 422 で断り、使っている場所を返す。段階 1 では群を指す場所がまだ無いので、確認なしで消える
-  (指す場所を足す段階で、その場所の確認を足す)。
+  あれば 422 で断り、使っている場所を返す(「警告の規則「骨吸収抑制薬の投与歴」が使っているため削除できません」)。
+  いま確かめるのは警告の規則の式と、施設の変数(式の変数)の式(`Master::DrugGroup#references`)。式の中の群は文字列なので、
+  「groups」と `'<コード>'` の両方を含む式を、指しているものとみなす。残りの場所は、指す場所を足す段階で確認を足す。
 
 ## 6. API
 
@@ -198,7 +210,7 @@ ATC 分類だけでは群にならない。日本だけの薬は ATC が付か�
 | 段階 | 内容 |
 |---|---|
 | 1(実装済み) | マスタ(テーブル・API・画面・seed・「該当する医薬品」)と `drugGroupHelpers` |
-| 2 | 警告の規則の変数(§4.1)。歯科の処置前の 3 件(§9.1)を seed と migration で足す。群の削除に規則の式の確認を足す |
+| 2(実装済み) | 警告の規則の変数(§4.1)。歯科の処置前の 3 件(§9.1)を seed と migration で足す。群の削除に規則の式の確認を足す |
 | 3 | マルチチャートの群の行(§4.2)。プリセット「処置前チェック」(§9.2)を足し、本番へ入れる migration を足す。群の削除にチャート定義の確認を足す |
 | 4 | 薬剤チェック(§4.3)とデータ抽出(§4.4)。群の削除の確認をこの 2 つにも広げる |
 
@@ -224,6 +236,9 @@ ATC 分類だけでは群にならない。日本だけの薬は ATC が付か�
 | `antithrombotic-active` | 抗血栓薬の内服 | 130 | カルテを開いたとき | `%activeMedicationGroups contains 'antithrombotic'` |
 | `antiresorptive-history` | 骨吸収抑制薬の投与歴 | 140 | カルテを開いたとき | `%medicationHistory.exists(groups contains 'antiresorptive')` |
 | `antiresorptive-start` | 骨吸収抑制薬の開始前の歯科受診 | 150 | 処方・注射 | `%orderItems.exists(groups contains 'antiresorptive') and %medicationHistory.exists(groups contains 'antiresorptive').not()` |
+
+seed は `db/seed_data/advisory_rules.csv`。本番は seed が走らないので、migration `SeedDentalAdvisoryRules` が同じ CSV から
+この 3 件だけを入れる(どちらも `AdvisoryRulePresets`。同じコードの規則があれば上書きしない)。
 
 重さはどれも表示のみ。文言・補足・根拠:
 

@@ -99,6 +99,32 @@ RSpec.describe "Master drug groups", type: :request do
       expect(response).to have_http_status(:no_content)
       expect(Master::DrugGroup.exists?(group.id)).to be(false)
     end
+
+    it "警告の規則・変数の式が指している群は消さず、使っている場所を返す" do
+      group = create_group
+      rule = Master::AdvisoryRule.create!(
+        code: "antiresorptive-history", name: "骨吸収抑制薬の投与歴", severity: "info", contexts: %w[patient-view],
+        expression: "%medicationHistory.exists(groups contains 'antiresorptive')", message: "投与歴があります"
+      )
+      Master::AdvisoryRule.create!(
+        code: "other", name: "別の群", severity: "info", contexts: %w[patient-view],
+        expression: "%activeMedicationGroups contains 'antiresorptive-high'", message: "x"
+      )
+      variable = Master::PopulateVariable.create!(
+        code: "onAntiresorptive", name: "骨吸収抑制薬の内服", kind: "expression",
+        expression: "%activeMedicationGroups.exists($this = 'antiresorptive')"
+      )
+
+      delete "/master/drug_groups/#{group.id}"
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["errors"]).to eq(["警告の規則「骨吸収抑制薬の投与歴」、変数「骨吸収抑制薬の内服」が使っているため削除できません"])
+      expect(Master::DrugGroup.exists?(group.id)).to be(true)
+
+      rule.destroy!
+      variable.destroy!
+      delete "/master/drug_groups/#{group.id}"
+      expect(response).to have_http_status(:no_content)
+    end
   end
 
   describe "同梱の見本(DrugGroupPresets)" do
