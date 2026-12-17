@@ -284,7 +284,7 @@ seed(`db/seed_data/advisory_override_reasons.csv`): 対応済み / 該当しな�
 | `maintenance` | jsonb(任意) | 定期項目 `{kind, code, name, interval_days}`(§2.10)。`kind` は `MAINTENANCE_KINDS`、`code` 必須、`interval_days` は 1 以上の整数。null で外す |
 
 `Master::AdvisoryRulesController`(`/master/advisory_rules`、`?enabled=true`・`?context=`・`?maintenance=true` で絞れる。コードは更新で変えない)。
-seed(`db/seed_data/advisory_rules.csv`、出す場所は「|」区切り)に記入例 7 件(ビグアナイドと腎機能、糖尿病の HbA1c 未検査、NSAIDs と腎機能、高齢者のベンゾジアゼピン系、ワルファリンと NSAIDs、高カリウムとスピロノラクトン、造影検査と腎機能)を**無効**で入れる。
+seed(`db/seed_data/advisory_rules.csv`、出す場所は「|」区切り)に記入例を**無効**で入れる(一覧は `docs/features/orders-common.md`「施設の規則」)。
 
 ### 3.5 パス
 

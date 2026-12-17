@@ -78,7 +78,7 @@ backend は `app/models/chart_definition.rb` と `app/controllers/master/chart_d
 
 `db/seed_data/chart_definition_presets.json` に疾患別の定義を持ち、`db:seed` で院内共通として入れる
 (`ChartDefinitionPresets`)。糖尿病・慢性腎臓病・心不全・関節リウマチ・甲状腺・ワルファリン・
-がん化学療法の 7 件と、歯科の歯周病×糖尿病・口腔機能の 2 件。
+がん化学療法の 7 件と、歯科の歯周病×糖尿病・口腔機能の 2 件、褥瘡(DESIGN-R)。
 
 - JSON は項目を**コードだけ**で持つ(検査は結果項目コード、バイタルは LOINC、薬剤は YJ 先頭 7 桁)。
   名称・単位・coding は投入時にマスタから引き、画面が作るのと同じ形にそろえる
