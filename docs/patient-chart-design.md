@@ -47,7 +47,8 @@ backend は `app/models/chart_definition.rb` と `app/controllers/master/chart_d
                                         { "system": ".../JP_PosNegHold_CS", "code": "2", "display": "陰性" }] } ],
       "events": ["encounter", "surgery", "chemo", "radiotherapy", "adverse", "exam", "injection"],
       "drugs": [
-        { "key": "yj7:3332001", "name": "ワーファリン錠", "yj7": "3332001", "codes": ["613330003"] } ],
+        { "key": "yj7:3332001", "name": "ワーファリン錠", "yj7": "3332001", "codes": ["613330003"] },
+        { "key": "group:antiresorptive", "name": "骨吸収抑制薬", "group": "antiresorptive" } ],
       "overlay": false,
       "background": { "kind": "item", "key": "template:<Questionnaire.id>:<linkId>" } }
 
@@ -78,11 +79,12 @@ backend は `app/models/chart_definition.rb` と `app/controllers/master/chart_d
 
 `db/seed_data/chart_definition_presets.json` に疾患別の定義を持ち、`db:seed` で院内共通として入れる
 (`ChartDefinitionPresets`)。糖尿病・慢性腎臓病・心不全・関節リウマチ・甲状腺・ワルファリン・
-がん化学療法の 7 件と、歯科の歯周病×糖尿病・口腔機能の 2 件、褥瘡(DESIGN-R)。
+がん化学療法の 7 件と、歯科の歯周病×糖尿病・口腔機能の 2 件、褥瘡(DESIGN-R)、処置前チェック
+(薬剤の行が薬剤群。`docs/drug-group-design.md` §9.2)。
 
-- JSON は項目を**コードだけ**で持つ(検査は結果項目コード、バイタルは LOINC、薬剤は YJ 先頭 7 桁)。
+- JSON は項目を**コードだけ**で持つ(検査は結果項目コード、バイタルは LOINC、薬剤は YJ 先頭 7 桁か薬剤群のコード)。
   名称・単位・coding は投入時にマスタから引き、画面が作るのと同じ形にそろえる
-  (`labChartItem` / `vitalChartItems` / `chartDrugOf`)。結果項目コードは同梱の検体検査マスタが
+  (`labChartItem` / `vitalChartItems` / `chartDrugOf` / `chartDrugGroupOf`)。薬剤群はマスタに無ければその行を落とす。結果項目コードは同梱の検体検査マスタが
   レセ電算コードで採番しているので、施設が変わっても同じコードで引ける。
 - テンプレートの項目(歯科の 2 件)は上流の Questionnaire にあって backend から引けないので、
   JSON に項目コード・名称・単位・選択肢まで書く(`docs/report-mappings` の
@@ -97,7 +99,8 @@ backend は `app/models/chart_definition.rb` と `app/controllers/master/chart_d
 - 本番は起動時に `db:prepare` を流すだけで、既存の DB では seed が走らないので、同じ処理を
   migration(`20260924120000_seed_chart_definition_presets`)からも呼んで入れる。プリセットを
   足したときは、新しい migration から `ChartDefinitionPresets.load!` を呼び直す(既存は上書きしない。
-  歯科の 2 件は `20260926110000_seed_dental_chart_definition_presets`)。
+  歯科の 2 件は `20260926110000_seed_dental_chart_definition_presets`、処置前チェックは
+  `20261218110000_seed_pre_procedure_chart_definition_preset`)。
 
 ## 1.6 患者ごとに最初に開くチャート(ピン留め)
 
@@ -255,6 +258,10 @@ backend は `app/models/chart_definition.rb` と `app/controllers/master/chart_d
   オーダーで見る(実施記録ではない)ので、化学療法の日オーダーの薬剤も入る。
 - 開始・変わり目・途切れた日には、各レーンにも薬剤色の破線を落とす(治療の前後で値を比べる
   目印)。基準日を越えて続く最後の区間は、まだ飲んでいる途中なので途切れにしない。
+- **薬剤群の行**。`drugs` には薬剤群マスタの群(`{ key: "group:<コード>", name, group }`)も置ける。
+  群は見出しの行と、その下に表示範囲に記録のある成分を 1 成分 1 行で並べる(最初に出した日の早い順)。
+  記録が無ければ見出しの行に「記録なし」と出す。群の中身は表示のたびにマスタから引く。
+  網掛け・層別の要約では、群のどれかを投与している期間が「投与中」になる。詳しくは `docs/drug-group-design.md` §4.2。
 
 ## 5.3 有害事象の行
 

@@ -19,13 +19,16 @@
 #       { "key": "lab:160046810", "source": "lab", "name": "HBs抗原", "unit": "", "scale": "nominal",
 #         "codings": [...], "options": [{ "code": "1", "display": "陽性" }, { "code": "2", "display": "陰性" }] } ],
 #     "events": ["encounter", "surgery", "adverse"],
-#     "drugs": [{ "key": "yj7:3332001", "name": "ワルファリン", "yj7": "3332001", "codes": ["613330003"] }],
+#     "drugs": [{ "key": "yj7:3332001", "name": "ワルファリン", "yj7": "3332001", "codes": ["613330003"] },
+#               { "key": "group:antiresorptive", "name": "骨吸収抑制薬", "group": "antiresorptive" }],
 #     "overlay": false,
 #     "background": { "kind": "item", "key": "template:<id>:edema" } }
 #
 # codings の中身(どのコード体系のどのコードか)は解釈しない。画面が Observation.code
 # と突き合わせるためにそのまま持つだけ(OrderSetEntry#values と同じ考え)。
 # drugs の yj7(YJ コードの先頭 7 桁)・codes(レセ電コード)も同じで、形だけを見る。
+# group は薬剤群マスタ(Master::DrugGroup)のコードで、群の中身は画面が表示のたびにマスタから引く
+# (マスタに無い群を指す行は画面が落とす。docs/drug-group-design.md §4.2)。
 # background(全レーンに網掛けする行)は items / drugs / events の中を指す参照だが、
 # 突き合わせは画面が行う(指す先が無くなっていれば画面が落とす)。
 # 設計は docs/patient-chart-design.md。
@@ -72,13 +75,15 @@ class ChartDefinition < ApplicationRecord
       "key" => :text,
       "name" => :text,
       "yj7" => { pattern: /\A\d{7}\z/, label: " 7 桁の数字", strict: true },
-      "codes" => { list: :text }
+      "codes" => { list: :text },
+      "group" => { pattern: Master::DrugGroup::CODE_FORMAT, label: "薬剤群のコード", strict: true }
     },
     required: %w[key name],
     check: lambda { |drug, path|
-      next [] if drug["yj7"].present? || (drug["codes"].is_a?(Array) && drug["codes"].any?)
+      next ["#{path} の group は yj7・codes と一緒に指定できません"] if drug["group"].present? && (drug.key?("yj7") || drug.key?("codes"))
+      next [] if drug["group"].present? || drug["yj7"].present? || (drug["codes"].is_a?(Array) && drug["codes"].any?)
 
-      ["#{path} は yj7 か codes のどちらかが要ります"]
+      ["#{path} は yj7・codes・group のどれかが要ります"]
     }
   }.freeze
 

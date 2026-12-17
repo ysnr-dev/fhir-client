@@ -691,5 +691,48 @@
       "surgery"
     ],
     "overlay": false
+  },
+  {
+    "name": "処置前チェック",
+    "axis": {
+      "unit": "month",
+      "columns": 36
+    },
+    "items": [
+      {
+        "lab": "160012010-03"
+      },
+      {
+        "lab": "160008010-01"
+      },
+      {
+        "lab": "160008010-05"
+      },
+      {
+        "lab": "160010010"
+      },
+      {
+        "lab": "160019210"
+      },
+      {
+        "vital": "85354-9"
+      }
+    ],
+    "drugs": [
+      {
+        "group": "antithrombotic"
+      },
+      {
+        "group": "antiresorptive"
+      }
+    ],
+    "events": [
+      "encounter",
+      "surgery",
+      "chemo",
+      "radiotherapy",
+      "adverse"
+    ],
+    "overlay": false
   }
 ]

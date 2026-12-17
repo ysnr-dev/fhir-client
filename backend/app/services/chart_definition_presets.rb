@@ -1,9 +1,9 @@
 # 疾患別のチャート定義の初期値(院内共通)を、同梱の JSON から投入する。
 #
 # JSON は項目をコードだけで持ち(検査は結果項目コード、バイタルは LOINC、薬剤は YJ コードの
-# 先頭 7 桁)、名称・単位・coding は投入時にマスタから引いて、画面が作るのと同じ形にそろえる
-# (frontend/src/fhir/chartDefinitionHelpers.ts の labChartItem / vitalChartItems / chartDrugOf)。
-# マスタに無い検査項目は落とし、項目も薬剤も残らない定義は作らない。
+# 先頭 7 桁か薬剤群のコード)、名称・単位・coding は投入時にマスタから引いて、画面が作るのと同じ形にそろえる
+# (frontend/src/fhir/chartDefinitionHelpers.ts の labChartItem / vitalChartItems / chartDrugOf / chartDrugGroupOf)。
+# マスタに無い検査項目・薬剤群は落とし、項目も薬剤も残らない定義は作らない。
 #
 # テンプレートの項目は上流の Questionnaire にあって backend からは引けないので、JSON に
 # 項目コード・名称・単位・選択肢まで書く(docs/report-mappings の Questionnaire と同じ値)。
@@ -52,7 +52,7 @@ class ChartDefinitionPresets
       end
 
       items = Array(preset["items"]).filter_map { |item| build_item(item, preset["name"], result) }
-      drugs = Array(preset["drugs"]).map { |drug| build_drug(drug) }
+      drugs = Array(preset["drugs"]).filter_map { |drug| build_drug(drug, preset["name"], result) }
       next if items.empty? && drugs.empty?
 
       order += 1
@@ -129,8 +129,21 @@ class ChartDefinitionPresets
 
   # 画面の chartDrugOf と同じく YJ 先頭 7 桁でまとめる。YJ コードを持たない処方(HOT に無い薬剤)も
   # 拾えるよう、その成分・投与経路の薬剤のレセ電コードを薬価基準コードから集めて codes に持つ。
-  def build_drug(spec)
+  def build_drug(spec, preset_name, result)
+    return group_drug(spec["group"], preset_name, result) if spec["group"]
+
     codes = Master::Medicine.where("yakka_code LIKE ?", "#{spec['yj7']}%").distinct.order(:medicine_code).pluck(:medicine_code)
     { "key" => "yj7:#{spec['yj7']}", "name" => spec["name"], "yj7" => spec["yj7"], "codes" => codes }
+  end
+
+  # 画面の chartDrugGroupOf と同じ形。名称は薬剤群マスタから引く。
+  def group_drug(code, preset_name, result)
+    group = Master::DrugGroup.find_by(code: code)
+    unless group
+      result.skipped_items << "#{preset_name}: 薬剤群 #{code}"
+      return nil
+    end
+
+    { "key" => "group:#{group.code}", "name" => group.name, "group" => group.code }
   end
 end

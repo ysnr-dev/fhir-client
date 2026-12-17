@@ -680,20 +680,35 @@ function DrugRow({
   onPick: OnPick;
 }) {
   const starts = track.segments.map((segment) => Math.max(toX(epochOf(segment.start)), toX(range.tMin)));
+  // 薬剤群の見出しの行。下に成分の行が続き、範囲に記録が無ければこの行に「記録なし」と出す。
+  const heading = track.group?.role === "heading" ? track.group : null;
 
   return (
     <g className="patient-chart__drug">
-      <text className="patient-chart__band-label" x={MARGIN.left - 8} y={y + 12} textAnchor="end">
+      <text
+        className={`patient-chart__band-label${heading ? " patient-chart__band-label--group" : ""}`}
+        x={MARGIN.left - 8}
+        y={y + 12}
+        textAnchor="end"
+      >
         <title>{track.name}</title>
         {clipLabel(track.name, ROW_LABEL_WIDTH) || [...track.name].slice(0, 5).join("")}
       </text>
-      <line
-        className="patient-chart__band-rule"
-        x1={MARGIN.left}
-        x2={vbWidth - MARGIN.right}
-        y1={y + 8}
-        y2={y + 8}
-      />
+      {heading ? (
+        heading.members === 0 && (
+          <text className="patient-chart__band-empty" x={MARGIN.left + 6} y={y + 12}>
+            記録なし
+          </text>
+        )
+      ) : (
+        <line
+          className="patient-chart__band-rule"
+          x1={MARGIN.left}
+          x2={vbWidth - MARGIN.right}
+          y1={y + 8}
+          y2={y + 8}
+        />
+      )}
       {track.segments.map((segment, i) => (
         <DrugSegmentBar
           key={segment.start}

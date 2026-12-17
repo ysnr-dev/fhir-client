@@ -125,6 +125,32 @@ RSpec.describe "Master drug groups", type: :request do
       delete "/master/drug_groups/#{group.id}"
       expect(response).to have_http_status(:no_content)
     end
+
+    it "チャートの薬剤の行に置いている群は消さず、チャートの名前を返す" do
+      group = create_group
+      drugs = [
+        { "key" => "yj7:3332001", "name" => "ワルファリン", "yj7" => "3332001", "codes" => [] },
+        { "key" => "group:antiresorptive", "name" => "骨吸収抑制薬", "group" => "antiresorptive" }
+      ]
+      chart = ChartDefinition.create!(
+        scope: "facility", name: "処置前チェック",
+        definition: ChartDefinition::DEFAULT_DEFINITION.merge("drugs" => drugs)
+      )
+      ChartDefinition.create!(
+        scope: "facility", name: "別の群",
+        definition: ChartDefinition::DEFAULT_DEFINITION.merge(
+          "drugs" => [{ "key" => "group:nsaids", "name" => "NSAIDs", "group" => "nsaids" }]
+        )
+      )
+
+      delete "/master/drug_groups/#{group.id}"
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["errors"]).to eq(["チャート「処置前チェック」が使っているため削除できません"])
+
+      chart.destroy!
+      delete "/master/drug_groups/#{group.id}"
+      expect(response).to have_http_status(:no_content)
+    end
   end
 
   describe "同梱の見本(DrugGroupPresets)" do

@@ -67,7 +67,17 @@ export function buildStateTracks(input: BuildStateTracksInput): ChartStateTrack[
   for (const kind of ["encounter", "chemo", "adverse"] as const) {
     if (kinds.has(kind)) tracks.push(eventStateTrack(kind, input.events));
   }
-  for (const track of input.drugTracks) tracks.push(drugStateTrack(track));
+  for (const track of input.drugTracks) {
+    const group = track.group;
+    tracks.push(
+      group?.role === "heading"
+        ? drugGroupStateTrack(
+            track,
+            input.drugTracks.filter((member) => member.group?.role === "member" && member.group.code === group.code),
+          )
+        : drugStateTrack(track),
+    );
+  }
   for (const track of input.choiceTracks) tracks.push(choiceStateTrack(track, input.range));
   return tracks;
 }
@@ -175,6 +185,27 @@ function drugStateTrack(track: ChartDrugTrack): ChartStateTrack {
     };
   });
   return { ref: { kind: "drug", key: track.key }, name: track.name, spans, strata, rest: "服用なし" };
+}
+
+/** 薬剤群の行。群のどれかを投与している期間を「投与中」の 1 層にまとめる(成分ごとの用量は成分の行が持つ)。 */
+function drugGroupStateTrack(heading: ChartDrugTrack, members: ChartDrugTrack[]): ChartStateTrack {
+  const periods = members
+    .flatMap((member) => member.segments)
+    .map((segment) => ({ start: epochOf(segment.start), end: epochOf(segment.end) + DAY_MS }))
+    .sort((a, b) => a.start - b.start);
+  const spans: ChartStateSpan[] = [];
+  for (const period of periods) {
+    const last = spans[spans.length - 1];
+    if (last && period.start <= last.end) last.end = Math.max(last.end, period.end);
+    else spans.push({ ...period, label: "投与中", index: 0, level: 2 });
+  }
+  return {
+    ref: { kind: "drug", key: heading.key },
+    name: heading.name,
+    spans,
+    strata: [{ index: 0, label: "投与中", level: 2 }],
+    rest: "投与なし",
+  };
 }
 
 function eventStateTrack(kind: ChartStateEventKind, events: ChartEvent[]): ChartStateTrack {

@@ -39,6 +39,23 @@ RSpec.describe ChartDefinitionPresets do
     expect(definition["events"]).to eq(%w[condition encounter])
   end
 
+  it "薬剤群の行は群のコードだけを持ち、名称は薬剤群マスタから引く。マスタに無い群は落とす" do
+    Master::DrugGroup.create!(code: "antiresorptive", name: "骨吸収抑制薬", members: [{ "code" => "M05BA", "name" => "ビスホスホネート製剤" }])
+
+    result = load([{
+      "name" => "処置前チェック", "items" => [{ "lab" => "160010010" }],
+      "drugs" => [{ "group" => "antiresorptive" }, { "group" => "antithrombotic" }]
+    }])
+
+    expect(result.created).to eq(1)
+    expect(result.skipped_items).to eq(["処置前チェック: 薬剤群 antithrombotic"])
+    record = ChartDefinition.find_by!(name: "処置前チェック")
+    expect(record).to be_valid
+    expect(record.definition["drugs"]).to eq([
+      { "key" => "group:antiresorptive", "name" => "骨吸収抑制薬", "group" => "antiresorptive" }
+    ])
+  end
+
   it "テンプレートの項目は JSON に書いた項目コード・名称・単位・選択肢から、URL を key にして作る" do
     url = "http://fhir-client.local/Questionnaire/perio-summary-01"
     result = load([{

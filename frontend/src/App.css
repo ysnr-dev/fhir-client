@@ -6519,6 +6519,17 @@ fieldset.rp-card {
   font-size: 11px;
 }
 
+.patient-chart__band-label--group {
+  fill: var(--text-h);
+  font-weight: 600;
+}
+
+.patient-chart__band-empty {
+  fill: var(--text);
+  font-size: 11px;
+  opacity: 0.75;
+}
+
 /* イベントは色で種別を出す。バーは面、点の印は塗り。
    重なるバー(同時に飲んでいる処方など)を 1 本に見せないよう、地の色で縁を取る。 */
 .patient-chart__bar {

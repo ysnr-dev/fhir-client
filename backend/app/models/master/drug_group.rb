@@ -34,7 +34,13 @@ module Master
       pattern = "%'#{self.class.sanitize_sql_like(code)}'%"
       referring = ->(scope) { scope.where("expression ILIKE '%groups%' AND expression LIKE ?", pattern).order(:id) }
       referring.call(Master::AdvisoryRule).map { |rule| "警告の規則「#{rule.name}」" } +
-        referring.call(Master::PopulateVariable).map { |variable| "変数「#{variable.name}」" }
+        referring.call(Master::PopulateVariable).map { |variable| "変数「#{variable.name}」" } +
+        chart_definitions.map { |chart| "チャート「#{chart.name}」" }
+    end
+
+    # 薬剤の行にこの群を置いているチャート定義(持ち主は問わない)。
+    def chart_definitions
+      ChartDefinition.where("definition -> 'drugs' @> ?", [{ group: code }].to_json).order(:id)
     end
 
     def member_codes = entry_codes(members)

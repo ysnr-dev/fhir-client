@@ -1,6 +1,8 @@
 import type { KarteDetailTarget } from "../karteUrl";
 import { addDays, epochOf, toDateInput } from "../lib/dates";
-import type { LabResultItem, Medicine } from "../api/masterClient";
+import type { DrugGroup, LabResultItem, Medicine } from "../api/masterClient";
+import type { DrugGroupLookup } from "./drugGroupHelpers";
+import { ingredientKey, medicineLookupCode } from "./medicationSafetyHelpers";
 import {
   JLAC11_SYSTEM,
   RESULT_ITEM_SYSTEM,
@@ -139,6 +141,28 @@ export interface ChartDrug {
 }
 
 /**
+ * 追う薬剤群(マスタの薬剤群。docs/drug-group-design.md §4.2)。定義は群のコードだけを持ち、
+ * 表示範囲に記録のある成分を、表示のたびにマスタから引いて 1 成分 1 行で出す。
+ */
+export interface ChartDrugGroup {
+  /** `group:<群のコード>`。 */
+  key: string;
+  name: string;
+  group: string;
+}
+
+/** 定義の薬剤の行 1 件。薬剤 1 つか、薬剤群。 */
+export type ChartDrugRow = ChartDrug | ChartDrugGroup;
+
+export function isChartDrugGroup(row: ChartDrugRow): row is ChartDrugGroup {
+  return "group" in row;
+}
+
+export function chartDrugGroupOf(group: Pick<DrugGroup, "code" | "name">): ChartDrugGroup {
+  return { key: `group:${group.code}`, name: group.name, group: group.code };
+}
+
+/**
  * 帯の行 1 つを指す参照。定義の `background`(全レーンに網掛けする状態)と、
  * 層別の要約の「層」で共用する。指す先は必ずチャートに出ている行なので、取得が増えない。
  */
@@ -161,7 +185,7 @@ export interface ChartDefinitionBody {
   axis: ChartAxis;
   items: ChartItem[];
   events: ChartEventKind[];
-  drugs: ChartDrug[];
+  drugs: ChartDrugRow[];
   /** true なら全項目を 1 つのグラフに重ねる。既定は項目ごとに分けて並べる。 */
   overlay: boolean;
   /** 全レーンに状態を網掛けする行。無ければ null。 */
@@ -243,8 +267,15 @@ function isEventKind(value: unknown): value is ChartEventKind {
   return CHART_EVENT_KINDS.some((entry) => entry.kind === value);
 }
 
-/** backend から来た JSON を型に寄せる(欠けていれば既定値)。 */
-export function normalizeChartDefinitionBody(raw: unknown): ChartDefinitionBody {
+/**
+ * backend から来た JSON を型に寄せる(欠けていれば既定値)。
+ * drugGroups(薬剤群マスタ)を渡すと、マスタに無い群を指す行を落とし、群の名前をマスタのものにする。
+ * 読み込み前は渡さず、群の行をそのまま残す。
+ */
+export function normalizeChartDefinitionBody(
+  raw: unknown,
+  drugGroups?: readonly Pick<DrugGroup, "code" | "name">[],
+): ChartDefinitionBody {
   const body = emptyChartDefinitionBody();
   if (!raw || typeof raw !== "object") return body;
   const source = raw as Record<string, unknown>;
@@ -292,6 +323,16 @@ export function normalizeChartDefinitionBody(raw: unknown): ChartDefinitionBody 
       if (!entry || typeof entry !== "object") continue;
       const drug = entry as Record<string, unknown>;
       if (typeof drug.key !== "string" || !drug.key) continue;
+      if (typeof drug.group === "string" && drug.group) {
+        const master = drugGroups?.find((group) => group.code === drug.group);
+        if (drugGroups && !master) continue;
+        body.drugs.push({
+          key: drug.key,
+          name: master?.name ?? (typeof drug.name === "string" ? drug.name : drug.group),
+          group: drug.group,
+        });
+        continue;
+      }
       const yj7 = typeof drug.yj7 === "string" && drug.yj7 ? drug.yj7 : undefined;
       const codes = Array.isArray(drug.codes)
         ? drug.codes.filter((code): code is string => typeof code === "string" && code !== "")
@@ -1332,20 +1373,122 @@ export function chartDrugOf(medicine: Medicine): ChartDrug {
   return { key: `code:${medicine.medicine_code}`, name, codes };
 }
 
-function codingsMatchDrug(codings: fhir4.Coding[] | undefined, drug: ChartDrug): boolean {
-  return (codings ?? []).some((coding) => {
-    const yjLike = coding.system === YJ_CODE_SYSTEM || coding.system === GENERAL_ORDER_CODE_SYSTEM;
-    if (drug.yj7 && yjLike && yj7Of(coding.code) === drug.yj7) return true;
-    return coding.system === MEDICINE_CODE_SYSTEM && drug.codes.includes(coding.code ?? "");
+/** 行に入る薬かどうかの判定。処方は RP の薬剤行、注射は MedicationRequest の coding で見る。 */
+interface ChartDrugMatcher {
+  line: (line: MedicineLineDisplay) => boolean;
+  codings: (codings: fhir4.Coding[] | undefined) => boolean;
+}
+
+function drugMatcherOf(drug: ChartDrug): ChartDrugMatcher {
+  return {
+    line: (line) => {
+      if (drug.yj7) {
+        if (yj7Of(line.yjCode) === drug.yj7) return true;
+        if (line.generic && yj7Of(line.code) === drug.yj7) return true;
+      }
+      return !line.generic && drug.codes.includes(line.code);
+    },
+    codings: (codings) =>
+      (codings ?? []).some((coding) => {
+        const yjLike = coding.system === YJ_CODE_SYSTEM || coding.system === GENERAL_ORDER_CODE_SYSTEM;
+        if (drug.yj7 && yjLike && yj7Of(coding.code) === drug.yj7) return true;
+        return coding.system === MEDICINE_CODE_SYSTEM && drug.codes.includes(coding.code ?? "");
+      }),
+  };
+}
+
+// ---- 薬剤群の行 ----
+
+/**
+ * 薬剤群の行を組む材料。群マスタと成分マスタから作った引き方と、YJ コードを持たない薬の
+ * 薬価基準コード(レセ電コード → 薬価基準コード)。
+ */
+export interface ChartDrugGroupSource {
+  groupsOf: DrugGroupLookup;
+  yakkaCodes: ReadonlyMap<string, string>;
+}
+
+/** 成分を決めるのに要る薬 1 つぶんのコード(medicationSafetyHelpers の ingredientKey に渡す形)。 */
+interface ChartMedicineSource {
+  yj_code?: string;
+  medicine_code: string;
+  generic: boolean;
+}
+
+function lineSource(line: MedicineLineDisplay): ChartMedicineSource {
+  return { yj_code: line.yjCode, medicine_code: line.code, generic: Boolean(line.generic) };
+}
+
+function codingsSource(codings: fhir4.Coding[] | undefined): ChartMedicineSource | null {
+  const find = (system: string) => (codings ?? []).find((coding) => coding.system === system)?.code;
+  const genericCode = find(GENERAL_ORDER_CODE_SYSTEM);
+  const medicineCode = genericCode ?? find(MEDICINE_CODE_SYSTEM);
+  if (!medicineCode) return null;
+  return { yj_code: find(YJ_CODE_SYSTEM), medicine_code: medicineCode, generic: Boolean(genericCode) };
+}
+
+function requestName(request: fhir4.MedicationRequest): string {
+  return (
+    request.medicationCodeableConcept?.coding?.find((coding) => coding.display)?.display ??
+    request.medicationCodeableConcept?.text ??
+    ""
+  );
+}
+
+/** 表示範囲の処方・注射に出てくる薬(中止を除く)。日付は処方・注射の日。 */
+function chartMedicines(
+  orders: fhir4.ServiceRequest[],
+  byOrderId: Map<string, fhir4.MedicationRequest[]>,
+): { source: ChartMedicineSource; name: string; date: string }[] {
+  return orders.flatMap((order) => {
+    const date = orderDay(order);
+    if (!date) return [];
+    return (byOrderId.get(order.id ?? "") ?? []).flatMap((request) => {
+      const source = codingsSource(request.medicationCodeableConcept?.coding);
+      return source ? [{ source, name: requestName(request), date }] : [];
+    });
   });
 }
 
-function lineMatchesDrug(line: MedicineLineDisplay, drug: ChartDrug): boolean {
-  if (drug.yj7) {
-    if (yj7Of(line.yjCode) === drug.yj7) return true;
-    if (line.generic && yj7Of(line.code) === drug.yj7) return true;
-  }
-  return !line.generic && drug.codes.includes(line.code);
+/**
+ * YJ コードも一般名処方コードも無い薬(統一名収載品など)のレセ電コード。薬剤群の行は成分で当てるので、
+ * 薬価基準コードを引いて補う(useYakkaCodes)。
+ */
+export function chartMedicineCodesWithoutIngredient(
+  prescriptions: ChartMedicationOrders | undefined,
+  injections: ChartMedicationOrders | undefined,
+): string[] {
+  const codes = [prescriptions, injections].flatMap((orders) =>
+    (orders?.medicationRequests ?? []).flatMap((request) => {
+      const source = codingsSource(request.medicationCodeableConcept?.coding);
+      return source && !ingredientKey(source) ? [source.medicine_code] : [];
+    }),
+  );
+  return [...new Set(codes)].sort();
+}
+
+/** 群の中の成分 1 つ。行の名前は、最後に出した薬の名前から規格・屋号を落としたもの。 */
+interface GroupMember {
+  ingredient: string;
+  name: string;
+  firstDate: string;
+  lastDate: string;
+}
+
+function groupMemberName(name: string): string {
+  return drugDisplayName(name.normalize("NFKC").replace(/^【般】/, ""));
+}
+
+function groupMatcherOf(
+  group: ChartDrugGroup,
+  source: ChartDrugGroupSource,
+): (medicine: ChartMedicineSource) => string | null {
+  return (medicine) => {
+    const withYakka = { ...medicine, yakka_code: source.yakkaCodes.get(medicine.medicine_code) };
+    const ingredient = ingredientKey(withYakka);
+    if (!ingredient) return null;
+    return source.groupsOf(medicineLookupCode(withYakka)).includes(group.group) ? ingredient : null;
+  };
 }
 
 /** 薬剤名から 1 錠あたりの含量(「ワーファリン錠1mg」→ 1 mg)。錠・カプセルだけ。 */
@@ -1440,6 +1583,11 @@ export interface ChartDrugTrack {
   name: string;
   segments: ChartDrugSegment[];
   marks: ChartDrugMark[];
+  /**
+   * 薬剤群の行。heading は群の見出し(区間・印は持たず、members は下に続く成分の行の数)、
+   * member は群に当たった成分の行で、見出しのすぐ後ろに並ぶ。
+   */
+  group?: { code: string; role: "heading"; members: number } | { code: string; role: "member" };
 }
 
 export interface ChartMedicationOrders {
@@ -1468,7 +1616,7 @@ function doseLabel(dose: DailyDose): string {
  * 間が CHART_DRUG_GAP_DAYS 日以内なら続けて飲んでいたとみなしてつなぐ。
  */
 function buildDrugSegments(
-  drug: ChartDrug,
+  matcher: ChartDrugMatcher,
   orders: fhir4.ServiceRequest[],
   byOrderId: Map<string, fhir4.MedicationRequest[]>,
   marks: ChartDrugMark[],
@@ -1484,7 +1632,7 @@ function buildDrugSegments(
     const continuous: MedicineLineDisplay[] = [];
     let days = 0;
     for (const group of groupByRp(byOrderId.get(id) ?? [])) {
-      const lines = group.medicines.filter((line) => lineMatchesDrug(line, drug));
+      const lines = group.medicines.filter(matcher.line);
       if (lines.length === 0) continue;
       if (hasDoseDays(group.usageCode, group.basicCategory) && (group.doseDays ?? 0) > 0) {
         continuous.push(...lines);
@@ -1554,7 +1702,7 @@ function buildDrugSegments(
 
 /** 注射は 1 日 1 オーダーなので、施行日ごとの印にする。 */
 function buildInjectionDrugMarks(
-  drug: ChartDrug,
+  matcher: ChartDrugMatcher,
   orders: fhir4.ServiceRequest[],
   byOrderId: Map<string, fhir4.MedicationRequest[]>,
 ): ChartDrugMark[] {
@@ -1564,16 +1712,12 @@ function buildInjectionDrugMarks(
     const at = orderDay(order);
     if (!at) continue;
     const matched = (byOrderId.get(id) ?? []).filter((request) =>
-      codingsMatchDrug(request.medicationCodeableConcept?.coding, drug),
+      matcher.codings(request.medicationCodeableConcept?.coding),
     );
     if (matched.length === 0) continue;
     const parts = matched.map((request) => {
       const quantity = request.dosageInstruction?.[0]?.doseAndRate?.[0]?.doseQuantity;
-      const name = (
-        request.medicationCodeableConcept?.coding?.find((coding) => coding.display)?.display ??
-        request.medicationCodeableConcept?.text ??
-        ""
-      ).normalize("NFKC");
+      const name = requestName(request).normalize("NFKC");
       const unit = (quantity?.unit ?? "").normalize("NFKC");
       return { name, amount: `${formatAmount(quantity?.value ?? 0)}${unit}` };
     });
@@ -1587,12 +1731,17 @@ function buildInjectionDrugMarks(
   return marks;
 }
 
-/** 追う薬剤ごとの行。範囲に掛からない区間・印は落とす。 */
+/**
+ * 追う薬剤ごとの行。範囲に掛からない区間・印は落とす。
+ * 薬剤群は見出しの行と、範囲に記録のある成分の行(最初に出した日の早い順)にする。
+ * 群を引く材料(groupSource)が揃うまで、群の行は出さない(「記録なし」と取り違えないため)。
+ */
 export function buildDrugTracks(
-  drugs: ChartDrug[],
+  drugs: ChartDrugRow[],
   prescriptions: ChartMedicationOrders | undefined,
   injections: ChartMedicationOrders | undefined,
   range: ChartRange,
+  groupSource?: ChartDrugGroupSource,
 ): ChartDrugTrack[] {
   const rxOrders = prescriptions ? activeOrders(prescriptions.orders, prescriptions.tasks) : [];
   const rxByOrder = medicationRequestsByOrderId(prescriptions?.medicationRequests ?? []);
@@ -1601,18 +1750,68 @@ export function buildDrugTracks(
   const inRange = (start: string, end: string) =>
     epochOf(end) + DAY_MS > range.tMin && epochOf(start) < range.tMax;
 
-  return drugs.map((drug) => {
+  const trackOf = (key: string, name: string, matcher: ChartDrugMatcher): ChartDrugTrack => {
     const marks: ChartDrugMark[] = [];
-    const segments = buildDrugSegments(drug, rxOrders, rxByOrder, marks, range.rangeEnd);
-    marks.push(...buildInjectionDrugMarks(drug, injOrders, injByOrder));
+    const segments = buildDrugSegments(matcher, rxOrders, rxByOrder, marks, range.rangeEnd);
+    marks.push(...buildInjectionDrugMarks(matcher, injOrders, injByOrder));
     return {
-      key: drug.key,
-      name: drug.name,
+      key,
+      name,
       segments: segments.filter((segment) => inRange(segment.start, segment.end)),
       marks: marks
         .filter((mark) => inRange(mark.at, mark.at))
         .sort((a, b) => a.at.localeCompare(b.at)),
     };
+  };
+
+  const medicines = drugs.some(isChartDrugGroup)
+    ? [...chartMedicines(rxOrders, rxByOrder), ...chartMedicines(injOrders, injByOrder)]
+    : [];
+
+  return drugs.flatMap((drug): ChartDrugTrack[] => {
+    if (!isChartDrugGroup(drug)) return [trackOf(drug.key, drug.name, drugMatcherOf(drug))];
+    if (!groupSource) return [];
+
+    const ingredientOf = groupMatcherOf(drug, groupSource);
+    const members = new Map<string, GroupMember>();
+    for (const medicine of medicines) {
+      const ingredient = ingredientOf(medicine.source);
+      if (!ingredient) continue;
+      const current = members.get(ingredient);
+      if (!current) {
+        members.set(ingredient, { ingredient, name: medicine.name, firstDate: medicine.date, lastDate: medicine.date });
+        continue;
+      }
+      if (medicine.date < current.firstDate) current.firstDate = medicine.date;
+      if (medicine.date >= current.lastDate) {
+        current.lastDate = medicine.date;
+        current.name = medicine.name;
+      }
+    }
+    const memberTracks = [...members.values()]
+      .sort((a, b) => a.firstDate.localeCompare(b.firstDate) || a.ingredient.localeCompare(b.ingredient))
+      .map((member): ChartDrugTrack => {
+        const track = trackOf(`${drug.key}/yj7:${member.ingredient}`, groupMemberName(member.name), {
+          line: (line) => ingredientOf(lineSource(line)) === member.ingredient,
+          codings: (codings) => {
+            const source = codingsSource(codings);
+            return source !== null && ingredientOf(source) === member.ingredient;
+          },
+        });
+        return { ...track, group: { code: drug.group, role: "member" } };
+      })
+      .filter((track) => track.segments.length > 0 || track.marks.length > 0);
+
+    return [
+      {
+        key: drug.key,
+        name: drug.name,
+        segments: [],
+        marks: [],
+        group: { code: drug.group, role: "heading", members: memberTracks.length },
+      },
+      ...memberTracks,
+    ];
   });
 }
 

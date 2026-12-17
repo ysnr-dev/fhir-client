@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { LabResultItem, Medicine } from "../api/masterClient";
 import type { OrderSetScope } from "../api/masterClient";
+import { useDrugGroups } from "../api/masterQueries";
 import { useQuestionnaireOptions } from "../api/queries";
 import {
   CHART_AXIS_UNIT_LABELS,
@@ -11,9 +12,11 @@ import {
   CHART_LAYOUT_OPTIONS,
   CHART_STATE_EVENT_KINDS,
   chartColumnsFor,
+  chartDrugGroupOf,
   chartDrugOf,
   chartEventKindLabel,
   hasChartItem,
+  isChartDrugGroup,
   isChoiceItem,
   ownerKeyOf,
   labChartItem,
@@ -23,7 +26,7 @@ import {
   vitalChartItems,
   type ChartAxisUnit,
   type ChartDefinitionBody,
-  type ChartDrug,
+  type ChartDrugRow,
   type ChartEventKind,
   type ChartItem,
   type ChartTrackRef,
@@ -78,7 +81,7 @@ export function ChartDefinitionEditorModal({
   const [columns, setColumns] = useState(initial.definition.axis.columns);
   const [events, setEvents] = useState<ChartEventKind[]>(initial.definition.events);
   const [overlay, setOverlay] = useState(initial.definition.overlay);
-  const [drugs, setDrugs] = useState<ChartDrug[]>(initial.definition.drugs);
+  const [drugs, setDrugs] = useState<ChartDrugRow[]>(initial.definition.drugs);
   const [background, setBackground] = useState<ChartTrackRef | null>(initial.definition.background);
   const [labSearch, setLabSearch] = useState(false);
   const [drugSearch, setDrugSearch] = useState(false);
@@ -93,6 +96,12 @@ export function ChartDefinitionEditorModal({
     editable.find((owner) => ownerKeyOf(owner.scope, owner.ownerId) === ownerKey) ?? editable[0];
   const templates = useQuestionnaireOptions({ status: "active" });
   const keys = useMemo(() => new Set(items.map((item) => item.key)), [items]);
+  // 薬剤の行に足せる薬剤群(まだ置いていないもの)。
+  const drugGroups = useDrugGroups().data;
+  const drugGroupOptions = useMemo(
+    () => (drugGroups ?? []).map(chartDrugGroupOf).filter((group) => !drugs.some((drug) => drug.key === group.key)),
+    [drugGroups, drugs],
+  );
 
   const vitals = useMemo(() => vitalChartItems().filter((item) => !keys.has(item.key)), [keys]);
   const templateOptions = useMemo(
@@ -368,6 +377,22 @@ export function ChartDefinitionEditorModal({
           <button type="button" onClick={() => setDrugSearch(true)}>
             薬剤追加
           </button>
+          <select
+            value=""
+            aria-label="薬剤群"
+            disabled={drugGroupOptions.length === 0}
+            onChange={(e) => {
+              const group = drugGroupOptions.find((entry) => entry.key === e.target.value);
+              if (group) setDrugs([...drugs, group]);
+            }}
+          >
+            <option value="">薬剤群を追加</option>
+            {drugGroupOptions.map((group) => (
+              <option key={group.key} value={group.key}>
+                {group.name}
+              </option>
+            ))}
+          </select>
         </div>
 
         {drugs.length > 0 && (
@@ -383,15 +408,21 @@ export function ChartDefinitionEditorModal({
               {drugs.map((drug, index) => (
                 <tr key={drug.key}>
                   <td>
-                    <input
-                      type="text"
-                      value={drug.name}
-                      aria-label="薬剤の表示名"
-                      onChange={(e) => renameDrug(drug.key, e.target.value)}
-                    />
+                    {isChartDrugGroup(drug) ? (
+                      drug.name
+                    ) : (
+                      <input
+                        type="text"
+                        value={drug.name}
+                        aria-label="薬剤の表示名"
+                        onChange={(e) => renameDrug(drug.key, e.target.value)}
+                      />
+                    )}
                   </td>
                   <td>
-                    <span className="chart-editor__source">{drug.yj7 ? "同じ成分" : "この薬剤"}</span>
+                    <span className="chart-editor__source">
+                      {isChartDrugGroup(drug) ? "薬剤群" : drug.yj7 ? "同じ成分" : "この薬剤"}
+                    </span>
                   </td>
                   <td className="chart-editor__row-actions">
                     <button

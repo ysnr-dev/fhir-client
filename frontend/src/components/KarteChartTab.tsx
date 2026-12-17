@@ -3,6 +3,9 @@ import type { ChartDefinition } from "../api/masterClient";
 import {
   useChartDefinitionMutations,
   useChartDefinitions,
+  useDrugGroups,
+  useMedicineIngredients,
+  useYakkaCodes,
   usePatientChartPin,
   usePatientChartPinMutation,
 } from "../api/masterQueries";
@@ -31,6 +34,9 @@ import {
   buildChoiceTracks,
   centeredBaseDate,
   buildDrugTracks,
+  chartMedicineCodesWithoutIngredient,
+  isChartDrugGroup,
+  type ChartDrugGroupSource,
   buildChemoChartEvents,
   buildConditionChartEvents,
   buildEncounterChartEvents,
@@ -54,6 +60,8 @@ import {
   type ChartPoint,
 } from "../fhir/chartDefinitionHelpers";
 import { buildStateTracks, findStateTrack } from "../fhir/chartStateHelpers";
+import { buildDrugGroupLookup } from "../fhir/drugGroupHelpers";
+import { buildIngredientIndex } from "../fhir/ingredientIndex";
 import { formatChartView, parseChartView, type KarteDetailTarget } from "../karteUrl";
 import { addDays, today } from "../lib/dates";
 import { ChartDefinitionEditorModal, type ChartDefinitionDraft } from "./ChartDefinitionEditorModal";
@@ -79,6 +87,8 @@ interface Props {
 }
 
 type Editing = { mode: "create" | "edit" | "copy"; draft: ChartDefinitionDraft } | null;
+
+const NO_YAKKA_CODES: ReadonlyMap<string, string> = new Map();
 
 export function KarteChartTab({ patientId, view, onViewChange, onOpenDetail, baseDate: defaultBaseDate }: Props) {
   // タブの外(別ペイン)から使うときは URL に載せずローカルに持つ(経過表と同じ)。
@@ -127,9 +137,14 @@ export function KarteChartTab({ patientId, view, onViewChange, onOpenDetail, bas
     return [...definitions].sort((a, b) => rank(a) - rank(b))[0] ?? null;
   }, [definitions, parsed.chartId, pinnedId]);
 
+  // 薬剤群の行があるときだけ、群マスタと成分マスタを読む。読めたら、マスタに無い群の行を落として名前をマスタのものにする。
+  const storedBody = useMemo(() => normalizeChartDefinitionBody(selected?.definition), [selected?.definition]);
+  const hasDrugGroups = storedBody.drugs.some(isChartDrugGroup);
+  const drugGroups = useDrugGroups("", hasDrugGroups);
+  const medicineIngredients = useMedicineIngredients(hasDrugGroups);
   const body = useMemo(
-    () => normalizeChartDefinitionBody(selected?.definition),
-    [selected?.definition],
+    () => (drugGroups.data ? normalizeChartDefinitionBody(selected?.definition, drugGroups.data) : storedBody),
+    [selected?.definition, drugGroups.data, storedBody],
   );
   const baseDate = parsed.baseDate ?? defaultBaseDate ?? today();
   // 横軸と重ね表示は定義が既定を持ち、URL の view があればそちらが勝つ(その場の見え方)。
@@ -159,9 +174,23 @@ export function KarteChartTab({ patientId, view, onViewChange, onOpenDetail, bas
   const drugPatientId = body.drugs.length > 0 ? patientId : undefined;
   const drugPrescriptions = usePatientChartPrescriptions(drugPatientId, range.rangeStart, range.rangeEnd);
   const drugInjections = usePatientChartInjections(drugPatientId, range.rangeStart, range.rangeEnd);
+  // 薬剤群は成分で当てるので、YJ コードを持たない薬は薬価基準コードを引いて補う。
+  const codesWithoutIngredient = useMemo(
+    () => (hasDrugGroups ? chartMedicineCodesWithoutIngredient(drugPrescriptions.data, drugInjections.data) : []),
+    [hasDrugGroups, drugPrescriptions.data, drugInjections.data],
+  );
+  const yakkaCodes = useYakkaCodes(codesWithoutIngredient);
+  const drugGroupSource = useMemo((): ChartDrugGroupSource | undefined => {
+    if (!drugGroups.data || !medicineIngredients.data) return undefined;
+    if (codesWithoutIngredient.length > 0 && !yakkaCodes.data) return undefined;
+    return {
+      groupsOf: buildDrugGroupLookup(drugGroups.data, buildIngredientIndex(medicineIngredients.data)),
+      yakkaCodes: yakkaCodes.data ?? NO_YAKKA_CODES,
+    };
+  }, [drugGroups.data, medicineIngredients.data, codesWithoutIngredient, yakkaCodes.data]);
   const drugTracks = useMemo(
-    () => buildDrugTracks(body.drugs, drugPrescriptions.data, drugInjections.data, range),
-    [body.drugs, drugPrescriptions.data, drugInjections.data, range],
+    () => buildDrugTracks(body.drugs, drugPrescriptions.data, drugInjections.data, range, drugGroupSource),
+    [body.drugs, drugPrescriptions.data, drugInjections.data, range, drugGroupSource],
   );
   const shownEvents = useMemo(() => filterChartEvents(events, range), [events, range]);
   // 帯の行を時刻で引けるようにしたもの。ツールチップの「その時点の状態」・網掛け・層別の要約で共用。
@@ -497,7 +526,14 @@ export function KarteChartTab({ patientId, view, onViewChange, onOpenDetail, bas
 
       <ErrorBanner
         error={
-          error ?? list.error ?? observations.error ?? drugPrescriptions.error ?? drugInjections.error
+          error ??
+          list.error ??
+          observations.error ??
+          drugPrescriptions.error ??
+          drugInjections.error ??
+          drugGroups.error ??
+          medicineIngredients.error ??
+          yakkaCodes.error
         }
       />
       <TruncatedNotice

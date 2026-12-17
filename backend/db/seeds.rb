@@ -1724,7 +1724,7 @@ else
 end
 
 # 疾患別のチャート定義(院内共通)の初期値。db/seed_data/chart_definition_presets.json の項目を
-# 検査結果項目・薬剤マスタから引いて作る(ChartDefinitionPresets)。マスタに無い検査項目は落とす。
+# 検査結果項目・薬剤マスタ・薬剤群マスタから引いて作る(ChartDefinitionPresets)。マスタに無い検査項目・薬剤群は落とす。
 # 同じ名前の院内共通の定義があれば上書きしない。
 chart_presets_json = Rails.root.join("db/seed_data/chart_definition_presets.json")
 if File.exist?(chart_presets_json)

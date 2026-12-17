@@ -152,6 +152,15 @@ RSpec.describe ChartDefinition do
       expect(build(definition: definition("drugs" => [drug, drug]))).not_to be_valid
     end
 
+    it "drugs には薬剤群(group)を置ける。yj7・codes とは一緒に持てない" do
+      group = { "key" => "group:antiresorptive", "name" => "骨吸収抑制薬", "group" => "antiresorptive" }
+      expect(build(definition: definition("drugs" => [group]))).to be_valid
+      expect(build(definition: definition("drugs" => [group], "background" => { "kind" => "drug", "key" => group["key"] }))).to be_valid
+      expect(build(definition: definition("drugs" => [group.merge("group" => "Bad Code")]))).not_to be_valid
+      expect(build(definition: definition("drugs" => [group.merge("yj7" => "3999010")]))).not_to be_valid
+      expect(build(definition: definition("drugs" => [group.merge("codes" => [])]))).not_to be_valid
+    end
+
     it "drugs の yj7 は 7 桁の数字、codes は文字列の配列" do
       drug = { "key" => "a", "name" => "ワルファリン" }
       expect(build(definition: definition("drugs" => [drug.merge("yj7" => "3332001F")]))).not_to be_valid
