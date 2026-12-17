@@ -64,6 +64,7 @@ import { rehabOrderPopulateValue } from "./rehabOrderHelpers";
 import { oralFunctionPopulateValue } from "./populateOralFunction";
 import { withCustomVariables, type CustomVariableSources } from "./populateCustomVariables";
 import { codingBySystem, LOINC_SYSTEM } from "./shared";
+import { medicationHistoryValues, type MedicationHistoryEntry } from "./medicationHistory";
 
 export interface PopulateSources {
   patient: fhir4.Patient;
@@ -139,6 +140,8 @@ export interface PopulateSources {
   rehabOrders?: fhir4.ServiceRequest[];
   /** 口腔機能の検査の Observation(新しい順)。式が %oralFunction を参照するときだけ揃う。 */
   oralFunctionObservations?: fhir4.Observation[];
+  /** 過去 5 年に出した処方・注射の成分ごとの最終日(medicationHistory.ts)。式が %medicationHistory を参照するときだけ揃う。 */
+  medicationHistory?: MedicationHistoryEntry[];
   /** 施設が定義した変数と、式が参照する変数の回答(populateCustomVariables.ts)。 */
   customVariables?: CustomVariableSources;
 }
@@ -1267,6 +1270,15 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
   },
   {
     group: "処方・検査",
+    variable: "medicationHistory",
+    label: "過去 5 年の処方・注射の成分",
+    expression: "%medicationHistory.exists(ingredient = '3999435')",
+    description:
+      "過去 5 年に院内で出した処方・注射の薬剤を、成分ごとに 1 件ずつ持ちます(ingredient・name・lastDate・daysAgo)。ingredient は成分コード(YJ コードの上 7 桁)、lastDate はその成分を最後に出した日、daysAgo はその日から今日までの日数です。投与中かどうかによらず、中止した後もリスクが残る薬の投与歴を判定するのに使います。取り消した処方・注射は含みません。持参薬は、継続して処方したものだけが含まれます。",
+    sample: "true",
+  },
+  {
+    group: "処方・検査",
     variable: "prescriptions",
     label: "最新の処方",
     expression: "%prescriptions",
@@ -1731,6 +1743,8 @@ export function buildPopulateContext(sources: PopulateSources): Record<string, u
     pastHistory: formatPastHistory(sources.allConditions),
     activeMedications: formatActiveMedications(sources.activeMedications),
     activeMedicationCodes: activeMedicationCodes(sources.activeMedications),
+    // 読めなかったときは置かない(式の評価が失敗して規則が出ない。空で置くと「投与歴なし」と取り違える)。
+    ...(sources.medicationHistory ? { medicationHistory: medicationHistoryValues(sources.medicationHistory, today) } : {}),
     labResults: formatLabResults(sources.labDetail),
     labs: sources.labs,
     prescriptions: formatPrescriptions(sources.prescriptionDetail),

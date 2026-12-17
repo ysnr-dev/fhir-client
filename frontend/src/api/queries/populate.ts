@@ -3,7 +3,7 @@ import { excludeNursingProblems } from "../../fhir/conditionHelpers";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { RESULT_ITEM_SYSTEM } from "../../fhir/labResultHelpers";
 import { collectLabCodes, populateLabRow } from "../../fhir/populateLab";
-import type { PatientCaution } from "../masterClient";
+import { fetchYakkaCodes, type PatientCaution } from "../masterClient";
 import { usePatientCautions, usePopulateVariables } from "../masterQueries";
 import { answerTargetKey, resolveCustomReferences } from "../../fhir/populateCustomVariables";
 import { HAS_LAB_MAPPED_TYPES, summarizeInfections } from "../../fhir/infectionHelpers";
@@ -33,7 +33,7 @@ import { ORAL_EXAM_POPULATE_VARIABLES } from "../../fhir/populateOralExam";
 import { ORAL_EXAM_CODE_SYSTEM, summarizeOralExamHeader } from "../../fhir/oralExamHelpers";
 import { useOralExamSnapshot } from "./oralExam";
 import { isSurgeryProcedure } from "../../fhir/surgeryResultHelpers";
-import { today as todayString } from "../../lib/dates";
+import { addDays, today as todayString } from "../../lib/dates";
 import { useAuthSession } from "../authQueries";
 import { searchResource } from "../fhirClient";
 import { useActiveAllergies } from "./dischargeSummary";
@@ -49,7 +49,15 @@ import {
   useRecentLabResults,
 } from "./patientProfile";
 import { usePractitioner, usePractitionerRoles } from "./practitioner";
-import { resourcesOfType, setOrderPeriod } from "./core";
+import { resourcesOfType, searchAllPages, setOrderPeriod } from "./core";
+import {
+  MEDICATION_HISTORY_DAYS,
+  MEDICATION_HISTORY_POPULATE_VARIABLES,
+  medicationHistoryCodesWithoutIngredient,
+  medicationHistoryEntries,
+  medicationHistoryLines,
+  type MedicationHistoryEntry,
+} from "../../fhir/medicationHistory";
 import { isMealServiceRequest, MEAL_ORDER_TYPE } from "../../fhir/mealOrderHelpers";
 import { isRehabServiceRequest, REHAB_ORDER_TYPE, REHAB_POPULATE_VARIABLES } from "../../fhir/rehabOrderHelpers";
 import {
@@ -130,6 +138,10 @@ export function usePopulateSources(
   const adverseEvent = useMemo(() => usesVariables(expressions ?? [], ADVERSE_EVENT_POPULATE_VARIABLES), [expressions]);
   const oralFunction = useMemo(() => usesVariables(expressions ?? [], ORAL_FUNCTION_POPULATE_VARIABLES), [expressions]);
   const notifiable = useMemo(() => usesVariables(expressions ?? [], NOTIFIABLE_POPULATE_VARIABLES), [expressions]);
+  const medicationHistoryUsed = useMemo(
+    () => usesVariables(expressions ?? [], MEDICATION_HISTORY_POPULATE_VARIABLES),
+    [expressions],
+  );
   // 記入を始めた日で固定する(日付をまたいで開きっぱなしでも値がぶれないように)。
   const [today] = useState(todayString);
 
@@ -488,6 +500,13 @@ export function usePopulateSources(
   const admission = usePatientAdmission(patientId);
   const activeMedications = useActiveMedications(patientId, today);
 
+  // ---- 過去 5 年の処方・注射の成分(式が参照するときだけ) ----
+  const medicationHistory = useQuery({
+    queryKey: ["MedicationRequest", "search", "populate-medication-history", patientId, today],
+    queryFn: () => fetchMedicationHistory(patientId ?? "", today),
+    enabled: Boolean(patientId && medicationHistoryUsed),
+  });
+
   // ---- この入院の回答(式が参照するときだけ) ----
   const answersEncounterId = options.encounterId ?? admission.data?.encounter.id ?? "";
   const admissionResponseParams = new URLSearchParams();
@@ -586,6 +605,7 @@ export function usePopulateSources(
     focusNotifiableLab.isLoading ||
     rehabOrders.isLoading ||
     oralFunctionObservations.isLoading ||
+    medicationHistory.isLoading ||
     recentLabs.isLoading;
 
   const author = practitioner.data?.data;
@@ -684,6 +704,7 @@ export function usePopulateSources(
       oralFunctionObservations: oralFunction
         ? resourcesOfType<fhir4.Observation>(oralFunctionObservations.data?.data, "Observation")
         : undefined,
+      medicationHistory: medicationHistoryUsed ? medicationHistory.data : undefined,
       customVariables: customVariableSources,
     };
   }, [
@@ -743,6 +764,8 @@ export function usePopulateSources(
     rehabOrders.data,
     oralFunction,
     oralFunctionObservations.data,
+    medicationHistoryUsed,
+    medicationHistory.data,
     customVariableSources,
   ]);
 
@@ -765,10 +788,37 @@ export function usePopulateSources(
       focusAdverseEvent.error ??
       rehabOrders.error ??
       oralFunctionObservations.error ??
+      medicationHistory.error ??
       recentLabs.error ??
       null,
     sources,
   };
+}
+
+const MEDICATION_HISTORY_PAGE = 500;
+const MEDICATION_HISTORY_MAX_PAGES = 10;
+
+/**
+ * 過去 5 年に出した処方・注射の薬剤(MedicationRequest)を読み、成分ごとの最終日にまとめる。
+ * 有無の判定に使うので、上限で欠けたら投げる(complete)。取消・誤登録は除く。
+ */
+async function fetchMedicationHistory(patientId: string, today: string): Promise<MedicationHistoryEntry[]> {
+  const params = new URLSearchParams();
+  params.set("patient", `Patient/${patientId}`);
+  params.set("authoredon", `ge${addDays(today, -MEDICATION_HISTORY_DAYS)}`);
+  params.set("status:not", "cancelled,entered-in-error");
+  params.set("_elements", "medicationCodeableConcept,authoredOn");
+  params.set("_sort", "-authoredon");
+  const { matches } = await searchAllPages<fhir4.MedicationRequest>("MedicationRequest", params, {
+    page: MEDICATION_HISTORY_PAGE,
+    maxPages: MEDICATION_HISTORY_MAX_PAGES,
+    complete: true,
+    strict: true,
+  });
+  const lines = medicationHistoryLines(matches);
+  const missing = medicationHistoryCodesWithoutIngredient(lines);
+  const yakkaCodes = missing.length > 0 ? await fetchYakkaCodes(missing) : new Map<string, string>();
+  return medicationHistoryEntries(lines, yakkaCodes);
 }
 
 /** 手術の検索結果(ハブ + 子 + 測定値 + 申込)と入院から手術の変数の元データを組む。ハブは partOf を持たない手術の Procedure。 */
