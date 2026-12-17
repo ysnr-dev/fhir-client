@@ -249,6 +249,10 @@ Rails.application.routes.draw do
     resources :drug_interactions, only: %i[index show create update destroy]
     resources :drug_dose_rules, only: %i[index show create update destroy]
     resources :drug_disease_rules, only: %i[index show create update destroy]
+    # 薬剤群(複数の成分に名前を付けたもの)。docs/drug-group-design.md
+    resources :drug_groups, only: %i[index show create update destroy] do
+      collection { post :preview }
+    end
     # 投与量の単位換算。配布ファイルではなく規格単位から生成 + 手動メンテするため
     # 取込ではなく generate を持つ。
     # 薬剤付加情報(施設独自の薬剤の設定。docs/lot-number-design.md)。

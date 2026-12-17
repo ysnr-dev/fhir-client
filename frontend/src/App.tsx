@@ -147,6 +147,7 @@ import { MedicineAttributePage } from "./pages/MedicineAttributePage";
 import { FormularyPage } from "./pages/FormularyPage";
 import { PromisedPrescriptionPage } from "./pages/PromisedPrescriptionPage";
 import { DrugCheckPage } from "./pages/DrugCheckPage";
+import { DrugGroupPage } from "./pages/DrugGroupPage";
 import { PractitionerCreatePage } from "./pages/PractitionerCreatePage";
 import { PractitionerEditPage } from "./pages/PractitionerEditPage";
 import { PractitionerListPage } from "./pages/PractitionerListPage";
@@ -517,6 +518,7 @@ function App() {
           <Route path="/formularies" element={<FormularyPage />} />
           <Route path="/promised-prescriptions" element={<PromisedPrescriptionPage />} />
           <Route path="/drug-checks" element={<DrugCheckPage />} />
+          <Route path="/drug-groups" element={<DrugGroupPage />} />
           <Route path="/insulin-scale-sets" element={<InsulinScaleSetPage />} />
           <Route path="/lab-order-items" element={<LabOrderItemPage />} />
           <Route path="/lab-result-items" element={<LabResultItemPage />} />

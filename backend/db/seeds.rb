@@ -1720,6 +1720,15 @@ else
   puts "master_advisory_rules: #{advisory_rules_csv} not found, skipped"
 end
 
+# 薬剤群の見本(docs/drug-group-design.md §2)。同じコードの群があれば上書きしない。
+drug_groups_json = Rails.root.join("db/seed_data/drug_groups.json")
+if File.exist?(drug_groups_json)
+  result = DrugGroupPresets.load!(drug_groups_json)
+  puts "master_drug_groups: created #{result.created} (kept #{result.kept})"
+else
+  puts "master_drug_groups: #{drug_groups_json} not found, skipped"
+end
+
 radiotherapy_protocols_json = Rails.root.join("db/seed_data/radiotherapy_protocols.json")
 if File.exist?(radiotherapy_protocols_json)
   loaded = 0

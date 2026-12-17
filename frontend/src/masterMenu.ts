@@ -54,6 +54,7 @@ export const MASTER_MENU: MasterMenuGroup[] = [
       { label: "フォーミュラリ", to: "/formularies" },
       { label: "約束処方", to: "/promised-prescriptions" },
       { label: "薬剤チェック", to: "/drug-checks" },
+      { label: "薬剤群", to: "/drug-groups" },
       { label: "薬剤師介入種別", to: "/pharmacist-intervention-types" },
       { label: "スケールセット", to: "/insulin-scale-sets" },
       { label: "ワクチン種類マスタ", to: "/vaccine-types" },

@@ -113,15 +113,18 @@ RSpec.describe "Master::Medicines", type: :request do
       Master::Medicine.create!(medicine_code: "610000104", name: "分類なし", yakka_code: "")
     end
 
-    it "YJ コードの先頭 2〜4 桁に当たる医薬品コードを全件返す" do
+    it "YJ コードの先頭 2〜7 桁に当たる医薬品コードを全件返す" do
       get "/master/medicines/codes", params: { yakko_prefix: "61" }
       expect(JSON.parse(response.body)["codes"]).to eq(%w[620000101 620000102])
+
+      get "/master/medicines/codes", params: { yakko_prefix: "6132400" }
+      expect(JSON.parse(response.body)["codes"]).to eq(%w[620000101])
 
       get "/master/medicines/codes", params: { yakko_prefix: "6132,1124" }
       expect(JSON.parse(response.body)["codes"]).to eq(%w[610000103 620000101])
     end
 
-    it "数字 2〜4 桁でない指定は無視する(全件を返さない)" do
+    it "書式の違う指定は無視する(全件を返さない)" do
       get "/master/medicines/codes", params: { yakko_prefix: "6,abc,%" }
       expect(JSON.parse(response.body)["codes"]).to eq([])
     end

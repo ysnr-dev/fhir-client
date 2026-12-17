@@ -3,6 +3,7 @@ export * from "./medicine";
 export * from "./formulary";
 export * from "./promisedPrescription";
 export * from "./drugCheck";
+export * from "./drugGroup";
 export * from "./medicineIngredient";
 export * from "./jlac";
 export * from "./disease";

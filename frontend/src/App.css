@@ -11103,6 +11103,38 @@ body.karte-wide {
   font-weight: 600;
 }
 
+/* 薬剤群マスタ(docs/drug-group-design.md)。構成・除外は薬剤チェックの医薬品の指定(.drug-check__drug)を行で並べる。 */
+.lab-order-item__fields .drug-group__code {
+  width: 14em;
+}
+
+.lab-order-item__fields .drug-group__order {
+  width: 6em;
+}
+
+.drug-group__entries {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.drug-group__entries-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drug-group__preview-button {
+  margin-right: auto;
+}
+
+.drug-group__preview {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
 .formulary-page {
   display: grid;
   grid-template-columns: minmax(360px, 2fr) 3fr;

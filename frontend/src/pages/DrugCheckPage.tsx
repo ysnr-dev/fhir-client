@@ -1,4 +1,4 @@
-import { useCallback, useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import type {
   Disease,
   DrugCheckSeverity,
@@ -11,22 +11,19 @@ import type {
   Medicine,
 } from "../api/masterClient";
 import {
-  useAtcClassOptions,
   useDrugCheckMutations,
-  useMedicineIngredients,
   useDrugDiseaseRules,
   useDrugDoseRules,
   useDrugInteractions,
-  useMedicineTypeOptions,
 } from "../api/masterQueries";
 import { DiseaseSearchModal } from "../components/DiseaseSearchModal";
+import { DrugCodeField } from "../components/DrugCodeField";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { MedicineSearchModal } from "../components/MedicineSearchModal";
 import { Modal } from "../components/Modal";
-import { buildIngredientIndex, ruleCodeKind, ruleIngredientCode } from "../fhir/ingredientIndex";
-import { medicineIdentity } from "../fhir/medicationSafetyHelpers";
 import { dosageFormLabel } from "../fhir/medicineHelpers";
 import { MasterBackLink } from "../components/MasterBackLink";
+import { useIngredientPicker } from "../hooks/useIngredientPicker";
 
 // 薬剤チェックの施設マスタ(docs/drug-check-master-design.md)。
 // 相互作用(併用禁忌・併用注意)、用量と患者条件(年齢・腎機能・体重・投与日数)の規則、
@@ -238,14 +235,14 @@ function InteractionEditModal({
             error={pickError ?? mutations.saveInteraction.error ?? mutations.removeInteraction.error}
           />
           <div className="lab-order-item__fields">
-            <DrugField
+            <DrugCodeField
               label="医薬品1"
               code={draft.code_a}
               name={draft.name_a}
               onChange={(code, name) => setDraft({ ...draft, code_a: code, name_a: name })}
               onPick={() => setPicking("a")}
             />
-            <DrugField
+            <DrugCodeField
               label="医薬品2"
               code={draft.code_b}
               name={draft.name_b}
@@ -480,7 +477,7 @@ function DoseRuleEditModal({ rule, onClose }: { rule: DrugDoseRule | null; onClo
         <form onSubmit={handleSubmit}>
           <ErrorBanner error={pickError ?? mutations.saveDoseRule.error ?? mutations.removeDoseRule.error} />
           <div className="lab-order-item__fields">
-            <DrugField
+            <DrugCodeField
               label="医薬品"
               code={draft.code}
               name={draft.name}
@@ -757,7 +754,7 @@ function DiseaseRuleEditModal({ rule, onClose }: { rule: DrugDiseaseRule | null;
         <form onSubmit={handleSubmit}>
           <ErrorBanner error={pickError ?? mutations.saveDiseaseRule.error ?? mutations.removeDiseaseRule.error} />
           <div className="lab-order-item__fields">
-            <DrugField
+            <DrugCodeField
               label="医薬品"
               code={draft.code}
               name={draft.name}
@@ -829,218 +826,6 @@ function DiseaseRuleEditModal({ rule, onClose }: { rule: DrugDiseaseRule | null;
 }
 
 // ---- 共通 ---------------------------------------------------------------
-
-/** 成分で指すか、薬効分類(4 桁)で指すか、ATC 分類(薬理の群)で指すか。 */
-type CodeLevel = "ingredient" | "yakko" | "atc";
-
-function codeLevelOf(code: string): CodeLevel {
-  if (/^\d{4}$/.test(code)) return "yakko";
-  return code && ruleCodeKind(code) === "atc" ? "atc" : "ingredient";
-}
-
-/**
- * 選んだ医薬品から成分のコードと名称を作る関数を返す。成分マスタに単一の成分で載っている薬は
- * 成分の ID(薬効分類や銘柄をまたいで当たる)、配合剤と載っていない薬は YJ 上 7 桁(その薬そのもの)。
- * 成分が取れない薬は Error。
- */
-function useIngredientPicker(): (medicine: Medicine) => { code: string; name: string } | Error {
-  const { data: rows } = useMedicineIngredients();
-  return useCallback(
-    (medicine) => {
-      const identity = medicineIdentity(medicine, buildIngredientIndex(rows ?? []));
-      if (!identity) return new Error(`${medicine.name} は YJ コードを持たないため選べません。`);
-      if (identity.components.length === 1) {
-        const id = identity.components[0].id;
-        const row = rows?.find((r) => r.ingredient_id === id);
-        return { code: ruleIngredientCode(id), name: row?.name_ja ?? row?.name ?? medicine.name };
-      }
-      const generic = (medicine.generic_name_description ?? "").replace(/^【般】/, "");
-      return { code: identity.key, name: generic || medicine.name };
-    },
-    [rows],
-  );
-}
-
-/**
- * 医薬品の指定。成分なら医薬品検索から選び(名称は手で直せる)、薬効分類なら
- * 薬効分類の一覧から直接選ぶ。
- */
-function DrugField({
-  label,
-  code,
-  name,
-  onChange,
-  onPick,
-}: {
-  label: string;
-  code: string;
-  name: string;
-  onChange: (code: string, name: string) => void;
-  /** 成分を医薬品検索から選ぶ。 */
-  onPick: () => void;
-}) {
-  const [level, setLevel] = useState<CodeLevel>(codeLevelOf(code));
-
-  function changeLevel(next: CodeLevel) {
-    setLevel(next);
-    onChange("", "");
-  }
-
-  return (
-    <div className="drug-check__drug">
-      <span>{label}</span>
-      <select
-        value={level}
-        onChange={(e) => changeLevel(e.target.value as CodeLevel)}
-        aria-label={`${label}の指定方法`}
-      >
-        <option value="ingredient">成分</option>
-        <option value="yakko">薬効分類</option>
-        <option value="atc">ATC分類</option>
-      </select>
-      {level === "atc" ? (
-        <AtcInput label={label} code={code} name={name} onChange={onChange} />
-      ) : level === "ingredient" ? (
-        <>
-          <input
-            type="text"
-            className="drug-check__code"
-            value={code}
-            onChange={(e) => onChange(e.target.value, name)}
-            placeholder="コード"
-            aria-label={`${label}のコード`}
-            required
-          />
-          <input
-            type="text"
-            className="drug-check__name"
-            value={name}
-            onChange={(e) => onChange(code, e.target.value)}
-            placeholder="名称"
-            aria-label={`${label}の名称`}
-            required
-          />
-          <button type="button" onClick={onPick}>
-            医薬品選択
-          </button>
-        </>
-      ) : (
-        <YakkoInput label={label} code={code} name={name} onChange={onChange} />
-      )}
-    </div>
-  );
-}
-
-/**
- * ATC 分類(薬理の群)の選択。候補("C10AA HMG CoA reductase inhibitors（アトルバスタチン・…）")を選ぶか、
- * コードを直接打つと確定する。分類名は英語なので、候補には属する成分の名前を添え、名称は手で直せる。
- */
-function AtcInput({
-  label,
-  code,
-  name,
-  onChange,
-}: {
-  label: string;
-  code: string;
-  name: string;
-  onChange: (code: string, name: string) => void;
-}) {
-  const options = useAtcClassOptions();
-  const listId = useId();
-  const [text, setText] = useState(code);
-
-  function handleChange(value: string) {
-    setText(value);
-    const typed = value.trim().toUpperCase();
-    const matched = options.find((o) => o.text === value) ?? options.find((o) => o.code === typed);
-    if (matched) {
-      onChange(matched.code, matched.code === code && name ? name : matched.name);
-      setText(matched.code);
-    } else {
-      onChange("", "");
-    }
-  }
-
-  return (
-    <>
-      <input
-        type="text"
-        className="drug-check__code"
-        value={text}
-        onChange={(e) => handleChange(e.target.value)}
-        list={listId}
-        placeholder="分類"
-        aria-label={`${label}のATC分類`}
-        required
-      />
-      <datalist id={listId}>
-        {options.map((option) => (
-          <option key={option.code} value={option.text} />
-        ))}
-      </datalist>
-      <input
-        type="text"
-        className="drug-check__name"
-        value={name}
-        onChange={(e) => onChange(code, e.target.value)}
-        placeholder="名称"
-        aria-label={`${label}の名称`}
-        required
-      />
-    </>
-  );
-}
-
-/** 薬効分類の選択。候補("2171 冠血管拡張剤")を選ぶか、4 桁の番号を直接打つと確定する。 */
-function YakkoInput({
-  label,
-  code,
-  name,
-  onChange,
-}: {
-  label: string;
-  code: string;
-  name: string;
-  onChange: (code: string, name: string) => void;
-}) {
-  const options = useMedicineTypeOptions(true);
-  const listId = useId();
-  const [text, setText] = useState(code ? `${code} ${name}` : "");
-
-  function handleChange(value: string) {
-    setText(value);
-    const matched =
-      options.data?.find((t) => `${t.code} ${t.name ?? ""}` === value) ??
-      (/^\d{4}$/.test(value) ? options.data?.find((t) => t.code === value) : undefined);
-    if (matched) {
-      onChange(matched.code, matched.name ?? matched.code);
-      setText(`${matched.code} ${matched.name ?? ""}`);
-    } else {
-      onChange("", "");
-    }
-  }
-
-  return (
-    <>
-      <input
-        type="text"
-        className="drug-check__name"
-        value={text}
-        onChange={(e) => handleChange(e.target.value)}
-        list={listId}
-        placeholder="薬効名・番号"
-        aria-label={`${label}の薬効分類`}
-        required
-      />
-      <datalist id={listId}>
-        {options.data?.map((type) => (
-          <option key={type.id} value={`${type.code} ${type.name ?? ""}`} />
-        ))}
-      </datalist>
-    </>
-  );
-}
 
 function EditActions({
   saving,
