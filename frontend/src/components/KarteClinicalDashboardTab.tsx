@@ -249,6 +249,7 @@ export function KarteClinicalDashboardTab({ patientId, view, onViewChange, actio
               key={`${card.id}:${baseDate}`}
               tile={card}
               title={card.title || clinicalDashboardCardLabel(card.kind)}
+              className={card.title ? undefined : "clinical-dashboard__card--tab-title"}
               editing={editing}
               editActions={
                 <select
