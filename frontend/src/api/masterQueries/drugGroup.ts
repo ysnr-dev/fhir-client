@@ -1,4 +1,7 @@
+import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { buildRuleDrugGroups } from "../../fhir/drugGroupHelpers";
+import { NO_RULE_DRUG_GROUPS, ruleCodeKind, type RuleDrugGroups } from "../../fhir/ingredientIndex";
 import {
   deleteDrugGroup,
   type DrugGroup,
@@ -24,6 +27,16 @@ export function useDrugGroups(q = "", enabled = true) {
   });
 }
 
+/**
+ * 薬剤チェックの規則が群を引くための表。`ruleCodes`(読んだ規則の薬のコード)に群を指すものがあるときだけ
+ * 群マスタを読む。読み込み前は空(群で書いた規則は当たらない)。
+ */
+export function useRuleDrugGroups(ruleCodes: readonly string[]): RuleDrugGroups {
+  const needed = ruleCodes.some((code) => ruleCodeKind(code) === "group");
+  const { data } = useDrugGroups("", needed);
+  return useMemo(() => (data && needed ? buildRuleDrugGroups(data) : NO_RULE_DRUG_GROUPS), [data, needed]);
+}
+
 /** 保存前の構成・除外に当たる医薬品。`entries` が null のあいだは読まない。 */
 export function useDrugGroupPreview(entries: Pick<DrugGroup, "members" | "excludes"> | null) {
   return useQuery({
@@ -36,7 +49,12 @@ export function useDrugGroupPreview(entries: Pick<DrugGroup, "members" | "exclud
 
 export function useDrugGroupMutations() {
   const queryClient = useQueryClient();
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: KEY });
+  // データ抽出は群を医薬品コードに展開した結果を持つので、群を変えたら捨てる。
+  const invalidate = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: KEY }),
+      queryClient.invalidateQueries({ queryKey: ["ExtractDrugClass"] }),
+    ]);
 
   return {
     save: useMutation({

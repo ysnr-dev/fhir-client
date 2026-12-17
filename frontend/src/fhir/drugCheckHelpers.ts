@@ -4,6 +4,8 @@ import {
   type DrugIdentity,
   EMPTY_INGREDIENT_INDEX,
   type IngredientIndex,
+  NO_RULE_DRUG_GROUPS,
+  type RuleDrugGroups,
   ruleCodeKind,
   ruleCodeMatches,
   ruleComponents,
@@ -24,8 +26,9 @@ import {
 //               累積の上限はここでは見ない(化学療法の適用で `regimenCheckHelpers` が積算する)
 //   病名      … 患者の活動中の病名(ICD-10 の前方一致)との禁忌・注意
 //
-// 薬はマスタ側で YJ コードの先頭 4〜7 桁、成分マスタの成分(`I` + 成分の ID)、ATC 分類のいずれかで書く。
-// YJ は薬剤行の成分キー(YJ 上 7 桁)の前方一致、成分と ATC 分類は薬剤行の成分で当てる(`ingredientIndex.ts`)。
+// 薬はマスタ側で YJ コードの先頭 4〜7 桁、成分マスタの成分(`I` + 成分の ID)、ATC 分類、薬剤群(`G:` + 群のコード)の
+// いずれかで書く。YJ は薬剤行の成分キー(YJ 上 7 桁)の前方一致、成分と ATC 分類は薬剤行の成分で当て、
+// 薬剤群は群の構成・除外で当てる(`ingredientIndex.ts`)。
 // **登録は止めない**(`medicationSafetyHelpers` と同じ)。
 
 /** 薬剤行の投与量。比べられない量(外用の総量、頓用の 1 日量など)は null。 */
@@ -89,19 +92,20 @@ function interactionWarnings(
   self: DrugIdentity,
   partners: Partner[],
   interactions: DrugInteraction[],
+  groups: RuleDrugGroups,
 ): MedicationWarning[] {
   const warnings: MedicationWarning[] = [];
   const seen = new Set<string>();
 
   for (const rule of interactions) {
-    const selfIsA = ruleCodeMatches(self, rule.code_a);
-    const selfIsB = ruleCodeMatches(self, rule.code_b);
+    const selfIsA = ruleCodeMatches(self, rule.code_a, groups);
+    const selfIsB = ruleCodeMatches(self, rule.code_b, groups);
     if (!selfIsA && !selfIsB) continue;
 
     for (const partner of partners) {
       const hit =
-        (selfIsA && ruleCodeMatches(partner.identity, rule.code_b)) ||
-        (selfIsB && ruleCodeMatches(partner.identity, rule.code_a));
+        (selfIsA && ruleCodeMatches(partner.identity, rule.code_b, groups)) ||
+        (selfIsB && ruleCodeMatches(partner.identity, rule.code_a, groups));
       if (!hit) continue;
       const dedupe = `${rule.id}:${partner.identity.key}:${partner.where}`;
       if (seen.has(dedupe)) continue;
@@ -174,7 +178,7 @@ interface DosedLine {
 }
 
 /**
- * 行の量を規則の単位に直す。配合剤に成分・ATC 分類の規則が当たるときは、当たった成分の含量(成分マスタ)で
+ * 行の量を規則の単位に直す。配合剤に成分・ATC 分類・薬剤群の規則が当たるときは、当たった成分の含量(成分マスタ)で
  * 数える。それ以外は製剤としての換算(投与量換算マスタ)。直せなければ null。
  */
 function ruleAmount(
@@ -182,11 +186,12 @@ function ruleAmount(
   drug: DosedLine,
   value: number,
   conversions: MedicineDoseConversionMap | undefined,
+  groups: RuleDrugGroups,
 ): number | null {
   const unit = rule.dose_unit ?? "";
   const medicineCode = drug.line.medicine!.medicine_code;
   const doseUnit = drug.line.dose!.unit;
-  const hit = ruleComponents(drug.identity, rule.code);
+  const hit = ruleComponents(drug.identity, rule.code, groups);
   if (drug.identity.components.length <= 1 || hit.length === 0) {
     return convertDose(value, doseUnit, medicineCode, unit, conversions);
   }
@@ -198,21 +203,26 @@ function ruleAmount(
 }
 
 /**
- * 1 日量を足し合わせる相手か。成分で書いた規則はその成分を含む行すべて、群(薬効分類・ATC 分類)で
+ * 1 日量を足し合わせる相手か。成分で書いた規則はその成分を含む行すべて、群(薬効分類・ATC 分類・薬剤群)で
  * 書いた規則は成分ごとの上限なので同じ成分の行だけ。
  */
-function sharesDailyLimit(rule: DrugDoseRule, self: DosedLine, other: DosedLine): boolean {
-  if (!ruleCodeMatches(other.identity, rule.code)) return false;
+function sharesDailyLimit(rule: DrugDoseRule, self: DosedLine, other: DosedLine, groups: RuleDrugGroups): boolean {
+  if (!ruleCodeMatches(other.identity, rule.code, groups)) return false;
   if (rule.dosage_form && rule.dosage_form !== other.line.medicine!.dosage_form) return false;
+  const sameComponent = () => {
+    const ids = ruleComponents(self.identity, rule.code, groups).map((c) => c.id);
+    return ruleComponents(other.identity, rule.code, groups).some((c) => ids.includes(c.id));
+  };
   switch (ruleCodeKind(rule.code)) {
     case "ingredient":
       return true;
-    case "atc": {
-      const ids = ruleComponents(self.identity, rule.code).map((c) => c.id);
-      return ruleComponents(other.identity, rule.code).some((c) => ids.includes(c.id));
-    }
+    case "atc":
+      return sameComponent();
     case "yj":
       return other.identity.key === self.identity.key;
+    // 群の構成が YJ コードで名指しした薬には成分が無いので、同じ薬(上 7 桁)かで比べる。
+    case "group":
+      return sameComponent() || other.identity.key === self.identity.key;
   }
 }
 
@@ -227,6 +237,7 @@ function limitWarnings(
   others: DosedLine[],
   patient: PatientFactors,
   conversions: MedicineDoseConversionMap | undefined,
+  groups: RuleDrugGroups,
 ): MedicationWarning[] {
   const dose = self.line.dose;
   const unit = rule.dose_unit ?? "";
@@ -255,7 +266,7 @@ function limitWarnings(
   const isCombination = self.identity.components.length > 1;
   const warnings: MedicationWarning[] = [];
   for (const limit of limits) {
-    const own = ruleAmount(rule, self, limit.amount!, conversions);
+    const own = ruleAmount(rule, self, limit.amount!, conversions, groups);
     if (own === null) {
       warnings.push({
         kind: "dose",
@@ -271,8 +282,8 @@ function limitWarnings(
     const added =
       limit.kind === "1日量"
         ? others
-            .filter((other) => other.line.dose?.daily != null && sharesDailyLimit(rule, self, other))
-            .map((other) => ruleAmount(rule, other, other.line.dose!.daily!, conversions))
+            .filter((other) => other.line.dose?.daily != null && sharesDailyLimit(rule, self, other, groups))
+            .map((other) => ruleAmount(rule, other, other.line.dose!.daily!, conversions, groups))
             .filter((amount): amount is number => amount !== null)
         : [];
     const amount = added.reduce((sum, value) => sum + value, own);
@@ -325,13 +336,14 @@ function doseRuleWarnings(
   doseRules: DrugDoseRule[],
   patient: PatientFactors,
   conversions: MedicineDoseConversionMap | undefined,
+  groups: RuleDrugGroups,
 ): MedicationWarning[] {
   const { line } = self;
   const medicine = line.medicine!;
   const warnings: MedicationWarning[] = [];
 
   for (const rule of doseRules) {
-    if (!ruleCodeMatches(self.identity, rule.code)) continue;
+    if (!ruleCodeMatches(self.identity, rule.code, groups)) continue;
     if (rule.dosage_form && rule.dosage_form !== medicine.dosage_form) continue;
     if (isCumulativeOnlyRule(rule)) continue;
 
@@ -350,7 +362,7 @@ function doseRuleWarnings(
 
     const hasDoseLimit = rule.max_daily_dose !== null || rule.max_single_dose !== null;
     if (hasDoseLimit) {
-      warnings.push(...limitWarnings(rule, condition.label, self, others, patient, conversions));
+      warnings.push(...limitWarnings(rule, condition.label, self, others, patient, conversions, groups));
     }
     if (rule.max_days !== null) {
       warnings.push(...daysWarnings(rule, condition.label, line.days));
@@ -371,10 +383,11 @@ function diseaseWarnings(
   self: DrugIdentity,
   diagnoses: PatientDiagnosis[],
   diseaseRules: DrugDiseaseRule[],
+  groups: RuleDrugGroups,
 ): MedicationWarning[] {
   const warnings: MedicationWarning[] = [];
   for (const rule of diseaseRules) {
-    if (!ruleCodeMatches(self, rule.code)) continue;
+    if (!ruleCodeMatches(self, rule.code, groups)) continue;
     for (const diagnosis of diagnoses) {
       if (!diagnosis.code.startsWith(rule.disease_code)) continue;
       warnings.push({
@@ -405,6 +418,8 @@ export function buildDrugCheckWarnings(args: {
   excludeBroughtIds?: string[];
   /** 成分マスタ。渡さなければ成分の ID で書いた規則は当たらない。 */
   ingredients?: IngredientIndex;
+  /** 薬剤群マスタ。渡さなければ薬剤群で書いた規則は当たらない。 */
+  drugGroups?: RuleDrugGroups;
 }): MedicationWarning[][][] {
   const {
     rps,
@@ -418,6 +433,7 @@ export function buildDrugCheckWarnings(args: {
     excludeOrderId,
     excludeBroughtIds = [],
     ingredients = EMPTY_INGREDIENT_INDEX,
+    drugGroups = NO_RULE_DRUG_GROUPS,
   } = args;
 
   const formLines = rps.flatMap((rp, rpIndex) =>
@@ -443,9 +459,9 @@ export function buildDrugCheckWarnings(args: {
         ...ongoing,
       ];
       return [
-        ...interactionWarnings(self, partners, interactions),
-        ...doseRuleWarnings({ identity: self, line }, otherLines, doseRules, patient, conversions),
-        ...diseaseWarnings(self, diagnoses, diseaseRules),
+        ...interactionWarnings(self, partners, interactions, drugGroups),
+        ...doseRuleWarnings({ identity: self, line }, otherLines, doseRules, patient, conversions, drugGroups),
+        ...diseaseWarnings(self, diagnoses, diseaseRules, drugGroups),
       ];
     }),
   );

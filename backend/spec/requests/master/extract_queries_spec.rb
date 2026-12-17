@@ -173,6 +173,18 @@ RSpec.describe "Master::ExtractQueries", type: :request do
       expect(errors_text).to include("ATC 分類")
     end
 
+    it "処方・注射は薬剤群でも指定できる" do
+      create_query({ "op" => "and", "children" => [
+        { "key" => "a", "kind" => "medication", "drug_classes" => [{ "code" => "G:nsaids", "name" => "NSAIDs" }] }
+      ] })
+      expect(response).to have_http_status(:created)
+
+      create_query({ "op" => "and", "children" => [
+        { "key" => "a", "kind" => "medication", "drug_classes" => [{ "code" => "G:NSAIDs" }] }
+      ] }, name: "誤り")
+      expect(errors_text).to include("薬剤群")
+    end
+
     it "時間関係は同じ AND グループの、除外でも時間関係でもない条件を基準にできる" do
       dis = { "key" => "dis", "kind" => "admission", "date_mode" => "discharged", "period" => { "mode" => "relative", "days" => 365 } }
       re = { "key" => "re", "kind" => "admission", "period" => { "mode" => "relative", "days" => 365 },

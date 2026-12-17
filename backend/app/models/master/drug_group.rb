@@ -35,7 +35,25 @@ module Master
       referring = ->(scope) { scope.where("expression ILIKE '%groups%' AND expression LIKE ?", pattern).order(:id) }
       referring.call(Master::AdvisoryRule).map { |rule| "警告の規則「#{rule.name}」" } +
         referring.call(Master::PopulateVariable).map { |variable| "変数「#{variable.name}」" } +
-        chart_definitions.map { |chart| "チャート「#{chart.name}」" }
+        chart_definitions.map { |chart| "チャート「#{chart.name}」" } +
+        drug_check_references +
+        extract_queries.map { |query| "データ抽出の条件「#{query.name}」" }
+    end
+
+    # 薬のコードにこの群を書いている薬剤チェックの規則(相互作用・用量・病名)。
+    def drug_check_references
+      rule_code = DrugRuleCode.for_group(code)
+      interactions = Master::DrugInteraction.where(code_a: rule_code).or(Master::DrugInteraction.where(code_b: rule_code))
+      interactions.order(:id).map { |rule| "薬剤チェックの相互作用「#{rule.name_a} × #{rule.name_b}」" } +
+        Master::DrugDoseRule.where(code: rule_code).order(:id).map { |rule| "薬剤チェックの用量規則「#{rule.name}」" } +
+        Master::DrugDiseaseRule.where(code: rule_code).order(:id).map { |rule| "薬剤チェックの病名の規則「#{rule.name} × #{rule.disease_name}」" }
+    end
+
+    # 薬の群(drug_classes)にこの群を置いているデータ抽出の条件(タブ・持ち主は問わない)。
+    def extract_queries
+      ExtractQuery.where("jsonb_path_exists(definition, CAST(:path AS jsonpath), CAST(:vars AS jsonb))",
+                         path: "$.**.drug_classes[*] ? (@.code == $code)",
+                         vars: { code: DrugRuleCode.for_group(code) }.to_json).order(:id)
     end
 
     # 薬剤の行にこの群を置いているチャート定義(持ち主は問わない)。

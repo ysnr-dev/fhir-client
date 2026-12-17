@@ -150,7 +150,7 @@ export function withBucketPeriod<T extends ExtractNode>(node: T, range: { from: 
   return { ...node, period };
 }
 
-/** 薬の群の表示名。薬効分類と ATC 分類はコードを添え、成分は名前だけ。 */
+/** 薬の群の表示名。薬効分類と ATC 分類はコードを添え、成分と薬剤群は名前だけ。 */
 export function drugClassLabel(drugClass: ExtractDrugClass): string {
   switch (ruleCodeKind(drugClass.code)) {
     case "ingredient":
@@ -159,6 +159,8 @@ export function drugClassLabel(drugClass: ExtractDrugClass): string {
       return drugClass.name ? `${drugClass.code} ${drugClass.name}` : `ATC ${drugClass.code}`;
     case "yj":
       return drugClass.name ? `${drugClass.code} ${drugClass.name}` : `薬効 ${drugClass.code}`;
+    case "group":
+      return drugClass.name || `薬剤群 ${drugClass.code}`;
   }
 }
 

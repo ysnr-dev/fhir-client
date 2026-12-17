@@ -12,6 +12,7 @@ import type {
 } from "../../api/masterClient";
 import {
   useAtcClassOptions,
+  useDrugGroups,
   useIngredientOptions,
   useMedicineTypeOptions,
   type DrugClassOption,
@@ -39,6 +40,7 @@ import {
   type ExtractPeriod,
   type ExtractValueOp,
 } from "../../fhir/extractQueryHelpers";
+import { ruleGroupCode } from "../../fhir/ingredientIndex";
 import { LAB_ORDER_ITEM_SYSTEM } from "../../fhir/labOrderHelpers";
 import { RESULT_ITEM_SYSTEM } from "../../fhir/labResultHelpers";
 import { locationDisplayName } from "../../fhir/locationHelpers";
@@ -387,6 +389,7 @@ export function MedicationCodes({ leaf, patch }: { leaf: ExtractLeaf; patch: Pat
 
   const atcOptions = useAtcClassOptions();
   const ingredientOptions = useIngredientOptions();
+  const drugGroups = useDrugGroups();
 
   const addClass = (drugClass: ExtractDrugClass) => {
     if (classes.some((c) => c.code === drugClass.code)) return;
@@ -438,6 +441,22 @@ export function MedicationCodes({ leaf, patch }: { leaf: ExtractLeaf; patch: Pat
       </button>
       <DrugClassPicker label="ATC分類" options={atcOptions} onPick={addClass} />
       <DrugClassPicker label="成分" options={ingredientOptions} onPick={addClass} />
+      <select
+        aria-label="薬剤群"
+        className="extract-field__class"
+        value=""
+        onChange={(e) => {
+          const group = drugGroups.data?.find((g) => g.code === e.target.value);
+          if (group) addClass({ code: ruleGroupCode(group.code), name: group.name });
+        }}
+      >
+        <option value="">薬剤群</option>
+        {(drugGroups.data ?? []).map((group) => (
+          <option key={group.id} value={group.code}>
+            {group.name}
+          </option>
+        ))}
+      </select>
       {classes.length > 0 && (
         <span className="extract-chips">
           {classes.map((drugClass) => (

@@ -6,6 +6,8 @@ import {
   type DrugIdentity,
   EMPTY_INGREDIENT_INDEX,
   type IngredientIndex,
+  NO_RULE_DRUG_GROUPS,
+  type RuleDrugGroups,
   ruleCodeMatches,
 } from "./ingredientIndex";
 import { medicineIdentity } from "./medicationSafetyHelpers";
@@ -114,9 +116,12 @@ export function checkCumulativeDoses(args: {
   patient: PatientFactors;
   /** 成分マスタ。渡さなければ成分の ID で書いた規則は当たらない。 */
   ingredients?: IngredientIndex;
+  /** 薬剤群マスタ。渡さなければ薬剤群で書いた規則は当たらない。 */
+  drugGroups?: RuleDrugGroups;
 }): CumulativeDoseCheck[] {
   const { regimen, steps, cycleCount, bsa, orders, applications, doseRules, patient } = args;
   const ingredients = args.ingredients ?? EMPTY_INGREDIENT_INDEX;
+  const drugGroups = args.drugGroups ?? NO_RULE_DRUG_GROUPS;
   const rules = doseRules.filter((r) => r.max_cumulative_dose !== null && r.dose_unit);
   if (rules.length === 0) return [];
 
@@ -139,7 +144,7 @@ export function checkCumulativeDoses(args: {
         plan.drugs
           .filter((d) => {
             const identity = medicineIdentity(d.drug, ingredients);
-            if (!identity || !ruleCodeMatches(identity, rule.code)) return false;
+            if (!identity || !ruleCodeMatches(identity, rule.code, drugGroups)) return false;
             return !rule.dosage_form || rule.dosage_form === d.drug.dosage_form;
           })
           .map((d) => ({ plan: d, days: plan.step.days.length })),
@@ -167,7 +172,7 @@ export function checkCumulativeDoses(args: {
           drugIdentity(codingBySystem(coding, YJ_CODE_SYSTEM)?.code, ingredients) ??
           identityByMedicine.get(medicineCode) ??
           null;
-        if (!identity || !ruleCodeMatches(identity, rule.code)) continue;
+        if (!identity || !ruleCodeMatches(identity, rule.code, drugGroups)) continue;
         const fallbackBsa = order.ref.body?.bsa ?? headerBsa.get(order.ref.regimenSrId) ?? null;
         const amount = orderedAmount(mr, unit, perBsa, fallbackBsa);
         if (amount === null) {

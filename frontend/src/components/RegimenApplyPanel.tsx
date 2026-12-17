@@ -4,6 +4,7 @@ import {
   useApplicableRegimens,
   useDrugDoseRules,
   useIngredientIndex,
+  useRuleDrugGroups,
   useMedicineDoseFactors,
   useRegimen,
 } from "../api/masterQueries";
@@ -394,6 +395,8 @@ function RegimenApplyForm({
   // 累積投与量(§7.6 A-5)。上限は用量規則に成分で持ち、患者の全適用の日オーダーから積算する。
   const doseRules = useDrugDoseRules();
   const ingredients = useIngredientIndex();
+  const doseRuleCodes = useMemo(() => (doseRules.data ?? []).map((rule) => rule.code), [doseRules.data]);
+  const drugGroups = useRuleDrugGroups(doseRuleCodes);
   const applications = useRegimenApplications(patientId);
   const applicationList = applications.data?.applications;
   const instanceIds = useMemo(() => (applicationList ?? []).map((a) => a.instanceId), [applicationList]);
@@ -539,9 +542,21 @@ function RegimenApplyForm({
               ccr: renal.ccr,
             },
             ingredients,
+            drugGroups,
           })
         : [],
-    [values, regimen, dayOrders.data, applicationList, doseRules.data, patient?.birthDate, renal.egfr, renal.ccr, ingredients],
+    [
+      values,
+      regimen,
+      dayOrders.data,
+      applicationList,
+      doseRules.data,
+      patient?.birthDate,
+      renal.egfr,
+      renal.ccr,
+      ingredients,
+      drugGroups,
+    ],
   );
   const advisoryInput = useMemo<Advisory[]>(() => {
     const lab = regimenLabAdvisory(checkSummary);

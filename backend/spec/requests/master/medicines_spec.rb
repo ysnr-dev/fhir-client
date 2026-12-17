@@ -175,6 +175,23 @@ RSpec.describe "Master::Medicines", type: :request do
         get "/master/medicines/codes", params: { atc_prefix: "c10aa,%,I01", ingredient_id: "abc" }
         expect(JSON.parse(response.body)["codes"]).to eq([])
       end
+
+      it "薬剤群は構成に当たり除外に当たらない薬を返し、ほかの指定と和をとる" do
+        Master::DrugGroup.create!(code: "aspirin", name: "アスピリン", members: [{ code: "I1112807", name: "アスピリン" }],
+                                  excludes: [{ code: "1143", name: "解熱鎮痛消炎剤" }])
+        Master::DrugGroup.create!(code: "insulin", name: "インスリン", members: [{ code: "A10A", name: "インスリン" }])
+
+        get "/master/medicines/codes", params: { drug_group: "aspirin" }
+        expect(JSON.parse(response.body)["codes"]).to eq(%w[610000202 610000203])
+
+        get "/master/medicines/codes", params: { drug_group: "aspirin,insulin", yakko_prefix: "1124" }
+        expect(JSON.parse(response.body)["codes"]).to eq(%w[610000103 610000202 610000203 610000204 610000205])
+      end
+
+      it "マスタに無い薬剤群は何にも当たらない" do
+        get "/master/medicines/codes", params: { drug_group: "unknown" }
+        expect(JSON.parse(response.body)["codes"]).to eq([])
+      end
     end
   end
 

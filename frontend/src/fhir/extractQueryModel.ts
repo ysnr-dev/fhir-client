@@ -74,8 +74,8 @@ export interface ExtractRelation {
 }
 
 /**
- * 薬の群。薬効分類(YJ コードの先頭 2〜4 桁)・ATC 分類(`C10AA`)・成分(`I` + 成分の ID)。
- * 実行時に医薬品コードへ展開する。
+ * 薬の群。薬効分類(YJ コードの先頭 2〜4 桁)・ATC 分類(`C10AA`)・成分(`I` + 成分の ID)・
+ * 薬剤群(`G:` + 群のコード)。実行時に医薬品コードへ展開する。
  */
 export interface ExtractDrugClass {
   code: string;

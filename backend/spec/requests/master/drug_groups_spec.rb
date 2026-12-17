@@ -151,6 +151,40 @@ RSpec.describe "Master drug groups", type: :request do
       delete "/master/drug_groups/#{group.id}"
       expect(response).to have_http_status(:no_content)
     end
+
+    it "薬剤チェックの規則とデータ抽出の条件が指している群は消さず、使っている場所を返す" do
+      group = create_group
+      Master::DrugGroup.create!(code: "nsaids", name: "NSAIDs", members: [{ code: "M01A", name: "NSAIDs" }])
+      rule_code = "G:antiresorptive"
+      interaction = Master::DrugInteraction.create!(code_a: "I1310149", name_a: "ワルファリン", code_b: rule_code,
+                                                    name_b: "骨吸収抑制薬", severity: "caution")
+      Master::DrugInteraction.create!(code_a: "I1310149", name_a: "ワルファリン", code_b: "G:nsaids", name_b: "NSAIDs",
+                                      severity: "caution")
+      dose_rule = Master::DrugDoseRule.create!(code: rule_code, name: "骨吸収抑制薬", severity: "caution", max_days: 30)
+      disease_rule = Master::DrugDiseaseRule.create!(code: rule_code, name: "骨吸収抑制薬", disease_code: "E835",
+                                                     disease_name: "低カルシウム血症", severity: "contraindicated")
+      leaf = ->(code) { { "key" => "a", "kind" => "medication", "drug_classes" => [{ "code" => code, "name" => "x" }] } }
+      tree = ->(code) { { "schema_version" => 1, "root" => { "op" => "and", "children" => [{ "op" => "or", "children" => [leaf.call(code)] }] } } }
+      query = ExtractQuery.create!(scope: "facility", name: "骨吸収抑制薬の処方", definition: tree.call(rule_code))
+      ExtractQuery.create!(scope: "facility", name: "NSAIDs の処方", definition: tree.call("G:nsaids"))
+      record = ExtractQuery.create!(
+        scope: "practitioner", owner_id: "prac-1", name: "投薬の一覧", tab: "medication",
+        definition: { "schema_version" => 1, "period" => { "mode" => "relative", "days" => 365 },
+                      "drug_classes" => [{ "code" => rule_code }] }
+      )
+
+      delete "/master/drug_groups/#{group.id}"
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["errors"]).to eq([
+        "薬剤チェックの相互作用「ワルファリン × 骨吸収抑制薬」、薬剤チェックの用量規則「骨吸収抑制薬」、" \
+        "薬剤チェックの病名の規則「骨吸収抑制薬 × 低カルシウム血症」、データ抽出の条件「骨吸収抑制薬の処方」、" \
+        "データ抽出の条件「投薬の一覧」が使っているため削除できません"
+      ])
+
+      [interaction, dose_rule, disease_rule, query, record].each(&:destroy!)
+      delete "/master/drug_groups/#{group.id}"
+      expect(response).to have_http_status(:no_content)
+    end
   end
 
   describe "同梱の見本(DrugGroupPresets)" do

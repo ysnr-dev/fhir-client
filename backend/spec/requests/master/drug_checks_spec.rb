@@ -53,6 +53,24 @@ RSpec.describe "Master drug checks", type: :request do
 
       expect(response).to have_http_status(:unprocessable_content)
     end
+
+    it "薬剤群(G: + 群のコード)でも登録でき、群のコードは小文字のまま持つ" do
+      Master::DrugGroup.create!(code: "nsaids", name: "NSAIDs", members: [{ code: "M01A", name: "NSAIDs" }])
+
+      post "/master/drug_interactions",
+           params: { code_a: "i1310149", name_a: "ワルファリン", code_b: "g:NSAIDs", name_b: "NSAIDs", severity: "caution" },
+           as: :json
+      expect(response).to have_http_status(:created), response.body
+      expect(body).to include("code_a" => "I1310149", "code_b" => "G:nsaids")
+    end
+
+    it "マスタに無い薬剤群は登録できない" do
+      post "/master/drug_interactions",
+           params: { code_a: "I1310149", name_a: "ワルファリン", code_b: "G:nsaids", name_b: "NSAIDs", severity: "caution" },
+           as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["errors"].join).to include("薬剤群 nsaids はありません")
+    end
   end
 
   describe "/master/drug_dose_rules" do
@@ -143,6 +161,25 @@ RSpec.describe "Master drug checks", type: :request do
 
       get "/master/drug_disease_rules", params: { q: "喘息" }
       expect(body.size).to eq(1)
+    end
+
+    it "薬は薬剤群でも書ける" do
+      Master::DrugGroup.create!(code: "nsaids", name: "NSAIDs", members: [{ code: "M01A", name: "NSAIDs" }])
+
+      post "/master/drug_disease_rules",
+           params: { code: "G:nsaids", name: "NSAIDs", disease_code: "K25", disease_name: "胃潰瘍", severity: "contraindicated" },
+           as: :json
+      expect(response).to have_http_status(:created), response.body
+      expect(body["code"]).to eq("G:nsaids")
+
+      post "/master/drug_dose_rules",
+           params: { code: "G:nsaids", name: "NSAIDs", severity: "caution", max_days: 14 }, as: :json
+      expect(response).to have_http_status(:created), response.body
+      expect(body["code"]).to eq("G:nsaids")
+
+      post "/master/drug_dose_rules",
+           params: { code: "G:unknown", name: "無い群", severity: "caution", max_days: 14 }, as: :json
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     it "病名は ICD-10 の先頭 3〜5 文字" do

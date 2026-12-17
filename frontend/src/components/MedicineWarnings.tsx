@@ -19,6 +19,7 @@ import {
   useIngredientIndex,
   useMedicineAttributeLookup,
   useMedicineDoseFactors,
+  useRuleDrugGroups,
   useYakkaCodes,
 } from "../api/masterQueries";
 import { buildAntimicrobialWarnings } from "../fhir/antimicrobialHelpers";
@@ -99,6 +100,15 @@ export function useMedicationWarnings(args: {
   const diagnoses = useMemo(() => conditionDiagnoses(conditions), [conditions]);
   const checkSettings = usePrescriptionCheckSettings();
   const ingredients = useIngredientIndex();
+  const ruleCodes = useMemo(
+    () => [
+      ...(interactions ?? []).flatMap((rule) => [rule.code_a, rule.code_b]),
+      ...(doseRules ?? []).map((rule) => rule.code),
+      ...(diseaseRules ?? []).map((rule) => rule.code),
+    ],
+    [interactions, doseRules, diseaseRules],
+  );
+  const drugGroups = useRuleDrugGroups(ruleCodes);
   const { departments } = useSelfDepartments();
   const departmentNames = useMemo(
     () => new Map(departments.map((d) => [departmentCode(d), departmentDisplayName(d)])),
@@ -142,6 +152,7 @@ export function useMedicationWarnings(args: {
       excludeOrderId,
       excludeBroughtIds,
       ingredients,
+      drugGroups,
     });
     const antimicrobial = buildAntimicrobialWarnings({ rps, startDate, courses, attributes, antimicrobialCodes });
     const facility = buildPrescriptionCheckWarnings({
@@ -186,6 +197,7 @@ export function useMedicationWarnings(args: {
     patient,
     conversions,
     ingredients,
+    drugGroups,
   ]);
 }
 

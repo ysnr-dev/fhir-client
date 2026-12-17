@@ -1,21 +1,25 @@
 import { useId, useState, type ReactNode } from "react";
-import { useAtcClassOptions, useMedicineTypeOptions } from "../api/masterQueries";
-import { ruleCodeKind } from "../fhir/ingredientIndex";
+import { useAtcClassOptions, useDrugGroups, useMedicineTypeOptions } from "../api/masterQueries";
+import { ruleCodeKind, ruleGroupCode } from "../fhir/ingredientIndex";
 
-// 薬を成分・薬効分類・ATC 分類のいずれかで指す入力欄(docs/drug-check-master-design.md §3)。
-// コードは成分マスタの成分(`I` + 成分の ID)、YJ コードの先頭 4〜7 桁、ATC 分類の 2〜4 階層目。
+// 薬を成分・薬効分類・ATC 分類・薬剤群のいずれかで指す入力欄(docs/drug-check-master-design.md §3)。
+// コードは成分マスタの成分(`I` + 成分の ID)、YJ コードの先頭 4〜7 桁、ATC 分類の 2〜4 階層目、
+// 薬剤群(`G:` + 群のコード)。
 
-/** 成分で指すか、薬効分類(4 桁)で指すか、ATC 分類(薬理の群)で指すか。 */
-type CodeLevel = "ingredient" | "yakko" | "atc";
+/** 成分で指すか、薬効分類(4 桁)で指すか、ATC 分類(薬理の群)で指すか、薬剤群(施設が名前を付けた群)で指すか。 */
+type CodeLevel = "ingredient" | "yakko" | "atc" | "group";
 
 function codeLevelOf(code: string): CodeLevel {
   if (/^\d{4}$/.test(code)) return "yakko";
-  return code && ruleCodeKind(code) === "atc" ? "atc" : "ingredient";
+  if (!code) return "ingredient";
+  const kind = ruleCodeKind(code);
+  return kind === "atc" || kind === "group" ? kind : "ingredient";
 }
 
 /**
  * 医薬品の指定。成分なら医薬品検索から選び(名称は手で直せる)、薬効分類なら
  * 薬効分類の一覧から直接選ぶ(成分を選んだ結果は `useIngredientPicker` で作る)。薬剤チェックの規則と薬剤群の構成が使う。
+ * 薬剤群で指せるのは薬剤チェックの規則だけ(`allowGroup`。群の中に群は入れない)。
  */
 export function DrugCodeField({
   label,
@@ -24,6 +28,7 @@ export function DrugCodeField({
   name,
   onChange,
   onPick,
+  allowGroup = false,
   children,
 }: {
   label: string;
@@ -34,6 +39,8 @@ export function DrugCodeField({
   onChange: (code: string, name: string) => void;
   /** 成分を医薬品検索から選ぶ。 */
   onPick: () => void;
+  /** 指定方法に「薬剤群」を出す。 */
+  allowGroup?: boolean;
   /** 行の末尾に置くもの(行の削除ボタンなど)。 */
   children?: ReactNode;
 }) {
@@ -55,9 +62,12 @@ export function DrugCodeField({
         <option value="ingredient">成分</option>
         <option value="yakko">薬効分類</option>
         <option value="atc">ATC分類</option>
+        {allowGroup && <option value="group">薬剤群</option>}
       </select>
       {level === "atc" ? (
         <AtcInput label={label} code={code} name={name} onChange={onChange} />
+      ) : level === "group" ? (
+        <GroupInput label={label} code={code} name={name} onChange={onChange} />
       ) : level === "ingredient" ? (
         <>
           <input
@@ -148,6 +158,44 @@ function AtcInput({
         required
       />
     </>
+  );
+}
+
+/** 薬剤群の選択。名称は群マスタの名前を写す。マスタから消えた群を指す規則は、保存済みの名称のまま出す。 */
+function GroupInput({
+  label,
+  code,
+  name,
+  onChange,
+}: {
+  label: string;
+  code: string;
+  name: string;
+  onChange: (code: string, name: string) => void;
+}) {
+  const groups = useDrugGroups();
+  const options = (groups.data ?? []).map((group) => ({ code: ruleGroupCode(group.code), name: group.name }));
+  const known = options.some((option) => option.code === code);
+
+  return (
+    <select
+      className="drug-check__name"
+      value={code}
+      onChange={(e) => {
+        const picked = options.find((option) => option.code === e.target.value);
+        onChange(picked?.code ?? "", picked?.name ?? "");
+      }}
+      aria-label={`${label}の薬剤群`}
+      required
+    >
+      <option value="">薬剤群</option>
+      {code && !known && <option value={code}>{name || code}</option>}
+      {options.map((option) => (
+        <option key={option.code} value={option.code}>
+          {option.name}
+        </option>
+      ))}
+    </select>
   );
 }
 

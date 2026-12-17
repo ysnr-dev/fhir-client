@@ -8,7 +8,8 @@ module Master
 
     before_validation :normalize
 
-    validates :code, presence: true, format: { with: DrugInteraction::CODE_FORMAT, message: DrugInteraction::CODE_FORMAT_MESSAGE }
+    validates :code, presence: true
+    validate { DrugRuleCode.validate(self, :code) }
     validates :name, presence: true
     validates :severity, inclusion: { in: SEVERITIES }
     validates :dosage_form, inclusion: { in: %w[1 4 6] }, allow_blank: true
@@ -21,7 +22,7 @@ module Master
     private
 
     def normalize
-      self.code = code.to_s.strip.upcase
+      self.code = DrugRuleCode.normalize(code)
       self.dose_unit = dose_unit.to_s.strip.presence
       self.dosage_form = dosage_form.presence
       self.renal_index = renal_index.presence

@@ -241,6 +241,7 @@ function InteractionEditModal({
               name={draft.name_a}
               onChange={(code, name) => setDraft({ ...draft, code_a: code, name_a: name })}
               onPick={() => setPicking("a")}
+              allowGroup
             />
             <DrugCodeField
               label="医薬品2"
@@ -248,6 +249,7 @@ function InteractionEditModal({
               name={draft.name_b}
               onChange={(code, name) => setDraft({ ...draft, code_b: code, name_b: name })}
               onPick={() => setPicking("b")}
+              allowGroup
             />
             <label>
               区分
@@ -483,6 +485,7 @@ function DoseRuleEditModal({ rule, onClose }: { rule: DrugDoseRule | null; onClo
               name={draft.name}
               onChange={(code, name) => update({ code, name })}
               onPick={() => setPicking(true)}
+              allowGroup
             />
             <label>
               剤形
@@ -760,6 +763,7 @@ function DiseaseRuleEditModal({ rule, onClose }: { rule: DrugDiseaseRule | null;
               name={draft.name}
               onChange={(code, name) => update({ code, name })}
               onPick={() => setPicking("medicine")}
+              allowGroup
             />
             <div className="drug-check__drug">
               <span>病名</span>

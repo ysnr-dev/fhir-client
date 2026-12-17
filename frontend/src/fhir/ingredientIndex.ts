@@ -77,16 +77,46 @@ export function sameIngredient(a: DrugIdentity, b: DrugIdentity): boolean {
   return a.key === b.key || a.components.some((x) => b.components.some((y) => y.id === x.id));
 }
 
-/** 規則のコードの書き方。成分(`I` + 成分の ID)、ATC 分類(`C10AA`)、YJ コードの先頭 4〜7 桁。 */
-export type RuleCodeKind = "ingredient" | "atc" | "yj";
+/** 規則のコードの書き方。成分(`I` + 成分の ID)、ATC 分類(`C10AA`)、YJ コードの先頭 4〜7 桁、薬剤群(`G:` + 群のコード)。 */
+export type RuleCodeKind = "ingredient" | "atc" | "yj" | "group";
+
+/** 規則に薬剤群を書くときの接頭辞(`G:` + 群のコード)。 */
+const RULE_GROUP_PREFIX = "G:";
 
 export function ruleCodeKind(code: string): RuleCodeKind {
+  if (code.startsWith(RULE_GROUP_PREFIX)) return "group";
   if (/^I\d+$/.test(code)) return "ingredient";
   return /^[A-Z]/.test(code) ? "atc" : "yj";
 }
 
-/** 規則のコードに当たる成分。YJ コードで書いた規則は薬そのものを指すので空。 */
-export function ruleComponents(drug: DrugIdentity, code: string): IngredientComponent[] {
+/** 薬剤群の中身。構成・除外のコードは成分・ATC 分類・YJ コードの先頭 4〜7 桁(群の中に群は入らない)。 */
+export interface RuleDrugGroup {
+  members: readonly { code: string }[];
+  excludes: readonly { code: string }[];
+}
+
+/** 群のコード → 薬剤群。規則のコードが群を指すときに引く。 */
+export type RuleDrugGroups = ReadonlyMap<string, RuleDrugGroup>;
+
+export const NO_RULE_DRUG_GROUPS: RuleDrugGroups = new Map();
+
+/** 薬が群に入るか。構成のどれかに当たり、除外のどれにも当たらないとき。 */
+export function drugGroupMatches(drug: DrugIdentity, group: RuleDrugGroup): boolean {
+  return (
+    group.members.some((member) => ruleCodeMatches(drug, member.code, NO_RULE_DRUG_GROUPS)) &&
+    !group.excludes.some((exclude) => ruleCodeMatches(drug, exclude.code, NO_RULE_DRUG_GROUPS))
+  );
+}
+
+function ruleDrugGroup(code: string, groups: RuleDrugGroups): RuleDrugGroup | undefined {
+  return groups.get(code.slice(RULE_GROUP_PREFIX.length));
+}
+
+/**
+ * 規則のコードに当たる成分。YJ コードで書いた規則は薬そのものを指すので空。
+ * 群で書いた規則は、群の構成のうち成分・ATC 分類で当たった成分(YJ コードの構成だけで当たった薬は空)。
+ */
+export function ruleComponents(drug: DrugIdentity, code: string, groups: RuleDrugGroups): IngredientComponent[] {
   switch (ruleCodeKind(code)) {
     case "ingredient": {
       const id = Number(code.slice(RULE_INGREDIENT_PREFIX.length));
@@ -96,13 +126,33 @@ export function ruleComponents(drug: DrugIdentity, code: string): IngredientComp
       return drug.components.filter((c) => c.atc.some((atc) => atc.startsWith(code)));
     case "yj":
       return [];
+    case "group": {
+      const group = ruleDrugGroup(code, groups);
+      if (!group || !drugGroupMatches(drug, group)) return [];
+      const hit = new Set(group.members.flatMap((m) => ruleComponents(drug, m.code, NO_RULE_DRUG_GROUPS)));
+      return drug.components.filter((c) => hit.has(c));
+    }
   }
 }
 
-/** 規則のコードが薬に当たるか。 */
-export function ruleCodeMatches(drug: DrugIdentity, code: string): boolean {
+/** 規則のコードが薬に当たるか。マスタに無い群を指すコードは何にも当たらない。 */
+export function ruleCodeMatches(drug: DrugIdentity, code: string, groups: RuleDrugGroups): boolean {
   if (!code) return false;
-  return ruleCodeKind(code) === "yj" ? drug.key.startsWith(code) : ruleComponents(drug, code).length > 0;
+  switch (ruleCodeKind(code)) {
+    case "yj":
+      return drug.key.startsWith(code);
+    case "group": {
+      const group = ruleDrugGroup(code, groups);
+      return group !== undefined && drugGroupMatches(drug, group);
+    }
+    default:
+      return ruleComponents(drug, code, groups).length > 0;
+  }
+}
+
+/** 群のコードを規則のコードにする。 */
+export function ruleGroupCode(groupCode: string): string {
+  return `${RULE_GROUP_PREFIX}${groupCode}`;
 }
 
 /** 成分の ID を規則のコードにする。 */

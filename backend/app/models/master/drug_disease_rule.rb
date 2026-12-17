@@ -9,7 +9,8 @@ module Master
 
     before_validation :normalize_codes
 
-    validates :code, presence: true, format: { with: DrugInteraction::CODE_FORMAT, message: DrugInteraction::CODE_FORMAT_MESSAGE }
+    validates :code, presence: true
+    validate { DrugRuleCode.validate(self, :code) }
     validates :disease_code, presence: true, format: { with: DISEASE_CODE_FORMAT, message: "は ICD-10 の先頭 3〜5 文字で入力してください" }
     validates :disease_code, uniqueness: { scope: :code, message: "は同じ薬で登録済みです" }
     validates :name, :disease_name, presence: true
@@ -18,7 +19,7 @@ module Master
     private
 
     def normalize_codes
-      self.code = code.to_s.strip.upcase
+      self.code = DrugRuleCode.normalize(code)
       self.disease_code = disease_code.to_s.strip.upcase.delete(".")
     end
   end

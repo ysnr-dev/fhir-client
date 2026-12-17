@@ -66,10 +66,15 @@ module Master
     #   yakko_prefix   薬効分類(YJ コードの先頭 2〜7 桁)
     #   atc_prefix     ATC 分類(2〜4 階層目。成分マスタで引く)
     #   ingredient_id  成分の ID(成分マスタで引く。配合剤も当たる)
+    #   drug_group     薬剤群のコード(群の構成に当たり、除外に当たらない薬。マスタに無い群は何にも当たらない)
     def codes
-      scope = DrugCodeScope.matching(yj_prefixes: params[:yakko_prefix].to_s.split(","),
-                                     atc_prefixes: params[:atc_prefix].to_s.split(","),
-                                     ingredient_ids: params[:ingredient_id].to_s.split(","))
+      groups = Master::DrugGroup.where(code: params[:drug_group].to_s.split(",").map(&:strip))
+      scope = [
+        DrugCodeScope.matching(yj_prefixes: params[:yakko_prefix].to_s.split(","),
+                               atc_prefixes: params[:atc_prefix].to_s.split(","),
+                               ingredient_ids: params[:ingredient_id].to_s.split(",")),
+        *groups.map { |group| DrugCodeScope.drug_group(group.member_codes, group.exclude_codes) }
+      ].compact.reduce { |merged, part| merged.or(part) }
       return render json: { codes: [] } if scope.nil?
 
       render json: { codes: scope.distinct.order(:medicine_code).pluck(:medicine_code) }
