@@ -40,6 +40,8 @@ import {
   type LabResultLineValues,
 } from "../fhir/labResultHelpers";
 import { buildPrescriptionBundle, CATEGORY_OPTIONS, type PrescriptionSetting } from "../fhir/prescriptionHelpers";
+import { buildInjectionSingleDayEntries, emptyInjectionForm, emptyInjectionRp } from "../fhir/injectionHelpers";
+import { buildInjectionPerformBundle, emptyInjectionPerformForm } from "../fhir/injectionPerformHelpers";
 import {
   ADMISSION_CLASS_CODE,
   ADMISSION_STATUS,
@@ -555,6 +557,46 @@ export function prescriptionBundle(
     requester,
   );
   return stampAuthoredOn(bundle, at(start));
+}
+
+// ---- 注射 ----
+
+/** 外来の皮下注射 1 回(1 剤のオーダーと実施記録)。 */
+export async function subcutaneousInjection(
+  env: SeedEnv,
+  patientId: string,
+  requester: OrderContext,
+  problem: ProblemRef,
+  date: string,
+  medicine: Medicine,
+): Promise<void> {
+  const values = {
+    ...emptyInjectionForm(problem, "outpatient"),
+    startDate: date,
+    endDate: date,
+    rps: [
+      {
+        ...emptyInjectionRp,
+        usageType: "one-shot" as const,
+        routeCode: "SC",
+        methodCode: "32",
+        times: [{ start: "10:30", end: "" }],
+        medicines: [{ medicine, dose: "1", comment: "" }],
+      },
+    ],
+  };
+  const entries = buildInjectionSingleDayEntries(values, patientId, requester, at(date));
+  const ids = await post({ resourceType: "Bundle", type: "transaction", entry: entries });
+  const [order] = (await createdOf(ids, "ServiceRequest")) as fhir4.ServiceRequest[];
+  const mrs = (await createdOf(ids, "MedicationRequest")) as fhir4.MedicationRequest[];
+  if (!order) throw new Error("注射オーダーのヘッダが見つかりません");
+  const perform = {
+    ...emptyInjectionPerformForm(mrs),
+    startedAt: `${date}T10:40`,
+    performerId: env.practitioner.id,
+    performerName: env.practitioner.name,
+  };
+  await post(buildInjectionPerformBundle(perform, order, mrs, undefined, 0));
 }
 
 // ---- 入院 ----

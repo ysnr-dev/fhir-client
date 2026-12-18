@@ -501,11 +501,16 @@ export async function deleteMicroSusceptibilityMethod(id: number): Promise<void>
 export async function fetchMedicinesByCodes(
   codes: string[],
 ): Promise<MasterSearchResult<Medicine>> {
-  const search = new URLSearchParams();
-  for (const code of codes) search.append("medicine_code[]", code);
-  search.set("per", "100");
-
-  const res = await masterFetch(`/master/medicines?${search.toString()}`);
-  if (!res.ok) throw await buildError(res);
-  return (await res.json()) as MasterSearchResult<Medicine>;
+  const items: Medicine[] = [];
+  for (let i = 0; i < codes.length; i += MEDICINE_CODES_CHUNK) {
+    const chunk = codes.slice(i, i + MEDICINE_CODES_CHUNK);
+    const search = new URLSearchParams({ medicine_code: chunk.join(","), per: String(MEDICINE_CODES_CHUNK) });
+    const res = await masterFetch(`/master/medicines?${search.toString()}`);
+    if (!res.ok) throw await buildError(res);
+    items.push(...((await res.json()) as MasterSearchResult<Medicine>).items);
+  }
+  return { total: items.length, page: 1, per: items.length, items };
 }
+
+/** 1 回で引くコードの数(/master/medicines の 1 ページの上限)。 */
+const MEDICINE_CODES_CHUNK = 100;

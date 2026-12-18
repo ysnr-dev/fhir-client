@@ -11,6 +11,7 @@ import {
   seedAcuteCareCohort,
 } from "./acuteCareCohort";
 import { REQUIREMENTS as ckdRequirements, seedCkd } from "./ckd";
+import { REQUIREMENTS as dentalPreProcedureRequirements, seedDentalPreProcedure } from "./dentalPreProcedure";
 import { REQUIREMENTS as diabetesRequirements, seedDiabetes } from "./diabetes";
 import { REQUIREMENTS as dialysisRequirements, seedDialysis } from "./dialysis";
 import { REQUIREMENTS as diabetesCohortRequirements, seedDiabetesCohort } from "./diabetesCohort";
@@ -30,6 +31,7 @@ export const SCENARIOS = {
   diabetesCohort: seedDiabetesCohort,
   acuteCareCohort: seedAcuteCareCohort,
   dialysis: seedDialysis,
+  dentalPreProcedure: seedDentalPreProcedure,
   manualShots: seedManualShots,
 } as const;
 
@@ -77,6 +79,7 @@ export async function preflight(): Promise<string[]> {
     diabetesCohortRequirements,
     acuteCareRequirements,
     dialysisRequirements,
+    dentalPreProcedureRequirements,
   ];
   const labs = new LabMaster();
   const labCodes = [...new Set(all.flatMap((r) => r.labs))];

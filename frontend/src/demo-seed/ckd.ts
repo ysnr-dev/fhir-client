@@ -6,7 +6,6 @@
 
 import {
   at,
-  createdOf,
   createPatient,
   createProblem,
   daysAgo,
@@ -21,22 +20,14 @@ import {
   post,
   prescriptionBundle,
   requesterOf,
+  subcutaneousInjection,
   vitalEntries,
   vitalItem,
   type RpSpec,
   type SeedEnv,
 } from "./base";
 import { addDays } from "../lib/dates";
-import type { OrderContext } from "../orderContext";
-import type { ProblemRef } from "../fhir/conditionHelpers";
 import { isChoiceItem } from "../fhir/chartDefinitionHelpers";
-import {
-  buildInjectionSingleDayEntries,
-  emptyInjectionForm,
-  emptyInjectionRp,
-} from "../fhir/injectionHelpers";
-import { buildInjectionPerformBundle, emptyInjectionPerformForm } from "../fhir/injectionPerformHelpers";
-import type { Medicine } from "../api/masterClient";
 
 export const LAB = {
   cre: "160019210",
@@ -120,44 +111,6 @@ function prescriptionFor(day: number, days: number): RpSpec[] {
   return rps;
 }
 
-/** ダルベポエチンの皮下注射 1 回(オーダーと実施記録)。 */
-async function esaInjection(
-  env: SeedEnv,
-  patientId: string,
-  requester: OrderContext,
-  problem: ProblemRef,
-  date: string,
-  medicine: Medicine,
-) {
-  const values = {
-    ...emptyInjectionForm(problem, "outpatient"),
-    startDate: date,
-    endDate: date,
-    rps: [
-      {
-        ...emptyInjectionRp,
-        usageType: "one-shot" as const,
-        routeCode: "SC",
-        methodCode: "32",
-        times: [{ start: "10:30", end: "" }],
-        medicines: [{ medicine, dose: "1", comment: "" }],
-      },
-    ],
-  };
-  const entries = buildInjectionSingleDayEntries(values, patientId, requester, at(date));
-  const ids = await post({ resourceType: "Bundle", type: "transaction", entry: entries });
-  const [order] = (await createdOf(ids, "ServiceRequest")) as fhir4.ServiceRequest[];
-  const mrs = (await createdOf(ids, "MedicationRequest")) as fhir4.MedicationRequest[];
-  if (!order) throw new Error("注射オーダーのヘッダが見つかりません");
-  const perform = {
-    ...emptyInjectionPerformForm(mrs),
-    startedAt: `${date}T10:40`,
-    performerId: env.practitioner.id,
-    performerName: env.practitioner.name,
-  };
-  await post(buildInjectionPerformBundle(perform, order, mrs, undefined, 0));
-}
-
 export async function seedCkd(env: SeedEnv): Promise<void> {
   const patient = await createPatient(env, {
     familyKanji: "山本",
@@ -210,7 +163,7 @@ export async function seedCkd(env: SeedEnv): Promise<void> {
     });
     if (day >= ESA_FROM) {
       const esa = drugs.medicine(day >= ESA_INCREASED_FROM ? MED.esa60 : MED.esa30);
-      await esaInjection(env, patientId, requester, anemia, date, esa);
+      await subcutaneousInjection(env, patientId, requester, anemia, date, esa);
     }
   }
 
