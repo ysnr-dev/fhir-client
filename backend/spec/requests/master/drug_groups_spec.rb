@@ -191,10 +191,13 @@ RSpec.describe "Master drug groups", type: :request do
     it "見本を入れ、同じコードの群は上書きしない" do
       create_group(name: "施設で直した名前")
 
-      result = DrugGroupPresets.load!(Rails.root.join("db/seed_data/drug_groups.json"))
+      path = Rails.root.join("db/seed_data/drug_groups.json")
+      codes = JSON.parse(File.read(path)).map { |attrs| attrs["code"] }
+      result = DrugGroupPresets.load!(path)
 
-      expect(result.to_h).to eq(created: 3, kept: 1)
-      expect(Master::DrugGroup.pluck(:code)).to contain_exactly("antithrombotic", "antiresorptive", "nsaids", "cephem")
+      expect(result.to_h).to eq(created: codes.size - 1, kept: 1)
+      expect(Master::DrugGroup.pluck(:code)).to match_array(codes)
+      expect(codes).to include("antithrombotic", "antiresorptive", "nsaids", "cephem", "strong-cyp3a-inhibitor")
       expect(Master::DrugGroup.find_by!(code: "antiresorptive").name).to eq("施設で直した名前")
     end
   end
