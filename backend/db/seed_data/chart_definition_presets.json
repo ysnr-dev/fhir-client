@@ -693,7 +693,7 @@
     "overlay": false
   },
   {
-    "name": "処置前チェック",
+    "name": "歯科処置前チェック",
     "axis": {
       "unit": "month",
       "columns": 36

@@ -79,7 +79,7 @@ backend は `app/models/chart_definition.rb` と `app/controllers/master/chart_d
 
 `db/seed_data/chart_definition_presets.json` に疾患別の定義を持ち、`db:seed` で院内共通として入れる
 (`ChartDefinitionPresets`)。糖尿病・慢性腎臓病・心不全・関節リウマチ・甲状腺・ワルファリン・
-がん化学療法の 7 件と、歯科の歯周病×糖尿病・口腔機能の 2 件、褥瘡(DESIGN-R)、処置前チェック
+がん化学療法の 7 件と、歯科の歯周病×糖尿病・口腔機能の 2 件、褥瘡(DESIGN-R)、歯科処置前チェック
 (薬剤の行が薬剤群。`docs/drug-group-design.md` §9.2)。
 
 - JSON は項目を**コードだけ**で持つ(検査は結果項目コード、バイタルは LOINC、薬剤は YJ 先頭 7 桁か薬剤群のコード)。
@@ -99,7 +99,7 @@ backend は `app/models/chart_definition.rb` と `app/controllers/master/chart_d
 - 本番は起動時に `db:prepare` を流すだけで、既存の DB では seed が走らないので、同じ処理を
   migration(`20260924120000_seed_chart_definition_presets`)からも呼んで入れる。プリセットを
   足したときは、新しい migration から `ChartDefinitionPresets.load!` を呼び直す(既存は上書きしない。
-  歯科の 2 件は `20260926110000_seed_dental_chart_definition_presets`、処置前チェックは
+  歯科の 2 件は `20260926110000_seed_dental_chart_definition_presets`、歯科処置前チェックは
   `20261218110000_seed_pre_procedure_chart_definition_preset`)。
 
 ## 1.6 患者ごとに最初に開くチャート(ピン留め)

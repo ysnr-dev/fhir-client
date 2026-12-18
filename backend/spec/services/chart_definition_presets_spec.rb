@@ -43,13 +43,13 @@ RSpec.describe ChartDefinitionPresets do
     Master::DrugGroup.create!(code: "antiresorptive", name: "骨吸収抑制薬", members: [{ "code" => "M05BA", "name" => "ビスホスホネート製剤" }])
 
     result = load([{
-      "name" => "処置前チェック", "items" => [{ "lab" => "160010010" }],
+      "name" => "歯科処置前チェック", "items" => [{ "lab" => "160010010" }],
       "drugs" => [{ "group" => "antiresorptive" }, { "group" => "antithrombotic" }]
     }])
 
     expect(result.created).to eq(1)
-    expect(result.skipped_items).to eq(["処置前チェック: 薬剤群 antithrombotic"])
-    record = ChartDefinition.find_by!(name: "処置前チェック")
+    expect(result.skipped_items).to eq(["歯科処置前チェック: 薬剤群 antithrombotic"])
+    record = ChartDefinition.find_by!(name: "歯科処置前チェック")
     expect(record).to be_valid
     expect(record.definition["drugs"]).to eq([
       { "key" => "group:antiresorptive", "name" => "骨吸収抑制薬", "group" => "antiresorptive" }

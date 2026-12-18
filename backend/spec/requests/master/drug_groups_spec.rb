@@ -133,7 +133,7 @@ RSpec.describe "Master drug groups", type: :request do
         { "key" => "group:antiresorptive", "name" => "骨吸収抑制薬", "group" => "antiresorptive" }
       ]
       chart = ChartDefinition.create!(
-        scope: "facility", name: "処置前チェック",
+        scope: "facility", name: "歯科処置前チェック",
         definition: ChartDefinition::DEFAULT_DEFINITION.merge("drugs" => drugs)
       )
       ChartDefinition.create!(
@@ -145,7 +145,7 @@ RSpec.describe "Master drug groups", type: :request do
 
       delete "/master/drug_groups/#{group.id}"
       expect(response).to have_http_status(:unprocessable_content)
-      expect(body["errors"]).to eq(["チャート「処置前チェック」が使っているため削除できません"])
+      expect(body["errors"]).to eq(["チャート「歯科処置前チェック」が使っているため削除できません"])
 
       chart.destroy!
       delete "/master/drug_groups/#{group.id}"
