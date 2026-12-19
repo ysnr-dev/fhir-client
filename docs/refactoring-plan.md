@@ -6,10 +6,87 @@ fhir-client の非効率なコードを洗い出し、リファクタリング�
 1. クライアントが手元でしている絞り込み・並べ替え・結合のうち、FHIR サーバーに任せた方がよいもの
 2. コメントに残った修正経緯と、過剰な説明
 
-- 調査日: 2026-09-15（第 1 回）、2026-09-27（第 2 回）、2026-10-04（第 3 回）、2026-10-20（第 4 回）、2026-10-24（第 5 回）、2026-11-01（第 6 回）、2026-11-08（第 7 回）、2026-11-24（第 8 回）、2026-11-28（第 9 回。下の節）
+- 調査日: 2026-09-15（第 1 回）、2026-09-27（第 2 回）、2026-10-04（第 3 回）、2026-10-20（第 4 回）、2026-10-24（第 5 回）、2026-11-01（第 6 回）、2026-11-08（第 7 回）、2026-11-24（第 8 回）、2026-11-28（第 9 回）、2026-12-19（第 10 回。下の節）
 - 調査範囲: `frontend/src`、`backend/app`、上流 fhir-server の
   `app/lib/fhir/search_definitions/*.rb` と `app/lib/fhir/search_references.rb`
 - 行番号は調査時点のもの。着手時は関数名で探し直すこと。
+
+## 第 10 回（2026-12-19）
+
+第 9 回以降の約 85k 行(152 コミット。医事会計送信・歯式・植込み機器の台帳・安全性情報報告・薬剤群マスタほか)を含めて
+全体を洗い、第 9 回の「次の候補 1」(放射線のオーダーフォーム)を同日実施した。差し引き約 1,350 行減。
+FHIR の組み立て関数(`fhir/radOrderHelpers.ts` の組み立て・読み戻し)は触っていない。上流 fhir-server は
+スキャンだけ(当たりは FHIRPath の `fn_*` を `send` で呼ぶ誤検出のみ)で触っていない。
+
+### 正しさ
+
+なし。ただし次の 2 件を見つけた(未修正。直すかはユーザーの判断):
+
+- **保存済みの単独オーダーを編集で開くと、至急区分が「通常」で出る。** `parse*OrderForm` は至急区分をフォームの値
+  (`values.priority`)にだけ戻し、明細の `priority` は "routine" のまま。単独枠の至急区分の欄は明細の値を出すので、
+  至急で登録した CT などが「通常」に見え、そこを変えても更新には効かない(更新はヘッダの `values.priority` を書く)。
+  予約必須の項目では「予約」の操作まで出る。放射線・生理検査・内視鏡で同じ(フォームが共通なので 1 か所で直せる)。
+- **生理検査・内視鏡のオーダーフォームは、止める警告・確認を要する警告で登録を止めない。** 警告のセッションは作るが
+  `blocked` / `pending` を見ていない(施設の規則や重大度の上書きで「確認」にしても、表示と台帳だけ)。放射線は止める。
+  今回は `ExamOrderFormConfig.confirmsAdvisories`(生理検査・内視鏡 false、放射線 true)で今の動きを保った。
+  同じ形は食事・医学管理・放射線治療・自己血採血のフォームにもある(仕様か漏れかの判断が要る)。
+- 第 9 回の `noValidate` の違い、第 8 回の生理検査のロット番号、第 7 回の `Ssmix2::MessagesController#purge` は未修正のまま。
+
+### 上流に寄せた
+
+なし。
+
+### コメント整理
+
+スキャンの当たり(「修正した本人」「不具合で取り出した植込み機器」「要確認」= 投与量換算の導出根拠ほか)は
+業務の意味で使う語だったので、書き換えは無し。上流の英語の `no longer` も現状の説明だった。
+
+### 未使用の削除
+
+- backend: `Master::MedicineAttribute.adopted_on?`(採用中の判定は `medicines_controller` の SQL と
+  `MedicineSubstitution` がそれぞれ持ち、どこからも呼ばれていなかった)。
+- frontend: `useUpsertImplantProducts`(製品台帳の一括登録は `implant.ts` / `surgery.ts` の hook がクライアントを直接呼ぶ)。
+
+### 機械的な重複統合
+
+**放射線のオーダーフォームを `ExamOrderForm` に乗せた(`RadOrderForm.tsx` 1,640 行 → 113 行、正規化後の差 430 行)**
+
+- `ExamOrderForm` を明細・マスタ項目・項目コードで引いた結果・実施入力の値の型で generic にし、部門の違いを
+  `ExamOrderFormConfig` に足した: 日時の欄の呼び名(`actNoun`: 実施／撮影)、空のフォームと分割
+  (`emptyForm` / `splitValues`)、明細に写す部門の値(`lineFields`)、GP の種別と部位(`entryTypeName` / `siteLabel`)、
+  実施入力の要約、部門の警告(`useAdvisories`)、警告で止めるか(`confirmsAdvisories`)、GP の印(`GroupFlags`)。
+- 放射線のファイルは設定と、部門の警告の hook(造影・MRI・重複撮影・妊娠)、読影・造影同意書の `RadGroupFlags` だけ。
+  `RadOrderForm` の名前と props は変えていないので `RadOrderPanels.tsx` と `orderSetRegistry.tsx` は無変更。
+- 生理検査・内視鏡の設定の共通部分(検査種別を写す・警告は足さない)は `components/examTypeOrderFormConfig.ts` に。
+- `examOrderHelpers.ts` の `topLevelItems` / `membersOf` / `orderEntries` / `ExamOrderEntry` は型だけ generic にした(出力は同じ)。
+- 検証(画面): カルテ右ペインの放射線で、未選択の登録(「撮影項目を 1 つ以上選択してください。」)、伝票からの選択とセットの
+  展開(構成項目に「左側 手部」)、CT・MRI の伝票、造影 CT の「造影同意書取得済」、造影剤注意・造影剤アレルギー・
+  同じ部位の撮影・MRI 条件付き・感染症の警告の並び、至急で「当日撮影」、登録で警告の確認モーダル → 理由を選んで登録 →
+  上流の ServiceRequest(ヘッダ 2・セット親 1・明細 3)に JJ1017-32/16m/16s・部位と左右・造影同意書の拡張・至急区分、
+  編集で読影・同意書のチェックが読み戻ること、「撮影項目検索」の該当なし。生理検査・内視鏡は文言(検査項目／オーダー項目・
+  実施日・実施時刻)と表示が前と同じこと。コンソールのエラー無し。検証のオーダーは削除済み。
+- 検証(全体): `tsc -b`・lint(エラー 0、警告 214 件。着手前の 216 件から `RadOrderForm` の写しのぶん 2 件減)・
+  import 循環 0・`dead-exports.cjs` の参照ゼロは `demo-seed` の `preflight` だけ・backend rspec
+  (`spec/models` と `medicine_attributes_spec`)175 件通過。
+
+### 次の候補(今回やらない)
+
+1. **処置のオーダーフォームを `ExamOrderForm` に乗せる**(`TreatmentOrderForm.tsx` 998 行、`ExamOrderForm` との重複 496 行)。
+   検査種別・依頼病名・検査目的・至急区分を持たないので、設定で欄を出し分ける形になる。第 6 回の候補 2(処置のパネル)と一緒に。
+2. **`radOrderHelpers.ts` と `examOrderHelpers.ts` の写し**(重複 290 行。`splitRadOrderValues` など GP・分割は同じ)。
+   FHIR の組み立てに触れるので、第 8 回と同じく前後の JSON の突き合わせで進める。
+3. **ワークリスト 12 画面の共通部品**(第 7 回の候補 3 のまま)。
+4. **JANIS コード表の取込 3 本**(第 7 回の候補 4 のまま)。
+5. `masterClient` の `if (!res.ok) throw await buildError(res);`。
+6. `dead-exports.cjs` の「export だけ不要」約 1,550 件。
+7. backend の `set_search_columns`。
+
+### 残すと判断したもの
+
+- `extract/*ExtractPanel` の期間・診療科の欄(新しく足した予防接種の抽出も同じ形)。第 7 回の判断のまま。
+- 届出・症例登録の一覧(`NcdRegistrationPage` / `CancerRegistryPage` / `SafetyReportPage` / `InfectiousDiseaseReportPage`、
+  47〜50 行)と `AdvisoryRulePage` / `PopulateVariablePage`(64 行)。表の列と行の操作が画面ごとに違う。
+- 第 9 回の「残すと判断したもの」は変わらず(`App.css` の色の直書き 142 行、種別ごとの分岐、`oralExamHelpers.ts` の PUT ほか)。
 
 ## 第 9 回（2026-11-28）
 

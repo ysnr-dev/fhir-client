@@ -168,23 +168,25 @@ export function emptyExamOrderForm(
 // 詳細で共用)。
 
 /** オーダーの 1 単位。セットなら members にその構成項目が入る。 */
-export interface ExamOrderEntry {
-  item: ExamOrderItemLine;
-  members: ExamOrderItemLine[];
+export interface ExamOrderEntry<L = ExamOrderItemLine> {
+  item: L;
+  members: L[];
 }
 
 /** 単独で選んだ項目(セットを含む)。構成項目は除く。 */
-export function topLevelItems(items: ExamOrderItemLine[]): ExamOrderItemLine[] {
+export function topLevelItems<L extends { parentCode: string }>(items: L[]): L[] {
   return items.filter((item) => !item.parentCode);
 }
 
 /** 指定したセットの構成項目。 */
-export function membersOf(items: ExamOrderItemLine[], setCode: string): ExamOrderItemLine[] {
+export function membersOf<L extends { parentCode: string }>(items: L[], setCode: string): L[] {
   return items.filter((item) => item.parentCode === setCode);
 }
 
 /** オーダーを GP(単独項目・セット)の並びにする。選んだ順のまま。 */
-export function orderEntries(items: ExamOrderItemLine[]): ExamOrderEntry[] {
+export function orderEntries<L extends { code: string; parentCode: string }>(
+  items: L[],
+): ExamOrderEntry<L>[] {
   return topLevelItems(items).map((item) => ({ item, members: membersOf(items, item.code) }));
 }
 

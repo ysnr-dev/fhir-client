@@ -142,14 +142,6 @@ module Master
       end
     end
 
-    # その日(YYYY-MM-DD)に院内採用薬か。採用中止日からは採用薬でない。
-    def self.adopted_on?(settings, day)
-      return false unless settings.is_a?(Hash) && settings["adopted"] == true
-
-      discontinued_on = settings["discontinued_on"]
-      discontinued_on.blank? || day < discontinued_on
-    end
-
     # 画面が列を組み立てるための項目の定義。
     def self.definitions
       ATTRIBUTES.map do |key, attribute|

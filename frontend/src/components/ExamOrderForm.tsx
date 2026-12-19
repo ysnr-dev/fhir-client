@@ -10,8 +10,9 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
 import type { ExamItem } from "../api/masterClient/examItem";
-import { examTypeNameOf, type examMasterHooks } from "../api/masterQueries/examMaster";
+import type { itemLayoutHooks } from "../api/masterQueries/itemLayout";
 import { refreshProblemDisplay } from "../fhir/conditionHelpers";
 import { SETTING_OPTIONS, type PrescriptionSetting } from "../fhir/prescriptionHelpers";
 import {
@@ -21,22 +22,15 @@ import {
 import {
   EXAM_PRIORITY_OPTIONS,
   RETRO_PRIORITY,
-  emptyExamOrderForm,
-  entryExamTypeName,
   orderEntries,
-  splitExamOrderValues,
   topLevelItems,
   type ExamOrderEntry,
   type ExamOrderFormValues,
   type ExamOrderItemLine,
   type ExamOrderPriority,
-  type ExamOrderSplit,
 } from "../fhir/examOrderHelpers";
-import {
-  examPerformSummary,
-  type ExamImmediatePerforms,
-  type ExamPerformFormValues,
-} from "../fhir/examResultHelpers";
+import type { ExamPerformFormValues } from "../fhir/examResultHelpers";
+import type { Advisory } from "../fhir/advisoryHelpers";
 import { slotDate, slotTime, today } from "../fhir/scheduleHelpers";
 import type { SlotSelection } from "../fhir/appointmentHelpers";
 import { AppointmentSlotPicker } from "./AppointmentSlotPicker";
@@ -49,19 +43,20 @@ import type { ValidationFailure } from "../lib/validation";
 import { shownValidationError, useFieldAlert, type FieldAlert } from "./FieldAlert";
 import { TemplateEntryModal } from "./TemplateEntryModal";
 import { ErrorBanner } from "./ErrorBanner";
+import { AdvisoryConfirmModal } from "./AdvisoryConfirmModal";
 import { AdvisoryNotice } from "./AdvisoryNotice";
 import { useAdvisoryRuleAdvisories } from "../hooks/useAdvisoryRuleAdvisories";
 import { useAdvisorySession, type AdvisoryContext } from "../hooks/useAdvisorySession";
 import { useInfectionAdvisory } from "../hooks/usePatientStateAdvisories";
 import { ProblemSelect } from "./ProblemSelect";
-import type { ExamPerformInputProps } from "./ExamPerformInputModal";
 import { TemplateTextField } from "./TemplateTextField";
 import { TrashIcon } from "./icons/TrashIcon";
 import { bookingLabel } from "../fhir/appointmentHelpers";
 
-// 生理検査・内視鏡オーダーの入力フォーム。検査伝票(オーダーレイアウト)のタブと
+// 生理検査・内視鏡・放射線オーダーの入力フォーム。検査伝票(オーダーレイアウト)のタブと
 // 個別検索から項目を選び、選んだ内容を GP ごとに確認・記入してから登録する。
-// 部門ごとの違い(マスタの hook・項目の呼び名・実施入力のモーダル)は config で受ける。
+// 部門ごとの違い(マスタの hook・明細に写す値・項目の呼び名・警告・実施入力のモーダル)は
+// config で受ける。
 //
 // 1 GP = 単独で選んだ項目 1 つ、またはセット 1 つ。セットは親を GP とし、
 // 構成する検査は GP の中身として並べる。FHIR には検体検査のパネルと同じく
@@ -71,36 +66,116 @@ import { bookingLabel } from "../fhir/appointmentHelpers";
 // SOAP と同じテンプレート(Questionnaire)から記入でき、項目マスタに既定の
 // テンプレートが設定してあればそれを最初から選んだ状態で開く。
 //
-// 選んだ項目は、オーダー時点のマスタの内容(名称・略称・検査種別)を写して持つ。
-// マスタを直しても過去のオーダーの中身が変わらないようにするため。
-// 放射線検査と違い JJ1017 コードと部位・左右は持たない(どちらも JJ1017 に
-// 収載されておらず、部位は項目名で表す)。
+// 選んだ項目は、オーダー時点のマスタの内容(名称・略称と、部門の値)を写して持つ。
+// マスタを直しても過去のオーダーの中身が変わらないようにするため。部門の値は、生理検査・
+// 内視鏡が検査種別、放射線が JJ1017 コード・種別・部位・左右(生理検査・内視鏡は
+// JJ1017 に収載されておらず、部位は項目名で表す)。
 //
 // 「即実施」を選ぶと、診察室でその場で検査する運用のために、登録と同時に実施記録を作って
 // Task を実施済にする。実施入力は部門の一覧と同じモーダルで、登録されるオーダー
 // 単位に入れる(単独オーダーの項目を混ぜて選ぶとオーダーが分かれるため)。
 
-/** 部門ごとの違い。部門のファイル(PhysioOrderForm など)が定数で渡す。 */
-export interface ExamOrderFormConfig {
+/** 部門をまたいで共通の明細。部門の明細はこれに部門の値(検査種別・JJ1017 ほか)を足したもの。 */
+export type ExamOrderLine = Omit<ExamOrderItemLine, "examTypeCode" | "examTypeName">;
+
+/** 明細の書き換え。共通の欄はリテラルで書けるよう ExamOrderLine の欄として受ける。 */
+type LinePatch<L> = Partial<ExamOrderLine> | Partial<L>;
+
+/** フォームの値。明細の型だけが部門で違う。 */
+type OrderValues<L> = Omit<ExamOrderFormValues, "items"> & { items: L[] };
+
+/** 登録する 1 オーダーぶんの入力(部門の split*OrderValues が返す 1 件)。 */
+interface OrderSplit<L> {
+  key: string;
+  values: OrderValues<L>;
+}
+
+/** フォームが読むマスタの項目の列。 */
+export type ExamOrderMasterItem = Pick<
+  ExamItem,
+  | "id"
+  | "item_code"
+  | "name"
+  | "short_name"
+  | "kind"
+  | "groupable"
+  | "purpose_template_canonical"
+  | "remarks_template_canonical"
+  | "requires_perform_input"
+  | "requires_appointment"
+  | "duration_minutes"
+  | "appointment_schedule_id"
+>;
+
+/** 即実施の実施入力のモーダル。部門の一覧の「実施」と同じ入力欄。 */
+export interface ExamOrderPerformInputProps<L, P> {
+  items: L[];
+  initialValues?: P | null;
+  submitLabel: string;
+  onSubmit: (values: P) => void;
+  onClose: () => void;
+}
+
+/**
+ * 部門ごとの違い。部門のファイル(PhysioOrderForm など)が定数で渡す。
+ * L は明細、I はマスタの項目、R は項目コードで引いた結果(部門の名称の表を添えて返る)、P は実施入力の値。
+ */
+export interface ExamOrderFormConfig<
+  L extends ExamOrderLine,
+  I extends ExamOrderMasterItem,
+  R extends { items: I[] },
+  P,
+> {
   /** 警告(施設の規則・警告の来歴)の文脈。 */
   advisoryContext: AdvisoryContext;
-  /** 画面と検証の文言に出す項目の呼び名(「項目」「オーダー項目」)。 */
+  /** 画面と検証の文言に出す項目の呼び名(「検査項目」「オーダー項目」「撮影項目」)。 */
   itemNoun: string;
-  masterHooks: Pick<
-    ReturnType<typeof examMasterHooks>,
-    "useItemSearch" | "useItemsByCodes" | "useSetMembers" | "itemLayoutHooks"
-  >;
+  /** 日時の欄の呼び名(「実施」なら実施日・実施時刻・当日実施)。 */
+  actNoun: string;
+  masterHooks: {
+    useItemSearch: (
+      filters: { name: string; active: boolean },
+      page: number,
+      enabled: boolean,
+    ) => UseQueryResult<{ items: I[]; per: number; total: number }>;
+    useItemsByCodes: (codes: string[]) => UseQueryResult<R>;
+    useSetMembers: (setCodes: string[]) => UseQueryResult<Map<string, string[]>>;
+    itemLayoutHooks: Pick<ReturnType<typeof itemLayoutHooks<"item_code">>, "useLayouts" | "useLayout">;
+  };
+  emptyForm: () => OrderValues<L>;
+  splitValues: (values: OrderValues<L>) => OrderSplit<L>[];
+  /** マスタの項目から、明細に写す部門の値。 */
+  lineFields: (item: I, catalog: R | undefined) => Omit<L, keyof ExamOrderLine>;
+  /** GP の見出しに添える種別(検査種別・モダリティ)。 */
+  entryTypeName: (entry: ExamOrderEntry<L>) => string;
+  /** GP と構成項目に添える部位。持たない部門は渡さない。 */
+  siteLabel?: (line: L) => string;
+  performSummary: (values: P) => string;
+  /**
+   * 部門の警告(感染症と施設の規則の前に並べる)。患者 id が空(セットの内容としての入力)なら
+   * 引かない。呼ぶたびに同じ配列を返すこと(警告のセッションの再計算を避ける)。
+   */
+  useAdvisories: (patientId: string, values: OrderValues<L>) => Advisory[];
+  /** 止める警告で登録を断り、確認を要する警告で理由を選ばせるか(false は表示と台帳だけ)。 */
+  confirmsAdvisories: boolean;
   /**
    * 積んだフォームを外から一括 submit するとき(hideSubmit)、ブラウザの入力検証(日付の上限など)を
    * 外してフォームの検証だけにするか。
    */
   skipsNativeValidationWhenStacked: boolean;
-  /** 即実施の実施入力。部門の一覧の「実施」と同じ入力欄。 */
-  PerformInputModal: ComponentType<ExamPerformInputProps>;
+  PerformInputModal: ComponentType<ExamOrderPerformInputProps<L, P>>;
+  /** GP の構成項目と入力欄の間に置く、部門の印(放射線の読影・造影同意書)。 */
+  GroupFlags?: ComponentType<GroupFlagsProps<L>>;
 }
 
-type ExamItemLayout = ReturnType<
-  ExamOrderFormConfig["masterHooks"]["itemLayoutHooks"]["useLayout"]
+export interface GroupFlagsProps<L> {
+  entry: ExamOrderEntry<L>;
+  setMode: boolean;
+  onChange: (code: string, patch: Partial<L>) => void;
+}
+
+type ItemLayout = ReturnType<
+  ExamOrderFormConfig<ExamOrderLine, ExamOrderMasterItem, { items: ExamOrderMasterItem[] }, unknown>["masterHooks"]["itemLayoutHooks"]["useLayout"]
 >["data"];
 
 /**
@@ -121,7 +196,7 @@ type ExamFieldAlert = FieldAlert<ExamField>;
  * 至急区分はオーダー枠ごとの入力なので、まとめ枠と単独枠をそれぞれ見る。
  * 日付未定は通常のオーダーだけ(至急は当日、事後は実施済みの日が決まっている)。
  */
-function scheduledForSubmit(values: ExamOrderFormValues, refreshedItems: ExamOrderItemLine[]) {
+function scheduledForSubmit<L extends ExamOrderLine>(values: OrderValues<L>, refreshedItems: L[]) {
   const startDate = values.priority === "urgent" ? today() : values.startDate;
   const undated = values.priority === "routine" && values.undated;
   const items = refreshedItems.map((line) =>
@@ -138,7 +213,7 @@ function scheduledForSubmit(values: ExamOrderFormValues, refreshedItems: ExamOrd
  * 登録前の入力検証。最初に落ちた項目と文言を返す(無ければ null)。
  * 登録時に弾くのと、弾いた項目が直されたかを表示側で見るのとで同じ規則を使う。
  */
-function findValidationFailure({
+function findValidationFailure<L extends ExamOrderLine, P>({
   values,
   refreshedItems,
   splits,
@@ -150,18 +225,20 @@ function findValidationFailure({
   performsNow,
   needsPerformInput,
   itemNoun,
+  actNoun,
 }: {
-  values: ExamOrderFormValues;
-  refreshedItems: ExamOrderItemLine[];
-  splits: ExamOrderSplit[];
+  values: OrderValues<L>;
+  refreshedItems: L[];
+  splits: OrderSplit<L>[];
   bookings: Record<string, SlotSelection>;
-  performs: Record<string, ExamPerformFormValues>;
+  performs: Record<string, P>;
   editing: boolean;
   setMode: boolean;
   booksSlot: (priority: ExamOrderPriority, code: string) => boolean;
-  performsNow: (split: ExamOrderSplit) => boolean;
-  needsPerformInput: (items: ExamOrderItemLine[]) => boolean;
+  performsNow: (split: OrderSplit<L>) => boolean;
+  needsPerformInput: (items: L[]) => boolean;
   itemNoun: string;
+  actNoun: string;
 }): ValidationFailure<ExamField> | null {
   if (values.items.length === 0) {
     return { field: "items", message: `${itemNoun}を 1 つ以上選択してください。` };
@@ -185,7 +262,7 @@ function findValidationFailure({
     !undated &&
     !startDate
   ) {
-    return { field: "date:", message: "実施日を入力してください。" };
+    return { field: "date:", message: `${actNoun}日を入力してください。` };
   }
   if (!editing && !setMode) {
     const soloGroups = items.filter((line) => !line.parentCode && !line.groupable);
@@ -199,7 +276,7 @@ function findValidationFailure({
     if (withoutDate) {
       return {
         field: `date:${withoutDate.code}`,
-        message: `「${withoutDate.name}」の実施日を入力してください。`,
+        message: `「${withoutDate.name}」の${actNoun}日を入力してください。`,
       };
     }
     // 予約必須の枠は予約が実施日時そのもの。選ばずには登録させない(至急・事後を除く)。
@@ -221,7 +298,7 @@ function findValidationFailure({
   if (future) {
     return {
       field: `date:${future.key}`,
-      message: "事後のオーダーの実施日には当日以前の日付を入力してください。",
+      message: `事後のオーダーの${actNoun}日には当日以前の日付を入力してください。`,
     };
   }
 
@@ -241,16 +318,16 @@ function findValidationFailure({
   return null;
 }
 
-export interface ExamOrderFormProps {
+export interface ExamOrderFormProps<L = ExamOrderItemLine, P = ExamPerformFormValues> {
   patientId: string;
-  initialValues?: ExamOrderFormValues;
+  initialValues?: OrderValues<L>;
   /**
    * performs は即実施の実施入力(オーダーごと)。即実施でない場合は null。
    * 編集では即実施を出さないので常に null。
    */
   onSubmit: (
-    values: ExamOrderFormValues,
-    performs: ExamImmediatePerforms | null,
+    values: OrderValues<L>,
+    performs: Map<string, P | null> | null,
     /**
      * 予約必須オーダーの予約(キーは項目コード)。至急のオーダーでは取らない。
      * 編集では、予約日時を選び直したときだけ付け替え先の枠が入る。
@@ -290,7 +367,12 @@ type ActiveTab = { kind: "layout"; id: number } | { kind: "search" };
 /** テンプレート記入モーダルの対象。どの GP のどちらの欄かを持つ。 */
 type TemplateTarget = { code: string; field: "purpose" | "remarks" };
 
-export function ExamOrderForm({
+export function ExamOrderForm<
+  L extends ExamOrderLine,
+  I extends ExamOrderMasterItem,
+  R extends { items: I[] },
+  P,
+>({
   config,
   patientId,
   initialValues,
@@ -303,9 +385,17 @@ export function ExamOrderForm({
   bulkStartDate,
   setMode = false,
   hideSubmit = false,
-}: ExamOrderFormProps & { config: ExamOrderFormConfig }) {
-  const { itemNoun, masterHooks, PerformInputModal, skipsNativeValidationWhenStacked } = config;
-  const [values, setValues] = useState<ExamOrderFormValues>(initialValues ?? emptyExamOrderForm);
+}: ExamOrderFormProps<L, P> & { config: ExamOrderFormConfig<L, I, R, P> }) {
+  const {
+    itemNoun,
+    actNoun,
+    masterHooks,
+    PerformInputModal,
+    GroupFlags,
+    confirmsAdvisories,
+    skipsNativeValidationWhenStacked,
+  } = config;
+  const [values, setValues] = useState<OrderValues<L>>(initialValues ?? config.emptyForm);
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<ExamField>();
   const [active, setActive] = useState<ActiveTab | null>(null);
@@ -313,9 +403,9 @@ export function ExamOrderForm({
   const [templateTarget, setTemplateTarget] = useState<TemplateTarget | null>(null);
   // 依頼病名の選択モーダルを開いている GP(項目コード)。
   const [conditionTarget, setConditionTarget] = useState<string | null>(null);
-  // 即実施。オーダー単位に選べる(添字はどちらも splitExamOrderValues のキー)。
+  // 即実施。オーダー単位に選べる(添字はどちらも config.splitValues のキー)。
   const [performNow, setPerformNow] = useState<Record<string, boolean>>({});
-  const [performs, setPerforms] = useState<Record<string, ExamPerformFormValues>>({});
+  const [performs, setPerforms] = useState<Record<string, P>>({});
   // 実施入力を開いているオーダー。まとめオーダーのキーは空文字なので null と区別する。
   const [performTarget, setPerformTarget] = useState<string | null>(null);
   // 予約必須項目の予約(項目コード → 選んだ枠)。モーダルで選ぶだけで、
@@ -371,23 +461,23 @@ export function ExamOrderForm({
   );
   const catalog = masterHooks.useItemsByCodes([...catalogCodes, ...memberCodes]);
   const catalogByCode = useMemo(() => {
-    const map = new Map<string, ExamItem>();
+    const map = new Map<string, I>();
     for (const item of catalog.data?.items ?? []) map.set(item.item_code, item);
     return map;
   }, [catalog.data]);
 
-  // マスタのオーダー項目を、オーダーに写す 1 行に変換する。検査種別の名称は
-  // 一覧APIが添えて返すもの(exam_types)を使うので、追加の取得はいらない。
+  // マスタのオーダー項目を、オーダーに写す 1 行に変換する。部門の値の名称(検査種別・
+  // JJ1017 の要素)は一覧APIが添えて返すものを使うので、追加の取得はいらない。
   const catalogResult = catalog.data;
+  const { lineFields } = config;
   const buildLine = useCallback(
-    (item: ExamItem, parentCode: string): ExamOrderItemLine => ({
+    (item: I, parentCode: string): L => ({
       // 画面で足した項目は登録時に採番されるので、この時点では id を持たない。
       id: "",
       code: item.item_code,
       name: item.name,
       shortName: item.short_name ?? "",
-      examTypeCode: item.exam_type_code ?? "",
-      examTypeName: examTypeNameOf(catalogResult, item.exam_type_code),
+      ...lineFields(item, catalogResult),
       reasonConditionId: "",
       reasonName: "",
       purpose: "",
@@ -401,8 +491,8 @@ export function ExamOrderForm({
       time: "",
       priority: "routine",
       undated: false,
-    }),
-    [catalogResult],
+    }) as L,
+    [catalogResult, lineFields],
   );
 
   const selectedCodes = useMemo(
@@ -432,7 +522,7 @@ export function ExamOrderForm({
       const memberCodesOfSet = members.get(set.code) ?? [];
       const memberRows = memberCodesOfSet
         .map((code) => catalogByCode.get(code))
-        .filter((row): row is ExamItem => Boolean(row));
+        .filter((row): row is I => Boolean(row));
       // マスタ行がまだ揃っていないセットは次の描画に回す。
       if (memberRows.length !== memberCodesOfSet.length) continue;
 
@@ -457,7 +547,7 @@ export function ExamOrderForm({
 
   const update = makeFieldUpdater(setValues);
 
-  function updateItem(code: string, patch: Partial<ExamOrderItemLine>) {
+  function updateItem(code: string, patch: LinePatch<L>) {
     setValues((current) => ({
       ...current,
       items: current.items.map((line) => (line.code === code ? { ...line, ...patch } : line)),
@@ -466,7 +556,7 @@ export function ExamOrderForm({
 
   // 項目の選択・解除。セットを外すと構成項目も一緒に外れ、構成項目だけを外すと
   // そのセットからその検査を除いたオーダーになる。
-  function toggle(item: ExamItem) {
+  function toggle(item: I) {
     const code = item.item_code;
     // 解除なら予約(未登録の選択)も捨てる。選択かどうかは setValues の外で判定すると
     // StrictMode の二重呼び出しで狂うので、素朴に「あれば消す」だけにする。
@@ -534,8 +624,8 @@ export function ExamOrderForm({
   );
   // 登録すると分かれるオーダーの単位。即実施の実施入力もこの単位で入れる。
   const splits = useMemo(
-    () => splitExamOrderValues({ ...values, items: refreshedItems }),
-    [values, refreshedItems],
+    () => config.splitValues({ ...values, items: refreshedItems }),
+    [config, values, refreshedItems],
   );
 
   // 予約必須かどうか・所要時間はマスタの今の値で見る(groupable と同じ扱い)。
@@ -569,7 +659,7 @@ export function ExamOrderForm({
   // 予約必須の検査は予約した日時に撮るものなので、登録と同時に実施済にはできない。
   // 至急・事後(予約なしのオーダー)なら可。判定はオーダー単位。
   const canPerformNow = useCallback(
-    (split: ExamOrderSplit) =>
+    (split: OrderSplit<L>) =>
       // 即実施は当日の実施記録を作るので、日付未定のオーダーではできない。
       !(split.values.priority === "routine" && split.values.undated) &&
       (split.values.priority !== "routine" ||
@@ -579,7 +669,7 @@ export function ExamOrderForm({
 
   // 即実施にするオーダーか。事後は実施済みの検査を入れるオーダーなので固定で ON。
   const performsNow = useCallback(
-    (split: ExamOrderSplit) =>
+    (split: OrderSplit<L>) =>
       split.values.priority === RETRO_PRIORITY ||
       (Boolean(performNow[split.key]) && canPerformNow(split)),
     [performNow, canPerformNow],
@@ -588,7 +678,7 @@ export function ExamOrderForm({
   // 実施入力を開く項目が 1 つでもあるか(部門の一覧の「実施」と同じ判定)。
   // セットは検査そのものではなく依頼の束ね方なので、構成項目だけで判定する。
   const needsPerformInput = useCallback(
-    (items: ExamOrderItemLine[]): boolean => {
+    (items: L[]): boolean => {
       const codes = items
         .map((item) => item.code)
         .filter((code) => catalogByCode.get(code)?.kind !== "set");
@@ -599,11 +689,17 @@ export function ExamOrderForm({
     [catalogByCode],
   );
 
-  // 検査室の感染対策に要る感染症。表示のみなので確認は挟まず、発火だけ台帳に残す。
+  // 部門の警告(放射線の造影・MRI・重複撮影・妊娠)と、検査室の感染対策に要る感染症、施設の規則。
+  const departmentAdvisories = config.useAdvisories(setMode ? "" : patientId, values);
   const infection = useInfectionAdvisory(setMode ? "" : patientId);
   const ruleAdvisories = useAdvisoryRuleAdvisories(setMode ? "" : patientId, config.advisoryContext);
-  const sessionInput = useMemo(() => [...infection, ...ruleAdvisories], [infection, ruleAdvisories]);
+  const sessionInput = useMemo(
+    () => [...departmentAdvisories, ...infection, ...ruleAdvisories],
+    [departmentAdvisories, infection, ruleAdvisories],
+  );
   const session = useAdvisorySession(sessionInput, config.advisoryContext, !setMode);
+  /** 確認を要する警告の理由を選んだあとに行う登録。 */
+  const [confirmSubmit, setConfirmSubmit] = useState<(() => void) | null>(null);
 
   const validationInput = useMemo(
     () => ({
@@ -618,8 +714,9 @@ export function ExamOrderForm({
       performsNow,
       needsPerformInput,
       itemNoun,
+      actNoun,
     }),
-    [values, refreshedItems, splits, bookings, performs, editing, setMode, booksSlot, performsNow, needsPerformInput, itemNoun],
+    [values, refreshedItems, splits, bookings, performs, editing, setMode, booksSlot, performsNow, needsPerformInput, itemNoun, actNoun],
   );
   // 弾いた項目が直されたら(同じ規則が通るようになったら)、バナーと印を消す。
   const liveFailure = useMemo(() => findValidationFailure(validationInput), [validationInput]);
@@ -631,6 +728,10 @@ export function ExamOrderForm({
     const failure = findValidationFailure(validationInput);
     if (failure) {
       setValidationError(failure.message, failure.field);
+      return;
+    }
+    if (confirmsAdvisories && session.blocked.length > 0) {
+      setValidationError(session.blocked.map((advisory) => advisory.message).join(" / "));
       return;
     }
 
@@ -648,25 +749,32 @@ export function ExamOrderForm({
     const activeBookings = Object.keys(selected).length > 0 ? selected : null;
 
     setValidationError(null);
+    const submit = () =>
+      onSubmit(
+        {
+          ...values,
+          undated,
+          startDate,
+          items,
+          problem: refreshProblemDisplay(values.problem, problemOptions),
+        },
+        performingSplits.length > 0
+          ? new Map(
+              performingSplits.map((split) => [
+                split.key,
+                needsPerformInput(split.values.items) ? (performs[split.key] ?? null) : null,
+              ]),
+            )
+          : null,
+        activeBookings,
+      );
+    // 確認を要する警告があれば理由を選んでから登録する。
+    if (confirmsAdvisories && session.pending.length > 0) {
+      setConfirmSubmit(() => submit);
+      return;
+    }
     session.confirm([]);
-    onSubmit(
-      {
-        ...values,
-        undated,
-        startDate,
-        items,
-        problem: refreshProblemDisplay(values.problem, problemOptions),
-      },
-      performingSplits.length > 0
-        ? new Map(
-            performingSplits.map((split) => [
-              split.key,
-              needsPerformInput(split.values.items) ? (performs[split.key] ?? null) : null,
-            ]),
-          )
-        : null,
-      activeBookings,
-    );
+    submit();
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLFormElement>) {
@@ -679,7 +787,7 @@ export function ExamOrderForm({
   const entries = orderEntries(values.items);
   // 単独オーダーの印はマスタが持つ。保存済みのオーダーを開いた場合は明細から
   // 復元できないので、選択中の一覧も登録時と同じくマスタの今の値で見せる。
-  const isSolo = (entry: ExamOrderEntry) =>
+  const isSolo = (entry: ExamOrderEntry<L>) =>
     !(catalogByCode.get(entry.item.code)?.groupable ?? entry.item.groupable);
   // オーダー枠。まとめられる GP は 1 枠、単独の項目は項目ごとに 1 枠。
   const groupedEntries = entries.filter((entry) => !isSolo(entry));
@@ -872,12 +980,13 @@ export function ExamOrderForm({
                       onOpen: () => setPerformTarget(""),
                       needsInput: (split) => needsPerformInput(split.values.items),
                       canPerform: canPerformNow,
-                      summary: performs[""] ? examPerformSummary(performs[""]) : null,
+                      summary: performs[""] ? config.performSummary(performs[""]) : null,
                       alert: fieldAlert.icon("perform:"),
                     }
               }
               schedule={
                 <FrameDateTime
+                  actNoun={actNoun}
                   fieldAlert={fieldAlert}
                   dateField="date:"
                   date={values.startDate}
@@ -906,6 +1015,9 @@ export function ExamOrderForm({
                   onOpenConditionPicker={setConditionTarget}
                   onChange={updateItem}
                   onOpenTemplate={setTemplateTarget}
+                  typeName={config.entryTypeName}
+                  siteLabel={config.siteLabel}
+                  Flags={GroupFlags}
                   alert={fieldAlert.icon(`solo:${entry.item.code}`)}
                 />
               ))}
@@ -949,7 +1061,7 @@ export function ExamOrderForm({
                         onOpen: () => setPerformTarget(code),
                         needsInput: (split) => needsPerformInput(split.values.items),
                         canPerform: canPerformNow,
-                        summary: performs[code] ? examPerformSummary(performs[code]) : null,
+                        summary: performs[code] ? config.performSummary(performs[code]) : null,
                         alert: fieldAlert.icon(`perform:${code}`),
                       }
                 }
@@ -961,7 +1073,7 @@ export function ExamOrderForm({
                       // 同期しているヘッダの値で、枠を選び直すとその枠の日時になる。
                       <span className="rad-order-frame__booking">
                         <span className="rad-order-frame__booked">
-                          実施日時 {values.startDate} {values.startTime}
+                          {actNoun}日時 {values.startDate} {values.startTime}
                         </span>
                         <button type="button" onClick={() => openBooking(code)}>
                           予約日時変更
@@ -997,6 +1109,7 @@ export function ExamOrderForm({
                     )
                   ) : (
                     <FrameDateTime
+                      actNoun={actNoun}
                       fieldAlert={fieldAlert}
                       dateField={`date:${code}`}
                       date={editing ? values.startDate : urgent ? today() : entry.item.date}
@@ -1024,6 +1137,9 @@ export function ExamOrderForm({
                   onOpenConditionPicker={setConditionTarget}
                   onChange={updateItem}
                   onOpenTemplate={setTemplateTarget}
+                  typeName={config.entryTypeName}
+                  siteLabel={config.siteLabel}
+                  Flags={GroupFlags}
                   alert={fieldAlert.icon(`solo:${code}`)}
                 />
               </OrderFrame>
@@ -1037,6 +1153,18 @@ export function ExamOrderForm({
               {submitting ? "送信中..." : submitLabel}
             </button>
           </div>
+        )}
+        {confirmSubmit && (
+          <AdvisoryConfirmModal
+            advisories={session.pending}
+            submitting={submitting}
+            onConfirm={(overrides) => {
+              session.confirm(overrides);
+              setConfirmSubmit(null);
+              confirmSubmit();
+            }}
+            onCancel={() => setConfirmSubmit(null)}
+          />
         )}
       </form>
 
@@ -1135,13 +1263,13 @@ export function ExamOrderForm({
 }
 
 /** 即実施の設定(オーダー単位)。編集画面では使わないので null を渡す。 */
-interface FramePerform {
-  split: ExamOrderSplit | null;
+interface FramePerform<L> {
+  split: OrderSplit<L> | null;
   checked: boolean;
   onToggle: (checked: boolean) => void;
   onOpen: () => void;
-  needsInput: (split: ExamOrderSplit) => boolean;
-  canPerform: (split: ExamOrderSplit) => boolean;
+  needsInput: (split: OrderSplit<L>) => boolean;
+  canPerform: (split: OrderSplit<L>) => boolean;
   summary: string | null;
   /** 実施入力が無いまま登録しようとしたときの印。 */
   alert: ReactNode;
@@ -1151,7 +1279,7 @@ interface FramePerform {
  * 登録される 1 オーダーぶんの枠。至急区分・実施日時(または予約)・即実施という
  * オーダー単位の設定を上下に置き、間に GP を並べる。
  */
-function OrderFrame({
+function OrderFrame<L>({
   setMode = false,
   number,
   priority,
@@ -1169,7 +1297,7 @@ function OrderFrame({
   onChangePriority: (priority: ExamOrderPriority) => void;
   /** 実施日時の入力、または予約の操作。 */
   schedule: ReactNode;
-  perform: FramePerform | null;
+  perform: FramePerform<L> | null;
   /** このオーダー(枠内の項目すべて)を選択から外す。 */
   onRemove: () => void;
   children: ReactNode;
@@ -1260,6 +1388,7 @@ function OrderFrame({
  * 至急のオーダーは当日実施に固定する。
  */
 function FrameDateTime({
+  actNoun,
   fieldAlert,
   dateField,
   date,
@@ -1271,6 +1400,8 @@ function FrameDateTime({
   onChangeDate,
   onChangeTime,
 }: {
+  /** 日時の欄の呼び名(「実施」なら実施日・実施時刻・当日実施)。 */
+  actNoun: string;
   fieldAlert: ExamFieldAlert;
   /** この枠の実施日の鍵(未入力・事後の未来日の印の宛先)。 */
   dateField: ExamField;
@@ -1288,7 +1419,7 @@ function FrameDateTime({
   return (
     <span className="rad-order-frame__datetime">
       <label className={fieldAlert.className(dateField)}>
-        {fieldAlert.label(dateField, "実施日")}
+        {fieldAlert.label(dateField, `${actNoun}日`)}
         <input
           type="date"
           value={date}
@@ -1298,7 +1429,7 @@ function FrameDateTime({
         />
       </label>
       <label>
-        実施時刻
+        {actNoun}時刻
         <input
           type="time"
           value={time}
@@ -1307,7 +1438,7 @@ function FrameDateTime({
         />
       </label>
       {onChangeUndated && <UndatedCheckbox checked={undated} onChange={onChangeUndated} />}
-      {urgent && <span className="rad-order-frame__note">当日実施</span>}
+      {urgent && <span className="rad-order-frame__note">当日{actNoun}</span>}
     </span>
   );
 }
@@ -1330,7 +1461,7 @@ function UndatedCheckbox({
 
 // GP 1 つぶんの確認と記入。セットなら構成する検査を並べ、依頼病名・検査目的・
 // 特別指示は GP 単位で入力する(FHIR では GP を表す明細に載る)。
-function GroupEditor({
+function GroupEditor<L extends ExamOrderLine>({
   setMode = false,
   entry,
   number,
@@ -1339,23 +1470,30 @@ function GroupEditor({
   onChange,
   onOpenTemplate,
   onOpenConditionPicker,
+  typeName,
+  siteLabel,
+  Flags,
   alert,
 }: {
   /** セットの内容としての入力(依頼病名の選択とテンプレート記入は出さない)。 */
   setMode?: boolean;
-  entry: ExamOrderEntry;
+  entry: ExamOrderEntry<L>;
   number: number;
   /** 単独オーダーの項目(登録時にこの GP だけで 1 オーダーになる)。 */
   solo: boolean;
   onRemove: (code: string) => void;
-  onChange: (code: string, patch: Partial<ExamOrderItemLine>) => void;
+  onChange: (code: string, patch: LinePatch<L>) => void;
   onOpenTemplate: (target: TemplateTarget) => void;
   onOpenConditionPicker: (code: string) => void;
+  typeName: (entry: ExamOrderEntry<L>) => string;
+  siteLabel?: (line: L) => string;
+  Flags?: ComponentType<GroupFlagsProps<L>>;
   /** この GP が登録を弾いたときの印(単独オーダーの同居など)。 */
   alert?: ReactNode;
 }) {
   const { item, members } = entry;
-  const examType = entryExamTypeName(entry);
+  const examType = typeName(entry);
+  const site = siteLabel?.(item);
 
   return (
     <div className="rad-gp">
@@ -1365,6 +1503,7 @@ function GroupEditor({
         {alert}
         {solo && <span className="dose-conversion__badge">単独</span>}
         {examType && <span className="order-select__muted">{examType}</span>}
+        {site && <span className="order-select__muted">{site}</span>}
         <button
           type="button"
           className="order-select__remove"
@@ -1380,6 +1519,9 @@ function GroupEditor({
           {members.map((member) => (
             <li key={member.code}>
               {member.name}
+              {siteLabel?.(member) && (
+                <span className="order-select__muted">{siteLabel(member)}</span>
+              )}
               <button
                 type="button"
                 className="order-select__remove"
@@ -1392,6 +1534,8 @@ function GroupEditor({
           ))}
         </ul>
       )}
+
+      {Flags && <Flags entry={entry} setMode={setMode} onChange={onChange} />}
 
       <div className="rad-gp__fields">
         {!setMode && (
@@ -1448,23 +1592,23 @@ function GroupEditor({
   );
 }
 
-interface SelectProps {
+interface SelectProps<I> {
   selectedCodes: ReadonlySet<string>;
-  onToggle: (item: ExamItem) => void;
+  onToggle: (item: I) => void;
 }
 
 // 検査伝票のグリッド。マス割りはレイアウトマスタの定義そのままで、
 // 項目のマスにチェックボックスを重ねる。
-function LayoutSelectGrid({
+function LayoutSelectGrid<I>({
   layout,
   error,
   catalogByCode,
   selectedCodes,
   onToggle,
-}: SelectProps & {
-  layout: ExamItemLayout;
+}: SelectProps<I> & {
+  layout: ItemLayout;
   error: unknown;
-  catalogByCode: Map<string, ExamItem>;
+  catalogByCode: Map<string, I>;
 }) {
   if (!layout) {
     return <ErrorBanner error={error} />;
@@ -1523,15 +1667,15 @@ function LayoutSelectGrid({
 }
 
 // 伝票に載っていない項目を個別に探して選ぶ。
-function ItemSearchTab({
+function ItemSearchTab<I extends ExamOrderMasterItem>({
   selectedCodes,
   onToggle,
   onResults,
   useItemSearch,
   itemNoun,
-}: SelectProps & {
+}: SelectProps<I> & {
   onResults: (codes: string[]) => void;
-  useItemSearch: ExamOrderFormConfig["masterHooks"]["useItemSearch"];
+  useItemSearch: ExamOrderFormConfig<ExamOrderLine, I, { items: I[] }, unknown>["masterHooks"]["useItemSearch"];
   itemNoun: string;
 }) {
   const [name, setName] = useState("");

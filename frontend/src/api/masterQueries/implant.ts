@@ -39,14 +39,6 @@ export function useImplantProductLookup() {
     });
 }
 
-export function useUpsertImplantProducts() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (items: ImplantProductPayload[]) => implantProductClient.upsert(items),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: PRODUCT_KEY }),
-  });
-}
-
 export function useImplantProductMutations() {
   const queryClient = useQueryClient();
   const onSuccess = () => queryClient.invalidateQueries({ queryKey: PRODUCT_KEY });
