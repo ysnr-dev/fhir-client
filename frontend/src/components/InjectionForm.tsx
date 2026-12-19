@@ -102,6 +102,8 @@ interface InjectionFormProps {
   hideSubmit?: boolean;
   /** 編集中のオーダー(ServiceRequest.id)。重複投与の警告から自分自身を外すのに使う。 */
   orderId?: string;
+  /** 編集中のオーダーの束ね(ServiceRequest.requisition の値)。同じ束ねの他の日を照合の相手から外す。 */
+  seriesId?: string;
   /**
    * 開いたときに、注射日に使えない薬(採用中止日を迎えた薬・廃止日を過ぎた薬)を薬剤付加情報の代替薬に
    * 置き換える。DO とセットの展開で渡す。
@@ -310,6 +312,7 @@ export function InjectionForm({
   setMode = false,
   hideSubmit = false,
   orderId,
+  seriesId,
   substituteUnavailable = false,
 }: InjectionFormProps) {
   const [values, setValues] = useState<InjectionFormValues>(initialValues ?? emptyInjectionForm);
@@ -349,8 +352,12 @@ export function InjectionForm({
   const medicationAdvisories = useMedicationAdvisories({
     patientId: setMode ? "" : patientId,
     startDate: values.startDate,
+    // 編集は 1 日分(後続日は同じ束ねとして外す)。
+    endDate: mode === "edit" ? values.startDate : values.endDate,
+    orderKind: "injection",
     rps: checkedRps,
     excludeOrderId: orderId,
+    excludeSeriesId: seriesId,
     dispensing: "internal",
     departmentId: orderContext.departmentId,
   });

@@ -12,15 +12,18 @@ import {
 } from "./ingredientIndex";
 import {
   activeIdentity,
+  activeMedicationWhere,
   medicineIdentity,
+  ongoingMedications,
   type ActiveMedication,
+  type ActiveMedicationExclusions,
   type MedicationRp,
   type MedicationWarning,
 } from "./medicationSafetyHelpers";
 
 // 施設マスタによる薬剤チェック(docs/drug-check-master-design.md)。
 //
-//   相互作用  … 併用禁忌・併用注意。フォームの別の行と、投与中の処方・持参薬が相手
+//   相互作用  … 併用禁忌・併用注意。フォームの別の行と、投与中の処方・注射・持参薬が相手
 //   用量規則  … 年齢・腎機能の条件と、1 回量・1 日量・投与日数の上限(体重あたりも可)
 //               1 日量は同じ成分を含むフォームの行を足し合わせて比べる
 //               累積の上限はここでは見ない(化学療法の適用で `regimenCheckHelpers` が積算する)
@@ -80,7 +83,7 @@ function formatNumber(value: number): string {
 interface Partner {
   identity: DrugIdentity;
   name: string;
-  /** どこにある薬か(「RP2」「投与中」「持参薬」)。 */
+  /** どこにある薬か(「RP2」「投与中」「注射 2026-12-20〜2026-12-24」「持参薬」)。 */
   where: string;
 }
 
@@ -405,22 +408,22 @@ function diseaseWarnings(
  * フォームの全薬剤行ぶんの施設マスタの警告を、`rps` と同じ形([RP][薬剤])で返す。
  * YJ コードを持たない薬剤は成分キーが無いので照合できず黙って通る(重複投与と同じ制約)。
  */
-export function buildDrugCheckWarnings(args: {
-  rps: CheckedRp[];
-  active: ActiveMedication[];
-  interactions: DrugInteraction[];
-  doseRules: DrugDoseRule[];
-  diseaseRules?: DrugDiseaseRule[];
-  diagnoses?: PatientDiagnosis[];
-  patient: PatientFactors;
-  conversions: MedicineDoseConversionMap | undefined;
-  excludeOrderId?: string;
-  excludeBroughtIds?: string[];
-  /** 成分マスタ。渡さなければ成分の ID で書いた規則は当たらない。 */
-  ingredients?: IngredientIndex;
-  /** 薬剤群マスタ。渡さなければ薬剤群で書いた規則は当たらない。 */
-  drugGroups?: RuleDrugGroups;
-}): MedicationWarning[][][] {
+export function buildDrugCheckWarnings(
+  args: {
+    rps: CheckedRp[];
+    active: ActiveMedication[];
+    interactions: DrugInteraction[];
+    doseRules: DrugDoseRule[];
+    diseaseRules?: DrugDiseaseRule[];
+    diagnoses?: PatientDiagnosis[];
+    patient: PatientFactors;
+    conversions: MedicineDoseConversionMap | undefined;
+    /** 成分マスタ。渡さなければ成分の ID で書いた規則は当たらない。 */
+    ingredients?: IngredientIndex;
+    /** 薬剤群マスタ。渡さなければ薬剤群で書いた規則は当たらない。 */
+    drugGroups?: RuleDrugGroups;
+  } & ActiveMedicationExclusions,
+): MedicationWarning[][][] {
   const {
     rps,
     active,
@@ -430,8 +433,6 @@ export function buildDrugCheckWarnings(args: {
     diagnoses = [],
     patient,
     conversions,
-    excludeOrderId,
-    excludeBroughtIds = [],
     ingredients = EMPTY_INGREDIENT_INDEX,
     drugGroups = NO_RULE_DRUG_GROUPS,
   } = args;
@@ -444,9 +445,11 @@ export function buildDrugCheckWarnings(args: {
         : [];
     }),
   );
-  const ongoing: Partner[] = active
-    .filter((a) => (a.brought ? !excludeBroughtIds.includes(a.orderId) : a.orderId !== excludeOrderId))
-    .map((a) => ({ identity: activeIdentity(a, ingredients), name: a.name, where: a.brought ? "持参薬" : "投与中" }));
+  const ongoing: Partner[] = ongoingMedications(active, args).map((a) => ({
+    identity: activeIdentity(a, ingredients),
+    name: a.name,
+    where: activeMedicationWhere(a),
+  }));
 
   return rps.map((rp, rpIndex) =>
     rp.medicines.map((line, medIndex) => {

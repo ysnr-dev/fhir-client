@@ -21,15 +21,24 @@ import {
 } from "../../fhir/encounterHelpers";
 import { ENCOUNTER_HISTORY_EXCLUDED_STATUSES } from "../../fhir/encounterHistoryHelpers";
 import { INJECTION_ORDER_TYPE } from "../../fhir/injectionHelpers";
+import { injectionTaskStatus, injectionTasksByOrderId } from "../../fhir/injectionTaskHelpers";
 import { serviceRequestsOf } from "../../fhir/labOrderHelpers";
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
 import {
+  codingBySystem,
   groupByRp,
   isPrescriptionServiceRequest,
+  MEDICINE_CODE_SYSTEM,
   PRESCRIPTION_ORDER_TYPE,
+  YJ_CODE_SYSTEM,
 } from "../../fhir/prescriptionHelpers";
 import { rpEndDate } from "../../fhir/medicationScheduleHelpers";
-import { type ActiveMedication, ingredientKey, medicineLookupCode } from "../../fhir/medicationSafetyHelpers";
+import {
+  type ActiveMedication,
+  ingredientKey,
+  type IngredientSource,
+  medicineLookupCode,
+} from "../../fhir/medicationSafetyHelpers";
 import { rxTasksByOrderId, rxTaskStatus } from "../../fhir/rxTaskHelpers";
 import { isMealServiceRequest, MEAL_ORDER_TYPE } from "../../fhir/mealOrderHelpers";
 import { HEIGHT_LOINC } from "../../fhir/bodyMeasureHelpers";
@@ -796,9 +805,11 @@ export function useActiveMedications(patientId: string | undefined, onDate: stri
       // 新しい順に読み、上限で切れるときは古い側(効いている見込みの薄い側)を落とす。
       params.set("_sort", "-occurrence");
 
+      // 重複・相互作用の有無の判定に使うので、上限で欠けた結果では判定しない。
       const { bundles } = await searchAllPages<fhir4.ServiceRequest>("ServiceRequest", params, {
         page: 500,
         maxPages: 2,
+        complete: true,
       });
       const resources = bundles.flatMap((bundle) =>
         (bundle.entry ?? []).map((entry) => entry.resource).filter((r): r is fhir4.Resource => Boolean(r)),
@@ -853,6 +864,7 @@ export function useActiveMedications(patientId: string | undefined, onDate: stri
         const ingredient = ingredientKey(medicine);
         if (!ingredient) continue;
         active.push({
+          source: "prescription",
           orderId: line.orderId,
           name: line.name,
           ingredient,
@@ -863,6 +875,99 @@ export function useActiveMedications(patientId: string | undefined, onDate: stri
       return active;
     },
     enabled: Boolean(patientId) && Boolean(onDate),
+    staleTime: 30 * 1000,
+  });
+
+  return { ...query, medications: query.data ?? [] };
+}
+
+/**
+ * 重複投与・相互作用の相手にする、`from`〜`to` に施行日がある注射(化学療法の日オーダーを含む)。
+ * 照合するオーダーの期間と重なる日だけを引く。注射は 1 日 1 オーダーなので、束ね(requisition)と
+ * 薬でまとめて 1 件にし、期間を添える。中止した日は数えない。実施済・払出済の日は数える
+ * (同じ日に打った薬も併用の相手になる)。
+ */
+export function useActiveInjections(patientId: string | undefined, from: string, to: string) {
+  const query = useQuery({
+    queryKey: ["ServiceRequest", "search", "active-injections", patientId, from, to],
+    queryFn: async (): Promise<ActiveMedication[]> => {
+      const params = new URLSearchParams();
+      params.set("patient", `Patient/${patientId}`);
+      params.set("category", `${ORDER_TYPE_SYSTEM}|${INJECTION_ORDER_TYPE.code}`);
+      params.set("based-on:missing", "true");
+      params.set("status:not", "revoked,entered-in-error");
+      params.append("occurrence", `ge${from}`);
+      params.append("occurrence", `le${to}`);
+      params.append("_revinclude", "MedicationRequest:based-on");
+      params.append("_revinclude", "Task:focus");
+      const { matches, bundles } = await searchAllPages<fhir4.ServiceRequest>("ServiceRequest", params, {
+        page: 500,
+        maxPages: 2,
+        complete: true,
+      });
+      const medicationRequests = bundles.flatMap((bundle) =>
+        resourcesOfType<fhir4.MedicationRequest>(bundle, "MedicationRequest"),
+      );
+      const tasks = injectionTasksByOrderId(bundles.flatMap((bundle) => resourcesOfType<fhir4.Task>(bundle, "Task")));
+
+      const grouped = new Map<
+        string,
+        { orderId: string; seriesId: string; name: string; start: string; end: string; medicine: IngredientSource }
+      >();
+      for (const order of matches) {
+        if (!order.id || injectionTaskStatus(tasks.get(order.id)) === "cancelled") continue;
+        const day = (order.occurrenceDateTime ?? "").slice(0, 10);
+        if (!day) continue;
+        const seriesId = order.requisition?.value ?? order.id;
+        for (const mr of medicationRequests) {
+          if (!mr.basedOn?.some((ref) => ref.reference === `ServiceRequest/${order.id}`)) continue;
+          const coding = mr.medicationCodeableConcept?.coding;
+          const code = codingBySystem(coding, MEDICINE_CODE_SYSTEM)?.code;
+          if (!code) continue;
+          const key = `${seriesId}|${code}`;
+          const current = grouped.get(key);
+          if (current) {
+            if (day < current.start) Object.assign(current, { start: day, orderId: order.id });
+            if (day > current.end) current.end = day;
+            continue;
+          }
+          grouped.set(key, {
+            orderId: order.id,
+            seriesId,
+            name: mr.medicationCodeableConcept?.text ?? coding?.[0]?.display ?? code,
+            start: day,
+            end: day,
+            medicine: { medicine_code: code, yj_code: codingBySystem(coding, YJ_CODE_SYSTEM)?.code ?? null },
+          });
+        }
+      }
+
+      // YJ コードを持たない薬(統一名収載品など)は、医薬品マスタの薬価基準コードで成分を補う。
+      const entries = [...grouped.values()];
+      const missing = entries
+        .filter((e) => !ingredientKey(e.medicine) && e.medicine.medicine_code)
+        .map((e) => e.medicine.medicine_code as string);
+      const yakkaCodes = missing.length > 0 ? await fetchYakkaCodes(missing) : new Map<string, string>();
+
+      return entries.flatMap((entry) => {
+        const medicine = { ...entry.medicine, yakka_code: yakkaCodes.get(entry.medicine.medicine_code ?? "") };
+        const ingredient = ingredientKey(medicine);
+        if (!ingredient) return [];
+        return [
+          {
+            source: "injection" as const,
+            orderId: entry.orderId,
+            seriesId: entry.seriesId,
+            name: entry.name,
+            ingredient,
+            lookupCode: medicineLookupCode(medicine),
+            startDate: entry.start,
+            endDate: entry.end,
+          },
+        ];
+      });
+    },
+    enabled: Boolean(patientId) && Boolean(from) && Boolean(to),
     staleTime: 30 * 1000,
   });
 

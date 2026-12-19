@@ -3,6 +3,7 @@ import {
   useActiveAllergies,
   useActiveBroughtMedications,
   useActiveConditions,
+  useActiveInjections,
   useActiveMedications,
   useAntimicrobialCourses,
   useAntimicrobialMedicineCodes,
@@ -43,6 +44,7 @@ import {
   type MedicationWarning,
 } from "../fhir/medicationSafetyHelpers";
 import { calculateAge } from "../fhir/patientHelpers";
+import { addDays } from "../lib/dates";
 import type { Medicine } from "../api/masterClient";
 
 // 薬剤オーダーの安全性チェック(`docs/order-common-backlog.md` §3)。処方・注射のフォームが同じ hook を使い、
@@ -57,12 +59,21 @@ import type { Medicine } from "../api/masterClient";
  */
 export function useMedicationWarnings(args: {
   patientId: string;
-  /** 投与開始日。この日に効いている他のオーダーと突き合わせる。 */
+  /** 投与開始日。この日に効いている処方と突き合わせる。 */
   startDate: string;
+  /**
+   * 投与の最後の日。この日までに施行日がある注射と突き合わせる。省くと RP の日数の最大から出す
+   * (日数を持たない RP だけなら開始日)。
+   */
+  endDate?: string;
+  /** 照合するオーダーの種別。注射では投与中の注射との重複を出さない(`buildMedicationWarnings`)。 */
+  orderKind?: "prescription" | "injection";
   /** 行に `dose` を渡すと施設マスタの用量上限とも比べる。 */
   rps: MedicationCheckRp[];
   /** 編集中のオーダー(自分自身との重複は出さない)。 */
   excludeOrderId?: string;
+  /** 編集中の注射の束ね(ServiceRequest.requisition の値)。同じ束ねの他の日と重複させない。 */
+  excludeSeriesId?: string;
   /** 継続して処方に起こしている最中の持参薬。 */
   excludeBroughtIds?: string[];
   /** 調剤の場所(採用区分の照合)。院内のときだけ院内採用薬かを見る。 */
@@ -72,9 +83,21 @@ export function useMedicationWarnings(args: {
   /** 処方区分(施設設定の日数の上限を引く)と表示名。 */
   category?: { code: string; display: string } | null;
 }): MedicationWarning[][][] {
-  const { patientId, startDate, excludeOrderId, excludeBroughtIds, dispensing = null, departmentId, category } = args;
+  const {
+    patientId,
+    startDate,
+    orderKind = "prescription",
+    excludeOrderId,
+    excludeSeriesId,
+    excludeBroughtIds,
+    dispensing = null,
+    departmentId,
+    category,
+  } = args;
+  const endDate = args.endDate && args.endDate >= startDate ? args.endDate : checkEndDate(startDate, args.rps);
   const { allergies } = useActiveAllergies(patientId);
   const { medications } = useActiveMedications(patientId, startDate);
+  const { medications: injections } = useActiveInjections(patientId || undefined, startDate, endDate);
   const { statements: broughtStatements } = useActiveBroughtMedications(patientId);
   const patient = usePatientFactors(patientId);
 
@@ -133,12 +156,16 @@ export function useMedicationWarnings(args: {
   );
 
   const active = useMemo(
-    () => [...medications, ...broughtActiveMedications(broughtStatements, yakkaCodes)],
-    [medications, broughtStatements, yakkaCodes],
+    () => [...medications, ...injections, ...broughtActiveMedications(broughtStatements, yakkaCodes)],
+    [medications, injections, broughtStatements, yakkaCodes],
+  );
+  const exclusions = useMemo(
+    () => ({ excludeOrderId, excludeSeriesId, excludeBroughtIds }),
+    [excludeOrderId, excludeSeriesId, excludeBroughtIds],
   );
 
   return useMemo(() => {
-    const base = buildMedicationWarnings({ rps, allergies, active, excludeOrderId, excludeBroughtIds, ingredients });
+    const base = buildMedicationWarnings({ rps, allergies, active, orderKind, ingredients, ...exclusions });
     if (!enabled) return base;
     const checks = buildDrugCheckWarnings({
       rps: rps.map((rp) => ({ medicines: rp.medicines.map((line) => ({ ...line, days: line.days ?? rp.days })) })),
@@ -149,10 +176,9 @@ export function useMedicationWarnings(args: {
       diagnoses,
       patient,
       conversions,
-      excludeOrderId,
-      excludeBroughtIds,
       ingredients,
       drugGroups,
+      ...exclusions,
     });
     const antimicrobial = buildAntimicrobialWarnings({ rps, startDate, courses, attributes, antimicrobialCodes });
     const facility = buildPrescriptionCheckWarnings({
@@ -189,8 +215,8 @@ export function useMedicationWarnings(args: {
     rps,
     allergies,
     active,
-    excludeOrderId,
-    excludeBroughtIds,
+    orderKind,
+    exclusions,
     enabled,
     interactions,
     doseRules,
@@ -205,6 +231,12 @@ export function useMedicationWarnings(args: {
 export function useMedicationAdvisories(args: Parameters<typeof useMedicationWarnings>[0]): Advisory[] {
   const warnings = useMedicationWarnings(args);
   return useMemo(() => medicationAdvisories(warnings, args.rps), [warnings, args.rps]);
+}
+
+/** RP の日数の最大から出す投与の最後の日。日数を持たない RP だけなら開始日。 */
+function checkEndDate(startDate: string, rps: MedicationCheckRp[]): string {
+  const days = Math.max(1, ...rps.map((rp) => rp.days ?? 0));
+  return startDate ? addDays(startDate, days - 1) : "";
 }
 
 /** 成分キーが取れず、医薬品マスタを引けば薬価基準コードが分かりうる薬か。 */

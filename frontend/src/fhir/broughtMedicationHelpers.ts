@@ -155,12 +155,12 @@ export function broughtActiveMedications(
     return medicine && ingredient && summary.id
       ? [
           {
+            source: "brought" as const,
             orderId: summary.id,
             name: summary.name,
             ingredient,
             lookupCode: medicineLookupCode(medicine),
             endDate: "",
-            brought: true,
           },
         ]
       : [];

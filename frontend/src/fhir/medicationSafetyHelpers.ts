@@ -67,7 +67,7 @@ function ingredientSourceCode(medicine: {
   return (medicine.yj_code || medicine.yakka_code || (medicine.generic ? medicine.medicine_code : "") || "").trim();
 }
 
-type IngredientSource = Parameters<typeof ingredientSourceCode>[0];
+export type IngredientSource = Parameters<typeof ingredientSourceCode>[0];
 
 /** 突き合わせに使う成分(上 7 桁のキーと成分マスタの成分の ID)。コードを持たない薬は null。 */
 export function medicineIdentity(
@@ -185,18 +185,27 @@ export function medicineCautions(medicine: Medicine | null | undefined): Medicin
   return cautions;
 }
 
-/** 重複投与の相手。投与中の他のオーダーの薬剤 1 件、または継続・中止が決まっていない持参薬 1 剤。 */
+/** 投与中の薬の出どころ。処方・注射のオーダーと、継続・中止が決まっていない持参薬。 */
+export type ActiveMedicationSource = "prescription" | "injection" | "brought";
+
+/**
+ * 重複投与・相互作用の相手。投与中の処方の薬剤 1 件、注射の束ね 1 つの薬剤 1 件、または持参薬 1 剤。
+ * 注射は 1 日 1 オーダーなので、束ね(requisition)と薬でまとめて 1 件にする。
+ */
 export interface ActiveMedication {
-  /** 元のオーダー(ServiceRequest)の id。持参薬は MedicationStatement の id。 */
+  source: ActiveMedicationSource;
+  /** 元のオーダー(ServiceRequest)の id。注射は束ねの中で最初の日のオーダー。持参薬は MedicationStatement の id。 */
   orderId: string;
+  /** 注射の束ね(ServiceRequest.requisition の値)。 */
+  seriesId?: string;
   name: string;
   ingredient: string;
   /** 成分マスタを引くコード(上 9 桁)。無ければ `ingredient` で引く。 */
   lookupCode?: string;
-  /** 投与終了日。日数を持たない RP(頓用・外用)では開始日。持参薬は持たない(空)。 */
+  /** 注射の最初の日(照合する期間の中で)。 */
+  startDate?: string;
+  /** 投与終了日。日数を持たない RP(頓用・外用)では開始日。注射は照合する期間の中で最後の日。持参薬は持たない(空)。 */
   endDate: string;
-  /** 持参薬(MedicationStatement)。 */
-  brought?: boolean;
 }
 
 export function activeIdentity(medication: ActiveMedication, index: IngredientIndex): DrugIdentity {
@@ -204,6 +213,43 @@ export function activeIdentity(medication: ActiveMedication, index: IngredientIn
     key: medication.ingredient,
     components: index.componentsOf(medication.lookupCode ?? medication.ingredient),
   };
+}
+
+/** 照合の相手から外すもの。編集中のオーダー自身と、その束ね・処方に起こしている最中の持参薬。 */
+export interface ActiveMedicationExclusions {
+  excludeOrderId?: string;
+  /** 編集中の注射の束ね。同じ束ねの他の日は自分自身と同じ指示なので相手にしない。 */
+  excludeSeriesId?: string;
+  excludeBroughtIds?: string[];
+}
+
+export function ongoingMedications(
+  active: ActiveMedication[],
+  { excludeOrderId, excludeSeriesId, excludeBroughtIds = [] }: ActiveMedicationExclusions,
+): ActiveMedication[] {
+  return active.filter((a) => {
+    if (a.source === "brought") return !excludeBroughtIds.includes(a.orderId);
+    if (excludeSeriesId && a.seriesId === excludeSeriesId) return false;
+    return a.orderId !== excludeOrderId;
+  });
+}
+
+/** 注射の期間(「2026-12-20〜2026-12-24」、1 日だけなら日付のみ)。 */
+export function activeInjectionPeriod(medication: ActiveMedication): string {
+  const start = medication.startDate ?? medication.endDate;
+  return start && start !== medication.endDate ? `${start}〜${medication.endDate}` : medication.endDate;
+}
+
+/** 相互作用の警告に添える、相手の薬のある場所。 */
+export function activeMedicationWhere(medication: ActiveMedication): string {
+  switch (medication.source) {
+    case "brought":
+      return "持参薬";
+    case "injection":
+      return `注射 ${activeInjectionPeriod(medication)}`;
+    default:
+      return "投与中";
+  }
 }
 
 /**
@@ -268,19 +314,22 @@ export interface MedicationRp {
  * 薬剤を選んでいない行は空配列。YJ コードも薬価基準コードも持たない薬剤は
  * アレルギーも重複も照合できず**黙って通る**。
  */
-export function buildMedicationWarnings(args: {
-  rps: MedicationRp[];
-  allergies: fhir4.AllergyIntolerance[];
-  /** 投与中の他のオーダーの薬剤。重複投与の判定に使う。 */
-  active: ActiveMedication[];
-  /** 編集中のオーダー(自分自身との重複は出さない)。 */
-  excludeOrderId?: string;
-  /** 継続して処方に起こしている最中の持参薬(その処方の行と重複させない)。 */
-  excludeBroughtIds?: string[];
-  /** 成分マスタ。渡さなければ上 7 桁だけで比べる。 */
-  ingredients?: IngredientIndex;
-}): MedicationWarning[][][] {
-  const { rps, allergies, active, excludeOrderId, excludeBroughtIds = [], ingredients = EMPTY_INGREDIENT_INDEX } = args;
+export function buildMedicationWarnings(
+  args: {
+    rps: MedicationRp[];
+    allergies: fhir4.AllergyIntolerance[];
+    /** 投与中の他のオーダーの薬剤。重複投与の判定に使う。 */
+    active: ActiveMedication[];
+    /**
+     * 照合するオーダーの種別。注射どうしは生理食塩液・ブドウ糖・電解質が別の RP・別の束ねに正当に並ぶので、
+     * 注射のオーダーでは投与中の注射との重複を出さない(相互作用は出す)。
+     */
+    orderKind?: "prescription" | "injection";
+    /** 成分マスタ。渡さなければ上 7 桁だけで比べる。 */
+    ingredients?: IngredientIndex;
+  } & ActiveMedicationExclusions,
+): MedicationWarning[][][] {
+  const { rps, allergies, active, orderKind = "prescription", ingredients = EMPTY_INGREDIENT_INDEX } = args;
 
   // フォーム内の同一成分を探すため、全行の成分を先に集める。
   const positions = rps.flatMap((rp, rpIndex) =>
@@ -289,8 +338,8 @@ export function buildMedicationWarnings(args: {
       return identity ? [{ rpIndex, medIndex, identity }] : [];
     }),
   );
-  const ongoingCandidates = active
-    .filter((a) => (a.brought ? !excludeBroughtIds.includes(a.orderId) : a.orderId !== excludeOrderId))
+  const ongoingCandidates = ongoingMedications(active, args)
+    .filter((a) => !(orderKind === "injection" && a.source === "injection"))
     .map((a) => ({ medication: a, identity: activeIdentity(a, ingredients) }));
 
   return rps.map((rp, rpIndex) =>
@@ -328,16 +377,21 @@ export function buildMedicationWarnings(args: {
         .filter((candidate) => sameIngredient(candidate.identity, identity))
         .map((candidate) => candidate.medication);
       for (const a of ongoing) {
-        warnings.push({
-          kind: "duplicate",
-          text: a.brought
-            ? `同一成分を服用中(持参薬): ${a.name}`
-            : `同一成分を投与中: ${a.name}（${a.endDate} まで）`,
-          high: false,
-        });
+        warnings.push({ kind: "duplicate", text: ongoingDuplicateText(a), high: false });
       }
 
       return warnings;
     }),
   );
+}
+
+function ongoingDuplicateText(medication: ActiveMedication): string {
+  switch (medication.source) {
+    case "brought":
+      return `同一成分を服用中(持参薬): ${medication.name}`;
+    case "injection":
+      return `同一成分を注射で投与中: ${medication.name}（${activeInjectionPeriod(medication)}）`;
+    default:
+      return `同一成分を投与中: ${medication.name}（${medication.endDate} まで）`;
+  }
 }

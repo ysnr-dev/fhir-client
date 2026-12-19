@@ -206,6 +206,7 @@ export function InjectionEditPanel({ patientId, srId, onSaved }: InjectionEditPa
               submitLabel="更新"
               mode="edit"
               orderId={srId}
+              seriesId={sr.requisition?.value}
             />
           </>
         )

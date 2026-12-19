@@ -102,8 +102,10 @@ export function RxVerificationModal({
   const advisories = useMedicationAdvisories({
     patientId: serviceRequest ? patientId : "",
     startDate: summary.orderDate,
+    orderKind: summary.kind === "injection" ? "injection" : "prescription",
     rps: check.rps,
     excludeOrderId: orderId,
+    excludeSeriesId: summary.kind === "injection" ? serviceRequest?.requisition?.value : undefined,
     dispensing: check.dispensing,
     departmentId: serviceRequest ? departmentOf(serviceRequest).departmentId : undefined,
     category: check.category,

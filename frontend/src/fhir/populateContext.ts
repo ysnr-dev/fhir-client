@@ -1546,20 +1546,20 @@ export function prescriptionRpLines(medicationRequests: fhir4.MedicationRequest[
 /** %activeMedicationGroups。投与中の処方薬が入る薬剤群のコード(重複なし)。範囲は %activeMedicationCodes と同じ。 */
 export function activeMedicationGroups(medications: ActiveMedication[], groupsOf: DrugGroupLookup): string[] {
   const codes = medications
-    .filter((m) => !m.brought && m.ingredient)
+    .filter((m) => m.source === "prescription" && m.ingredient)
     .flatMap((m) => groupsOf(m.lookupCode ?? m.ingredient));
   return [...new Set(codes)];
 }
 
 /** %activeMedicationCodes。投与中の処方薬の成分コード(重複なし)。持参薬は %activeMedications と同じく含めない。 */
 export function activeMedicationCodes(medications: ActiveMedication[]): string[] {
-  return [...new Set(medications.filter((m) => !m.brought && m.ingredient).map((m) => m.ingredient))];
+  return [...new Set(medications.filter((m) => m.source === "prescription" && m.ingredient).map((m) => m.ingredient))];
 }
 
 export function formatActiveMedications(medications: ActiveMedication[]): string {
   const latestEnd = new Map<string, string>();
   for (const medication of medications) {
-    if (medication.brought) continue;
+    if (medication.source !== "prescription") continue;
     const current = latestEnd.get(medication.name);
     if (current === undefined || medication.endDate > current) {
       latestEnd.set(medication.name, medication.endDate);
