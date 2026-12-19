@@ -17,6 +17,7 @@ import { downloadBlob } from "../lib/download";
 import { ErrorBanner } from "./ErrorBanner";
 import { HelpTip } from "./HelpTip";
 import { StatCell, StatMeter, StatSection, StatSections, StatTile, StatTiles } from "./StatSummary";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // 透析の月間統計(docs/dialysis-order-design.md §6.3)。透析一覧の「統計」ビュー。
 // 回数・浄化方法別、シフト別とベッド別の稼働、日別。
@@ -56,7 +57,7 @@ export function DialysisMonthlyStats({ month, beds, shifts }: Props) {
       <ErrorBanner error={data.error} />
       <ErrorBanner error={slots.error} />
       {!stats || data.isLoading || (scheduleIds.length > 0 && slots.isLoading) ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <StatsBody month={month} stats={stats} />
       )}

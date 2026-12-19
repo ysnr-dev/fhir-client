@@ -36,6 +36,7 @@ import { DrugsSection } from "./timeSeriesChart/DrugsSection";
 import { EventsSection } from "./timeSeriesChart/EventsSection";
 import { PointsSection } from "./timeSeriesChart/PointsSection";
 import { TimeSeriesPlot } from "./timeSeriesChart/TimeSeriesPlot";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // 麻酔チャート(術中リアルタイム記録)の中身。docs/anesthesia-chart-design.md。
 //
@@ -152,7 +153,7 @@ export function AnesthesiaChartPanel({ orderId, showPatientHeader }: AnesthesiaC
       {preop.data && <AnesthesiaPreopBand response={preop.data} />}
 
       {detail.isLoading || chart.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : !order ? (
         !detail.error && <p className="patient-table__empty">手術オーダーが見つかりません。</p>
       ) : !data ? (

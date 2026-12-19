@@ -29,6 +29,7 @@ import { ErrorBanner } from "./ErrorBanner";
 import { NursingOrderDetailModal } from "./NursingOrderDetailModal";
 import { NursingPerformModal } from "./NursingPerformModal";
 import { RowMenu } from "./RowMenu";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 interface KarteNursingTabProps {
   patientId: string;
@@ -161,7 +162,7 @@ export function KarteNursingTab({ patientId, view, onViewChange, onCreate, onEdi
       <ErrorBanner error={source.error ?? accept.error ?? revoke.error} />
 
       {source.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : isHistory ? (
         <NursingHistory rows={rows} at={at} />
       ) : (

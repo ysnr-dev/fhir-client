@@ -27,6 +27,7 @@ import {
 import { displayName } from "../fhir/patientHelpers";
 import { usePatientFolderOwners, type PatientFolderOwner } from "../hooks/usePatientFolderOwners";
 import { useRowPictograms } from "../hooks/useRowPictograms";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 患者フォルダ。左で持ち主(院内共通 / 診療科 / 自分)ごとのフォルダの木を管理し、右に選んだ
 // フォルダの患者を並べる。選んだフォルダは URL に載せ、カルテから戻ったときに同じフォルダを開く。
@@ -396,7 +397,7 @@ function FolderMembers({
       <ErrorBanner error={mutations.removeMember.error} />
 
       {membersQuery.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : members.length === 0 ? (
         <p className="patient-table__empty">登録した患者はいません。</p>
       ) : (

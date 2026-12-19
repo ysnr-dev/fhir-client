@@ -29,6 +29,7 @@ import { displayName } from "../fhir/patientHelpers";
 import { bedShortLabel, roomClassCode, roomClassLabel } from "../fhir/wardHelpers";
 import { addDays, today, WEEKDAY_LABELS, weekdayOf } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // ベッドスケジュール(病床ガント)。病棟のベッド × 日付の格子に、入院の帯(実績・続いている入院の
 // 今日より先・入院予定・転棟予定)を置く。組み立ては fhir/bedScheduleHelpers.ts
@@ -176,7 +177,7 @@ export function BedSchedulePage() {
       {!wardId ? (
         <p className="patient-table__empty">病棟を選んでください。</p>
       ) : loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <div className="lab-worklist-wrap sticky-table-wrap">
           <table className="lab-worklist sticky-table bed-schedule" style={{ ["--days" as string]: days }}>

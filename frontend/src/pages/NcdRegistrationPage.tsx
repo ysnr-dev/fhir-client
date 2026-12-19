@@ -22,6 +22,7 @@ import { csvBlob } from "../lib/csv";
 import { today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // NCD の症例登録(docs/ncd-registration-design.md §4)。手術の実施記録を入室日の期間で並べ、症例登録のテンプレートの
 // 回答(partOf でハブを指す)で登録の状況を出す。行の「登録」からカルテの右ペインで症例登録を書き始め、
@@ -143,7 +144,7 @@ export function NcdRegistrationPage() {
       <TruncatedNotice show={surgeries.data?.truncated || registrations.data?.truncated} />
 
       {loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

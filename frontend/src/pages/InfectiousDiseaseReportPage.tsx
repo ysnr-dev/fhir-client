@@ -26,6 +26,7 @@ import { useInfectiousDiseaseReportRows } from "../hooks/useInfectiousDiseaseRep
 import { formatKarteDetail, formatKarteOpen, KARTE_DETAIL_PARAM, KARTE_OPEN_PARAM } from "../karteUrl";
 import { today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 感染症の発生届(docs/infectious-disease-report-design.md §4)。届出対象の感染症(全数把握)に当たる病名を診断日
 // (病名の開始日)の期間で、検査結果(分離菌・耐性菌・感染症の陽性)を採取日の期間で並べ、発生届のテンプレートの回答で
@@ -171,7 +172,7 @@ export function InfectiousDiseaseReportPage() {
       <TruncatedNotice show={truncated} />
 
       {loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

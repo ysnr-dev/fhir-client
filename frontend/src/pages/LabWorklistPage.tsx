@@ -52,6 +52,7 @@ import {
   useRowPictogramSources,
   type RowPictogramSources,
 } from "../hooks/useRowPictogramSources";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 検体検査一覧(部門ワークリスト)。検査日を決めて、その日に検体を採る検査を並べる。
 // 作りは放射線検査一覧(RadWorklistPage)に合わせてある。
@@ -230,7 +231,7 @@ export function LabWorklistPage() {
       )}
 
       {worklist.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

@@ -43,6 +43,7 @@ import {
   useRowPictogramSources,
   type RowPictogramSources,
 } from "../hooks/useRowPictogramSources";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 処置一覧(部門ワークリスト)。実施日を決めて、その日に行う処置を並べる。
 //
@@ -193,7 +194,7 @@ export function TreatmentWorklistPage() {
       )}
 
       {worklist.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="rad-worklist-wrap sticky-table-wrap">

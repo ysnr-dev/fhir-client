@@ -20,6 +20,7 @@ import {
 import { locationDisplayName } from "../fhir/locationHelpers";
 import { ROOM_CLASS_OPTIONS, roomClassLabel } from "../fhir/wardHelpers";
 import { addDays, today } from "../lib/dates";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 病床状況。上に病院全体の要約(在院・空床・本日・翌日の予定・期間の指標)をタイルで出し、下の表に
 // 病棟ごとの在院・空床(病室の区分別)・入退院・転出入・翌日の予定と、期間の病床利用率・平均在院日数を
@@ -127,7 +128,7 @@ export function BedStatusPage() {
       <TruncatedNotice show={encounters.data?.truncated || planned.data?.truncated} />
 
       {loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           {wards.length > 0 && (

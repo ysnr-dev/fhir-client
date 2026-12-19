@@ -25,6 +25,7 @@ import { displayName } from "../fhir/patientHelpers";
 import { useWardInpatients } from "../hooks/useWardInpatients";
 import { useWardMonthPresence } from "../hooks/useWardMonthPresence";
 import { addMonths, dateTimeLabel, diffDays, localDay, shortDate, today } from "../lib/dates";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 留置物管理(docs/line-drain-design.md §4.5)。「留置中」タブは病棟 × 日の留置中の管、
 // 「デバイス日数」タブは病棟 × 月のデバイス日数(CLABSI / CAUTI / VAP の分母)。行の観察・抜去は
@@ -188,7 +189,7 @@ function CurrentTab({ date, wardId, kind }: { date: string; wardId: string; kind
       <ErrorBanner error={lineDrains.error} />
       <TruncatedNotice show={inpatients.truncated || lineDrains.data?.truncated} />
       {inpatients.isLoading || lineDrains.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : rows.length === 0 ? (
         <p className="patient-table__empty">留置中のものはありません。</p>
       ) : (
@@ -290,7 +291,7 @@ function DaysTab({ month, wardId }: { month: string; wardId: string }) {
       ))}
       <ErrorBanner error={lineDrains.error} />
       {ward.isLoading || lineDrains.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : truncated ? (
         <TruncatedNotice show>入院または留置の記録を読み切れていないため、デバイス日数を出せません。</TruncatedNotice>
       ) : (

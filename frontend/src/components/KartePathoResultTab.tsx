@@ -29,6 +29,7 @@ import { ResultExplanationAction } from "./ResultExplanationAction";
 import { SpecimenDateList } from "./SpecimenDateList";
 import { withVersionLock } from "../fhir/shared";
 import { latestSummaryOnOrBefore } from "../fhir/labResultHelpers";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテ画面の「病理検査」タブ(検査結果配下)。「細菌検査」タブと同じ構成で、左端の
 // ペインに報告日を新しい順で並べ、その右に選択した病理レポートの内容を表示する。
@@ -174,7 +175,7 @@ export function KartePathoResultTab({ patientId, view, onViewChange, baseDate }:
         <ErrorBanner error={deletePathoResult.error} />
 
         {isLoading ? (
-          <p>読み込み中...</p>
+          <LoadingSpinner />
         ) : selected ? (
           <PathoResultDetailPanel reportId={selected.id} />
         ) : (
@@ -224,7 +225,7 @@ export function PathoResultCreateForm({
       {/* 入院かどうかの読み込み完了を待ってからフォームを描画する
           (初期値は初回描画時のみ反映される)。 */}
       {!defaultSetting.ready ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <PathoResultForm
           patientId={patientId}
@@ -288,7 +289,7 @@ export function PathoResultEditForm({
       <ErrorBanner error={orders.error} />
 
       {!ready ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         report &&
         initialValues && (

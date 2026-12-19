@@ -14,6 +14,7 @@ import { downloadBlob } from "../lib/download";
 import { ErrorBanner } from "./ErrorBanner";
 import { HelpTip } from "./HelpTip";
 import { StatCell, StatSection, StatSections, StatTile, StatTiles } from "./StatSummary";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // 放射線検査の件数集計(docs/rad-result-design.md §8.5)。放射線検査一覧の「件数集計」タブ。
 // 撮影日が期間に入るオーダーを撮影 1 件(セットは 1 件)に開き、実施済のものを種別・依頼科・月・
@@ -79,7 +80,7 @@ export function RadExamStats() {
       <ErrorBanner error={query.error} />
 
       {query.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <StatTiles>

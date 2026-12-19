@@ -7,6 +7,7 @@ import { ErrorBanner } from "../components/ErrorBanner";
 import { StatTile, StatTiles } from "../components/StatSummary";
 import { TruncatedNotice } from "../components/TruncatedNotice";
 import { addDays, today } from "../lib/dates";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 入院会計送信。期間に在院していた入院の、送る内容のある日を「患者 × 診療日」で並べ、医事会計へまだ送っていない日・
 // 送信後にカルテが変わった日を選んでまとめて送る。送信は 1 行ずつ順に行い(医事会計の API は同期・逐次)、
@@ -117,7 +118,7 @@ export function InpatientBillingPage() {
     await queryClient.invalidateQueries({ queryKey: INPATIENT_BILLING_DAYS_KEY });
   }
 
-  if (receiptStatus.isPending) return <p>読み込み中...</p>;
+  if (receiptStatus.isPending) return <LoadingSpinner />;
   if (!receiptEnabled) {
     return (
       <div className="page">
@@ -222,7 +223,7 @@ export function InpatientBillingPage() {
       <TruncatedNotice show={days.data?.truncated} />
 
       {days.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <table className="patient-table inpatient-billing">
           <thead>

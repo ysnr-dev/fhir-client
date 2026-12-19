@@ -34,6 +34,7 @@ import { DrugsSection } from "./timeSeriesChart/DrugsSection";
 import { EventsSection } from "./timeSeriesChart/EventsSection";
 import { PointsSection } from "./timeSeriesChart/PointsSection";
 import { TimeSeriesPlot } from "./timeSeriesChart/TimeSeriesPlot";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // 透析経過表(透析中の時系列記録)の中身。docs/dialysis-chart-design.md §3。
 //
@@ -70,7 +71,7 @@ export function DialysisChartPanel({ sessionId, showPatientHeader }: DialysisCha
       <ErrorBanner error={chart.error} />
       <ErrorBanner error={dryWeight.error} />
       {detail.isLoading || chart.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : !detail.data ? (
         !detail.error && <p className="patient-table__empty">透析の実施記録が見つかりません。</p>
       ) : detail.data.session.hub.status === "preparation" ? (

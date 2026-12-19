@@ -54,6 +54,7 @@ import { PathwaySeriesLink } from "./PathwaySeriesLink";
 import { RowMenu } from "./RowMenu";
 import { useExportAppliedPathwayXml, useSelfOrganization } from "../api/queries";
 import { organizationInstitutionNumber } from "../fhir/organizationHelpers";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテ画面の「パス」タブ。適用したクリニカルパスを、紙のパスシートと同じ
 // 病日 × OAT ユニットのシートで見る。列は病日(今日の列を強調)、行は OAT ユニットを
@@ -472,11 +473,11 @@ export function KartePathwayTab({ patientId, view, onViewChange, onOpenOrder, ba
       )}
 
       {applications.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : list.length === 0 ? (
         <p className="order-set__empty">クリニカルパスは適用されていません。</p>
       ) : !application || !sheet ? (
-        tree.isPending ? <p>読み込み中...</p> : null
+        tree.isPending ? <LoadingSpinner /> : null
       ) : (
         <>
           <div className="chemo-calendar__summary pathway-sheet__summary">

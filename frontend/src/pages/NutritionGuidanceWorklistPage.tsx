@@ -43,6 +43,7 @@ import {
   useRowPictogramSources,
   type RowPictogramSources,
 } from "../hooks/useRowPictogramSources";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 栄養指導一覧(部門ワークリスト)。
 //
@@ -299,7 +300,7 @@ export function NutritionGuidanceWorklistPage() {
       )}
 
       {worklist.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : view === "orders" ? (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

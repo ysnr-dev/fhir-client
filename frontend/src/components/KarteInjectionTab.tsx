@@ -19,6 +19,7 @@ import { InjectionCancelModal } from "./InjectionCancelModal";
 import { InjectionContinueModal } from "./InjectionContinueModal";
 import { InjectionDayModal } from "./InjectionDayModal";
 import { RowMenu } from "./RowMenu";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテ画面の「注射カレンダー」タブ。docs/injection-order-design.md §9。
 //
@@ -216,7 +217,7 @@ export function KarteInjectionTab({ patientId, view, onViewChange, onEdit, onCre
       <TruncatedNotice show={query.data?.truncated} />
 
       {query.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <div className="injection-calendar">
           <table className="injection-calendar__table">

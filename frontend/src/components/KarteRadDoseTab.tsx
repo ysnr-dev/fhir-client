@@ -13,6 +13,7 @@ import { dateTimeLabel } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { StatCell, StatSection, StatTile, StatTiles } from "./StatSummary";
 import { TruncatedNotice } from "./TruncatedNotice";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // 患者ごとの被曝線量の履歴(docs/rad-result-design.md §8.1)。線量を記録する検査(CT・血管撮影・
 // 透視・核医学)の実施を新しい順に並べ、期間の合計を出す。線量の欄が出るのに未入力の実施も
@@ -65,7 +66,7 @@ export function KarteRadDoseTab({ patientId }: Props) {
       <TruncatedNotice show={query.data?.truncated} />
 
       {query.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <StatTiles>

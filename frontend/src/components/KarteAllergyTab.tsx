@@ -10,6 +10,7 @@ import { ErrorBanner } from "./ErrorBanner";
 import { Pagination } from "./Pagination";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { resourcesOfType } from "../fhir/shared";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテ画面の「アレルギー」タブ。一覧・表示・登録・編集・削除を左ペイン内で完結させる。
 //
@@ -101,7 +102,7 @@ export function KarteAllergyTab({ patientId, view, onViewChange }: KarteAllergyT
       <ErrorBanner error={error} />
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <AllergyTable
@@ -189,7 +190,7 @@ function EditForm({
       )}
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         allergy &&
         !patientMismatch && (

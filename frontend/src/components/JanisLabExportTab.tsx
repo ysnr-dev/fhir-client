@@ -19,6 +19,7 @@ import { ErrorBanner } from "./ErrorBanner";
 import { PatientKana } from "./PatientRowCells";
 import { StatTile, StatTiles } from "./StatSummary";
 import { TruncatedNotice } from "./TruncatedNotice";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // JANIS 検査部門の提出ファイル(docs/janis-lab-export-design.md)。提出月の細菌検査結果を検体ごとに並べ、
 // 出せる検体を 1 本の固定長テキストにする。出せない検体(中間報告・JANIS のコードでない材料など)は理由を出す。
@@ -112,7 +113,7 @@ export function JanisLabExportTab({
       <TruncatedNotice show={truncated}>細菌検査結果を読み切れていないため、提出ファイルを出せません。</TruncatedNotice>
 
       {source.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <StatTiles>

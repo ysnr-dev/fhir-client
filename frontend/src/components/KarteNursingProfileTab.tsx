@@ -13,6 +13,7 @@ import {
   summarizeQuestionnaireResponse,
 } from "../fhir/questionnaireResponseHelpers";
 import { ErrorBanner } from "./ErrorBanner";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 interface KarteNursingProfileTabProps {
   patientId: string;
@@ -74,7 +75,7 @@ export function KarteNursingProfileTab({ patientId, view, onViewChange, onEdit }
       <ErrorBanner error={admissions.error ?? profile.error ?? options.error ?? answered.error} />
 
       {loading || (encounterId && answered.isPending) ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : !encounterId ? (
         <p className="patient-table__empty">この患者に入院の記録がありません。</p>
       ) : sections.length === 0 ? (

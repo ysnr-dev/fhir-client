@@ -17,6 +17,7 @@ import { downloadBlob } from "../lib/download";
 import { ErrorBanner } from "./ErrorBanner";
 import { HelpTip } from "./HelpTip";
 import { StatCell, StatSection, StatSections, StatTile, StatTiles } from "./StatSummary";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // 施設の線量集計(docs/rad-result-design.md §8.2)。放射線検査一覧の「線量集計」タブ。
 // 期間の実施から、撮影内容 × 線量項目ごとの分布を出し、中央値を撮影項目マスタの
@@ -132,7 +133,7 @@ export function RadDoseStats() {
       <ErrorBanner error={query.error ?? items.error} />
 
       {query.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <StatTiles>

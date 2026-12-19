@@ -30,6 +30,7 @@ import { PatientFileGrid } from "./PatientFileGrid";
 import { PatientFileTable } from "./PatientFileTable";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { resourcesOfType } from "../fhir/shared";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテ画面の「ファイル」タブ(docs/patient-file-design.md)。
 // 一覧・表示・取込・編集・差し替え・削除を左ペイン内で完結させる。様式文書の内容編集だけは
@@ -215,7 +216,7 @@ export function KarteFileTab({ patientId, view, onViewChange, onEditDocument }: 
       {replaceControls}
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           {viewMode === "thumbnail" ? (
@@ -320,7 +321,7 @@ function DetailPanel({
       <ErrorBanner error={error} />
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         file && (
           <div className="prescription-detail">
@@ -418,7 +419,7 @@ function EditForm({
       )}
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         form && (
           <div className="karte-file-form">

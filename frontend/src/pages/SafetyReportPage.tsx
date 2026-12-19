@@ -26,6 +26,7 @@ import { csvBlob } from "../lib/csv";
 import { today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 医薬品・医療機器の安全性情報報告(docs/safety-report-design.md §4)と予防接種後の副反応疑い報告(docs/immunization-design.md §6)。
 // 報告の候補(有害事象の記録・薬剤アレルギー・輸血副作用・不具合で取り出した植込み機器)を発現日の期間で並べ、報告書のテンプレートの回答(候補の記録を指す)で報告の状況を出す。行の「報告」からカルテの右ペインで
@@ -180,7 +181,7 @@ export function SafetyReportPage() {
       <TruncatedNotice show={candidates.data?.truncated || reports.truncated} />
 
       {loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

@@ -15,6 +15,7 @@ import {
 } from "../fhir/practitionerRoleHelpers";
 import { useStoredToggle } from "../hooks/useStoredToggle";
 import { today } from "../lib/dates";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // ホーム(トップページ)。ログインした人の「今日の仕事」をカードで 1 画面に集める。
 // 並べるカードは本人が保存した設定(backend の home_layouts)で、無ければ職種の既定
@@ -95,7 +96,7 @@ export function HomePage() {
       </div>
       <ErrorBanner error={roles.error ?? layout.error} />
       {loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <div className="home__grid">
           {cards.map((card) => (

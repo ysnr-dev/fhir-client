@@ -103,6 +103,7 @@ import { displayName } from "../fhir/patientHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { isDoctorRoleCode, parsePractitionerRole } from "../fhir/practitionerRoleHelpers";
 import { today } from "../fhir/scheduleHelpers";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 外来患者一覧(受付ワークリスト)。診察日を決めて、その日の予約患者を受付する。
 //
@@ -535,7 +536,7 @@ export function OutpatientListPage() {
       )}
 
       {list.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <p className="outpatient__summary">

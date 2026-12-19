@@ -9,6 +9,7 @@ import { usePatient } from "../api/queries";
 import { displayName } from "../fhir/patientHelpers";
 import { addMonths, today } from "../lib/dates";
 import { IntakeQrModal } from "./IntakeQrModal";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテ画面の「予約」タブ。その患者の予約を一覧し、取消を行う。
 //
@@ -74,7 +75,7 @@ export function KarteAppointmentTab({ patientId, onReschedule, baseDate }: Karte
       <ErrorBanner error={cancel.error} />
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <AppointmentTable
           appointments={appointments}

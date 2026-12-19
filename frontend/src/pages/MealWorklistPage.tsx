@@ -27,6 +27,7 @@ import { displayName } from "../fhir/patientHelpers";
 import { useRowPictogramSources } from "../hooks/useRowPictogramSources";
 import { today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 給食部門の食事一覧(docs/meal-order-design.md §5.2)。その日の入院患者ごとに朝・昼・夕の
 // 食事を並べる「患者別」と、食種・主食ごとの食数を数える「食数集計」の 2 面。
@@ -148,7 +149,7 @@ export function MealWorklistPage() {
       <TruncatedNotice show={inpatients.data?.truncated} />
 
       {loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : view === "patients" ? (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

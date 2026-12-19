@@ -52,6 +52,7 @@ import {
   useRowPictogramSources,
   type RowPictogramSources,
 } from "../hooks/useRowPictogramSources";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 輸血一覧(部門ワークリスト)。投与予定日を決めて、その日に出す輸血を並べる。
 // 作りは病理検査一覧(PathoWorklistPage)に合わせてある。
@@ -213,7 +214,7 @@ export function TransfusionWorklistPage() {
           onCollect={(r) => setCollecting({ orderId: r.row.order.id ?? "", appointmentId: r.appointment.id })}
         />
       ) : worklist.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">
@@ -755,7 +756,7 @@ function AutologousWorklistTable({
   onCollect: (row: AutologousWorklistRow) => void;
 }) {
   const returnLinkState = useReturnLinkState();
-  if (loading) return <p>読み込み中...</p>;
+  if (loading) return <LoadingSpinner />;
   return (
     <>
       <div className="lab-worklist-wrap sticky-table-wrap">

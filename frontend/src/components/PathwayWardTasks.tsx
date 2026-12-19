@@ -18,6 +18,7 @@ import type { useReturnLinkState } from "../returnTo";
 import { ErrorBanner } from "./ErrorBanner";
 import { PatientProfileDrawer, type useRowDrawer } from "./PatientProfileDrawer";
 import { PatientKana } from "./PatientRowCells";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // 病棟の指示簿の「パスのタスク」。その病棟に入院している患者の、基準日の病日に置かれた
 // オーダーを持たないタスク(観察・説明・文書など)を患者ごとに並べ、その場で実施にする。
@@ -118,7 +119,7 @@ export function PathwayWardTasks({
       <ErrorBanner error={record.error ?? tasks.error ?? bedWardError ?? inpatients.error} />
 
       {tasks.isLoading || inpatients.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <div className="lab-worklist-wrap sticky-table-wrap">
           <table className="lab-worklist sticky-table">

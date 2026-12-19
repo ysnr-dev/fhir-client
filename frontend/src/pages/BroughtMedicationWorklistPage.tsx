@@ -39,6 +39,7 @@ import {
   useRowPictogramSources,
   type RowPictogramSources,
 } from "../hooks/useRowPictogramSources";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 薬剤部の持参薬鑑別一覧(docs/brought-medication-design.md §5.2)。
 // 閉じていない鑑別依頼を 1 入院 1 行で並べ、鑑別開始 → 鑑別 → 鑑別完了と進める。
@@ -144,7 +145,7 @@ export function BroughtMedicationWorklistPage() {
       <TruncatedNotice show={worklist.data?.truncated} />
 
       {worklist.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <div className="lab-worklist-wrap sticky-table-wrap">
           <table className="lab-worklist sticky-table">

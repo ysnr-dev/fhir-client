@@ -48,6 +48,7 @@ import {
   type RowPictogramSources,
 } from "../hooks/useRowPictogramSources";
 import { anesthesiaPreopKarteHref } from "../karteUrl";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 手術一覧(手術部のワークリスト)。予定手術日を決めて、その日の手術を並べる。
 //
@@ -208,7 +209,7 @@ export function SurgeryWorklistPage() {
       )}
 
       {(tab === "scheduled" ? worklist.isLoading : unscheduled.isLoading) ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="rad-worklist-wrap sticky-table-wrap">

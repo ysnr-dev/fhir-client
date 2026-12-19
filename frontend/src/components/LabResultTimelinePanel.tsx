@@ -28,6 +28,7 @@ import {
   storeLabTimelineSplit,
   storeLabTimelineTopRatio,
 } from "../karteLayout";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // 検査結果の時系列表示。時系列表示ページとカルテ画面の「検体検査時系列」タブの双方から使う。
 
@@ -156,7 +157,7 @@ export function LabResultTimelinePanel({
 
   const body =
     loading ? (
-      <p>読み込み中...</p>
+      <LoadingSpinner />
     ) : (
       <>
         <div className="lab-timeline__controls">

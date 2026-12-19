@@ -26,6 +26,7 @@ import { formatKarteOpen, KARTE_OPEN_PARAM } from "../karteUrl";
 import { useIsNursingLogin } from "../hooks/useIsNursingLogin";
 import { addDays, today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 看護サマリー承認。病棟の看護サマリーを作成状態・承認状態とともに並べ、承認・却下する。
 // 修正して承認するときはカルテの看護サマリーを開いて「修正承認」する。承認できるのは看護職で作成者以外。
@@ -190,7 +191,7 @@ export function NursingSummaryApprovalPage() {
       {!wardId ? (
         <p className="patient-table__empty">病棟を選んでください。</p>
       ) : list.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <div className="lab-worklist-wrap sticky-table-wrap">
           <table className="lab-worklist sticky-table">

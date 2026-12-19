@@ -23,6 +23,7 @@ import { useRowPictogramSources } from "../hooks/useRowPictogramSources";
 import { anesthesiaPreopKarteHref } from "../karteUrl";
 import { addDays, today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 麻酔科術前診察の一覧(docs/anesthesia-preop-design.md §4)。手術予定日の期間と日程未定の手術を、術前診察の
 // 状況と評価の列つきで並べる。行の「記入」からカルテの右ペインで術前診察を書き始める。
@@ -158,7 +159,7 @@ export function AnesthesiaPreopPage() {
       <TruncatedNotice show={list.data?.truncated} />
 
       {list.isLoading || facility.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

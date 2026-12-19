@@ -9,6 +9,7 @@ import { KarteImagingDetail } from "./KarteImagingDetail";
 import { KarteLinkMenu } from "./KarteLinkMenu";
 import { Pagination } from "./Pagination";
 import { resourcesOfType } from "../fhir/shared";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // ZIP の展開と DICOM のタグ解析は、取込を開いたときだけ読み込む。
 const KarteImagingImportForm = lazy(() => import("./KarteImagingImportForm"));
@@ -76,7 +77,7 @@ export function KarteImagingTab({ patientId, view, onViewChange }: KarteImagingT
         {mode.kind === "detail" ? (
           <KarteImagingDetail patientId={patientId} studyId={mode.studyId} />
         ) : (
-          <Suspense fallback={<p>読み込み中...</p>}>
+          <Suspense fallback={<LoadingSpinner />}>
             <KarteImagingImportForm patientId={patientId} onSaved={backToList} />
           </Suspense>
         )}
@@ -98,7 +99,7 @@ export function KarteImagingTab({ patientId, view, onViewChange }: KarteImagingT
       <ErrorBanner error={error} />
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <ImagingStudyTable

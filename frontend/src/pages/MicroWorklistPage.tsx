@@ -38,6 +38,7 @@ import { orderContextSummary, orderRequester, wardOf } from "../fhir/orderHeader
 import { SETTING_OPTIONS } from "../fhir/prescriptionHelpers";
 import { useRowPictogramSources, type RowPictogramSources } from "../hooks/useRowPictogramSources";
 import { addDays, diffDays, localDay, today } from "../lib/dates";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 細菌検査一覧(部門ワークリスト)。検査日を決めて、その日に検体が出る検査を並べる。
 // 作りは病理検査一覧(PathoWorklistPage)に合わせてある。
@@ -166,7 +167,7 @@ export function MicroWorklistPage() {
       )}
 
       {worklist.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

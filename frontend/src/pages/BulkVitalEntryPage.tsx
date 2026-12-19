@@ -47,6 +47,7 @@ import { displayName } from "../fhir/patientHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { JCS_OPTIONS, vitalInterpretationOf, type VitalThresholdSettings } from "../fhir/vitalHelpers";
 import { nowDateTimeInput } from "../lib/dates";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 経過表一括入力。病棟の入院中の患者を病室順に 1 行ずつ並べ、同じ測定日時でバイタル・体重・
 // 食事摂取量をまとめて登録する(fhir/bulkVitalHelpers.ts)。出す列は施設設定で選ぶ。
@@ -299,7 +300,7 @@ export function BulkVitalEntryPage() {
       {!wardId ? (
         <p className="patient-table__empty">病棟を選んでください。</p>
       ) : loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : rows.length === 0 ? (
         <p className="patient-table__empty">入院中の患者がいません。</p>
       ) : (

@@ -16,6 +16,7 @@ import { KARTE_OPEN_PARAM, formatKarteOpen } from "../karteUrl";
 import { csvBlob } from "../lib/csv";
 import { addMonths, today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // DPC 患者一覧。入院中、または退院月を選んで、入院ごとに様式1 の状態・今の診断群分類・
 // 在院日数と期間Ⅱの末日を並べる。期間Ⅱを過ぎた入院・末日が近い入院に印を付ける。
@@ -154,7 +155,7 @@ export function DpcPatientListPage() {
       />
 
       {source.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <table className="patient-table dpc-patients">
           <thead>

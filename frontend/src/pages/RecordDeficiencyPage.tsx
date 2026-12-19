@@ -32,6 +32,7 @@ import { referenceId } from "../fhir/shared";
 import { formatKarteDetail, formatKarteOpen, KARTE_DETAIL_PARAM, KARTE_OPEN_PARAM } from "../karteUrl";
 import { localDay, today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 未完了記録一覧(docs/features/notifications.md「未完了記録一覧」)。下書きの診療記録・テンプレートの回答と、承認待ち・差戻し・作成待ちの文書・
 // 未確認の結果などの未対応の Task を担当者 × 種別で数える。件数を押すとその担当者・種別の一覧をモーダルで開き、行からカルテへ移る。
@@ -109,7 +110,7 @@ export function RecordDeficiencyPage() {
       <ErrorBanner error={deficiencies.error ?? owners.error ?? departments.error} />
 
       {deficiencies.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : rows.length === 0 ? (
         <p className="patient-table__empty">未完了の記録はありません。</p>
       ) : (
@@ -386,7 +387,7 @@ function DeficiencyCellModal({
     >
       <ErrorBanner error={list.error} />
       {list.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : lines.length === 0 ? (
         <p className="patient-table__empty">未完了のものはありません。</p>
       ) : (

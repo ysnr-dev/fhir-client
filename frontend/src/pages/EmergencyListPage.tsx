@@ -69,6 +69,7 @@ import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { today } from "../fhir/scheduleHelpers";
 import { dateTimeLabel, nowFhirDateTime } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 救急患者一覧。滞在中の患者は日付をまたいでも常に上にまとめて出し、その下に
 // 指定日に来院して転帰が確定した患者を並べる。
@@ -262,7 +263,7 @@ export function EmergencyListPage() {
       </TruncatedNotice>
 
       {list.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <p className="outpatient__summary">

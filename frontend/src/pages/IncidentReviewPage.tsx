@@ -34,6 +34,7 @@ import {
   type IncidentPivotRow,
 } from "../lib/incidentReport";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // インシデント集計(docs/incident-report-design.md §4・§5)。「一覧」は報告を発生日の期間で並べ、医療安全管理者が
 // 確認する。「集計」は同じ期間を概要・部署・月でまとめる。「外部報告」は医療事故情報収集等事業へ出す
@@ -182,7 +183,7 @@ function ListTab({ searchParams, setParams }: TabProps) {
 
       <ErrorBanner error={list.error} />
       {list.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <IncidentTable
           reports={items}
@@ -375,7 +376,7 @@ function StatsTab({ searchParams, setParams }: TabProps) {
       </form>
       <ErrorBanner error={stats.error} />
       {stats.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <StatTiles>
@@ -547,7 +548,7 @@ function ExternalTab({ searchParams, setParams }: TabProps) {
       <ErrorBanner error={reported.error} />
 
       {stats.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <PivotTable
           title={
@@ -567,7 +568,7 @@ function ExternalTab({ searchParams, setParams }: TabProps) {
 
       <StatSection title="医療事故情報の報告">
         {targets.isPending || reported.isPending ? (
-          <p>読み込み中...</p>
+          <LoadingSpinner />
         ) : (
           <IncidentTable
             reports={accidentReports}

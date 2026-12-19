@@ -6,6 +6,7 @@ import { Pagination } from "../components/Pagination";
 import { PatientSearchForm } from "../components/PatientSearchForm";
 import { PatientTable } from "../components/PatientTable";
 import { resourcesOfType } from "../fhir/shared";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 export function PatientListPage() {
   const [search, setSearch] = useState<PatientSearchParams>({});
@@ -39,7 +40,7 @@ export function PatientListPage() {
       <ErrorBanner error={error} />
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <PatientTable patients={patients} />

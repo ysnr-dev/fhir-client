@@ -38,6 +38,7 @@ import { BroughtMedicationForm } from "./BroughtMedicationForm";
 import { BroughtMedicationIdentifyModal } from "./BroughtMedicationIdentifyModal";
 import { ErrorBanner } from "./ErrorBanner";
 import { RowMenu } from "./RowMenu";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテ画面の「持参薬」タブ。今の入院(入院していなければ直近の入院)の持参薬を並べ、
 // 登録・鑑別・継続/休止/中止の判断をタブの中で行う(docs/brought-medication-design.md §5.1)。
@@ -287,7 +288,7 @@ export function KarteBroughtMedicationTab({
       )}
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : statements.length === 0 ? (
         <p className="patient-table__empty">
           {currentEncounter ? "登録されている持参薬がありません。" : "入院歴がありません。"}
@@ -437,7 +438,7 @@ function DetailView({
     <>
       <ErrorBanner error={error} />
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         statement &&
         !patientMismatch && (
@@ -525,7 +526,7 @@ function EditForm({
         </div>
       )}
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         statement &&
         !patientMismatch && (

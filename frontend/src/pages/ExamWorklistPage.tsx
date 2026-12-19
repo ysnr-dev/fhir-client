@@ -38,6 +38,7 @@ import { displayName } from "../fhir/patientHelpers";
 import { orderContextSummary, orderRequester, wardOf } from "../fhir/orderHeader";
 import { SETTING_OPTIONS } from "../fhir/prescriptionHelpers";
 import { EXAM_TASK_STATUS_OPTIONS, examTaskActions, type ExamTaskStatus } from "../fhir/examTaskHelpers";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 部門ワークリスト(生理検査一覧・内視鏡一覧)。実施日を決めて、その日に行う検査を並べる。
 // 部門の違い(文言・マスタと進捗の hook・オーダーの読み方・実施入力モーダル)は
@@ -297,7 +298,7 @@ export function ExamWorklistPage({ config }: { config: ExamWorklistConfig }) {
       )}
 
       {worklist.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="rad-worklist-wrap sticky-table-wrap">

@@ -24,6 +24,7 @@ import { displayName } from "../fhir/patientHelpers";
 import { displayOf, orderDay } from "../fhir/shared";
 import { addDays, dateTimeLabel, today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 外注検査(docs/lab-outsource-design.md §7)。外注に出す管を 1 本 1 行で並べ、提出を
 // 記録して、結果がまだ着いていないものを追う。外注先へ渡す伝票は別タブで刷る。
@@ -185,7 +186,7 @@ export function LabOutsourcePage() {
       </TruncatedNotice>
 
       {labs.isLoading || worklist.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

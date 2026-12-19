@@ -21,6 +21,7 @@ import { useHolidays } from "../api/masterQueries";
 import { calendarWeekday } from "../lib/holidays";
 import { ErrorBanner } from "./ErrorBanner";
 import { MealAllergyNotice } from "./MealAllergyNotice";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテ画面の「食事」タブ。1 か月ぶんの食事を暦の形で並べる。
 //
@@ -129,7 +130,7 @@ export function KarteMealTab({ patientId, onEdit, onCreate, baseDate }: KarteMea
       <MealAllergyNotice patientId={patientId} />
 
       {orders.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="meal-calendar">

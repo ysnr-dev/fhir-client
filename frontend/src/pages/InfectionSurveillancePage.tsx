@@ -50,6 +50,7 @@ import { csvBlob } from "../lib/csv";
 import { addDays, addMonths, localDay, shortDate, today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 医療関連感染サーベイランス(docs/hai-surveillance-design.md §4)。
 // 「SSI判定」は手術の実施記録を手術日の期間で並べ、術後の培養陽性を手がかりに感染の有無を判定する。
@@ -210,7 +211,7 @@ function SsiTab({ rate, searchParams, setParams }: TabProps & { rate: boolean })
       <ErrorBanner error={departments.error} />
 
       {surgeries.isLoading || cultures.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : rate ? (
         truncated ? (
           <TruncatedNotice show>手術の記録を読み切れていないため、発生率を出せません。</TruncatedNotice>
@@ -522,7 +523,7 @@ function DeviceMonth({ month, wardId }: { month: string; wardId: string }) {
   const ratio = (numerator: number, denominator: number) =>
     denominator > 0 ? (numerator / denominator).toFixed(2) : "-";
 
-  if (ward.isLoading || infections.isLoading) return <p>読み込み中...</p>;
+  if (ward.isLoading || infections.isLoading) return <LoadingSpinner />;
 
   return (
     <>

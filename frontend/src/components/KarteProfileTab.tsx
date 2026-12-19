@@ -77,6 +77,7 @@ import { Pagination } from "./Pagination";
 import { PatientBasicSection } from "./PatientBasicSection";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { resourcesOfType } from "../fhir/shared";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 /**
  * カルテ画面の「プロファイル」タブ。時系列ではなく、患者の属性と「現在の状態」を
@@ -351,7 +352,7 @@ function CautionSection({ patientId, onView, onCreate, onEdit }: CautionSectionP
       <ErrorBanner error={error ?? cautions.error} />
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <FlagTable
@@ -447,7 +448,7 @@ function EditForm({
       )}
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         flag &&
         !patientMismatch && (
@@ -503,7 +504,7 @@ function PatientEditForm({ patientId, onSaved }: { patientId: string; onSaved: (
       )}
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         result && (
           <PatientForm
@@ -545,7 +546,7 @@ function BloodTypeEditForm({ patientId, onSaved }: { patientId: string; onSaved:
       <ErrorBanner error={error} />
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <BloodTypeForm
           initialValues={parseBloodTypeForm(observations)}
@@ -583,7 +584,7 @@ function PregnancyEditForm({ patientId, onSaved }: { patientId: string; onSaved:
       <ErrorBanner error={error} />
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <PregnancyForm
           initialValues={parsePregnancyForm(observations)}
@@ -634,7 +635,7 @@ function InfectionEditForm({
       <ErrorBanner error={error} />
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <InfectionForm
           initialValues={target ? parseInfectionForm(target) : undefined}
@@ -670,7 +671,7 @@ function CoverageCreateForm({
     createCoverage.mutate(buildCoverage(values, patientId, coverageKind), { onSuccess: onSaved });
   }
 
-  if (isLoading) return <p>読み込み中...</p>;
+  if (isLoading) return <LoadingSpinner />;
 
   return (
     <CoverageForm
@@ -739,7 +740,7 @@ function CoverageEditForm({
       )}
 
       {isLoading || patientLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         coverage &&
         !patientMismatch && (

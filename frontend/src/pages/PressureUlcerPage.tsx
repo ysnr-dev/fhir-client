@@ -31,6 +31,7 @@ import {
 } from "../fhir/pressureUlcerHelpers";
 import { useWardInpatients } from "../hooks/useWardInpatients";
 import { addDays, addMonths, today } from "../lib/dates";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 褥瘡管理(docs/care-team-design.md §6)。DESIGN-R 評価(テンプレート PU_DESIGNR_01 の回答)から、
 // 「保有患者」タブは病棟 × 日の保有している創の一覧、「発生率」タブは病棟 × 月の発生率・有病率を出す。
@@ -180,7 +181,7 @@ function PatientsTab({ date, wardId, templateUrl, teamId }: { date: string; ward
       <ErrorBanner error={responses.error} />
       <TruncatedNotice show={inpatients.truncated || responses.data?.truncated} />
       {inpatients.isLoading || responses.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">
@@ -360,7 +361,7 @@ function RateTab({ month, wardId, templateUrl }: { month: string; wardId: string
       <ErrorBanner error={responses.error} />
       <TruncatedNotice show={encounters.data?.truncated || responses.data?.truncated} />
       {encounters.isLoading || bedWards.isLoading || responses.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <StatTiles>

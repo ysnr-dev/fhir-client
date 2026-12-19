@@ -49,6 +49,7 @@ import { csvBlob } from "../lib/csv";
 import { addDays, addMonths, today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 抗菌薬適正使用支援(AST)の一覧。設計は docs/antimicrobial-stewardship-design.md §2.3・§3。
 //
@@ -256,7 +257,7 @@ function CourseTab({
       <ErrorBanner error={hospital.error} />
       <TruncatedNotice show={hospital.truncated}>オーダーが多いため、一部の患者が欠けている可能性があります。</TruncatedNotice>
       {hospital.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <div className="lab-worklist-wrap sticky-table-wrap">
           <table className="lab-worklist sticky-table">
@@ -339,7 +340,7 @@ function BloodCultureTab({
       <ErrorBanner error={cultures.error} />
       <TruncatedNotice show={cultures.truncated} />
       {cultures.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <div className="lab-worklist-wrap sticky-table-wrap">
           <table className="lab-worklist sticky-table">
@@ -409,7 +410,7 @@ function NotifyTab({
       <ErrorBanner error={approve.error} />
       <TruncatedNotice show={open.data?.truncated} />
       {open.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <div className="lab-worklist-wrap sticky-table-wrap">
           <table className="lab-worklist sticky-table">
@@ -594,7 +595,7 @@ function SummaryTab() {
       <ErrorBanner error={encounters.error ?? bedWards.error ?? administrations.error} />
       <TruncatedNotice show={encounters.data?.truncated || administrations.truncated} />
       {loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <StatTiles>

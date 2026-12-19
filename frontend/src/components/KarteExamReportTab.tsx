@@ -11,6 +11,7 @@ import { KarteLinkMenu } from "./KarteLinkMenu";
 import { ResultReviewAction } from "./ResultReviewAction";
 import { SpecimenDateList } from "./SpecimenDateList";
 import { latestSummaryOnOrBefore } from "../fhir/labResultHelpers";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテ画面の「放射線検査」「生理検査」「内視鏡」タブ(検査結果配下)。「病理検査」タブと同じ構成で、
 // 左端のペインに検査日を新しい順で並べ、その右に選択したレポートの内容を表示する。
@@ -135,7 +136,7 @@ export function KarteExamReportTab({
         </TruncatedNotice>
 
         {isLoading ? (
-          <p>読み込み中...</p>
+          <LoadingSpinner />
         ) : selected ? (
           <ExamReportDetailPanel config={config} reportId={selected.id} />
         ) : (

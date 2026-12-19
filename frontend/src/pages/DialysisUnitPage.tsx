@@ -14,6 +14,7 @@ import {
   type DialysisUnitGroup,
 } from "../fhir/dialysisUnitHelpers";
 import { addDays, addMonths, today } from "../lib/dates";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 透析室の設定(docs/dialysis-order-design.md §5.1)。透析室とベッド(Location)、ベッドごとの枠表(Schedule)を
 // 作り、シフト(施設設定)から日 × シフトの枠(Slot)を生成する。ベッド 20 台を 1 台ずつ登録させないための画面。
@@ -68,7 +69,7 @@ export function DialysisUnitPage() {
       </form>
 
       {units.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : groups.length === 0 ? (
         <p className="patient-table__empty">透析室が登録されていません</p>
       ) : (

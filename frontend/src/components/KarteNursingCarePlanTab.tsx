@@ -16,6 +16,7 @@ import { NursingEvaluationPanel, NursingPlanOrderPanel } from "./NursingCarePlan
 import { Modal } from "./Modal";
 import { RowMenu } from "./RowMenu";
 import { TruncatedNotice } from "./TruncatedNotice";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 interface KarteNursingCarePlanTabProps {
   patientId: string;
@@ -91,7 +92,7 @@ export function KarteNursingCarePlanTab({
       <TruncatedNotice show={plans.data?.truncated} />
 
       {plans.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         SECTIONS.map((section) => {
           const sectionActive = active.filter((p) => p.entry === section.entry);
@@ -225,7 +226,7 @@ function NursingGuidanceModal({ view, onClose }: { view: NursingProblemView; onC
     <Modal title={view.name} onClose={onClose}>
       <ErrorBanner error={terms.error} />
       {terms.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : !term ? (
         <p>看護診断マスタに見つかりません。</p>
       ) : (

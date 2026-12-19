@@ -32,6 +32,7 @@ import { RegimenHistoryView } from "./RegimenHistoryView";
 import { Modal } from "./Modal";
 import { RegimenCycleLoader, RegimenDayPanel, RegimenMoveModal } from "./RegimenPanels";
 import { TreatmentRecordModal } from "./TreatmentRecordModal";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテ画面の「化学療法」タブ。適用中のレジメンの投与スケジュールを月の暦で見る。
 //
@@ -307,7 +308,7 @@ export function KarteChemoTab({
 
       {isHistory ? (
         applications.isPending ? (
-          <p>読み込み中...</p>
+          <LoadingSpinner />
         ) : (
           <RegimenHistoryView
             applications={list}
@@ -420,7 +421,7 @@ export function KarteChemoTab({
       </div>
 
       {applications.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="meal-calendar chemo-calendar">

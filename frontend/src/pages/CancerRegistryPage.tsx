@@ -22,6 +22,7 @@ import { csvBlob } from "../lib/csv";
 import { today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 院内がん登録(docs/cancer-registry-design.md §4)。登録対象の病名(ICD-10 が悪性新生物などに当たる Condition)を
 // 診断日(病名の開始日)の期間で並べ、施設設定のテンプレートへの回答で登録・届出の状況を出す。
@@ -149,7 +150,7 @@ export function CancerRegistryPage() {
       <TruncatedNotice show={candidates.data?.truncated || responses.data?.truncated} />
 
       {loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

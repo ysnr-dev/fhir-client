@@ -15,6 +15,7 @@ import { displayName, patientNumberOf } from "../fhir/patientHelpers";
 import { orderActivityLabel } from "../fhir/provenanceHelpers";
 import { dateTimeSecondsLabel } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // カルテ承認(診療業務)。受け持つ研修医・学生の診療記録とオーダーのうち、自分あての
 // カウンターサインを未承認・承認済みで並べる(docs/countersign-design.md)。記録は
@@ -97,7 +98,7 @@ export function CountersignListPage() {
       {!practitionerId ? (
         <p className="patient-table__empty">医療従事者に紐付いたアカウントでログインしてください。</p>
       ) : list.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <div className="lab-worklist-wrap sticky-table-wrap">
           <table className="lab-worklist sticky-table">
@@ -237,7 +238,7 @@ function NoteDetail({ compositionId }: { compositionId: string }) {
     <>
       <ErrorBanner error={error} />
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : result?.data ? (
         <ClinicalNoteDetailPanel note={result.data} />
       ) : (

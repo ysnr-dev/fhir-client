@@ -55,6 +55,7 @@ import { daysInsertedLabel, isOverWarnDays, lineDrainLabel, type LineDrainRecord
 import { useNow } from "../hooks/useNow";
 import { nowDateTimeInput, today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 看護ワークシート(病棟の患者の 1 日)。看護指示・注射・内服・検体採取・検査や処置の予定を
 // 行 = 患者、列 = 時刻(1 時間ごと)のグリッドに置き、勤務帯と受け持ち(業務分担)で絞る。
@@ -420,7 +421,7 @@ export function NursingWorksheetPage() {
       {!wardId ? (
         <p className="patient-table__empty">病棟を選んでください。</p>
       ) : loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

@@ -28,6 +28,7 @@ import { withVersionLock } from "../fhir/shared";
 import { latestSummaryOnOrBefore } from "../fhir/labResultHelpers";
 import { orderRequester } from "../fhir/orderHeader";
 import { localDay } from "../lib/dates";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテ画面の「細菌検査」タブ(検査結果配下)。「検体検査」タブと同じ構成で、左端の
 // ペインに検体採取日を新しい順で並べ、その右に選択した細菌検査結果の内容を表示する。
@@ -154,7 +155,7 @@ export function KarteMicroResultTab({ patientId, view, onViewChange, baseDate }:
         <ErrorBanner error={deleteMicroResult.error} />
 
         {isLoading ? (
-          <p>読み込み中...</p>
+          <LoadingSpinner />
         ) : selected ? (
           <MicroResultDetailPanel reportId={selected.id} />
         ) : (
@@ -212,7 +213,7 @@ export function MicroResultCreateForm({
       {/* 入院かどうかの読み込み完了を待ってからフォームを描画する
           (初期値は初回描画時のみ反映される)。 */}
       {!defaultSetting.ready ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <MicroResultForm
           initialValues={initialValues}
@@ -266,7 +267,7 @@ export function MicroResultEditForm({
       <ErrorBanner error={orders.error} />
 
       {!ready ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         report &&
         initialValues && (

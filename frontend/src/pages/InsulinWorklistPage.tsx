@@ -35,6 +35,7 @@ import {
 import { displayName } from "../fhir/patientHelpers";
 import { nowDateTimeInput, today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 血糖インスリン指示患者一覧。病棟の 1 日ぶんのインスリンの施用と血糖測定の予定を時刻順に並べ、
 // 行から実施入力・カルテ・経過表を開く(fhir/insulinWorklistHelpers.ts)。
@@ -175,7 +176,7 @@ export function InsulinWorklistPage() {
       {!wardId ? (
         <p className="patient-table__empty">病棟を選んでください。</p>
       ) : loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

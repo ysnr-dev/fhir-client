@@ -48,6 +48,7 @@ import { SurgeryOrderCreateModal, SurgeryOrderEditModal } from "./SurgeryOrderMo
 import type { SurgeryDefaultSchedule } from "./SurgeryOrderPanels";
 import { SurgeryPerformModal } from "./SurgeryPerformModal";
 import { calendarWeekday, holidayName, type HolidayNames } from "../lib/holidays";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // 手術室カレンダー。手術一覧の 3 つ目のタブ。
 //
@@ -366,7 +367,7 @@ function DayView({ date, ...split }: { date: string } & SplitProps) {
         }
         grid={
           worklist.isLoading ? (
-            <p>読み込み中...</p>
+            <LoadingSpinner />
           ) : columns.length === 0 ? (
             <p className="patient-table__empty">
               手術室が登録されていません。「場所」から種別 手術室 の部屋を登録してください。
@@ -1252,7 +1253,7 @@ function WeekView({
         }
         grid={
           loading ? (
-            <p>読み込み中...</p>
+            <LoadingSpinner />
           ) : columns.length === 0 ? (
             <p className="patient-table__empty">
               手術室が登録されていません。「場所」から種別 手術室 の部屋を登録してください。

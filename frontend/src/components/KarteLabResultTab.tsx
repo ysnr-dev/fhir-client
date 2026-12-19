@@ -25,6 +25,7 @@ import { LabResultDetailPanel } from "./LabResultDetailPanel";
 import { LabResultForm } from "./LabResultForm";
 import { ResultReviewAction } from "./ResultReviewAction";
 import { SpecimenDateList } from "./SpecimenDateList";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテ画面の「検体検査」タブ(検査結果配下)。カルテタブの診療日パネルと同様に、
 // 左端のペインに検体採取日を新しい順で並べ、その右に選択した検査結果の内容を表示する。
@@ -157,7 +158,7 @@ export function KarteLabResultTab({ patientId, view, onViewChange, baseDate }: K
         <ErrorBanner error={deleteLabResult.error} />
 
         {isLoading ? (
-          <p>読み込み中...</p>
+          <LoadingSpinner />
         ) : selected ? (
           <LabResultDetailPanel reportId={selected.id} menuContainer={menuSlot} />
         ) : (
@@ -216,7 +217,7 @@ function CreateForm({
       <ErrorBanner error={orders.error} />
 
       {waiting ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <LabResultForm
           initialValues={initialValues}
@@ -276,7 +277,7 @@ function EditForm({
       <ErrorBanner error={orders.error} />
 
       {!ready ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         report &&
         initialValues && (

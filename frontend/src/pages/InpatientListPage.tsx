@@ -91,6 +91,7 @@ import { useStoredToggle } from "../hooks/useStoredToggle";
 import { formatKarteOpen, KARTE_OPEN_PARAM, KARTE_TAB_PARAM } from "../karteUrl";
 import { useReturnLinkState } from "../returnTo";
 import { dateTimeLabel, diffDays, today } from "../lib/dates";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 入院患者一覧。「入院患者」と「入院予定」の 2 つのタブを持つ。
 //
@@ -1037,7 +1038,7 @@ export function InpatientListPage() {
       )}
 
       {loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : wardOptions.wards.length === 0 ? (
         <p className="patient-table__empty">
           病棟が登録されていません。マスタメンテ &gt; 共通 &gt; 病棟・病室 から登録してください。

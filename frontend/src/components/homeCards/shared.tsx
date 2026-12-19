@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { HomeCardKind, HomeCardOf } from "../../fhir/homeCards";
+import { LoadingSpinner } from "../LoadingSpinner";
 
 // ホームのカードの共通部品。カード 1 枚は section.home__card で、見出し(h2 + 一覧へのリンク)を
 // 上に留め、中身が高さを超えたらカードの中で送る(CSS は App.css の .home__card)。
@@ -48,7 +49,7 @@ export function HomeCardFrame({
 }
 
 export function HomeCardLoading() {
-  return <p className="home__empty">読み込み中...</p>;
+  return <LoadingSpinner />;
 }
 
 export function HomeCardTruncated({ children }: { children: ReactNode }) {

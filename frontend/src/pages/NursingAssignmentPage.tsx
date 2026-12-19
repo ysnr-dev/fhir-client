@@ -19,6 +19,7 @@ import { addDays } from "../fhir/scheduleHelpers";
 import { useWardInpatients } from "../hooks/useWardInpatients";
 import { today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 業務分担。病棟の 1 日を勤務帯(日勤・準夜・深夜)ごとに、患者 1 人に看護師 1 人を割り付ける。
 // 割り付けは backend の nursing_assignments に持ち(病棟 × 日 × 勤務帯をまとめて置き換える)、
@@ -233,7 +234,7 @@ export function NursingAssignmentPage() {
       {!wardId ? (
         <p className="patient-table__empty">病棟を選んでください。</p>
       ) : inpatients.isLoading || assignments.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap">

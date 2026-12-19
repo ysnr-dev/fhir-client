@@ -37,6 +37,7 @@ import { locationDisplayName } from "../fhir/locationHelpers";
 import { displayName } from "../fhir/patientHelpers";
 import { addDays, today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 入退院文書の作成状況。入院中と、期間内に退院した入院を並べ、入院診療計画書・栄養スクリーニング・
 // 栄養管理計画書・褥瘡リスク評価・褥瘡対策計画書・退院時サマリー・看護サマリー(退院)の作成状況と期限を出す
@@ -232,7 +233,7 @@ export function AdmissionDocumentsPage() {
       <TruncatedNotice show={encounters.data?.truncated || documents.data?.truncated} />
 
       {loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

@@ -75,6 +75,7 @@ import { addDays, addMonths, shortDate, today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
 import { useNavigate } from "react-router-dom";
 import { useCurrentPractitioner } from "../api/authQueries";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 透析一覧(部門ワークリスト)。docs/dialysis-order-design.md §5。
 //
@@ -364,7 +365,7 @@ export function DialysisWorklistPage() {
 
       {view === "stats" ? (
         units.isLoading ? (
-          <p>読み込み中...</p>
+          <LoadingSpinner />
         ) : (
           <DialysisMonthlyStats month={month} beds={beds} shifts={shifts} />
         )
@@ -372,7 +373,7 @@ export function DialysisWorklistPage() {
         <>
           <TruncatedNotice show={worklist.data?.truncated} />
           {worklist.isLoading ? (
-            <p>読み込み中...</p>
+            <LoadingSpinner />
           ) : (
             <DialysisPatientTable
               rows={rows}
@@ -388,7 +389,7 @@ export function DialysisWorklistPage() {
         <>
           <TruncatedNotice show={worklist.data?.truncated} />
           {worklist.isLoading ? (
-            <p>読み込み中...</p>
+            <LoadingSpinner />
           ) : (
             <OrderTable
               rows={rows}
@@ -405,7 +406,7 @@ export function DialysisWorklistPage() {
         <>
           <TruncatedNotice show={board.data?.truncated || sessions.data?.truncated} />
           {board.isLoading || units.isLoading ? (
-            <p>読み込み中...</p>
+            <LoadingSpinner />
           ) : (
             <DialysisBoard
               dates={dates}

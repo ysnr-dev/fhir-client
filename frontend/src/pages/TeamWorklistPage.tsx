@@ -34,6 +34,7 @@ import {
   type TeamRequestTaskAction,
 } from "../fhir/teamRequestTaskHelpers";
 import { today } from "../lib/dates";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // チーム依頼一覧(docs/care-team-design.md §4)。他科依頼一覧と同じく日付軸ではなく status で切る。
 //
@@ -242,7 +243,7 @@ export function TeamWorklistPage() {
       <TruncatedNotice show={worklist.data?.truncated}>チーム依頼が多いため、一部のみ表示しています。</TruncatedNotice>
 
       {worklist.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

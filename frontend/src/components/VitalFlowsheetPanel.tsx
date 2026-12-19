@@ -85,6 +85,7 @@ import {
 } from "../fhir/vitalHelpers";
 import { ErrorBanner } from "./ErrorBanner";
 import { TruncatedNotice } from "./TruncatedNotice";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // バイタルの経過表(POMR のフローシート)。読み取り専用で、編集はカルテの
 // バイタルカードから行う(編集の導線を 2 つ持つと同期の負債になるため)。
@@ -740,7 +741,7 @@ export function VitalFlowsheetPanel({
       </div>
 
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div ref={wrapRef} className="lab-timeline__table-wrap">

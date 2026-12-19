@@ -28,6 +28,7 @@ import { priorityDisplay } from "../fhir/shared";
 import { useRowPictogramSources, type RowPictogramSources } from "../hooks/useRowPictogramSources";
 import { dateTimeLabel, today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 処方監査(docs/rx-verification-design.md §3.1)。院内の処方・注射の監査 Task を、未監査は日付を問わず
 // 古い順に、監査済は監査日の期間で並べる。行の「監査」で内容・患者の状態・警告を見て監査済にする。
@@ -188,7 +189,7 @@ export function RxVerificationPage() {
       <TruncatedNotice show={queue.data?.truncated} />
 
       {queue.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

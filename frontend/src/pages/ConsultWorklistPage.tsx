@@ -34,6 +34,7 @@ import { displayName } from "../fhir/patientHelpers";
 import { orderContextSummary, orderRequester, wardOf } from "../fhir/orderHeader";
 import { SETTING_OPTIONS } from "../fhir/prescriptionHelpers";
 import { useOrderContext } from "../hooks/useOrderContext";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 他科依頼一覧(部門ワークリスト)。
 //
@@ -179,7 +180,7 @@ export function ConsultWorklistPage() {
       )}
 
       {worklist.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

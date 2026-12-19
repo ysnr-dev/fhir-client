@@ -23,6 +23,7 @@ import { TruncatedNotice } from "./TruncatedNotice";
 import { KarteSplitter } from "./KarteSplitter";
 import { RowMenu } from "./RowMenu";
 import { calendarWeekday, holidayName, type HolidayNames } from "../lib/holidays";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // 放射線治療カレンダー(docs/radiotherapy-order-design.md §7)。
 //
@@ -210,7 +211,7 @@ export function RadiotherapyCalendar({
       >
         <div className="surgery-calendar__grid-pane">
           {calendar.isLoading ? (
-            <p>読み込み中...</p>
+            <LoadingSpinner />
           ) : columns.length === 0 ? (
             <p className="patient-table__empty">
               治療装置が登録されていません。「マスタメンテ &gt; 放射線治療 &gt;

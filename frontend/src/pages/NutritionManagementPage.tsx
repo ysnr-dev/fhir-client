@@ -25,6 +25,7 @@ import {
 import { displayName } from "../fhir/patientHelpers";
 import { today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 栄養管理の一覧(docs/nutrition-care-plan-design.md §6)。今日の入院患者ごとに、栄養スクリーニングの結果・
 // 特別な栄養管理の必要性・栄養管理計画書の状況・いまの食事を並べ、上に低栄養などの割合を出す。
@@ -124,7 +125,7 @@ export function NutritionManagementPage() {
       )}
 
       {loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <dl className="nutrition-management__indicators">

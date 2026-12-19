@@ -70,6 +70,7 @@ import {
 import { today } from "../lib/dates";
 import { KARTE_OPEN_PARAM, formatKarteOpen } from "../karteUrl";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 放射線治療カレンダー(部門の画面。docs/radiotherapy-order-design.md §7)。
 //
@@ -528,7 +529,7 @@ function CoursePanel({
         </p>
       )}
       {loading ? (
-        <p className="order-select__muted">読み込み中...</p>
+        <LoadingSpinner />
       ) : shown.length === 0 ? (
         <p className="surgery-pending__empty">
           {rows.length > 0

@@ -61,6 +61,7 @@ import {
   radTaskStatusDisplay,
   type RadTaskStatus,
 } from "../fhir/radTaskHelpers";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 放射線検査一覧(部門ワークリスト)。撮影日を決めて、その日に撮る検査を並べる。
 //
@@ -337,7 +338,7 @@ export function RadWorklistPage() {
           )}
 
           {worklist.isLoading ? (
-            <p>読み込み中...</p>
+            <LoadingSpinner />
           ) : (
             <>
               <div className="rad-worklist-wrap sticky-table-wrap">

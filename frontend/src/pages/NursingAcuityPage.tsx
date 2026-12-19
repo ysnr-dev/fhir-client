@@ -53,6 +53,7 @@ import { csvBlob } from "../lib/csv";
 import { addDays, addMonths, today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
 import { xlsxBlob } from "../lib/xlsx";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 重症度、医療・看護必要度(docs/nursing-acuity-design.md)。届出単位(病棟、または ICU・HCU などの病室)ごとに、
 // 「評価」タブは 1 日の患者 × 評価項目のグリッドで評価を入れ(氏名から 1 人ずつの評価を開ける)、「集計」タブは
@@ -181,7 +182,7 @@ export function NursingAcuityPage() {
       <ErrorBanner error={facility.error} />
 
       {loading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : !unit ? (
         <p className="patient-table__empty">届出単位を選んでください。</p>
       ) : tab === "entry" ? (
@@ -242,7 +243,7 @@ function EntryTab({ date, unit }: { date: string; unit: AcuityUnit }) {
       <ErrorBanner error={observations.error} />
       <TruncatedNotice show={inpatients.truncated || observations.data?.truncated} />
       {inpatients.isLoading || observations.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           {/* 日付・単位を変えたら入力途中の値を捨てて作り直す。 */}
@@ -390,7 +391,7 @@ function SummaryTab({
       <ErrorBanner error={coefficient.error} />
       <TruncatedNotice show={encounters.data?.truncated || observations.data?.truncated} />
       {encounters.isLoading || observations.isLoading || coefficient.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           {shown.length > 0 && (
@@ -650,7 +651,7 @@ function ReportTab({
         </span>
       </form>
       {data.isLoading || coefficient.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <div className="lab-worklist-wrap">
           <table className="lab-worklist nursing-acuity-report">

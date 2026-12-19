@@ -19,6 +19,7 @@ import {
   useRowPictogramSources,
   type RowPictogramSources,
 } from "../hooks/useRowPictogramSources";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 部門業務の「外来化学療法室」。その日に化学療法室を予約している患者を時間順に並べる
 // (docs/chemo-regimen-design.md §7.6 E-7)。
@@ -61,7 +62,7 @@ export function ChemoRoomWorklistPage() {
       <TruncatedNotice show={list.data?.truncated} />
 
       {list.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

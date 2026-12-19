@@ -35,6 +35,7 @@ import { OralExamForm } from "./OralExamForm";
 import { OralExamLegendButton } from "./OralExamLegend";
 import { RowMenu } from "./RowMenu";
 import { TruncatedNotice } from "./TruncatedNotice";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテ画面の「口腔診査情報」タブ。口腔診査情報標準コード仕様(JDAOES)の口腔状態スナップショットを
 // 診査ごとに残し、最新(または選んだ回)を歯式図で読む。登録・編集はタブの中で行う。
@@ -213,7 +214,7 @@ export function KarteOralExamTab({ patientId, view, onViewChange }: KarteOralExa
       )}
 
       {isLoading || detail.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : !snapshot ? (
         <p className="oral-exam__empty">記録なし</p>
       ) : (

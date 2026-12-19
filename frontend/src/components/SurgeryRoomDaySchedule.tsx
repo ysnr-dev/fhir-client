@@ -15,6 +15,7 @@ import {
   timeRange,
 } from "../fhir/surgeryConflictHelpers";
 import { ErrorBanner } from "./ErrorBanner";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // 日程を入れている手術室の、その日の予定。
 //
@@ -100,7 +101,7 @@ export function SurgeryRoomDaySchedule({
       {!date ? (
         <p className="order-select__muted">予定手術日を入れると、その日の予定が出ます。</p>
       ) : worklist.isLoading ? (
-        <p className="order-select__muted">読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           {/* 読み切れていないと「重なりなし」が嘘になるので、その旨を必ず出す。 */}

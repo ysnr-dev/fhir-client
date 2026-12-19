@@ -57,6 +57,7 @@ import {
   useRowPictogramSources,
   type RowPictogramSources,
 } from "../hooks/useRowPictogramSources";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 処方一覧(部門ワークリスト)。処方日を決めて、その日に調剤する処方を並べる。
 // 作りは検体検査一覧(LabWorklistPage)に合わせてある。
@@ -211,7 +212,7 @@ export function RxWorklistPage() {
       )}
 
       {worklist.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

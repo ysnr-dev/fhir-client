@@ -38,6 +38,7 @@ import {
   useRowPictogramSources,
   type RowPictogramSources,
 } from "../hooks/useRowPictogramSources";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 服薬指導一覧(薬剤部の部門ワークリスト。docs/medication-guidance-order-design.md)。
 //
@@ -155,7 +156,7 @@ export function MedicationGuidanceWorklistPage() {
       )}
 
       {worklist.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           <div className="lab-worklist-wrap sticky-table-wrap">

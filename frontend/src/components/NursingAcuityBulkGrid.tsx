@@ -28,6 +28,7 @@ import type { WardInpatient } from "../hooks/useWardInpatients";
 import { ErrorBanner } from "./ErrorBanner";
 import { NursingAcuityModal } from "./NursingAcuityModal";
 import { TruncatedNotice } from "./TruncatedNotice";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // 看護必要度の評価(docs/nursing-acuity-design.md §3)。行 = 届出単位(病棟・病室)の患者、列 = 評価票の項目のグリッドで、
 // A・C の項目(A6 は小項目ごと)はセルを押して「あり / なし」を切り替え、B の項目はセレクトで選ぶ
@@ -192,7 +193,7 @@ export function NursingAcuityBulkGrid({ rows, byPatient, date, unit }: Props) {
 
   const allSelected = rowStates.length > 0 && rowStates.every((state) => selected.has(state.row.patientId));
 
-  if (records.isLoading) return <p>読み込み中...</p>;
+  if (records.isLoading) return <LoadingSpinner />;
 
   return (
     <>

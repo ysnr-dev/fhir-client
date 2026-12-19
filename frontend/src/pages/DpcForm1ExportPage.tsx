@@ -8,6 +8,7 @@ import {
 import { ErrorBanner } from "../components/ErrorBanner";
 import { KARTE_OPEN_PARAM, formatKarteOpen } from "../karteUrl";
 import { addMonths, today } from "../lib/dates";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // DPC 様式1 の提出ファイル(FF1)の出力。退院月を選ぶと、その月に退院した入院と様式1 の
 // 作成状況が並ぶ。ファイルに入るのは確定(修正済みを含む)した様式1 だけで、未作成・下書きの
@@ -73,7 +74,7 @@ export function DpcForm1ExportPage() {
       )}
 
       {summary.isPending ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <table className="patient-table">
           <thead>

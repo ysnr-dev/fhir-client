@@ -72,6 +72,7 @@ import { useCardDrag, type DragState } from "../hooks/useCardDrag";
 import { useWardMapViewport } from "../hooks/useWardMapViewport";
 import { nowDateTimeInput, today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 病棟マップ。病棟の間取り(master_ward_maps)の上に、その日の入院患者を
 // ベッドごとに出す。入院患者一覧(表)の別の見え方で、同じ ?ward= と ?date= を持つ。
@@ -592,7 +593,7 @@ export function WardMapPage() {
               className={drag ? "is-dragging" : ""}
             />
           ) : (
-            !map.error && !grid.error && <p className="master-search__empty">読み込み中...</p>
+            !map.error && !grid.error && <LoadingSpinner />
           )}
         </div>
         <div className="ward-map__side">

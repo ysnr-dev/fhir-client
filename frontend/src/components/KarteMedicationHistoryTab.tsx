@@ -25,6 +25,7 @@ import {
 import { addDays, today, WEEKDAY_LABELS } from "../lib/dates";
 import { useHolidays } from "../api/masterQueries";
 import { ErrorBanner } from "./ErrorBanner";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテの投薬歴タブ。処方・注射・持参薬を「薬剤 × 日付」の表にして、いつ何をどれだけ
 // 使っていたかを読む。セルは 1 日量で、用量が変わった所に増減の印を付ける。
@@ -260,7 +261,7 @@ export function KarteMedicationHistoryTab({ patientId, view, onViewChange, onOpe
       )}
 
       {!loaded ? (
-        <p className="medication-history__empty">読み込み中...</p>
+        <LoadingSpinner />
       ) : sections.length === 0 ? (
         <p className="medication-history__empty">この期間の投薬はありません。</p>
       ) : (

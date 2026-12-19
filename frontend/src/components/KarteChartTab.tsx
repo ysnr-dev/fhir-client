@@ -73,6 +73,7 @@ import { PatientChartGuide } from "./PatientChartGuide";
 import { PatientChartPanel } from "./PatientChartPanel";
 import { RowMenu } from "./RowMenu";
 import { OverlayToggle, ValuesToggle } from "./ChartModeToggles";
+import { LoadingSpinner } from "./LoadingSpinner";
 
 // カルテのチャートタブ。保存してあるチャート定義を選び、その患者のデータを当てて描く。
 // 定義は患者を持たないので、同じ定義を次の患者でもそのまま開ける。
@@ -548,7 +549,7 @@ export function KarteChartTab({ patientId, view, onViewChange, onOpenDetail, bas
       </TruncatedNotice>
 
       {listLoading ? (
-        <p className="patient-chart__empty">読み込み中...</p>
+        <LoadingSpinner />
       ) : definitions.length === 0 ? (
         <p className="patient-chart__empty">チャートがありません。</p>
       ) : (

@@ -58,6 +58,7 @@ import { locationDisplayName } from "../fhir/locationHelpers";
 import { orderRequester } from "../fhir/orderHeader";
 import { today } from "../lib/dates";
 import { useReturnLinkState } from "../returnTo";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 病棟の指示簿(看護指示のワークリスト)。
 //
@@ -469,7 +470,7 @@ export function NursingWorklistPage() {
       {!wardId ? (
         <p className="patient-table__empty">病棟を選んでください。</p>
       ) : worklist.isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <>
           {view !== "due" && pendingRows.length > 0 && (

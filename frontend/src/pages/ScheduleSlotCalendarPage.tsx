@@ -15,6 +15,7 @@ import {
   today,
   weekStart,
 } from "../fhir/scheduleHelpers";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 
 // 枠(Slot)の週カレンダー。枠表 1 件ぶんの時間枠を 1 週間単位で並べ、
 // 一括生成・停止・再開・削除を行う。
@@ -108,7 +109,7 @@ export function ScheduleSlotCalendarPage() {
     });
   }
 
-  if (loadingSchedule) return <div className="page">読み込み中...</div>;
+  if (loadingSchedule) return <div className="page"><LoadingSpinner /></div>;
 
   if (scheduleError || !schedule) {
     return (
@@ -223,7 +224,7 @@ export function ScheduleSlotCalendarPage() {
       <ErrorBanner error={deleteSlots.error} />
 
       {loadingSlots ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : (
         <SlotCalendar
           rows={rows}
