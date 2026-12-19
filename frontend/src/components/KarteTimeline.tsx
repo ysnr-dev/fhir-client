@@ -1,6 +1,7 @@
 import { collapsePromised, promisedAmountText } from "../fhir/promisedPrescriptionHelpers";
 import { Fragment, memo, useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { insulinScaleSummary } from "../fhir/insulinScaleHelpers";
+import { LoadingSpinner } from "./LoadingSpinner";
 import {
   useDeleteAdverseEvent,
   useDeleteImmunization,
@@ -204,7 +205,7 @@ export function KarteTimeline({
   return (
     <div className="karte-timeline" ref={containerRef}>
       {isLoading ? (
-        <p>読み込み中...</p>
+        <LoadingSpinner />
       ) : groups.length === 0 && !hasMore ? (
         <p className="patient-table__empty">
           {emptyMessage ?? "登録されている診療情報がありません。"}
