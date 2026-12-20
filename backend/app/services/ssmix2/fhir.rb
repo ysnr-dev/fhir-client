@@ -45,8 +45,10 @@ module Ssmix2
     CONDITION_LOCAL_CATEGORY_SYSTEM = "http://fhir-client.local/CodeSystem/condition-category".freeze
     NURSING_PROBLEM_CODE = "nursing-problem".freeze
     SUSPECTED_MODIFIER_NUMBER = "27000001".freeze
-    # アレルギー(allergyHelpers.ts)。J-FAGY の医薬品コードは Y + YJ コード。
-    JFAGY_YCM_PREFIX = "Y".freeze
+    # アレルギー(allergyHelpers.ts)。銘柄指定の J-FAGY コードは YCM + YJ コード。
+    JFAGY_YCM_PREFIX = "YCM".freeze
+    # 系統で登録した薬剤アレルギー。J-FAGY のダミーコードに薬剤群のコードが並ぶ。
+    DRUG_GROUP_SYSTEM = Master::DrugGroup::FHIR_SYSTEM
     # 外来受付(appointmentHelpers.ts)。
     APPOINTMENT_CHECKED_IN_AT_EXT_URL = "http://fhir-client.local/StructureDefinition/appointment-checked-in-at".freeze
     # 入退院の予定(encounterHelpers.ts)。退院予定・転科転棟予定は Encounter のローカル拡張。

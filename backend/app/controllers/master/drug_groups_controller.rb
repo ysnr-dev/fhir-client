@@ -19,11 +19,9 @@ module Master
 
     # 群を指しているものがあれば消さず、使っている場所を返す。
     def destroy
-      references = @record.references
-      if references.any?
-        return render json: { errors: ["#{references.join('、')}が使っているため削除できません"] },
-                      status: :unprocessable_content
-      end
+      blocker = deletion_blocker
+      return render json: { errors: [blocker] }, status: :unprocessable_content if blocker
+
       super
     end
 
@@ -58,7 +56,21 @@ module Master
                   "AND hc.individual_medicine_code <> '' LIMIT 1)".freeze
 
     def record_params
-      params.permit(:code, :name, :note, :display_order).merge(entry_params)
+      params.permit(:code, :name, :note, :display_order, :allergy_check, allergy_cross_groups: []).merge(entry_params)
+    end
+
+    # 消せない理由。空なら消せる。患者のアレルギーは上流にあるので、系統で登録したものの件数を問い合わせる
+    # (群を消すと、その患者の警告が出なくなる)。
+    def deletion_blocker
+      references = @record.references
+      return "#{references.join('、')}が使っているため削除できません" if references.any?
+
+      count = UpstreamSearchCount.call(
+        path: "/AllergyIntolerance", query: { code: "#{Master::DrugGroup::FHIR_SYSTEM}|#{@record.code}" }.to_query
+      )
+      return "上流 FHIR サーバーに患者のアレルギーでの使用を確認できないため、削除できません" if count.nil?
+
+      "患者のアレルギー(#{count} 件)が使っているため削除できません" if count.positive?
     end
 
     def entry_params

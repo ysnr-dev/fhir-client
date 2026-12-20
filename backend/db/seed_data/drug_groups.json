@@ -102,6 +102,8 @@
     "code": "cephem",
     "name": "セフェム系",
     "display_order": 40,
+    "allergy_check": "warning",
+    "allergy_cross_groups": ["carbapenem"],
     "members": [
       { "code": "J01DB", "name": "第一世代セフェム" },
       { "code": "J01DC", "name": "第二世代セフェム" },
@@ -119,6 +121,8 @@
     "code": "penicillin",
     "name": "ペニシリン系",
     "display_order": 41,
+    "allergy_check": "warning",
+    "allergy_cross_groups": ["cephem", "carbapenem"],
     "members": [
       { "code": "J01CA", "name": "広域ペニシリン" },
       { "code": "J01CE", "name": "β-ラクタマーゼ感受性ペニシリン" },
@@ -134,6 +138,7 @@
     "code": "carbapenem",
     "name": "カルバペネム系",
     "display_order": 42,
+    "allergy_check": "warning",
     "members": [
       { "code": "J01DH", "name": "カルバペネム" },
       { "code": "6139501", "name": "イミペネム・シラスタチン" },
@@ -147,6 +152,7 @@
     "code": "fluoroquinolone",
     "name": "キノロン系",
     "display_order": 43,
+    "allergy_check": "info",
     "members": [
       { "code": "J01MA", "name": "フルオロキノロン" }
     ],
@@ -157,6 +163,7 @@
     "code": "macrolide",
     "name": "マクロライド系",
     "display_order": 44,
+    "allergy_check": "info",
     "members": [
       { "code": "J01FA", "name": "マクロライド" },
       { "code": "6199104", "name": "ボノプラザン・アモキシシリン・クラリスロマイシン" }
@@ -168,6 +175,7 @@
     "code": "aminoglycoside",
     "name": "アミノグリコシド系",
     "display_order": 45,
+    "allergy_check": "info",
     "members": [
       { "code": "J01GA", "name": "ストレプトマイシン類" },
       { "code": "J01GB", "name": "その他のアミノグリコシド" }
@@ -458,5 +466,100 @@
     ],
     "excludes": [],
     "note": "薬物相互作用ガイドライン(医薬品開発と適正な情報提供のための薬物相互作用ガイドライン)が強い阻害薬に挙げる成分のうち国内で使えるものと、添付文書で CYP3A を強く阻害するとされるエンシトレルビル。配合剤とピロリ除菌用のパックを含む。"
+  },
+  {
+    "code": "iodinated-contrast",
+    "name": "ヨード造影剤",
+    "display_order": 100,
+    "allergy_check": "warning",
+    "members": [
+      { "code": "7211", "name": "Ｘ線造影剤(ヨード)" },
+      { "code": "7214", "name": "Ｘ線造影剤(ヨード・尿路など)" },
+      { "code": "7219", "name": "Ｘ線造影剤(非イオン性ヨードなど)" }
+    ],
+    "excludes": [],
+    "note": "ヨードを含むＸ線造影剤(リピオドールを含む)。硫酸バリウム(7212)と、MRI・超音波の造影剤(7290)は入れていない。"
+  },
+  {
+    "code": "gadolinium-contrast",
+    "name": "ガドリニウム造影剤",
+    "display_order": 101,
+    "allergy_check": "warning",
+    "members": [
+      { "code": "7290407", "name": "ガドテリドール" },
+      { "code": "7290411", "name": "ガドテル酸メグルミン" },
+      { "code": "7290415", "name": "ガドキセト酸ナトリウム" },
+      { "code": "7290416", "name": "ガドブトロール" },
+      { "code": "7290419", "name": "ガドクアトラン" }
+    ],
+    "excludes": [],
+    "note": "MRI のガドリニウム造影剤。鉄・マンガンの造影剤と、超音波の造影剤は入れていない。"
+  },
+  {
+    "code": "nsaid-hypersensitivity",
+    "name": "NSAIDs過敏(アスピリン喘息)",
+    "display_order": 102,
+    "allergy_check": "info",
+    "members": [
+      { "code": "M01A", "name": "非ステロイド性抗炎症薬" },
+      { "code": "N02BA", "name": "サリチル酸系" },
+      { "code": "I43009072", "name": "ザルトプロフェン" },
+      { "code": "I35197920", "name": "ブコローム" },
+      { "code": "I35198024", "name": "チアラミド塩酸塩" },
+      { "code": "3399103", "name": "アスピリン・ボノプラザン配合" },
+      { "code": "1145700", "name": "インドメタシン坐剤" },
+      { "code": "1147700", "name": "ジクロフェナクナトリウム坐剤・貼付剤" },
+      { "code": "1149700", "name": "ケトプロフェン坐剤" },
+      { "code": "2641700", "name": "サリチル酸メチル外用" },
+      { "code": "2649719", "name": "インドメタシン外用" },
+      { "code": "2649726", "name": "ベンダザック外用" },
+      { "code": "2649729", "name": "ケトプロフェン外用" },
+      { "code": "2649731", "name": "フェルビナク外用" },
+      { "code": "2649732", "name": "フルルビプロフェン外用" },
+      { "code": "2649734", "name": "ジクロフェナクナトリウム外用" },
+      { "code": "2649735", "name": "ロキソプロフェンナトリウム外用" },
+      { "code": "2649896", "name": "エスフルルビプロフェン外用" },
+      { "code": "2649843", "name": "サリチル酸メチル配合パップ(温)" },
+      { "code": "2649895", "name": "サリチル酸メチル配合パップ(冷)" },
+      { "code": "1319724", "name": "プラノプロフェン点眼" },
+      { "code": "1319726", "name": "ジクロフェナクナトリウム点眼" },
+      { "code": "1319743", "name": "ブロムフェナクナトリウム点眼" },
+      { "code": "1319759", "name": "ネパフェナク点眼" }
+    ],
+    "excludes": [
+      { "code": "3259", "name": "たん白アミノ酸製剤(経腸栄養剤)" },
+      { "code": "3991400", "name": "コンドロイチン硫酸エステルナトリウム注" }
+    ],
+    "note": "アスピリン喘息などの NSAIDs 過敏で避ける範囲。相互作用に使う「NSAIDs」と違い、アスピリンなどのサリチル酸系と、貼付剤・塗布剤・点眼を含む。経腸栄養剤はサリチル酸の仲間として引かれるので除外。アセトアミノフェンは入れていない。"
+  },
+  {
+    "code": "sulfonamide",
+    "name": "サルファ剤",
+    "display_order": 103,
+    "allergy_check": "info",
+    "members": [
+      { "code": "J01EB", "name": "短時間作用型サルファ剤" },
+      { "code": "J01EC", "name": "中間作用型サルファ剤" },
+      { "code": "I964339", "name": "サラゾスルファピリジン" },
+      { "code": "6219700", "name": "サラゾスルファピリジン坐剤" }
+    ],
+    "excludes": [
+      { "code": "7290", "name": "その他の診断用薬" }
+    ],
+    "note": "抗菌薬のサルファ剤(ST 合剤を含む)とサラゾスルファピリジン。サルファ基を持つ利尿薬・SU薬などは入れていない。"
+  },
+  {
+    "code": "aromatic-antiepileptic",
+    "name": "芳香族抗てんかん薬",
+    "display_order": 104,
+    "allergy_check": "info",
+    "members": [
+      { "code": "N03AB", "name": "ヒダントイン系" },
+      { "code": "N03AA", "name": "バルビツール酸系" },
+      { "code": "I740275", "name": "カルバマゼピン" },
+      { "code": "I705103", "name": "ラモトリギン" }
+    ],
+    "excludes": [],
+    "note": "薬剤性過敏症症候群などの重い皮膚障害で交差が知られる、芳香環を持つ抗てんかん薬。フェノバルビタール・プリミドンを含む。"
   }
 ]

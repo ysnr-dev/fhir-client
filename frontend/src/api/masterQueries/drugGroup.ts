@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { needsAllergyDrugGroups } from "../../fhir/allergyClassHelpers";
 import { buildRuleDrugGroups } from "../../fhir/drugGroupHelpers";
 import { NO_RULE_DRUG_GROUPS, ruleCodeKind, type RuleDrugGroups } from "../../fhir/ingredientIndex";
 import {
@@ -35,6 +36,17 @@ export function useRuleDrugGroups(ruleCodes: readonly string[]): RuleDrugGroups 
   const needed = ruleCodes.some((code) => ruleCodeKind(code) === "group");
   const { data } = useDrugGroups("", needed);
   return useMemo(() => (data && needed ? buildRuleDrugGroups(data) : NO_RULE_DRUG_GROUPS), [data, needed]);
+}
+
+const NO_DRUG_GROUPS: readonly DrugGroup[] = [];
+
+/**
+ * アレルギーの系統の照合に使う薬剤群マスタ。薬のアレルギーがある患者のときだけ読む。
+ * 読み込み前は null、読めなかったときは空(系統で登録したアレルギーを「照合できません」と出すため)。
+ */
+export function useAllergyDrugGroups(allergies: fhir4.AllergyIntolerance[]): readonly DrugGroup[] | null {
+  const { data, isError } = useDrugGroups("", needsAllergyDrugGroups(allergies));
+  return data ?? (isError ? NO_DRUG_GROUPS : null);
 }
 
 /** 保存前の構成・除外に当たる医薬品。`entries` が null のあいだは読まない。 */

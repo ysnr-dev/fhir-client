@@ -18,11 +18,19 @@ module Master
     MEMBERS_SHAPE = { list: ENTRY_SHAPE, min: 1, max: MAX_ENTRIES, unique: "code" }.freeze
     EXCLUDES_SHAPE = { list: ENTRY_SHAPE, max: MAX_ENTRIES, unique: "code" }.freeze
 
+    # アレルギーの系統としての扱い(docs/allergy-class-design.md §4)。同じ系統の薬に出す警告の重さで、
+    # none は系統として扱わない。
+    ALLERGY_CHECKS = %w[none info warning].freeze
+    # 系統で登録したアレルギー(AllergyIntolerance.code)の体系。frontend の DRUG_GROUP_SYSTEM と同じ。
+    FHIR_SYSTEM = "http://fhir-client.local/CodeSystem/drug-group".freeze
+
     before_validation :normalize
 
     validate :code_valid
     validate :name_present
     validate :entries_shape
+    # 列を足す前の migration(SeedDrugGroups など)もこのモデルで群を入れる。
+    validate :allergy_settings, if: -> { has_attribute?(:allergy_check) }
 
     # 一覧の並び。表示順の無い群は後ろ。
     scope :ordered, -> { order(Arel.sql("display_order IS NULL, display_order, code")) }
@@ -37,7 +45,13 @@ module Master
         referring.call(Master::PopulateVariable).map { |variable| "変数「#{variable.name}」" } +
         chart_definitions.map { |chart| "チャート「#{chart.name}」" } +
         drug_check_references +
-        extract_queries.map { |query| "データ抽出の条件「#{query.name}」" }
+        extract_queries.map { |query| "データ抽出の条件「#{query.name}」" } +
+        crossing_groups.map { |group| "薬剤群「#{group.name}」の交差に注意する群" }
+    end
+
+    # 交差に注意する群にこの群を挙げている群。
+    def crossing_groups
+      self.class.where("allergy_cross_groups @> ?", [code].to_json).order(:id)
     end
 
     # 薬のコードにこの群を書いている薬剤チェックの規則(相互作用・用量・病名)。
@@ -80,6 +94,19 @@ module Master
       self.code = code.to_s.strip
       self.members = normalize_entries(members)
       self.excludes = normalize_entries(excludes)
+    end
+
+    def allergy_settings
+      errors.add(:base, "アレルギー照合が不正です") unless ALLERGY_CHECKS.include?(allergy_check)
+      codes = allergy_cross_groups
+      return errors.add(:base, "交差に注意する群が不正です") unless codes.is_a?(Array) && codes.all?(String)
+      return if codes.empty?
+
+      errors.add(:base, "交差に注意する群は、アレルギー照合をする群にだけ設定できます") if allergy_check == "none"
+      errors.add(:base, "交差に注意する群が重複しています") if codes.uniq.size != codes.size
+      errors.add(:base, "交差に注意する群に自分自身は選べません") if codes.include?(code)
+      unknown = codes - [code] - self.class.where(code: codes).pluck(:code)
+      errors.add(:base, "交差に注意する群 #{unknown.join('、')} は登録されていません") if unknown.any?
     end
 
     # コードは大文字にそろえる(成分の I・ATC 分類の英字)。形の違うものはそのまま通し、検証で弾く。

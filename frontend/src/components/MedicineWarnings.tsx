@@ -14,6 +14,7 @@ import {
   useSelfDepartments,
 } from "../api/queries";
 import {
+  useAllergyDrugGroups,
   useDrugDiseaseRules,
   useDrugDoseRules,
   useDrugInteractions,
@@ -96,6 +97,7 @@ export function useMedicationWarnings(args: {
   } = args;
   const endDate = args.endDate && args.endDate >= startDate ? args.endDate : checkEndDate(startDate, args.rps);
   const { allergies } = useActiveAllergies(patientId);
+  const allergyDrugGroups = useAllergyDrugGroups(allergies);
   const { medications } = useActiveMedications(patientId, startDate);
   const { medications: injections } = useActiveInjections(patientId || undefined, startDate, endDate);
   const { statements: broughtStatements } = useActiveBroughtMedications(patientId);
@@ -165,7 +167,15 @@ export function useMedicationWarnings(args: {
   );
 
   return useMemo(() => {
-    const base = buildMedicationWarnings({ rps, allergies, active, orderKind, ingredients, ...exclusions });
+    const base = buildMedicationWarnings({
+      rps,
+      allergies,
+      active,
+      orderKind,
+      ingredients,
+      allergyDrugGroups,
+      ...exclusions,
+    });
     if (!enabled) return base;
     const checks = buildDrugCheckWarnings({
       rps: rps.map((rp) => ({ medicines: rp.medicines.map((line) => ({ ...line, days: line.days ?? rp.days })) })),
@@ -214,6 +224,7 @@ export function useMedicationWarnings(args: {
     antimicrobialCodes,
     rps,
     allergies,
+    allergyDrugGroups,
     active,
     orderKind,
     exclusions,

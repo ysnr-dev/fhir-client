@@ -1,5 +1,5 @@
 import { addDays, dateTimeLabel, nowFhirDateTime, today } from "../lib/dates";
-import { summarizeAllergy } from "./allergyHelpers";
+import { isRefutedAllergy, summarizeAllergy } from "./allergyHelpers";
 import {
   NURSING_SUMMARY_TYPE,
   buildBodySections,
@@ -281,6 +281,7 @@ export function draftNursingSummaryForm(
   const patient = sources.patient;
   const allergies = sources.allergies
     .filter((a) => !["inactive", "resolved"].includes(a.clinicalStatus?.coding?.[0]?.code ?? ""))
+    .filter((a) => !isRefutedAllergy(a))
     .map((a) => summarizeAllergy(a).name)
     .filter(Boolean);
   const discharge = encounterDischargeDate(encounter);

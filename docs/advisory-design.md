@@ -60,6 +60,7 @@ interface Advisory {
 | 種別 | 表示名 | グループ | 既定(上限) | 出どころ |
 |---|---|---|---|---|
 | `allergy` | 薬剤アレルギー | 薬剤 | warning(重篤度に関係なく常に) | `medicationAdvisories`、レジメン適用の薬剤行 |
+| `allergy-class` | 同系統の薬剤アレルギー | 薬剤 | warning(群の設定が「確認」か、重篤化リスク「高」)/ info(群の設定が「表示のみ」、交差) | 同上(`allergyClassHelpers`) |
 | `duplicate` | 重複投与 | 薬剤 | info | `medicationAdvisories` |
 | `interaction` | 相互作用 | 薬剤 | warning(禁忌)/ info(注意) | 同上(`drugCheckHelpers`) |
 | `dose` | 用量・患者条件 | 薬剤 | warning(上限超過・禁忌)/ info(確認できない) | 同上 |

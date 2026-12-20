@@ -1,8 +1,9 @@
 import { makeFieldUpdater } from "../lib/form";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import type { JfagyAllergen, JfagyDrug, Medicine } from "../api/masterClient";
+import type { DrugGroup, JfagyDrug, Medicine } from "../api/masterClient";
 import {
   allergenDomainLabel,
+  allergenFromDrugGroup,
   allergenFromJfagyDrug,
   allergenFromMedicine,
   CLINICAL_STATUS_OPTIONS,
@@ -10,6 +11,7 @@ import {
   emptyAllergyForm,
   TYPE_OPTIONS,
   VERIFICATION_STATUS_OPTIONS,
+  type Allergen,
   type AllergyClinicalStatus,
   type AllergyCriticality,
   type AllergyFormValues,
@@ -18,18 +20,26 @@ import {
 } from "../fhir/allergyHelpers";
 import { ErrorBanner } from "./ErrorBanner";
 import { AllergenSearchModal } from "./AllergenSearchModal";
+import { AllergyDrugGroupSearchModal } from "./AllergyDrugGroupSearchModal";
 import { JfagyDrugSearchModal } from "./JfagyDrugSearchModal";
 import { MedicineSearchModal } from "./MedicineSearchModal";
 
 // アレルゲンの選び方。allergen は J-FAGY コード表(食品・非食品と医薬品ダミー)、
-// medicine は医薬品マスタ(銘柄名)または剤形・規格・銘柄不明コードマスタから選ぶ。
+// medicine は医薬品マスタ(銘柄名)・剤形・規格・銘柄不明コードマスタ・薬剤群マスタ(系統)から選ぶ。
 type AllergenSource = "allergen" | "medicine";
-// 医薬品の指定方法。brand: 銘柄名(YCM+YJコード)、unknown: 剤形・規格・銘柄不明(GCM)。
-type MedicineCodeMode = "brand" | "unknown";
+// 医薬品の指定方法。brand: 銘柄名(YCM+YJコード)、unknown: 剤形・規格・銘柄不明(GCM)、class: 系統(薬剤群)。
+type MedicineCodeMode = "brand" | "unknown" | "class";
 
-function sourceOf(allergen: JfagyAllergen | null): AllergenSource {
+/** 選択済みのアレルゲンの指定方法。医薬品でなければ null。 */
+function medicineModeOf(allergen: Allergen | null | undefined): MedicineCodeMode | null {
+  if (allergen?.drug_group_code) return "class";
   const code = allergen?.jfagy_code ?? "";
-  return code.startsWith("YCM") || code.startsWith("GCM") ? "medicine" : "allergen";
+  if (code.startsWith("YCM")) return "brand";
+  return code.startsWith("GCM") ? "unknown" : null;
+}
+
+function sourceOf(allergen: Allergen | null): AllergenSource {
+  return medicineModeOf(allergen) ? "medicine" : "allergen";
 }
 
 interface AllergyFormProps {
@@ -52,10 +62,10 @@ export function AllergyForm({
   const [source, setSource] = useState<AllergenSource>(() =>
     sourceOf(initialValues?.allergen ?? null),
   );
-  const [medicineMode, setMedicineMode] = useState<MedicineCodeMode>(() =>
-    initialValues?.allergen?.jfagy_code.startsWith("GCM") ? "unknown" : "brand",
+  const [medicineMode, setMedicineMode] = useState<MedicineCodeMode>(
+    () => medicineModeOf(initialValues?.allergen) ?? "brand",
   );
-  const [openModal, setOpenModal] = useState<null | "allergen" | "brand" | "unknown">(null);
+  const [openModal, setOpenModal] = useState<null | "allergen" | MedicineCodeMode>(null);
 
   const update = makeFieldUpdater(setValues);
 
@@ -65,7 +75,14 @@ export function AllergyForm({
     if (values.allergen && sourceOf(values.allergen) !== next) update("allergen", null);
   }
 
-  function handleAllergenSelect(allergen: JfagyAllergen) {
+  function handleMedicineModeChange(next: MedicineCodeMode) {
+    setMedicineMode(next);
+    // 系統と薬の名指しでは避ける範囲が違うので、切り替えたら選び直す。
+    const selected = medicineModeOf(values.allergen);
+    if (selected && (selected === "class") !== (next === "class")) update("allergen", null);
+  }
+
+  function handleAllergenSelect(allergen: Allergen) {
     update("allergen", allergen);
     setValidationError(null);
     setOpenModal(null);
@@ -88,10 +105,14 @@ export function AllergyForm({
     handleAllergenSelect(allergenFromJfagyDrug(drug));
   }
 
+  function handleDrugGroupSelect(group: DrugGroup) {
+    handleAllergenSelect(allergenFromDrugGroup(group));
+  }
+
+  const targetLabel = source === "allergen" ? "アレルゲン" : medicineMode === "class" ? "系統" : "医薬品";
+
   function validate(): string | null {
-    if (!values.allergen) {
-      return source === "medicine" ? "医薬品を選択してください。" : "アレルゲンを選択してください。";
-    }
+    if (!values.allergen) return `${targetLabel}を選択してください。`;
     if (!values.recordedDate) return "記録日は必須です。";
     if (values.onsetDate && values.onsetDate > values.recordedDate) {
       return "発症日は記録日以前の日付を入力してください。";
@@ -161,6 +182,7 @@ export function AllergyForm({
                 [
                   ["brand", "銘柄名"],
                   ["unknown", "剤形・規格・銘柄不明"],
+                  ["class", "系統"],
                 ] as const
               ).map(([value, label]) => (
                 <label className="clinical-note-form__mode-option" key={value}>
@@ -168,7 +190,7 @@ export function AllergyForm({
                     type="radio"
                     name="allergy-medicine-mode"
                     checked={medicineMode === value}
-                    onChange={() => setMedicineMode(value)}
+                    onChange={() => handleMedicineModeChange(value)}
                   />
                   {label}
                 </label>
@@ -179,7 +201,7 @@ export function AllergyForm({
 
         <div className="condition-form__row">
           <label>
-            {source === "medicine" ? "医薬品" : "アレルゲン"}
+            {targetLabel}
             {values.allergen ? (
               <span className="rp-card__usage-value">{values.allergen.name}</span>
             ) : (
@@ -192,13 +214,7 @@ export function AllergyForm({
               setOpenModal(source === "allergen" ? "allergen" : medicineMode)
             }
           >
-            {source === "medicine"
-              ? values.allergen
-                ? "医薬品変更"
-                : "医薬品選択"
-              : values.allergen
-                ? "アレルゲン変更"
-                : "アレルゲン選択"}
+            {`${targetLabel}${values.allergen ? "変更" : "選択"}`}
           </button>
         </div>
 
@@ -313,6 +329,13 @@ export function AllergyForm({
       )}
       {openModal === "unknown" && (
         <JfagyDrugSearchModal onSelect={handleJfagyDrugSelect} onClose={() => setOpenModal(null)} />
+      )}
+      {openModal === "class" && (
+        <AllergyDrugGroupSearchModal
+          title="系統を選択"
+          onSelect={handleDrugGroupSelect}
+          onClose={() => setOpenModal(null)}
+        />
       )}
     </form>
   );

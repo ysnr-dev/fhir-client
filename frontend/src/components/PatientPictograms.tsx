@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import type { PatientCaution } from "../api/masterClient";
-import { summarizeAllergy } from "../fhir/allergyHelpers";
+import { isRefutedAllergy, summarizeAllergy } from "../fhir/allergyHelpers";
 import { summarizeFlag } from "../fhir/flagHelpers";
 import { implantLabel, implantSummary, isMriBlocking, MRI_SAFETY_LABELS, type ImplantRecord } from "../fhir/implantHelpers";
 import type { InfectionRow } from "../fhir/infectionHelpers";
@@ -219,7 +219,7 @@ export function InfectionPictogramBadge({
  * 食物・環境のアレルギーとは見るべき場面が違うため。それぞれの中では種類が複数でも
  * アイコンは 1 つにまとめ、件数を添えて中身は吹き出しで読ませる。
  *
- * 解消済み・非活動のものは出さない(今の禁忌ではないため)。
+ * 解消済み・非活動のものと、否定のものは出さない(今の禁忌ではないため)。
  */
 export function AllergyPictogramBadges({
   allergies,
@@ -233,9 +233,10 @@ export function AllergyPictogramBadges({
   /** true なら吹き出しを body 直下に出す(PictogramPopover を参照)。 */
   portal?: boolean;
 }) {
-  if (allergies.length === 0) return null;
+  const shown = allergies.filter((allergy) => !isRefutedAllergy(allergy));
+  if (shown.length === 0) return null;
 
-  const rows = allergies.map((allergy) => ({
+  const rows = shown.map((allergy) => ({
     summary: summarizeAllergy(allergy),
     medication: allergy.category?.includes("medication") ?? false,
     high: allergy.criticality === "high",

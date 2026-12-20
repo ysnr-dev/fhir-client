@@ -1,6 +1,7 @@
 import { today } from "../lib/dates";
-import type { JfagyAllergen, JfagyDrug, Medicine } from "../api/masterClient";
+import type { DrugGroup, JfagyAllergen, JfagyDrug, Medicine } from "../api/masterClient";
 import {
+  drugGroupMatches,
   drugIdentity,
   type DrugIdentity,
   EMPTY_INGREDIENT_INDEX,
@@ -24,6 +25,17 @@ const JFAGY_SYSTEMS = [
   JFAGY_MEDICATION_GCM_SYSTEM,
   JFAGY_NONFOOD_SYSTEM,
 ];
+
+// 薬の系統(薬剤群)のローカル体系。コードは薬剤群マスタの code。backend の Master::DrugGroup::FHIR_SYSTEM と同じ。
+const DRUG_GROUP_SYSTEM = "http://fhir-client.local/CodeSystem/drug-group";
+// J-FAGY に系統のコードは無く、「コードを指定できないとき」のダミーコードで表す。表示名は固定の文字列。
+const JFAGY_MEDICATION_DUMMY_CODE = "D9M000000000";
+const JFAGY_MEDICATION_DUMMY_DISPLAY = "医薬品ダミーコード";
+
+/** J-FAGY の医薬品ダミーコードか(系統の登録と、コードの無い薬の登録)。 */
+export function isMedicationDummyCode(jfagyCode: string): boolean {
+  return jfagyCode === JFAGY_MEDICATION_DUMMY_CODE;
+}
 
 const CLINICAL_STATUS_SYSTEM = "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical";
 const VERIFICATION_STATUS_SYSTEM =
@@ -96,6 +108,11 @@ function jfagySystem(jfagyCode: string): string {
 
 const JFAGY_YCM_PREFIX = "YCM";
 
+/** 登録するアレルゲン。系統で指定したときは、J-FAGY のダミーコードに薬剤群のコードを添える。 */
+export interface Allergen extends JfagyAllergen {
+  drug_group_code?: string;
+}
+
 function simpleAllergen(jfagyCode: string, name: string): JfagyAllergen {
   return {
     id: 0,
@@ -123,6 +140,11 @@ export function allergenFromYjCode(yjCode: string, name: string): JfagyAllergen 
 // 剤形・規格・銘柄不明コードマスタの jfagy_code は GCM プレフィックス込みで配布される。
 export function allergenFromJfagyDrug(drug: JfagyDrug): JfagyAllergen {
   return simpleAllergen(drug.jfagy_code, drug.name);
+}
+
+/** 薬の系統(薬剤群)をアレルゲンにする。名称は登録した時点の群の名前。 */
+export function allergenFromDrugGroup(group: Pick<DrugGroup, "code" | "name">): Allergen {
+  return { ...simpleAllergen(JFAGY_MEDICATION_DUMMY_CODE, group.name), drug_group_code: group.code };
 }
 
 export const CLINICAL_STATUS_OPTIONS = [
@@ -176,7 +198,7 @@ export function criticalityDisplay(code: string | undefined): string {
 }
 
 export interface AllergyFormValues {
-  allergen: JfagyAllergen | null;
+  allergen: Allergen | null;
   type: AllergyType;
   criticality: AllergyCriticality;
   clinicalStatus: AllergyClinicalStatus;
@@ -200,6 +222,17 @@ export function emptyAllergyForm(): AllergyFormValues {
     reaction: "",
     note: "",
   };
+}
+
+function allergenCoding(allergen: Allergen): fhir4.Coding[] {
+  const code = allergen.jfagy_code;
+  const display = isMedicationDummyCode(code) ? JFAGY_MEDICATION_DUMMY_DISPLAY : allergen.name;
+  return [
+    { system: jfagySystem(code), code, display },
+    ...(allergen.drug_group_code
+      ? [{ system: DRUG_GROUP_SYSTEM, code: allergen.drug_group_code, display: allergen.name }]
+      : []),
+  ];
 }
 
 export function buildAllergy(
@@ -231,14 +264,7 @@ export function buildAllergy(
         },
       ],
     },
-    code: allergen
-      ? {
-          coding: [
-            { system: jfagySystem(allergen.jfagy_code), code: allergen.jfagy_code, display: allergen.name },
-          ],
-          text: allergen.name,
-        }
-      : undefined,
+    code: allergen ? { coding: allergenCoding(allergen), text: allergen.name } : undefined,
     patient: { reference: `Patient/${patientId}` },
   };
 
@@ -270,6 +296,12 @@ export interface AllergySummary {
   reaction: string;
   note: string;
   jfagyCode: string;
+  /** 系統で登録したときの薬剤群のコード。 */
+  drugGroupCode: string;
+}
+
+function allergyDrugGroupCoding(code: fhir4.CodeableConcept | undefined): fhir4.Coding | undefined {
+  return code?.coding?.find((c) => c.system === DRUG_GROUP_SYSTEM);
 }
 
 export function summarizeAllergy(allergy: fhir4.AllergyIntolerance): AllergySummary {
@@ -289,6 +321,7 @@ export function summarizeAllergy(allergy: fhir4.AllergyIntolerance): AllergySumm
     reaction: allergy.reaction?.[0]?.manifestation?.[0]?.text ?? "",
     note: allergy.note?.[0]?.text ?? "",
     jfagyCode: jfagyCoding?.code ?? "",
+    drugGroupCode: allergyDrugGroupCoding(allergy.code)?.code ?? "",
   };
 }
 
@@ -297,10 +330,16 @@ export function summarizeAllergy(allergy: fhir4.AllergyIntolerance): AllergySumm
 // FHIR リソースにはマスタの全項目(カナ・英名など)は保存されていないため、フォーム上で
 // 再選択されない限り、コード・名称のみを持つ簡易オブジェクトとして復元する。
 
-function allergenFromCode(code: fhir4.CodeableConcept | undefined): JfagyAllergen | null {
+function allergenFromCode(code: fhir4.CodeableConcept | undefined): Allergen | null {
   const coding =
     code?.coding?.find((c) => JFAGY_SYSTEMS.includes(c.system ?? "")) ?? code?.coding?.[0];
   if (!coding?.code) return null;
+  // ダミーコードの表示名は固定なので、アレルゲンの名前は text が持つ。
+  if (isMedicationDummyCode(coding.code)) {
+    const allergen = simpleAllergen(coding.code, code?.text ?? coding.display ?? "");
+    const groupCode = allergyDrugGroupCoding(code)?.code;
+    return groupCode ? { ...allergen, drug_group_code: groupCode } : allergen;
+  }
   return simpleAllergen(coding.code, coding.display ?? code?.text ?? "");
 }
 
@@ -336,14 +375,14 @@ export function parseAllergyForm(allergy: fhir4.AllergyIntolerance): AllergyForm
 
 // ---- 薬剤とアレルギーの照合(docs/order-common-backlog.md §3) ----
 //
-// 患者のアレルギーは銘柄指定(YCM + YJ コード 12 桁)と成分指定(GCM + 剤形・規格・銘柄不明コード)の
-// 2 系統で登録される。銘柄は YJ コードの完全一致で見る。
+// 患者のアレルギーは銘柄(YCM + YJ コード 12 桁)・成分(GCM + 剤形・規格・銘柄不明コード)・系統(薬剤群)の
+// どれかで登録される。登録した銘柄そのものは YJ コードの完全一致で見て、銘柄・成分の登録は同じ成分の別銘柄にも当てる。
+// 系統の登録は群に入る薬すべてに当てる。登録した薬と同じ系統の薬への推定は `allergyClassHelpers.ts`。
 //
 // 成分は上 7 桁(薬効分類 4 桁 + 成分 3 桁)で見る。剤形・規格・銘柄不明コードは
 // 「GCM1149019C1ZZZ ロキソプロフェンナトリウム水和物」のように 8〜9 桁目に剤形の記号を
 // 持つが、実際の YJ コード(ロキソニン錠は 1149019F1030)や一般名処方コード(1149019F1ZZZ)
 // の剤形とは一致しないことがあるので、剤形以降は照合に使わない。
-// 銘柄だけを見ると成分で登録されたアレルギーを取りこぼす。
 
 /** 成分部(薬効分類 4 桁 + 成分 3 桁)の長さ。 */
 const INGREDIENT_LENGTH = 7;
@@ -367,28 +406,26 @@ export function medicationAllergenCodes(code: string | null | undefined): Medica
   return { brand: `${BRAND_PREFIX}${trimmed}`, ingredient: trimmed.slice(0, INGREDIENT_LENGTH) };
 }
 
-/** 成分指定(GCM)のアレルゲンコードから成分部を取り出す。銘柄指定や食品などは null。 */
-export function allergenIngredient(jfagyCode: string | undefined): string | null {
-  if (!jfagyCode?.startsWith(GENERIC_PREFIX)) return null;
-  const ingredient = jfagyCode.slice(GENERIC_PREFIX.length, GENERIC_PREFIX.length + INGREDIENT_LENGTH);
-  return ingredient.length === INGREDIENT_LENGTH ? ingredient : null;
+/** 銘柄指定(YCM)・成分指定(GCM)のアレルゲンコードから医薬品のコードを取り出す。食品やダミーコードなどは null。 */
+export function allergenDrugCode(jfagyCode: string | undefined): string | null {
+  const prefix = [BRAND_PREFIX, GENERIC_PREFIX].find((p) => jfagyCode?.startsWith(p));
+  return prefix ? jfagyCode!.slice(prefix.length) : null;
 }
 
-/** 成分指定(GCM)のアレルゲンが、薬と同じ成分を含むか。 */
-function matchesAllergenIngredient(
-  jfagyCode: string | undefined,
-  drug: DrugIdentity,
-  ingredients: IngredientIndex,
-): boolean {
-  if (!jfagyCode || !allergenIngredient(jfagyCode)) return false;
-  const allergen = drugIdentity(jfagyCode.slice(GENERIC_PREFIX.length), ingredients);
-  return Boolean(allergen) && sameIngredient(allergen!, drug);
+/** 医薬品のアレルゲンコードの成分部(上 7 桁)。 */
+export function allergenIngredient(jfagyCode: string | undefined): string | null {
+  return medicationAllergenCodes(allergenDrugCode(jfagyCode))?.ingredient ?? null;
+}
+
+/** 否定(refuted)のアレルギーか。「疑ったが違った」記録なので、警告にも患者帯にも出さない。 */
+export function isRefutedAllergy(allergy: fhir4.AllergyIntolerance): boolean {
+  return allergy.verificationStatus?.coding?.[0]?.code === "refuted";
 }
 
 export interface AllergyMatch {
   allergyId: string;
-  /** 銘柄一致(その薬そのもの)か、成分一致(同じ成分の別銘柄)か。 */
-  kind: "brand" | "generic";
+  /** 銘柄一致(登録した薬そのもの)・成分一致(同じ成分の薬)・系統一致(登録した系統に入る薬)。 */
+  kind: "brand" | "generic" | "group";
   /** アレルゲンの名前。 */
   name: string;
   /** 重篤度のラベル。 */
@@ -398,6 +435,22 @@ export interface AllergyMatch {
   /** タイプが不耐症か(未指定はアレルギーとして出す)。 */
   intolerance: boolean;
   reaction: string;
+}
+
+/**
+ * 使えたと記録された薬か(同じ成分の否定の記録がある)。系統での一致と推定はこの薬に出さない
+ * (「セフェム系アレルギーだがセファゾリンは使えた」を、セファゾリンの否定で表す)。
+ */
+export function isToleratedDrug(
+  drug: DrugIdentity,
+  allergies: fhir4.AllergyIntolerance[],
+  ingredients: IngredientIndex,
+): boolean {
+  return allergies.some((allergy) => {
+    if (!isRefutedAllergy(allergy)) return false;
+    const allergen = drugIdentity(allergenDrugCode(summarizeAllergy(allergy).jfagyCode), ingredients);
+    return allergen !== null && sameIngredient(allergen, drug);
+  });
 }
 
 /**
@@ -411,21 +464,30 @@ export function matchMedicationAllergies(
   allergies: fhir4.AllergyIntolerance[],
   /** 成分マスタ。渡すと、薬効分類が違う同じ成分・配合剤の中の成分にも当たる。 */
   ingredients: IngredientIndex = EMPTY_INGREDIENT_INDEX,
+  /** 薬剤群マスタ。系統で登録したアレルギーの照合に使う。読み込み前は null。 */
+  drugGroups: readonly DrugGroup[] | null = null,
 ): AllergyMatch[] {
   const codes = medicationAllergenCodes(code);
   if (!codes) return [];
   const drug = drugIdentity(code, ingredients);
   if (!drug) return [];
+  const tolerated = isToleratedDrug(drug, allergies, ingredients);
   const matches: AllergyMatch[] = [];
   for (const allergy of allergies) {
-    if (allergy.verificationStatus?.coding?.[0]?.code === "refuted") continue;
+    if (isRefutedAllergy(allergy)) continue;
     const summary = summarizeAllergy(allergy);
+    const allergen = drugIdentity(allergenDrugCode(summary.jfagyCode), ingredients);
+    const group = summary.drugGroupCode && !tolerated
+      ? drugGroups?.find((g) => g.code === summary.drugGroupCode)
+      : undefined;
     const kind =
       summary.jfagyCode === codes.brand
         ? "brand"
-        : matchesAllergenIngredient(summary.jfagyCode, drug, ingredients)
+        : allergen && sameIngredient(allergen, drug)
           ? "generic"
-          : null;
+          : group && drugGroupMatches(drug, group)
+            ? "group"
+            : null;
     if (!kind) continue;
     matches.push({
       allergyId: summary.id,
@@ -445,8 +507,10 @@ export function allergyMatchHeading(match: AllergyMatch): string {
   return match.intolerance ? "不耐症" : "アレルギー";
 }
 
-/** 「アスピリン(高)」。警告の 1 行に出す。 */
+const MATCH_KIND_LABELS: Record<AllergyMatch["kind"], string> = { brand: "", generic: "同成分", group: "系統" };
+
+/** 「アスピリン（高・同成分）」。警告の 1 行に出す。 */
 export function allergyMatchLabel(match: AllergyMatch): string {
-  const suffix = match.kind === "generic" ? "・同成分" : "";
-  return match.criticalityLabel ? `${match.name}（${match.criticalityLabel}${suffix}）` : `${match.name}${suffix}`;
+  const notes = [match.criticalityLabel, MATCH_KIND_LABELS[match.kind]].filter(Boolean).join("・");
+  return notes ? `${match.name}（${notes}）` : match.name;
 }

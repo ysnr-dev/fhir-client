@@ -19,16 +19,23 @@ module Ssmix2
 
       private
 
-      # 患者の有効なアレルギー。消したものはメッセージにだけ D で載せる。
+      # 患者の有効なアレルギー。否定のものは「疑ったが違った」記録なので並べない。
+      # 消したものと、否定にしたものはメッセージにだけ D で載せる。
       def current_allergies(patient_id, changed)
         found = context.search("AllergyIntolerance", { "patient" => "Patient/#{patient_id}", "_count" => 200 })
                        .reject { |a| a["id"] == changed["id"] }
                        .select { |a| Fhir.status_code(a["clinicalStatus"]).to_s.in?(["", "active"]) }
-        [changed] + found.sort_by { |a| a["id"].to_s }
+                       .reject { |a| refuted?(a) }
+        # はじめから否定で登録したものは、載せたことが無いので消す行も要らない。
+        listed = refuted?(changed) && written.method == "POST" ? [] : [changed]
+        listed + found.sort_by { |a| a["id"].to_s }
       end
+
+      def refuted?(allergy) = Fhir.status_code(allergy["verificationStatus"]) == "refuted"
 
       def action_code(allergy)
         return "X" unless allergy["id"] == written.id
+        return "D" if refuted?(allergy)
 
         case written.method
         when "POST" then "A"
@@ -50,12 +57,15 @@ module Ssmix2
         builder.add("IAM", *fields)
       end
 
-      # アレルゲン。薬剤は J-FAGY の YJ から HOT9 を引き、他は J-FAGY のコードをローカルで持つ。
+      # アレルゲン。薬剤は J-FAGY の YJ から HOT9 を引き、系統は薬剤群のコード、他は J-FAGY のコードをローカルで持つ。
       def allergen_cwe(allergy)
         code = allergy["code"]
         coding = Fhir.first_coding(code)
         name = Fhir.display_of(code).to_s
         return Hl7::Types.cwe("", name, "") if coding.nil?
+
+        group = Array(code["coding"]).find { |c| c["system"] == Fhir::DRUG_GROUP_SYSTEM }
+        return Hl7::Types.cwe(group["code"], name, "99ZAL") if group
 
         value = coding["code"].to_s
         if value.start_with?(Fhir::JFAGY_YCM_PREFIX)

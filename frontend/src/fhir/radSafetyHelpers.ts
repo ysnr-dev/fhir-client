@@ -1,16 +1,20 @@
-import type { Medicine } from "../api/masterClient";
+import type { DrugGroup, Medicine } from "../api/masterClient";
 import { type Advisory, type AdvisoryKind, advisoryKey, severityOf } from "./advisoryHelpers";
 import {
   allergenIngredient,
   allergyMatchHeading,
   allergyMatchLabel,
+  isMedicationDummyCode,
+  isRefutedAllergy,
   medicationAllergenCodes,
   summarizeAllergy,
   type AllergyMatch,
+  type AllergySummary,
 } from "./allergyHelpers";
 import type { RenalSummary } from "./bodyMeasureHelpers";
 import type { FlagSummary } from "./flagHelpers";
 import { implantLabel, isMriBlocking, MRI_SAFETY_LABELS, type ImplantRecord } from "./implantHelpers";
+import { drugGroupMatches, drugIdentity, type IngredientIndex } from "./ingredientIndex";
 import type { ActiveMedication } from "./medicationSafetyHelpers";
 
 // 放射線オーダーの造影・MRI の注意(docs/rad-backlog.md B-1 / B-2)。
@@ -51,26 +55,36 @@ export interface ContrastAllergenCodes {
   brands: Set<string>;
   /** 成分(薬効分類 4 桁 + 成分 3 桁)。 */
   ingredients: Set<string>;
+  /** 造影剤が入る薬剤群のコード(系統で登録したアレルギーに使う)。 */
+  groups: Set<string>;
 }
 
 /**
- * 造影剤に当たる JFAGY のアレルゲンコード(銘柄 YCM)と成分。造影剤マスタの全件から作る。
+ * 造影剤に当たる JFAGY のアレルゲンコード(銘柄 YCM)・成分・薬剤群。造影剤マスタの全件から作る。
  */
-export function contrastAllergenCodes(medicines: Medicine[]): ContrastAllergenCodes {
-  const codes: ContrastAllergenCodes = { brands: new Set(), ingredients: new Set() };
+export function contrastAllergenCodes(
+  medicines: Medicine[],
+  ingredients: IngredientIndex,
+  drugGroups: readonly DrugGroup[] | null,
+): ContrastAllergenCodes {
+  const codes: ContrastAllergenCodes = { brands: new Set(), ingredients: new Set(), groups: new Set() };
   for (const medicine of medicines) {
     if ((medicine.contrast_medium_category ?? "0").trim() !== "1") continue;
     const allergen = medicationAllergenCodes(medicine.yj_code);
     if (!allergen) continue;
     codes.brands.add(allergen.brand);
     codes.ingredients.add(allergen.ingredient);
+    const identity = drugIdentity(medicine.yj_code, ingredients)!;
+    for (const group of drugGroups ?? []) {
+      if (!codes.groups.has(group.code) && drugGroupMatches(identity, group)) codes.groups.add(group.code);
+    }
   }
   return codes;
 }
 
 /**
- * 造影剤のアレルギー。JFAGY コードが造影剤に当たるものと、コードを持たず名前に
- * 「造影」を含むもの(自由記載で登録された副作用歴)を拾う。否定(refuted)は外す。
+ * 造影剤のアレルギー。JFAGY コードが造影剤に当たるもの、造影剤が入る系統で登録したもの、薬のコードを
+ * 持たず名前に「造影」を含むもの(自由記載で登録された副作用歴、群を引けない系統)を拾う。否定(refuted)は外す。
  */
 export function matchContrastAllergies(
   allergies: fhir4.AllergyIntolerance[],
@@ -78,17 +92,14 @@ export function matchContrastAllergies(
 ): AllergyMatch[] {
   const matches: AllergyMatch[] = [];
   for (const allergy of allergies) {
-    if (allergy.verificationStatus?.coding?.[0]?.code === "refuted") continue;
+    if (isRefutedAllergy(allergy)) continue;
     const summary = summarizeAllergy(allergy);
     const ingredient = allergenIngredient(summary.jfagyCode);
-    const byCode =
-      contrastCodes.brands.has(summary.jfagyCode) ||
-      (ingredient !== null && contrastCodes.ingredients.has(ingredient));
-    const byName = summary.jfagyCode === "" && summary.name.includes("造影");
-    if (!byCode && !byName) continue;
+    const kind = contrastMatchKind(summary, ingredient, contrastCodes);
+    if (!kind) continue;
     matches.push({
       allergyId: summary.id,
-      kind: summary.jfagyCode.startsWith("GCM") ? "generic" : "brand",
+      kind,
       name: summary.name,
       criticalityLabel: summary.criticalityLabel,
       high: allergy.criticality === "high",
@@ -97,6 +108,18 @@ export function matchContrastAllergies(
     });
   }
   return matches;
+}
+
+function contrastMatchKind(
+  summary: AllergySummary,
+  ingredient: string | null,
+  contrastCodes: ContrastAllergenCodes,
+): AllergyMatch["kind"] | null {
+  if (contrastCodes.brands.has(summary.jfagyCode)) return "brand";
+  if (ingredient !== null) return contrastCodes.ingredients.has(ingredient) ? "generic" : null;
+  if (summary.drugGroupCode && contrastCodes.groups.has(summary.drugGroupCode)) return "group";
+  const noDrugCode = summary.jfagyCode === "" || isMedicationDummyCode(summary.jfagyCode);
+  return noDrugCode && summary.name.includes("造影") ? "brand" : null;
 }
 
 export interface RadSafetyNote {

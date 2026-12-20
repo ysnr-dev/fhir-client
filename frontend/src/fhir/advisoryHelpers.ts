@@ -72,6 +72,7 @@ export const ADVISORY_SEVERITY_OVERRIDE_LABELS: Record<AdvisorySeverityOverride,
 
 export const ADVISORY_KINDS = [
   "allergy",
+  "allergy-class",
   "duplicate",
   "interaction",
   "dose",
@@ -139,6 +140,7 @@ export interface AdvisoryKindDef {
 
 export const ADVISORY_KIND_DEFS: Record<AdvisoryKind, AdvisoryKindDef> = {
   allergy: { label: "薬剤アレルギー", group: "薬剤", defaultSeverity: "warning" },
+  "allergy-class": { label: "同系統の薬剤アレルギー", group: "薬剤", defaultSeverity: "warning" },
   duplicate: { label: "重複投与", group: "薬剤", defaultSeverity: "info" },
   interaction: { label: "相互作用", group: "薬剤", defaultSeverity: "warning" },
   dose: { label: "用量・患者条件", group: "薬剤", defaultSeverity: "warning" },

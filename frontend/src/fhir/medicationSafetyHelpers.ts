@@ -1,6 +1,6 @@
-import type { Medicine } from "../api/masterClient";
+import type { DrugGroup, Medicine } from "../api/masterClient";
 import { type Advisory, advisoryKey, severityOf } from "./advisoryHelpers";
-import { allergyMatchHeading, allergyMatchLabel, matchMedicationAllergies } from "./allergyHelpers";
+import { medicationAllergyWarnings } from "./allergyClassHelpers";
 import {
   drugIdentity,
   type DrugIdentity,
@@ -17,7 +17,7 @@ import {
 // (妊娠中の注意 `PregnancyNotice` と同じ扱い)。出すのは 3 種類:
 //
 //   印(caution)    … 医薬品マスタの規制区分・製品区分と薬効分類。麻薬・毒薬・ハイリスク薬など、選んだ薬そのものの性質
-//   アレルギー      … 患者の AllergyIntolerance との照合(`allergyHelpers.matchMedicationAllergies`)
+//   アレルギー      … 患者の AllergyIntolerance との照合(`allergyClassHelpers.medicationAllergyWarnings`)
 //   重複投与        … 同じ成分がフォーム内の別の行、または投与中の他のオーダーにある
 
 /** YJ コードの成分部(薬効分類 4 桁 + 成分 3 桁)の長さ。 */
@@ -259,6 +259,7 @@ export function activeMedicationWhere(medication: ActiveMedication): string {
  */
 export type MedicationWarningKind =
   | "allergy"
+  | "allergy-class"
   | "duplicate"
   | "interaction"
   | "dose"
@@ -274,7 +275,7 @@ export type MedicationWarningKind =
 export interface MedicationWarning {
   kind: MedicationWarningKind;
   text: string;
-  /** 重篤度が高いアレルギー・併用禁忌・禁忌・上限超過。赤く出す。 */
+  /** 種別の既定の重さで出すか(アレルギー・併用禁忌・禁忌・上限超過など)。false は表示のみ。 */
   high: boolean;
   /** 補足(アレルギーの症状など)。title 属性に出す。 */
   detail?: string;
@@ -286,8 +287,7 @@ export interface MedicationLine {
 
 /**
  * 薬剤行の警告([RP][薬剤])を共通の警告(docs/advisory-design.md)に写す。key は添字を含めず
- * 種別・薬剤コード・文言で作る(行を動かしても同じ警告)。アレルギーの一致は重篤度に関係なく
- * 確認を要する(アレルゲンの処方は常に上書き)。他は「強く出す」ものだけ既定の重さ、残りは表示のみ。
+ * 種別・薬剤コード・文言で作る(行を動かしても同じ警告)。「強く出す」ものは種別の既定の重さ、残りは表示のみ。
  */
 export function medicationAdvisories(warnings: MedicationWarning[][][], rps: MedicationRp[]): Advisory[] {
   return warnings.flatMap((rp, rpIndex) =>
@@ -295,7 +295,7 @@ export function medicationAdvisories(warnings: MedicationWarning[][][], rps: Med
       line.map((warning) => ({
         key: advisoryKey(warning.kind, rps[rpIndex]?.medicines[lineIndex]?.medicine?.medicine_code, warning.text),
         kind: warning.kind,
-        severity: severityOf(warning.kind, warning.kind === "allergy" || warning.high),
+        severity: severityOf(warning.kind, warning.high),
         message: warning.text,
         detail: warning.detail,
         scope: { rp: rpIndex, line: lineIndex },
@@ -327,9 +327,11 @@ export function buildMedicationWarnings(
     orderKind?: "prescription" | "injection";
     /** 成分マスタ。渡さなければ上 7 桁だけで比べる。 */
     ingredients?: IngredientIndex;
+    /** 系統でのアレルギーの照合に使う薬剤群マスタ(`useAllergyDrugGroups`)。 */
+    allergyDrugGroups?: readonly DrugGroup[] | null;
   } & ActiveMedicationExclusions,
 ): MedicationWarning[][][] {
-  const { rps, allergies, active, orderKind = "prescription", ingredients = EMPTY_INGREDIENT_INDEX } = args;
+  const { rps, allergies, active, orderKind = "prescription", ingredients = EMPTY_INGREDIENT_INDEX, allergyDrugGroups = null } = args;
 
   // フォーム内の同一成分を探すため、全行の成分を先に集める。
   const positions = rps.flatMap((rp, rpIndex) =>
@@ -347,15 +349,10 @@ export function buildMedicationWarnings(
       const warnings: MedicationWarning[] = [];
       if (!line.medicine) return warnings;
 
-      // 成分指定のアレルギー(上 7 桁)は薬価基準コード・一般名処方コードでも当たる。
-      for (const match of matchMedicationAllergies(ingredientSourceCode(line.medicine), allergies, ingredients)) {
-        warnings.push({
-          kind: "allergy",
-          text: `${allergyMatchHeading(match)}: ${allergyMatchLabel(match)}`,
-          high: match.high,
-          detail: match.reaction || undefined,
-        });
-      }
+      // 成分・系統での照合は薬価基準コード・一般名処方コードでも当たる。
+      warnings.push(
+        ...medicationAllergyWarnings(ingredientSourceCode(line.medicine), allergies, ingredients, allergyDrugGroups),
+      );
 
       const identity = medicineIdentity(line.medicine, ingredients);
       if (!identity) return warnings;

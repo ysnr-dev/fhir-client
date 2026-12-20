@@ -1,14 +1,21 @@
 import { useState, type FormEvent } from "react";
-import type { DrugGroup, DrugGroupEntry, DrugGroupPayload, Medicine } from "../api/masterClient";
+import type {
+  DrugGroup,
+  DrugGroupAllergyCheck,
+  DrugGroupEntry,
+  DrugGroupPayload,
+  Medicine,
+} from "../api/masterClient";
 import { useDrugGroupMutations, useDrugGroupPreview, useDrugGroups } from "../api/masterQueries";
+import { AllergyDrugGroupSearchModal } from "../components/AllergyDrugGroupSearchModal";
 import { DrugCodeField } from "../components/DrugCodeField";
+import { DrugGroupEntryChips } from "../components/DrugGroupEntryChips";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { TrashIcon } from "../components/icons/TrashIcon";
 import { MasterBackLink } from "../components/MasterBackLink";
 import { MedicineSearchModal } from "../components/MedicineSearchModal";
 import { Modal } from "../components/Modal";
 import { TruncatedNotice } from "../components/TruncatedNotice";
-import { drugGroupEntriesByKind } from "../fhir/drugGroupHelpers";
 import { useIngredientPicker } from "../hooks/useIngredientPicker";
 
 // 薬剤群マスタ(docs/drug-group-design.md)。複数の成分に名前を付け、警告の規則・マルチチャート・
@@ -56,6 +63,7 @@ export function DrugGroupPage() {
             <th className="rad-item__compact">コード</th>
             <th className="rad-item__compact">名称</th>
             <th>構成</th>
+            <th className="rad-item__compact">アレルギー</th>
             <th className="rad-item__compact">表示順</th>
           </tr>
         </thead>
@@ -65,20 +73,17 @@ export function DrugGroupPage() {
               <td className="rad-item__compact">{group.code}</td>
               <td className="rad-item__compact">{group.name}</td>
               <td>
-                <EntryChips entries={group.members} />
-                {group.excludes.length > 0 && (
-                  <div className="drug-group__excluded">
-                    <span className="drug-group__excluded-label">除外</span>
-                    <EntryChips entries={group.excludes} />
-                  </div>
-                )}
+                <DrugGroupEntryChips group={group} />
+              </td>
+              <td className="rad-item__compact">
+                {group.allergy_check === "none" ? "-" : ALLERGY_CHECK_LABELS[group.allergy_check]}
               </td>
               <td className="rad-item__compact">{group.display_order}</td>
             </tr>
           ))}
           {groups.data && groups.data.length === 0 && (
             <tr>
-              <td colSpan={4} className="master-search__empty">
+              <td colSpan={5} className="master-search__empty">
                 薬剤群が登録されていません
               </td>
             </tr>
@@ -93,19 +98,11 @@ export function DrugGroupPage() {
   );
 }
 
-/** 一覧の構成・除外。1 件を 1 つのチップにし、分類にはコードを添える。 */
-function EntryChips({ entries }: { entries: DrugGroupEntry[] }) {
-  return (
-    <>
-      {drugGroupEntriesByKind(entries).map((entry) => (
-        <span key={entry.code} className={`drug-group__chip drug-group__chip--${entry.kind}`}>
-          {entry.name}
-          {entry.kind === "class" && <span className="drug-group__chip-code">{entry.code}</span>}
-        </span>
-      ))}
-    </>
-  );
-}
+const ALLERGY_CHECK_LABELS: Record<DrugGroupAllergyCheck, string> = {
+  none: "しない",
+  info: "表示のみ",
+  warning: "確認",
+};
 
 type EntryList = "members" | "excludes";
 
@@ -121,6 +118,8 @@ interface GroupDraft {
   excludes: EntryDraft[];
   note: string;
   display_order: string;
+  allergy_check: DrugGroupAllergyCheck;
+  allergy_cross_groups: string[];
   /** 次に足す行の `key`。 */
   nextKey: number;
 }
@@ -137,6 +136,8 @@ function toDraft(group: DrugGroup | null): GroupDraft {
     excludes: excludes.map((entry, index) => ({ ...entry, key: members.length + index })),
     note: group?.note ?? "",
     display_order: group?.display_order?.toString() ?? "",
+    allergy_check: group?.allergy_check ?? "none",
+    allergy_cross_groups: group?.allergy_cross_groups ?? [],
     nextKey: members.length + excludes.length,
   };
 }
@@ -153,12 +154,15 @@ function toPayload(draft: GroupDraft): DrugGroupPayload {
     excludes: toEntries(draft.excludes),
     note: draft.note.trim() || null,
     display_order: draft.display_order.trim() === "" ? null : Number(draft.display_order),
+    allergy_check: draft.allergy_check,
+    allergy_cross_groups: draft.allergy_check === "none" ? [] : draft.allergy_cross_groups,
   };
 }
 
 function DrugGroupEditModal({ group, onClose }: { group: DrugGroup | null; onClose: () => void }) {
   const mutations = useDrugGroupMutations();
   const [draft, setDraft] = useState<GroupDraft>(() => toDraft(group));
+  const [pickingCross, setPickingCross] = useState(false);
   const [picking, setPicking] = useState<{ list: EntryList; key: number } | null>(null);
   const [pickError, setPickError] = useState<Error | null>(null);
   const [previewing, setPreviewing] = useState<Pick<DrugGroup, "members" | "excludes"> | null>(null);
@@ -265,6 +269,28 @@ function DrugGroupEditModal({ group, onClose }: { group: DrugGroup | null; onClo
               onRemove={(key) => removeEntry("excludes", key)}
             />
             <label>
+              アレルギー照合
+              <select
+                value={draft.allergy_check}
+                onChange={(e) => update({ allergy_check: e.target.value as DrugGroupAllergyCheck })}
+              >
+                {Object.entries(ALLERGY_CHECK_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {draft.allergy_check !== "none" && (
+              <CrossGroupRows
+                codes={draft.allergy_cross_groups}
+                onAdd={() => setPickingCross(true)}
+                onRemove={(code) =>
+                  update({ allergy_cross_groups: draft.allergy_cross_groups.filter((c) => c !== code) })
+                }
+              />
+            )}
+            <label>
               備考
               <textarea
                 className="drug-check__textarea"
@@ -302,6 +328,17 @@ function DrugGroupEditModal({ group, onClose }: { group: DrugGroup | null; onClo
           title="成分を医薬品から選ぶ"
           onSelect={handlePicked}
           onClose={() => setPicking(null)}
+        />
+      )}
+      {pickingCross && (
+        <AllergyDrugGroupSearchModal
+          title="交差に注意する群を選択"
+          excludeCodes={[draft.code.trim(), ...draft.allergy_cross_groups]}
+          onSelect={(picked) => {
+            update({ allergy_cross_groups: [...draft.allergy_cross_groups, picked.code] });
+            setPickingCross(false);
+          }}
+          onClose={() => setPickingCross(false)}
         />
       )}
       {previewing && <DrugGroupPreviewModal entries={previewing} onClose={() => setPreviewing(null)} />}
@@ -353,6 +390,45 @@ function EntryRows({
             <TrashIcon />
           </button>
         </DrugCodeField>
+      ))}
+    </div>
+  );
+}
+
+/** 交差に注意する群の並び。 */
+function CrossGroupRows({
+  codes,
+  onAdd,
+  onRemove,
+}: {
+  codes: string[];
+  onAdd: () => void;
+  onRemove: (code: string) => void;
+}) {
+  const groups = useDrugGroups();
+  const nameOf = (code: string) => groups.data?.find((group) => group.code === code)?.name ?? code;
+
+  return (
+    <div className="drug-group__entries">
+      <div className="drug-group__entries-head">
+        <span>交差に注意する群</span>
+        <button type="button" className="rp-card__compact-button" onClick={onAdd}>
+          追加
+        </button>
+      </div>
+      {codes.map((code) => (
+        <div key={code} className="drug-group__cross">
+          <span className="drug-group__chip">{nameOf(code)}</span>
+          <button
+            type="button"
+            className="rp-card__icon-button"
+            title={`${nameOf(code)}を削除`}
+            aria-label={`${nameOf(code)}を削除`}
+            onClick={() => onRemove(code)}
+          >
+            <TrashIcon />
+          </button>
+        </div>
       ))}
     </div>
   );

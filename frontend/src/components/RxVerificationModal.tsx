@@ -7,7 +7,7 @@ import {
   usePrescriptionDetail,
 } from "../api/queries";
 import { usePharmacistInterventionTypes } from "../api/masterQueries";
-import { summarizeAllergy } from "../fhir/allergyHelpers";
+import { isRefutedAllergy, summarizeAllergy } from "../fhir/allergyHelpers";
 import { INJECTION_TASK_CODE } from "../fhir/injectionTaskHelpers";
 import { hasTaskCode } from "../fhir/notificationHelpers";
 import { injectionLineDose, parseInjectionForm } from "../fhir/injectionHelpers";
@@ -253,6 +253,7 @@ function PatientState({ patientId }: { patientId: string }) {
   const { allergies } = useActiveAllergies(patientId || undefined);
   const factors = usePatientFactors(patientId);
   const allergyNames = allergies
+    .filter((allergy) => !isRefutedAllergy(allergy))
     .map(summarizeAllergy)
     .map((a) => (a.criticalityLabel ? `${a.name}(${a.criticalityLabel})` : a.name))
     .filter(Boolean);

@@ -17,7 +17,7 @@ import {
   type SectionOption,
 } from "./clinicalNoteHelpers";
 import { isActiveCondition, problemLabel, splitConditions } from "./conditionHelpers";
-import { summarizeAllergy } from "./allergyHelpers";
+import { isRefutedAllergy, summarizeAllergy } from "./allergyHelpers";
 import {
   encounterDischargeDisposition,
   withDischargeDisposition,
@@ -288,7 +288,7 @@ export function draftDischargeSummaryForm(
 
   const allergies = sources.allergies
     .filter((a) => a.clinicalStatus?.coding?.[0]?.code !== "inactive" && a.clinicalStatus?.coding?.[0]?.code !== "resolved")
-    .filter((a) => a.verificationStatus?.coding?.[0]?.code !== "refuted")
+    .filter((a) => !isRefutedAllergy(a))
     .map((a) => {
       const summary = summarizeAllergy(a);
       return {

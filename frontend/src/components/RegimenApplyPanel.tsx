@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Regimen, RegimenDetail } from "../api/masterClient";
 import {
+  useAllergyDrugGroups,
   useApplicableRegimens,
   useDrugDoseRules,
   useIngredientIndex,
@@ -20,7 +21,7 @@ import {
 } from "../api/queries";
 import { adverseEventsOf, type AdverseEventRecord } from "../fhir/adverseEventHelpers";
 import { type Advisory, advisoriesOfScope, advisoryKey, severityOf, unscopedAdvisories } from "../fhir/advisoryHelpers";
-import { allergyMatchHeading, allergyMatchLabel, matchMedicationAllergies } from "../fhir/allergyHelpers";
+import { medicationAllergyWarnings } from "../fhir/allergyClassHelpers";
 import { summarizeBodyMeasures, summarizeRenal, uncorrectedGfr } from "../fhir/bodyMeasureHelpers";
 import type { ProblemRef } from "../fhir/conditionHelpers";
 import { calculateAge } from "../fhir/patientHelpers";
@@ -388,8 +389,9 @@ function RegimenApplyForm({
   // 投与前チェック(§7.6 A-1)。CCr は年齢・性別と、この画面で直した体重から出す。
   const labResults = useRecentLabResults(patientId);
   const patient = usePatient(patientId).data?.data;
-  // アレルギー照合(§7.6 A-4)。薬剤の YJ コードで銘柄・成分の両方を見る。
+  // アレルギー照合(§7.6 A-4)。薬剤の YJ コードで銘柄・成分・系統を見る。
   const allergies = useActiveAllergies(patientId);
+  const allergyDrugGroups = useAllergyDrugGroups(allergies.allergies);
   // 妊娠・授乳(§7.6 A-6)。レジメンは処方・注射を自前で組むので、各フォームの注意をここで出す。
   const pregnancy = usePregnancyAdvisory(patientId);
   // 累積投与量(§7.6 A-5)。上限は用量規則に成分で持ち、患者の全適用の日オーダーから積算する。
@@ -410,20 +412,20 @@ function RegimenApplyForm({
     regimen.steps.forEach((step, rp) => {
       step.drugs.forEach((drug, line) => {
         scopes.set(drug.id, { rp, line });
-        for (const m of matchMedicationAllergies(drug.yj_code, allergies.allergies, ingredients)) {
+        for (const warning of medicationAllergyWarnings(drug.yj_code, allergies.allergies, ingredients, allergyDrugGroups)) {
           result.push({
-            key: advisoryKey("allergy", drug.yj_code, m.allergyId),
-            kind: "allergy",
-            severity: severityOf("allergy", true),
-            message: `${allergyMatchHeading(m)}: ${allergyMatchLabel(m)}`,
-            detail: m.reaction || undefined,
+            key: advisoryKey(warning.kind, drug.yj_code, warning.text),
+            kind: warning.kind,
+            severity: severityOf(warning.kind, warning.high),
+            message: warning.text,
+            detail: warning.detail,
             scope: { rp, line },
           });
         }
       });
     });
     return { allergyAdvisories: result, drugScope: scopes };
-  }, [regimen, allergies.allergies, ingredients]);
+  }, [regimen, allergies.allergies, ingredients, allergyDrugGroups]);
   const [validationError, setValidationError, validationErrorRef] = useValidationError();
 
   const measures = useMemo(() => summarizeBodyMeasures(body.observations), [body.observations]);

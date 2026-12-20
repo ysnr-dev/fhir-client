@@ -8,6 +8,9 @@ export interface DrugGroupEntry {
   name: string;
 }
 
+/** アレルギーの系統としての扱い。同じ系統の薬に出す警告の重さ(`none` は系統として扱わない)。 */
+export type DrugGroupAllergyCheck = "none" | "info" | "warning";
+
 export interface DrugGroup {
   id: number;
   /** 式やチャート定義が持つコード(英小文字・数字・ハイフン)。作成後は変えられない。 */
@@ -18,6 +21,9 @@ export interface DrugGroup {
   excludes: DrugGroupEntry[];
   note: string | null;
   display_order: number | null;
+  allergy_check: DrugGroupAllergyCheck;
+  /** アレルギーの交差に注意する群のコード。向きは問わない(片方に書けば両側で当たる)。 */
+  allergy_cross_groups: string[];
 }
 
 export type DrugGroupPayload = Omit<DrugGroup, "id">;

@@ -119,7 +119,8 @@ API の認可はトークンの有無だけを見る)。
   - 自院(ORC-21〜23)。`FhirStore#read_or_nil("Organization", FacilitySettings.self_organization_id)`、
     無ければ保険医療機関番号の system(`Reports::UpstreamBundle::INSTITUTION_NO_SYSTEM`)で検索。
 - `Codes` — マスタ参照の薄い層。HOT9 はレセ電コード → `Master::HotCode.receipt_code_1/2`、
-  アレルゲンの薬剤は JFAGY の YJ → `Master::HotCode.individual_medicine_code`。JLAC10 / MEDIS は
+  アレルゲンの薬剤は JFAGY の YJ(`YCM` の後ろ)→ `Master::HotCode.individual_medicine_code`、系統は薬剤群のコードをローカル `99ZAL` で
+  (否定のアレルギーは IAM に並べず、否定にした回は D)。JLAC10 / MEDIS は
   リソースの coding から。MR9P の単位・剤形・処方区分、HL70162 経路、JHSD0006 転帰、HL70128 重症度は
   ここに対応表として持つ。
 - `OrderNumber` — ORC-2 の 15 桁前ゼロ番号。対応表 `ssmix2_order_numbers`(`resource_ref` unique、

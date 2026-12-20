@@ -11,7 +11,7 @@
 import { promisedAmountText } from "./promisedPrescriptionHelpers";
 import type { PatientCaution } from "../api/masterClient";
 import { dateTimeLabel, diffDays, toWareki } from "../lib/dates";
-import { summarizeAllergy } from "./allergyHelpers";
+import { isRefutedAllergy, summarizeAllergy } from "./allergyHelpers";
 import { summarizeBodyMeasures, summarizeRenal } from "./bodyMeasureHelpers";
 import { mealNutritionTarget } from "./mealNutritionTarget";
 import { mealOrderOneLine } from "./mealOrderHelpers";
@@ -1572,6 +1572,7 @@ export function formatActiveMedications(medications: ActiveMedication[]): string
 
 export function formatAllergies(allergies: fhir4.AllergyIntolerance[]): string {
   return allergies
+    .filter((allergy) => !isRefutedAllergy(allergy))
     .map((allergy) => summarizeAllergy(allergy))
     .filter((s) => s.name)
     .map((s) => {

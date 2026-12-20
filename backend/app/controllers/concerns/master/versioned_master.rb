@@ -177,18 +177,10 @@ module Master
     # 複製した本体に include 先が手を入れる(版の繰り上げなど)。既定では何もしない。
     def prepare_copy(_target, _source); end
 
-    # 上流の適用の件数。確認できなければ nil。未対応の検索パラメータが黙殺されて
-    # 全件が数えられないように strict で問い合わせる。
+    # 上流の適用の件数。確認できなければ nil。
     def application_count
       search = application_search
-      response = FhirGateway.new.forward(method: :get, path: search[:path], query: "#{search[:query]}&_summary=count",
-                                         headers: { "Prefer" => "handling=strict" })
-      return nil unless response.status == 200
-
-      JSON.parse(response.body)["total"]
-    rescue Faraday::Error, JSON::ParserError => e
-      Rails.logger.warn("#{master_label} application count failed: #{e.class}: #{e.message}")
-      nil
+      UpstreamSearchCount.call(path: search[:path], query: search[:query])
     end
 
     def render_frozen

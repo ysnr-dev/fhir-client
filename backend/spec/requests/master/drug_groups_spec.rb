@@ -91,7 +91,80 @@ RSpec.describe "Master drug groups", type: :request do
     end
   end
 
+  describe "アレルギーの系統としての設定" do
+    before { Master::DrugGroup.create!(code: "cephem", name: "セフェム系", allergy_check: "warning", members: [{ code: "J01DB", name: "第一世代" }]) }
+
+    let(:penicillin) { { code: "penicillin", name: "ペニシリン系", members: [{ code: "J01CA", name: "広域" }] } }
+
+    it "アレルギー照合の重さと、交差に注意する群を登録する(指定が無ければ系統として扱わない)" do
+      post "/master/drug_groups", params: penicillin.merge(allergy_check: "warning", allergy_cross_groups: ["cephem"]), as: :json
+      expect(response).to have_http_status(:created)
+      expect(body).to include("allergy_check" => "warning", "allergy_cross_groups" => ["cephem"])
+
+      expect(create_group).to have_attributes(allergy_check: "none", allergy_cross_groups: [])
+    end
+
+    it "値・未登録の群・自分自身・重複・照合しない群への設定を弾く" do
+      errors = lambda do |attrs|
+        post "/master/drug_groups", params: penicillin.merge(attrs), as: :json
+        expect(response).to have_http_status(:unprocessable_content)
+        body["errors"]
+      end
+
+      expect(errors.call(allergy_check: "strong")).to eq(["アレルギー照合が不正です"])
+      expect(errors.call(allergy_check: "info", allergy_cross_groups: ["unknown"]))
+        .to eq(["交差に注意する群 unknown は登録されていません"])
+      expect(errors.call(allergy_check: "info", allergy_cross_groups: ["penicillin"]))
+        .to eq(["交差に注意する群に自分自身は選べません"])
+      expect(errors.call(allergy_check: "info", allergy_cross_groups: %w[cephem cephem]))
+        .to eq(["交差に注意する群が重複しています"])
+      expect(errors.call(allergy_cross_groups: ["cephem"]))
+        .to eq(["交差に注意する群は、アレルギー照合をする群にだけ設定できます"])
+    end
+  end
+
   describe "DELETE /master/drug_groups/:id" do
+    let(:upstream_base) { ENV.fetch("FHIR_SERVER_BASE_URL", "http://localhost:3000") }
+
+    # 患者のアレルギーは上流にあるので、系統で登録したものの件数を問い合わせる。
+    def stub_allergies(total)
+      stub_request(:get, "#{upstream_base}/AllergyIntolerance")
+        .with(query: hash_including("code" => "http://fhir-client.local/CodeSystem/drug-group|antiresorptive",
+                                    "_summary" => "count"),
+              headers: { "Prefer" => "handling=strict" })
+        .to_return(status: 200, body: { resourceType: "Bundle", total: total }.to_json)
+    end
+
+    before { stub_allergies(0) }
+
+    it "患者のアレルギーが使っている群は消さない。確認できないときも消さない" do
+      group = create_group
+
+      stub_allergies(2)
+      delete "/master/drug_groups/#{group.id}"
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["errors"]).to eq(["患者のアレルギー(2 件)が使っているため削除できません"])
+
+      stub_request(:get, "#{upstream_base}/AllergyIntolerance").with(query: hash_including({})).to_return(status: 500)
+      delete "/master/drug_groups/#{group.id}"
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["errors"].first).to include("確認できないため")
+      expect(Master::DrugGroup.exists?(group.id)).to be(true)
+    end
+
+    it "ほかの群の交差に挙がっている群は消さない" do
+      group = create_group
+      other = create_group(code: "other", name: "別の群", allergy_check: "info", allergy_cross_groups: ["antiresorptive"])
+
+      delete "/master/drug_groups/#{group.id}"
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["errors"]).to eq(["薬剤群「別の群」の交差に注意する群が使っているため削除できません"])
+
+      other.destroy!
+      delete "/master/drug_groups/#{group.id}"
+      expect(response).to have_http_status(:no_content)
+    end
+
     it "削除する" do
       group = create_group
 
@@ -199,6 +272,20 @@ RSpec.describe "Master drug groups", type: :request do
       expect(Master::DrugGroup.pluck(:code)).to match_array(codes)
       expect(codes).to include("antithrombotic", "antiresorptive", "nsaids", "cephem", "strong-cyp3a-inhibitor")
       expect(Master::DrugGroup.find_by!(code: "antiresorptive").name).to eq("施設で直した名前")
+      expect(Master::DrugGroup.find_by!(code: "penicillin"))
+        .to have_attributes(allergy_check: "warning", allergy_cross_groups: %w[cephem carbapenem])
+    end
+
+    it "アレルギーの設定が無い見本の群にだけ、見本の設定を入れる" do
+      path = Rails.root.join("db/seed_data/drug_groups.json")
+      DrugGroupPresets.load!(path)
+      Master::DrugGroup.find_by!(code: "penicillin").update!(allergy_check: "none", allergy_cross_groups: [])
+      Master::DrugGroup.find_by!(code: "cephem").update!(allergy_check: "info", allergy_cross_groups: [])
+
+      expect(DrugGroupPresets.apply_allergy_defaults!(path)).to eq(1)
+      expect(Master::DrugGroup.find_by!(code: "penicillin"))
+        .to have_attributes(allergy_check: "warning", allergy_cross_groups: %w[cephem carbapenem])
+      expect(Master::DrugGroup.find_by!(code: "cephem")).to have_attributes(allergy_check: "info", allergy_cross_groups: [])
     end
   end
 

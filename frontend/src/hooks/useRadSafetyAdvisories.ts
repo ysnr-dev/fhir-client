@@ -1,5 +1,10 @@
 import { useMemo } from "react";
-import { useContrastMedicines, usePatientCautions } from "../api/masterQueries";
+import {
+  useAllergyDrugGroups,
+  useContrastMedicines,
+  useIngredientIndex,
+  usePatientCautions,
+} from "../api/masterQueries";
 import {
   useActiveAllergies,
   useActiveFlags,
@@ -38,6 +43,8 @@ export function useRadSafetyAdvisories(patientId: string, items: RadSafetyItem[]
   const cautions = usePatientCautions();
   const { allergies } = useActiveAllergies(contrast ? patientId : undefined);
   const contrastMedicines = useContrastMedicines(contrast);
+  const ingredients = useIngredientIndex(contrast);
+  const allergyDrugGroups = useAllergyDrugGroups(allergies);
   const { medications } = useActiveMedications(contrast ? patientId : undefined, today());
   const patient = usePatient(contrast ? patientId : undefined).data?.data;
   const labResults = useRecentLabResults(contrast ? patientId : undefined);
@@ -51,7 +58,7 @@ export function useRadSafetyAdvisories(patientId: string, items: RadSafetyItem[]
       flags: flags.flags.map((flag) => summarizeFlag(flag, byCode)),
       contrastAllergies: matchContrastAllergies(
         allergies,
-        contrastAllergenCodes(contrastMedicines.data ?? []),
+        contrastAllergenCodes(contrastMedicines.data ?? [], ingredients, allergyDrugGroups),
       ),
       renal: summarizeRenal(labResults.observations, { age, gender: patient?.gender }),
       medications,
@@ -63,6 +70,8 @@ export function useRadSafetyAdvisories(patientId: string, items: RadSafetyItem[]
     cautions.data,
     allergies,
     contrastMedicines.data,
+    ingredients,
+    allergyDrugGroups,
     patient,
     labResults.observations,
     medications,

@@ -1,4 +1,4 @@
-import { summarizeAllergy } from "./allergyHelpers";
+import { isRefutedAllergy, summarizeAllergy } from "./allergyHelpers";
 import { mealOrderAllergies, type MealAllergyRef } from "./mealOrderHelpers";
 
 // 食物アレルギーと食事オーダーの照合(docs/meal-order-design.md §2.12)。
@@ -13,7 +13,7 @@ export function isActiveFoodAllergy(allergy: fhir4.AllergyIntolerance): boolean 
   if (!allergy.category?.includes("food")) return false;
   const clinical = allergy.clinicalStatus?.coding?.[0]?.code;
   if (clinical && clinical !== "active") return false;
-  return allergy.verificationStatus?.coding?.[0]?.code !== "refuted";
+  return !isRefutedAllergy(allergy);
 }
 
 export function activeFoodAllergies(allergies: fhir4.AllergyIntolerance[]): fhir4.AllergyIntolerance[] {

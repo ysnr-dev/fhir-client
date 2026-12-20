@@ -11203,6 +11203,12 @@ body.karte-wide {
   color: var(--text);
 }
 
+.drug-group__cross {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .drug-group__preview-button {
   margin-right: auto;
 }
