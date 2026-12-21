@@ -97,6 +97,7 @@ export * from "./pressureUlcer";
 export * from "./karteCardHistory";
 export * from "./karteCardResources";
 export * from "./kartePrint";
+export * from "./karteMatrix";
 export * from "./oralExam";
 export * from "./documentForms";
 export * from "./ssmix2";

@@ -6206,6 +6206,7 @@ fieldset.rp-card {
 /* 全画面。経過表(.vital-flowsheet--fullscreen)と同じ枠で、上端はパネル側が実測する。 */
 .patient-chart--fullscreen,
 .medication-history--fullscreen,
+.karte-matrix--fullscreen,
 .clinical-dashboard--fullscreen {
   position: fixed;
   left: 24px;
@@ -28109,6 +28110,409 @@ button.chemo-calendar__cell[draggable="true"] {
   color: var(--lab-low);
 }
 
+/* ---- マトリックスビュー(種別 × 診療日の表) ---- */
+
+/* ツールバーと月次スケールは残して表だけを送る(投薬歴と同じ)。 */
+.karte-tabpanel.karte-matrix {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+  overflow: hidden;
+}
+
+.karte-matrix .patient-chart__toolbar {
+  margin-bottom: 0;
+}
+
+.karte-matrix__toggle {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text-h);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.patient-chart__toolbar .karte-matrix__toggle input {
+  margin: 0;
+  padding: 0;
+}
+
+/* 月次スケール。1 マス 1 か月で、診療日の数を帯の濃さで示す。 */
+.karte-matrix__scale {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.karte-matrix__scale .karte-matrix__month {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  box-sizing: border-box;
+  width: 22px;
+  height: auto;
+  padding: 1px 2px 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+/* 年の変わり目は少し空ける。年はその月から右へはみ出して読ませる。 */
+.karte-matrix__scale .karte-matrix__month.is-year-start {
+  margin-left: 5px;
+}
+
+.karte-matrix__month-year {
+  min-height: 1.2em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.karte-matrix__month-bar {
+  height: 10px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.karte-matrix__month--level1 .karte-matrix__month-bar,
+.karte-matrix__month--level2 .karte-matrix__month-bar,
+.karte-matrix__month--level3 .karte-matrix__month-bar,
+.karte-matrix__month--level4 .karte-matrix__month-bar {
+  background: var(--accent);
+}
+
+.karte-matrix__month--level1 .karte-matrix__month-bar {
+  opacity: 0.25;
+}
+
+.karte-matrix__month--level2 .karte-matrix__month-bar {
+  opacity: 0.45;
+}
+
+.karte-matrix__month--level3 .karte-matrix__month-bar {
+  opacity: 0.7;
+}
+
+.karte-matrix__month-label {
+  text-align: center;
+}
+
+.karte-matrix__scale .karte-matrix__month:hover {
+  border-color: var(--accent-border);
+}
+
+/* 表に出ている期間の月。 */
+.karte-matrix__scale .karte-matrix__month.is-current {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--text-h);
+}
+
+.karte-matrix__empty {
+  margin: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* 縦横どちらに送っても、種別の列と日付の見出しを残す。 */
+.karte-matrix__wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.karte-matrix__wrap.is-refreshing {
+  opacity: 0.6;
+}
+
+/* 固定した列・見出しの罫線を置き去りにしないよう collapse は使わない(投薬歴と同じ)。 */
+.karte-matrix__table {
+  --karte-matrix-tint: linear-gradient(var(--accent-bg), var(--accent-bg));
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+}
+
+/* 今日の見出し・マウスの乗っている列・行は、地の色の上に同じ色(--karte-matrix-tint)を 1 枚ずつ重ねる
+   (重なるほど濃くなる)。列は、画面が列の位置を指す規則を書いて --karte-matrix-col に色を入れる。 */
+.karte-matrix__table th,
+.karte-matrix__table td {
+  --karte-matrix-today: none;
+  --karte-matrix-col: none;
+  --karte-matrix-row: none;
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--surface-stripe);
+  white-space: nowrap;
+  background: var(--bg);
+  background-image: var(--karte-matrix-row), var(--karte-matrix-col), var(--karte-matrix-today);
+}
+
+.karte-matrix__table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.karte-matrix__table .karte-matrix__kind-col {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 136px;
+  min-width: 136px;
+  max-width: 136px;
+  padding: 3px 6px;
+  text-align: left;
+  font-weight: normal;
+  color: var(--text-h);
+  box-shadow: inset -1px 0 0 var(--border);
+}
+
+.karte-matrix__table thead .karte-matrix__kind-col {
+  z-index: 3;
+  vertical-align: bottom;
+  color: var(--text);
+}
+
+.karte-matrix__kind {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.karte-matrix__kind svg {
+  flex: none;
+  color: var(--text);
+}
+
+.karte-matrix__kind-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 区分の見出し行。 */
+.karte-matrix__section th,
+.karte-matrix__section td {
+  background: var(--surface-sunken);
+}
+
+.karte-matrix__table .karte-matrix__section th.karte-matrix__kind-col {
+  font-weight: 600;
+}
+
+.karte-matrix__table th.karte-matrix__date-col {
+  min-width: 28px;
+  text-align: center;
+  font-weight: normal;
+  color: var(--text-h);
+  line-height: 1.2;
+}
+
+.karte-matrix__table th.karte-matrix__date-col--unscheduled {
+  padding: 3px 6px;
+  vertical-align: bottom;
+  color: var(--text);
+  box-shadow: inset 1px 0 0 var(--border);
+}
+
+/* 日付の見出しは、押すとタイムラインのその日へ送るボタン。 */
+.karte-matrix__table .karte-matrix__date {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 3px 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.karte-matrix__table .karte-matrix__date:hover {
+  background: var(--accent-bg);
+}
+
+.karte-matrix__date-upper {
+  display: block;
+  min-height: 1.2em;
+  font-size: 10px;
+  color: var(--text);
+}
+
+.karte-matrix__date-lower small {
+  display: block;
+  font-size: 10px;
+}
+
+.karte-matrix__table th.is-sunday .karte-matrix__date-lower {
+  color: var(--lab-high);
+}
+
+.karte-matrix__table th.is-saturday .karte-matrix__date-lower {
+  color: var(--lab-low);
+}
+
+/* 入院中の列は見出しの下端に帯を引く。 */
+.karte-matrix__table th.is-inpatient {
+  box-shadow: inset 0 -3px 0 var(--accent-border);
+}
+
+.karte-matrix__table th.is-today {
+  --karte-matrix-today: var(--karte-matrix-tint);
+}
+
+.karte-matrix__table tbody tr:hover > th,
+.karte-matrix__table tbody tr:hover > td {
+  --karte-matrix-row: var(--karte-matrix-tint);
+}
+
+/* セルの中の重なり(帯の上にアイコン)は、固定した種別の列より上に出ないようセルの中で閉じる。 */
+.karte-matrix__table .karte-matrix__cell {
+  position: relative;
+  z-index: 0;
+  height: 30px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.karte-matrix__table .karte-matrix__cell--unscheduled {
+  cursor: default;
+  box-shadow: inset 1px 0 0 var(--border);
+}
+
+.karte-matrix__cell:not(.karte-matrix__cell--unscheduled):hover {
+  outline: 1px solid var(--accent-border);
+  outline-offset: -1px;
+}
+
+.karte-matrix__table .karte-matrix__cell.is-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* セルのアイコン。押すとそのセルのカードを吹き出しで出す。 */
+.karte-matrix__cell .karte-matrix__mark {
+  position: relative;
+  z-index: 1;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-h);
+  vertical-align: middle;
+}
+
+.karte-matrix__cell .karte-matrix__mark:hover {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.karte-matrix__cell .karte-matrix__mark.is-cancelled {
+  opacity: 0.4;
+}
+
+/* 表示期間より前から続いているオーダーの印(左端の列)。その日に始まったものと分けて少し薄くする。 */
+.karte-matrix__cell .karte-matrix__mark.is-continued {
+  opacity: 0.7;
+}
+
+.karte-matrix__count {
+  position: absolute;
+  top: -1px;
+  right: -3px;
+  box-sizing: border-box;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 12px;
+}
+
+/* 期間で続くオーダーの帯。罫線に紛れないよう、セルの中ほどに太さのある棒として通す(アイコンはその上に載る)。
+   押しやすいよう当たり判定は棒より広く取り、上下はセルを選ぶ場所として残す。 */
+.karte-matrix__cell .karte-matrix__band {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: 50%;
+  display: block;
+  height: 16px;
+  margin-top: -8px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.karte-matrix__band::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 3px;
+  height: 10px;
+  background: var(--accent);
+  opacity: 0.35;
+}
+
+.karte-matrix__band:hover::after {
+  opacity: 0.6;
+}
+
+.karte-matrix__cell .karte-matrix__band--start {
+  left: 50%;
+}
+
+.karte-matrix__band--start::after {
+  border-radius: 5px 0 0 5px;
+}
+
+.karte-matrix__cell .karte-matrix__band--end {
+  right: 5px;
+}
+
+.karte-matrix__band--end::after {
+  border-radius: 0 5px 5px 0;
+}
+
+/* セルから開く吹き出し。body 直下に置き、画面座標でセルに重ねる(位置は開いた側が決める)。 */
+.karte-matrix-popover {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 16px));
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-panel);
+  box-shadow: var(--shadow);
+}
+
 /* --- ホーム(トップページ) ------------------------------------------------- */
 
 /* 職種ごとのカードをグリッドに並べる。色は全部テーマ変数なのでダークでも追記不要。 */
@@ -31112,6 +31516,7 @@ input.nursing-picker__search {
     .row-menu__items--fixed,
     .patient-chart--fullscreen,
     .medication-history--fullscreen,
+    .karte-matrix--fullscreen,
     .vital-flowsheet--fullscreen,
     .pathway-sheet--fullscreen,
     .dicom-viewer
@@ -31123,6 +31528,7 @@ input.nursing-picker__search {
         .row-menu__items--fixed,
         .patient-chart--fullscreen,
         .medication-history--fullscreen,
+        .karte-matrix--fullscreen,
         .vital-flowsheet--fullscreen,
         .pathway-sheet--fullscreen,
         .dicom-viewer

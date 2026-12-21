@@ -14,6 +14,7 @@ import { useDefaultOrderSetting } from "../hooks/useDefaultOrderSetting";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { ErrorBanner } from "./ErrorBanner";
 import { PathoOrderForm } from "./PathoOrderForm";
+import { dateTimeInputOn } from "../lib/dates";
 
 // 病理検査オーダーの登録・編集 UI。カルテ画面の右ペインから使う。
 // 送信は他オーダーと同じ transaction Bundle の POST なので mutation を共用する。
@@ -23,6 +24,8 @@ interface PathoOrderCreatePanelProps {
   /** DO(内容を流用して新規登録)する元の ServiceRequest id。 */
   sourceSrId?: string;
   defaultProblem?: ProblemRef;
+  /** 開始日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
   onSaved: () => void;
 }
 
@@ -30,6 +33,7 @@ export function PathoOrderCreatePanel({
   patientId,
   sourceSrId,
   defaultProblem,
+  startDate,
   onSaved,
 }: PathoOrderCreatePanelProps) {
   const createPathoOrder = useCreatePrescription();
@@ -42,12 +46,17 @@ export function PathoOrderCreatePanel({
   // DO も新しいオーダーなので、依頼元は DO 元ではなくヘッダーで選択中のものを使う。
   const requester = useOrderContext();
 
-  const initialValues = useMemo(
+  const baseValues = useMemo(
     () =>
       source.initialValues
         ? buildDoPathoOrderForm(source.initialValues, defaultSetting.setting)
         : emptyPathoOrderForm(defaultProblem ?? null, defaultSetting.setting),
     [source.initialValues, defaultProblem, defaultSetting.setting],
+  );
+  // 開く日が指定されていれば(マトリックスビューで選んだ日)、その日を初期値にする。
+  const initialValues = useMemo(
+    () => (startDate ? { ...baseValues, collectionDateTime: dateTimeInputOn(startDate) } : baseValues),
+    [baseValues, startDate],
   );
 
   function handleSubmit(values: PathoOrderFormValues) {

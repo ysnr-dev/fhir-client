@@ -8,6 +8,7 @@ import {
   type KarteItemKind,
 } from "../fhir/karteTimeline";
 import { readClosedCategorySections, storeClosedCategorySections } from "../karteLayout";
+import { KIND_SECTIONS, KINDS_BY_SECTION, SECTION_LABELS, type KindSection } from "./karteKindSections";
 
 // カルテ左端のペインの「種別」表示。情報の種別を選ぶとタイムラインがその種別の
 // カードだけになる。種別は区分(記録・検査など)の見出しの下に並べ、区分ごとに畳める。
@@ -27,58 +28,6 @@ interface KarteCategoryListProps {
   onSelect: (filter: KarteCardFilter | null) => void;
   templates: KarteCategoryTemplates;
 }
-
-type KindSection = "record" | "medication" | "exam" | "treatment" | "request" | "other";
-
-const SECTION_LABELS: Record<KindSection | "template", string> = {
-  record: "記録",
-  medication: "薬剤",
-  exam: "検査",
-  treatment: "治療",
-  request: "指導・依頼",
-  other: "その他",
-  template: "テンプレート",
-};
-
-// 種別の区分。種別を足したらここに 1 行足す。区分の中の並びは KARTE_KIND_LABELS の定義順。
-const KIND_SECTIONS: Record<Exclude<KarteItemKind, "qr">, KindSection> = {
-  note: "record",
-  vital: "record",
-  prescription: "medication",
-  injection: "medication",
-  "lab-order": "exam",
-  "micro-order": "exam",
-  "patho-order": "exam",
-  "rad-order": "exam",
-  "physio-order": "exam",
-  "endoscopy-order": "exam",
-  "treatment-order": "treatment",
-  "surgery-order": "treatment",
-  "meal-order": "treatment",
-  "transfusion-order": "treatment",
-  "rehab-order": "treatment",
-  "dialysis-order": "treatment",
-  "radiotherapy-order": "treatment",
-  "nutrition-guidance-order": "request",
-  "medication-guidance-order": "request",
-  "medical-management-order": "request",
-  "consult-order": "request",
-  "team-request": "request",
-  "pathway-evaluation": "other",
-  "adverse-event": "other",
-  "line-drain": "other",
-  implant: "other",
-  immunization: "other",
-};
-
-const KIND_SECTION_ORDER: KindSection[] = ["record", "medication", "exam", "treatment", "request", "other"];
-
-const KINDS_BY_SECTION = KIND_SECTION_ORDER.map((section) => ({
-  section,
-  kinds: (Object.keys(KARTE_KIND_LABELS) as KarteItemKind[]).filter(
-    (kind) => kind !== "qr" && KIND_SECTIONS[kind] === section,
-  ),
-}));
 
 function sectionOf(filter: KarteCardFilter | null): KindSection | "template" | null {
   if (!filter) return null;

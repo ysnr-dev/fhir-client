@@ -25,6 +25,8 @@ interface MedicalManagementOrderCreatePanelProps {
   /** DO(内容を流用して新規登録)する元の ServiceRequest id。 */
   sourceSrId?: string;
   defaultProblem?: ProblemRef;
+  /** 開始日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
   onSaved: () => void;
 }
 
@@ -32,6 +34,7 @@ export function MedicalManagementOrderCreatePanel({
   patientId,
   sourceSrId,
   defaultProblem,
+  startDate,
   onSaved,
 }: MedicalManagementOrderCreatePanelProps) {
   const createOrder = useCreatePrescription();
@@ -41,12 +44,17 @@ export function MedicalManagementOrderCreatePanel({
   const requester = useOrderContext();
   const facility = useFacilitySettings();
 
-  const initialValues = useMemo(
+  const baseValues = useMemo(
     () =>
       source.initialValues
         ? buildDoMedicalManagementOrderForm(source.initialValues, defaultSetting.setting)
         : { ...emptyMedicalManagementOrderForm(defaultSetting.setting), problem: defaultProblem ?? null },
     [source.initialValues, defaultProblem, defaultSetting.setting],
+  );
+  // 開く日が指定されていれば(マトリックスビューで選んだ日)、その日を初期値にする。
+  const initialValues = useMemo(
+    () => (startDate ? { ...baseValues, date: startDate } : baseValues),
+    [baseValues, startDate],
   );
 
   function handleSubmit(values: MedicalManagementOrderFormValues, missing: MissingFeeDocument[]) {

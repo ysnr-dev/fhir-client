@@ -15,6 +15,7 @@ import { useOrderContext } from "../hooks/useOrderContext";
 import { useTransfusionOrderInitialValues } from "../hooks/useTransfusionOrderInitialValues";
 import { ErrorBanner } from "./ErrorBanner";
 import { TransfusionOrderForm } from "./TransfusionOrderForm";
+import { dateTimeInputOn } from "../lib/dates";
 
 // 輸血オーダーの登録・編集 UI。カルテ画面の右ペインから使う。
 // 送信は他オーダーと同じ transaction Bundle の POST なので mutation を共用する。
@@ -24,6 +25,8 @@ interface TransfusionOrderCreatePanelProps {
   /** DO(内容を流用して新規登録)する元の ServiceRequest id。 */
   sourceSrId?: string;
   defaultProblem?: ProblemRef;
+  /** 開始日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
   onSaved: () => void;
 }
 
@@ -31,6 +34,7 @@ export function TransfusionOrderCreatePanel({
   patientId,
   sourceSrId,
   defaultProblem,
+  startDate,
   onSaved,
 }: TransfusionOrderCreatePanelProps) {
   const createTransfusionOrder = useCreatePrescription();
@@ -44,7 +48,7 @@ export function TransfusionOrderCreatePanel({
   // DO も新しいオーダーなので、依頼元は DO 元ではなくヘッダーで選択中のものを使う。
   const requester = useOrderContext();
 
-  const initialValues = useMemo(
+  const baseValues = useMemo(
     () =>
       source.initialValues
         ? buildDoTransfusionOrderForm(source.initialValues, defaultSetting.setting)
@@ -56,6 +60,11 @@ export function TransfusionOrderCreatePanel({
             locationName: defaultSetting.wardName,
           },
     [source.initialValues, defaultProblem, defaultSetting.setting, defaultSetting.wardId, defaultSetting.wardName],
+  );
+  // 開く日が指定されていれば(マトリックスビューで選んだ日)、その日を初期値にする。
+  const initialValues = useMemo(
+    () => (startDate ? { ...baseValues, scheduledDateTime: dateTimeInputOn(startDate) } : baseValues),
+    [baseValues, startDate],
   );
 
   function handleSubmit(values: TransfusionOrderFormValues) {

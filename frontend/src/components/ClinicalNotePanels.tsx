@@ -45,6 +45,7 @@ import { buildNoteProvenanceEntry } from "../fhir/provenanceHelpers";
 import { useLoginAutofillSource } from "../hooks/useLoginAutofillSource";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
+import { dateTimeInputOn } from "../lib/dates";
 
 // 診療記録の登録・編集 UI。ページ(/patients/:id/clinical-notes/new など)と
 // カルテ画面の右ペインの双方から使うため、保存後の遷移は onSaved に委ねる。
@@ -53,12 +54,15 @@ interface ClinicalNoteCreatePanelProps {
   patientId: string;
   // 開いた時点で対象にしておくプロブレム(カルテ画面でプロブレムを選んでいる場合)。
   defaultProblem?: ClinicalNoteProblem;
+  /** 記録日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
   onSaved: () => void;
 }
 
 export function ClinicalNoteCreatePanel({
   patientId,
   defaultProblem,
+  startDate,
   onSaved,
 }: ClinicalNoteCreatePanelProps) {
   const createNote = useCreateClinicalNote();
@@ -142,6 +146,7 @@ export function ClinicalNoteCreatePanel({
   if (titles.isLoading || !login.ready) return <p>読み込み中...</p>;
 
   const initialValues = emptyClinicalNoteForm(defaultProblem ?? null);
+  if (startDate) initialValues.date = dateTimeInputOn(startDate);
   if (defaultTitle) {
     initialValues.title = defaultTitle.title;
     initialValues.mode = defaultTitle.mode;

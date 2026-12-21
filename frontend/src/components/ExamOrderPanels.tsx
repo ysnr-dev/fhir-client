@@ -45,7 +45,7 @@ export interface ExamOrderInitialValues<V> {
   error: unknown;
 }
 
-export interface ExamOrderPanelsConfig<V extends { setting: PrescriptionSetting }, P> {
+export interface ExamOrderPanelsConfig<V extends { setting: PrescriptionSetting; startDate: string }, P> {
   /** 部門一覧のクエリキー("physio-worklist" など)。即実施で当日ぶんを読み直す。 */
   worklistKey: string;
   useInitialValues: (srId: string | undefined, patientId?: string) => ExamOrderInitialValues<V>;
@@ -90,6 +90,8 @@ export interface ExamOrderCreatePanelProps {
   /** DO(内容を流用して新規登録)する元の ServiceRequest id。 */
   sourceSrId?: string;
   defaultProblem?: ProblemRef;
+  /** 開始日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
   onSaved: () => void;
 }
 
@@ -105,13 +107,13 @@ function useIdentityDecorator() {
   return identity;
 }
 
-export function createExamOrderPanels<V extends { setting: PrescriptionSetting }, P>(
+export function createExamOrderPanels<V extends { setting: PrescriptionSetting; startDate: string }, P>(
   config: ExamOrderPanelsConfig<V, P>,
 ) {
   const { Form } = config;
   const useDecorateCreate = config.useDecorateCreate ?? useIdentityDecorator;
 
-  function CreatePanel({ patientId, sourceSrId, defaultProblem, onSaved }: ExamOrderCreatePanelProps) {
+  function CreatePanel({ patientId, sourceSrId, defaultProblem, startDate, onSaved }: ExamOrderCreatePanelProps) {
     const createOrder = useCreatePrescription();
     const decorateCreate = useDecorateCreate();
     const source = config.useInitialValues(sourceSrId, patientId);
@@ -127,12 +129,17 @@ export function createExamOrderPanels<V extends { setting: PrescriptionSetting }
     const { data: patientResult } = usePatient(patientId);
     const queryClient = useQueryClient();
 
-    const initialValues = useMemo(
+    const baseValues = useMemo(
       () =>
         source.initialValues
           ? config.buildDoForm(source.initialValues, defaultSetting.setting)
           : config.emptyForm(defaultProblem ?? null, defaultSetting.setting),
       [source.initialValues, defaultProblem, defaultSetting.setting],
+    );
+    // 開く日が指定されていれば(マトリックスビューで選んだ日)、その日を初期値にする。
+    const initialValues = useMemo(
+      () => (startDate ? { ...baseValues, startDate } : baseValues),
+      [baseValues, startDate],
     );
 
     function handleSubmit(

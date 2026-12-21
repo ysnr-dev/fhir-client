@@ -28,6 +28,8 @@ interface RadiotherapyOrderCreatePanelProps {
   /** DO(内容を流用して新規登録)する元の ServiceRequest id。 */
   sourceSrId?: string;
   defaultProblem?: ProblemRef;
+  /** 開始日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
   onSaved: () => void;
 }
 
@@ -35,6 +37,7 @@ export function RadiotherapyOrderCreatePanel({
   patientId,
   sourceSrId,
   defaultProblem,
+  startDate,
   onSaved,
 }: RadiotherapyOrderCreatePanelProps) {
   const createOrder = useCreatePrescription();
@@ -46,7 +49,7 @@ export function RadiotherapyOrderCreatePanel({
     (sourceSrId && !source.ready) || !defaultSetting.ready || courses.isLoading;
   const requester = useOrderContext();
 
-  const initialValues = useMemo(() => {
+  const baseValues = useMemo(() => {
     const last = Math.max(
       0,
       ...(courses.data ?? []).map((sr) => summarizeRadiotherapyOrder(sr).courseNumber),
@@ -56,6 +59,11 @@ export function RadiotherapyOrderCreatePanel({
       : { ...emptyRadiotherapyOrderForm(defaultSetting.setting), problem: defaultProblem ?? null };
     return { ...base, courseNumber: String(last + 1) };
   }, [source.initialValues, defaultProblem, defaultSetting.setting, courses.data]);
+  // 開く日が指定されていれば(マトリックスビューで選んだ日)、その日を初期値にする。
+  const initialValues = useMemo(
+    () => (startDate ? { ...baseValues, startDate } : baseValues),
+    [baseValues, startDate],
+  );
 
   function handleSubmit(values: RadiotherapyOrderFormValues) {
     const attribution = withOrderWard(requester, values.setting, defaultSetting);

@@ -13,6 +13,7 @@ import { KarteFileTab } from "./KarteFileTab";
 import { KarteImagingTab } from "./KarteImagingTab";
 import { KarteInjectionTab } from "./KarteInjectionTab";
 import { KarteLabResultTab } from "./KarteLabResultTab";
+import { KarteMatrixTab } from "./KarteMatrixTab";
 import { KarteMealTab } from "./KarteMealTab";
 import { KarteMedicationHistoryTab } from "./KarteMedicationHistoryTab";
 import { KarteMicroResultTab } from "./KarteMicroResultTab";
@@ -45,6 +46,11 @@ import { VitalFlowsheetPanel } from "./VitalFlowsheetPanel";
 export interface KartePanelActions {
   /** 右ペインでフォームを開く(別タブ表示ではメインタブに頼む)。 */
   openForm: (next: KartePaneState) => void;
+  /**
+   * フォームを右ペインではなくモーダルで開くようにする。右ペインを覆う全画面のタブが、全画面の間だけ有効にする
+   * (カードの「編集」「DO」も含め、その間に開くフォームがすべてモーダルに出る)。
+   */
+  setFormInModal: (on: boolean) => void;
   /** カルテのカードと同じ詳細モーダルを開く。 */
   openDetail: (target: KarteDetailTarget) => void;
   /** カルテのタイムラインでその日を開く。 */
@@ -174,6 +180,9 @@ export function KarteTabPanel({ tab: key, patientId, view, onViewChange, baseDat
   // チャートは view に「基準日・横軸・見ているチャート」を載せる(経過表と同じ考え)。
   // 帯のイベントからはカルテのカードと同じオーダー詳細モーダルを開く。
   if (key === "chart") return <KarteChartTab {...props} baseDate={baseDate} onOpenDetail={openDetail} />;
+  // マトリックスビュー。view は表示開始日・日数・全画面。セルのカードはポップオーバーで読み、
+  // 登録は右ペイン(全画面のときはモーダル)で開く。
+  if (key === "matrix") return <KarteMatrixTab {...props} baseDate={baseDate} actions={actions} />;
   // 投薬歴も view に「基準日・列・絞り込み」を載せ、セルからオーダー詳細モーダルを開く。
   if (key === "medication-history") {
     return <KarteMedicationHistoryTab {...props} baseDate={baseDate} onOpenDetail={openDetail} />;

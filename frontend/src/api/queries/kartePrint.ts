@@ -41,10 +41,7 @@ import { hasNextPage, searchAllPages } from "./core";
 import {
   appendKarteNoteIncludes,
   appendKarteOrderIncludes,
-  karteNoteParams,
-  karteOrderParams,
-  karteResponseParams,
-  karteVitalParams,
+  kartePeriodCriteria,
   useKartePathwayEvaluations,
 } from "./karte";
 import { usePatientAdverseEvents } from "./adverseEvent";
@@ -79,31 +76,11 @@ interface KartePrintSource {
   truncated: boolean;
 }
 
-function setRange(params: URLSearchParams, name: string, from: string, to: string) {
-  params.append(name, `ge${from}`);
-  params.append(name, `le${to}`);
-}
-
 // タイムラインと同じ検索条件を期間で切ったもの。_sort / _include は読む側で足す
 // (削除した記録を型レベルの _history で引くときは条件だけを使う)。
 function kartePrintCriteria(patientId: string, from: string, to: string) {
-  const notes = karteNoteParams(patientId);
-  setRange(notes, "date", from, to);
-
-  const orders = karteOrderParams(patientId);
-  setRange(orders, "occurrence", from, to);
-
-  // 開始日を持たないオーダーは登録日の日に出るもの(タイムラインの orderCardDay)。
-  // 日付未定に出る種別も混ざるが、日付未定の日は印刷しないので並べる側で落ちる。
-  const undatedOrders = karteOrderParams(patientId);
-  undatedOrders.set("occurrence:missing", "true");
-  setRange(undatedOrders, "authoredon", from, to);
-
-  const responses = karteResponseParams(patientId);
-  setRange(responses, "authored", from, to);
-
-  const vitals = karteVitalParams(patientId);
-  setRange(vitals, "date", from, to);
+  // 日付未定に出る種別の開始日なしも混ざるが、日付未定の日は印刷しないので並べる側で落ちる。
+  const { notes, orders, undatedOrders, responses, vitals } = kartePeriodCriteria(patientId, from, to);
 
   // 有害事象は患者ぶんを全部読んで発現日で並べる(タイムラインと同じ)。
   const adverseEvents = new URLSearchParams();

@@ -33,7 +33,7 @@ import { useAdvisorySession } from "../hooks/useAdvisorySession";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { useValidationError } from "../hooks/useValidationError";
-import { nowDateTimeInput, nowFhirDateTime, toDateTimeInputValue } from "../lib/dates";
+import { dateTimeInputOn, nowDateTimeInput, nowFhirDateTime, toDateTimeInputValue } from "../lib/dates";
 import { AdvisoryConfirmModal } from "./AdvisoryConfirmModal";
 import { AdvisoryNotice } from "./AdvisoryNotice";
 import { ErrorBanner } from "./ErrorBanner";
@@ -130,10 +130,19 @@ function useLiveIntervalGate(
   return { guard, notice, modal };
 }
 
-export function ImmunizationCreatePanel({ patientId, onSaved }: { patientId: string; onSaved: () => void }) {
+export function ImmunizationCreatePanel({
+  patientId,
+  startDate,
+  onSaved,
+}: {
+  patientId: string;
+  /** 日付の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
+  onSaved: () => void;
+}) {
   const enterer = useOrderEnterer();
   const [entered, setValues] = useState<ImmunizationFormValues>(() => ({
-    ...emptyImmunizationForm(nowDateTimeInput()),
+    ...emptyImmunizationForm(startDate ? dateTimeInputOn(startDate) : nowDateTimeInput()),
     performerId: enterer?.practitionerId ?? "",
     performerName: enterer?.display ?? "",
   }));

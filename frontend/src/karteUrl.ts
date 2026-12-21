@@ -221,6 +221,8 @@ export const KARTE_TABS = [
   { key: "encounter-history", label: "受診歴" },
   // 紹介・逆紹介の履歴。
   { key: "referral", label: "紹介" },
+  // マトリックスビュー。記録とオーダーを「種別 × 診療日」の表で見渡し、セルからカードを読み、セルを起点に登録する。
+  { key: "matrix", label: "マトリックスビュー" },
   // 投薬歴。処方・注射・持参薬を「薬剤 × 日付」の表にして、いつ何をどれだけ使っていたかを読む。
   { key: "medication-history", label: "投薬歴" },
   // 注射カレンダー。連日の注射は日ごとのカードに散らばるので、「RP × 日付」の表で
@@ -300,7 +302,10 @@ export const KARTE_TAB_GROUPS: ReadonlyArray<{ label: string; keys: readonly Kar
       "referral",
     ],
   },
-  { label: "診療情報", keys: ["medication-history", "injection", "chemo", "pathway", "meal", "chart", "clinical-dashboard"] },
+  {
+    label: "診療情報",
+    keys: ["matrix", "medication-history", "injection", "chemo", "pathway", "meal", "chart", "clinical-dashboard"],
+  },
   {
     label: "検査結果",
     keys: ["lab", "lab-timeline", "micro", "patho", "rad-report", "rad-dose", "physio-report", "endoscopy-report"],
@@ -574,6 +579,34 @@ export function formatMedicationHistoryView(view: MedicationHistoryView, today: 
     : "";
   const full = view.fullscreen ? "!" : "";
   return `${baseDate}${axis}${setting}${hidden}${full}` || null;
+}
+
+// ---- マトリックスビューの表示状態 ----
+//
+// 形は「[開始日][~日数][!]」。開始日は表の左端で、省略は既定の期間(基準日の 3 週間前から 1 週間先まで)。
+// 末尾の「!」は全画面(経過表と同じ)。既定ばかりなら view を落とす。
+
+export interface MatrixView {
+  /** 期間の左端。省略は既定の期間。 */
+  startDate?: string;
+  /** 表示する日数。 */
+  days?: number;
+  fullscreen?: boolean;
+}
+
+export function parseMatrixView(value: string | undefined): MatrixView {
+  const match = /^(\d{4}-\d{2}-\d{2})?(?:~(\d+))?(!)?$/.exec(value ?? "");
+  if (!match) return {};
+  return {
+    startDate: match[1],
+    days: match[2] ? Number(match[2]) : undefined,
+    fullscreen: Boolean(match[3]),
+  };
+}
+
+export function formatMatrixView(view: MatrixView): string | null {
+  const axis = view.days ? `~${view.days}` : "";
+  return `${view.startDate ?? ""}${axis}${view.fullscreen ? "!" : ""}` || null;
 }
 
 // ---- パスシートの表示状態 ----

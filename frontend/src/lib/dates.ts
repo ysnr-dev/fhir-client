@@ -151,6 +151,11 @@ export function nowDateTimeInput(): string {
   return `${toDateInput(now)}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
+/** 指定した日の、現在の時刻(YYYY-MM-DDTHH:mm)。日だけを選んで日時の欄の初期値にするときに使う。 */
+export function dateTimeInputOn(day: string): string {
+  return `${day}${nowDateTimeInput().slice(10)}`;
+}
+
 /**
  * ローカル時刻の文字列(YYYY-MM-DDTHH:mm または YYYY-MM-DDTHH:mm:ss)に実行環境のオフセットを
  * 付けて FHIR dateTime にする("2026-09-01T10:30:00+09:00")。FHIR の dateTime は時刻を含むなら

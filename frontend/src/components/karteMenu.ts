@@ -1,4 +1,5 @@
 import type { ProblemRef } from "../fhir/conditionHelpers";
+import type { KarteItemKind } from "../fhir/karteTimeline";
 import type { KartePaneState } from "./KarteRightPane";
 
 // カルテ右ペインの新規登録メニューの一覧。頻用設定はキーで保存する(backend の karte_pane_favorites)。
@@ -134,4 +135,21 @@ export function karteMenuItemsOf(keys: string[]): KarteMenuItem[] {
     const item = ITEM_BY_KEY.get(key);
     return item ? [item] : [];
   });
+}
+
+/** カードの種別と名前が違う登録メニューのキー。 */
+const MENU_KEY_OF_KIND: Partial<Record<KarteItemKind, string>> = { qr: "template" };
+
+/**
+ * カードの種別に対応する登録を、日付の初期値を添えて開く state。登録の入口がメニューに無い種別
+ * (パス評価)は null。
+ */
+export function karteCreateStateOf(
+  kind: KarteItemKind,
+  startDate: string | undefined,
+  problem: ProblemRef | undefined,
+): KartePaneState | null {
+  const open = ITEM_BY_KEY.get(MENU_KEY_OF_KIND[kind] ?? kind)?.open;
+  if (!open) return null;
+  return { ...open(problem), startDate } as KartePaneState;
 }

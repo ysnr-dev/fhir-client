@@ -45,6 +45,8 @@ interface PrescriptionCreatePanelProps {
   defaultProblem?: ProblemRef;
   /** 継続する持参薬(MedicationStatement.id)。その持参薬から初期値を作る。 */
   broughtIds?: string[];
+  /** 開始日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
   onSaved: () => void;
 }
 
@@ -53,6 +55,7 @@ export function PrescriptionCreatePanel({
   sourceSrId,
   defaultProblem,
   broughtIds,
+  startDate,
   onSaved,
 }: PrescriptionCreatePanelProps) {
   const createPrescription = useCreatePrescription();
@@ -72,7 +75,7 @@ export function PrescriptionCreatePanel({
   // DO も新しいオーダーなので、依頼元は DO 元ではなくヘッダーで選択中のものを使う。
   const requester = useOrderContext();
 
-  const initialValues = useMemo(
+  const baseValues = useMemo(
     () =>
       brought.statements.length
         ? buildPrescriptionFormFromBrought(brought.statements)
@@ -80,6 +83,11 @@ export function PrescriptionCreatePanel({
           ? buildDoPrescriptionForm(source.initialValues, defaultSetting.setting)
           : emptyPrescriptionForm(defaultProblem ?? null, defaultSetting.setting),
     [brought.statements, source.initialValues, defaultProblem, defaultSetting.setting],
+  );
+  // 開く日が指定されていれば(マトリックスビューで選んだ日)、その日を初期値にする。
+  const initialValues = useMemo(
+    () => (startDate ? { ...baseValues, startDate } : baseValues),
+    [baseValues, startDate],
   );
 
   function handleSubmit(values: PrescriptionFormValues) {

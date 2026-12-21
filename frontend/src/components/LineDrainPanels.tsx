@@ -22,17 +22,26 @@ import { isPatientMismatch } from "../fhir/patientHelpers";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { useValidationError } from "../hooks/useValidationError";
-import { nowDateTimeInput, toDateTimeInputValue } from "../lib/dates";
+import { dateTimeInputOn, nowDateTimeInput, toDateTimeInputValue } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { LineDrainForm } from "./LineDrainForm";
 
 // 留置物の登録・編集(カルテ右ペイン。docs/line-drain-design.md §4.1)。登録は Device と
 // 挿入の Procedure を 1 つの transaction で書き、編集は読んだ版を ifMatch に添えて組み直す。
 
-export function LineDrainCreatePanel({ patientId, onSaved }: { patientId: string; onSaved: () => void }) {
+export function LineDrainCreatePanel({
+  patientId,
+  startDate,
+  onSaved,
+}: {
+  patientId: string;
+  /** 日付の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
+  onSaved: () => void;
+}) {
   const enterer = useOrderEnterer();
   const [values, setValues] = useState<LineDrainFormValues>(() => ({
-    ...emptyLineDrainForm(nowDateTimeInput()),
+    ...emptyLineDrainForm(startDate ? dateTimeInputOn(startDate) : nowDateTimeInput()),
     performerId: enterer?.practitionerId ?? "",
     performerName: enterer?.display ?? "",
   }));

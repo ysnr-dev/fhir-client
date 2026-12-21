@@ -1,8 +1,10 @@
 import {
   KARTE_TABS,
   formatChartView,
+  formatMatrixView,
   formatMedicationHistoryView,
   parseChartView,
+  parseMatrixView,
   parseMedicationHistoryView,
   type KarteTabKey,
 } from "../karteUrl";
@@ -57,6 +59,7 @@ const SAVABLE_CARD_VIEWS: Partial<Record<ClinicalDashboardCardKind, (view: strin
     const { unit, columns, setting, hidden } = parseMedicationHistoryView(view);
     return formatMedicationHistoryView({ unit, columns, setting, hidden }, "");
   },
+  matrix: (view) => formatMatrixView({ days: parseMatrixView(view).days }),
 };
 
 /** カードに保存する表示。保存できない種別と、既定のままの表示は undefined(キーを持たない)。 */

@@ -1,4 +1,4 @@
-import { nowDateTimeInput } from "../lib/dates";
+import { dateTimeInputOn, nowDateTimeInput } from "../lib/dates";
 import { useState } from "react";
 import {
   useActiveFlags,
@@ -66,14 +66,16 @@ interface VitalCreatePanelProps {
   patientId: string;
   /** 開いた時点で対象にしておくプロブレム(カルテ画面でプロブレムを選んでいる場合)。 */
   defaultProblem?: ProblemRef;
+  /** 測定日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
   onSaved: () => void;
 }
 
-export function VitalCreatePanel({ patientId, defaultProblem, onSaved }: VitalCreatePanelProps) {
+export function VitalCreatePanel({ patientId, defaultProblem, startDate, onSaved }: VitalCreatePanelProps) {
   // 測定日時の既定は「いま」。過去分の入力もあるので変更できる。
   const [values, setValues] = useState<VitalFormValues>(() => ({
     ...emptyVitalFormValues(),
-    measuredAt: nowDateTimeInput(),
+    measuredAt: startDate ? dateTimeInputOn(startDate) : nowDateTimeInput(),
   }));
   const [problem, setProblem] = useState<ProblemRef | null>(defaultProblem ?? null);
   const [validationError, setValidationError] = useState<string | null>(null);

@@ -42,8 +42,17 @@ import { SuspectVaccinePickerModal } from "./SuspectVaccinePickerModal";
 // 処方・注射から選ぶ)・オーダー(処置・手術・輸血などを患者のオーダーから選ぶ)・予防接種(患者の接種記録から選ぶ。
 // docs/immunization-design.md §6)・その他(自由記載。空なら原因不明)。
 
-export function AdverseEventCreatePanel({ patientId, onSaved }: { patientId: string; onSaved: () => void }) {
-  return <AdverseEventForm patientId={patientId} onSaved={onSaved} />;
+export function AdverseEventCreatePanel({
+  patientId,
+  startDate,
+  onSaved,
+}: {
+  patientId: string;
+  /** 発現日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
+  onSaved: () => void;
+}) {
+  return <AdverseEventForm patientId={patientId} defaultOnset={startDate} onSaved={onSaved} />;
 }
 
 export function AdverseEventEditPanel({
@@ -78,16 +87,18 @@ export function AdverseEventEditPanel({
 function AdverseEventForm({
   patientId,
   record,
+  defaultOnset,
   onSaved,
 }: {
   patientId: string;
   record?: AdverseEventRecord;
+  defaultOnset?: string;
   onSaved: () => void;
 }) {
   const save = useSaveAdverseEvent();
   const [validationError, setValidationError, validationErrorRef] = useValidationError();
   const [values, setValues] = useState<AdverseEventFormValues>(() =>
-    record ? formValuesOf(record) : emptyAdverseEventForm(today()),
+    record ? formValuesOf(record) : emptyAdverseEventForm(defaultOnset ?? today()),
   );
   const [cause, setCause] = useState<AdverseEventCause>(() =>
     record && isAdverseEventCause(record.treatmentType) ? record.treatmentType : "medication",

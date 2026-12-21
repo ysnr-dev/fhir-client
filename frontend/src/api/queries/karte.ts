@@ -209,6 +209,37 @@ export function karteVitalParams(patientId: string | undefined): URLSearchParams
   return params;
 }
 
+function setRange(params: URLSearchParams, name: string, from: string, to: string) {
+  params.append(name, `ge${from}`);
+  params.append(name, `le${to}`);
+}
+
+/**
+ * タイムラインと同じ検索条件を期間(from〜to)で切ったもの。期間を全件読む画面(カルテ印刷・マトリックスビュー)が使う。
+ * _sort / _include は読む側で足す。
+ */
+export function kartePeriodCriteria(patientId: string, from: string, to: string) {
+  const notes = karteNoteParams(patientId);
+  setRange(notes, "date", from, to);
+
+  const orders = karteOrderParams(patientId);
+  setRange(orders, "occurrence", from, to);
+
+  // 開始日を持たないオーダーは登録日の日に出るもの(タイムラインの orderCardDay)。
+  // 日付未定に出る種別も混ざるので、並べる側で日付未定の日を扱う。
+  const undatedOrders = karteOrderParams(patientId);
+  undatedOrders.set("occurrence:missing", "true");
+  setRange(undatedOrders, "authoredon", from, to);
+
+  const responses = karteResponseParams(patientId);
+  setRange(responses, "authored", from, to);
+
+  const vitals = karteVitalParams(patientId);
+  setRange(vitals, "date", from, to);
+
+  return { notes, orders, undatedOrders, responses, vitals };
+}
+
 export function useKarteClinicalNotesInfinite(
   patientId: string | undefined,
   problemIds: KarteProblemFilter,

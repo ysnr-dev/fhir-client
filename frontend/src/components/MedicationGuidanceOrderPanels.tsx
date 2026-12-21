@@ -22,10 +22,12 @@ interface CreatePanelProps {
   /** DO(内容を流用して新規登録)する元の ServiceRequest id。 */
   sourceSrId?: string;
   defaultProblem?: ProblemRef;
+  /** 開始日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
   onSaved: () => void;
 }
 
-export function MedicationGuidanceOrderCreatePanel({ patientId, sourceSrId, defaultProblem, onSaved }: CreatePanelProps) {
+export function MedicationGuidanceOrderCreatePanel({ patientId, sourceSrId, defaultProblem, startDate, onSaved }: CreatePanelProps) {
   const createOrder = useCreatePrescription();
   const source = useMedicationGuidanceOrderInitialValues(sourceSrId, patientId);
   // 入外区分の初期値は入院中なら「入院」。DO でも DO 元ではなくいまの状態に合わせる。
@@ -34,12 +36,17 @@ export function MedicationGuidanceOrderCreatePanel({ patientId, sourceSrId, defa
   // DO も新しいオーダーなので、依頼元はヘッダーで選択中のものを使う。
   const requester = useOrderContext();
 
-  const initialValues = useMemo(
+  const baseValues = useMemo(
     () =>
       source.initialValues
         ? buildDoMedicationGuidanceOrderForm(source.initialValues, defaultSetting.setting)
         : { ...emptyMedicationGuidanceOrderForm(defaultSetting.setting), problem: defaultProblem ?? null },
     [source.initialValues, defaultProblem, defaultSetting.setting],
+  );
+  // 開く日が指定されていれば(マトリックスビューで選んだ日)、その日を初期値にする。
+  const initialValues = useMemo(
+    () => (startDate ? { ...baseValues, startDate } : baseValues),
+    [baseValues, startDate],
   );
 
   function handleSubmit(values: MedicationGuidanceOrderFormValues) {

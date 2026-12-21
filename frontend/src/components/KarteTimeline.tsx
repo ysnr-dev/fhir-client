@@ -150,6 +150,8 @@ interface KarteTimelineProps {
   importantDays?: ReadonlyMap<string, KarteImportantDay>;
   /** 日付見出しのケバブ「重要日設定」。渡さなければケバブを出さない。 */
   onSetImportantDay?: (day: string) => void;
+  /** カードのメニューを枠の外へ出す。カードの数だけの高さしか無い入れ物(吹き出し)に置くときに指定する。 */
+  menuEscapesClipping?: boolean;
 }
 
 // 診療日パネルからのスクロール先を引くための目印。キーは診療日 or karteItemKey。
@@ -174,6 +176,7 @@ export function KarteTimeline({
   emptyMessage,
   importantDays,
   onSetImportantDay,
+  menuEscapesClipping,
 }: KarteTimelineProps) {
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [sentinelVisible, setSentinelVisible] = useState(false);
@@ -256,6 +259,7 @@ export function KarteTimeline({
                     problemsById={problemsById}
                     selectedProblemIds={selectedProblemIds}
                     highlighted={highlightKey === key}
+                    menuEscapesClipping={menuEscapesClipping}
                   />
                 );
               })}
@@ -371,6 +375,7 @@ const KarteCard = memo(function KarteCard({
   problemsById,
   selectedProblemIds,
   highlighted,
+  menuEscapesClipping,
 }: {
   item: KarteTimelineItem;
   onEdit: (item: KarteTimelineItem) => void;
@@ -385,6 +390,7 @@ const KarteCard = memo(function KarteCard({
   problemsById: Map<string, fhir4.Condition>;
   selectedProblemIds: ReadonlySet<string> | null;
   highlighted: boolean;
+  menuEscapesClipping?: boolean;
 }) {
   // 化学療法の日オーダー(レジメンの印が焼いてある注射・処方)。DO を出さず、削除には注意を添える。
   const regimenDay =
@@ -638,7 +644,10 @@ const KarteCard = memo(function KarteCard({
                 <span className="karte-card__icon-label">PDF</span>
               </button>
             ))}
-          <RowMenu label={`${cardTitle(item) || karteItemKindLabel(item)} の操作`}>
+          <RowMenu
+            label={`${cardTitle(item) || karteItemKindLabel(item)} の操作`}
+            escapesClipping={menuEscapesClipping}
+          >
             {/* バイタル・パス評価・有害事象はカードに中身が全部出るので詳細モーダルを持たない。 */}
             {hasDetailModal(item) && (
               <button type="button" className="row-menu__item" onClick={() => onOpenDetail(item)}>

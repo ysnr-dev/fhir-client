@@ -24,10 +24,12 @@ interface TeamRequestCreatePanelProps {
   defaultProblem?: ProblemRef;
   /** 宛先を選択済みで開く(スクリーニング一覧・褥瘡管理からのリンク)。 */
   teamId?: string;
+  /** 開始日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
   onSaved: () => void;
 }
 
-export function TeamRequestCreatePanel({ patientId, sourceSrId, defaultProblem, teamId, onSaved }: TeamRequestCreatePanelProps) {
+export function TeamRequestCreatePanel({ patientId, sourceSrId, defaultProblem, teamId, startDate, onSaved }: TeamRequestCreatePanelProps) {
   const create = useCreatePrescription();
   const source = useTeamRequestInitialValues(sourceSrId, patientId);
   const defaultSetting = useDefaultOrderSetting(patientId);
@@ -35,7 +37,7 @@ export function TeamRequestCreatePanel({ patientId, sourceSrId, defaultProblem, 
   const waiting = (sourceSrId && !source.ready) || !defaultSetting.ready || (teamId && teams.isPending);
   const requester = useOrderContext();
 
-  const initialValues = useMemo(() => {
+  const baseValues = useMemo(() => {
     if (source.initialValues) return buildDoTeamRequestForm(source.initialValues, defaultSetting.setting);
     const team = teamId ? teams.data?.find((t) => t.id === teamId) : undefined;
     return {
@@ -46,6 +48,11 @@ export function TeamRequestCreatePanel({ patientId, sourceSrId, defaultProblem, 
       teamKind: team ? careTeamKind(team) : "",
     };
   }, [source.initialValues, defaultProblem, defaultSetting.setting, teamId, teams.data]);
+  // 開く日が指定されていれば(マトリックスビューで選んだ日)、その日を初期値にする。
+  const initialValues = useMemo(
+    () => (startDate ? { ...baseValues, desiredDate: startDate } : baseValues),
+    [baseValues, startDate],
+  );
 
   function handleSubmit(values: TeamRequestFormValues) {
     const attribution = withOrderWard(requester, values.setting, defaultSetting);

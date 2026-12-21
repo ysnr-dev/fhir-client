@@ -63,12 +63,14 @@ import { RegimenApplyPanel } from "./RegimenApplyPanel";
 import { RegimenHeaderPanel } from "./RegimenPanels";
 import { IntakeReviewPanel } from "./IntakeReviewPanel";
 import { KartePaneMenu } from "./KartePaneMenu";
+import { Modal } from "./Modal";
+import { dateTimeInputOn, toFhirDateTime, today } from "../lib/dates";
 
 // カルテ画面の右ペイン。登録・編集 UI は既存ページと共通のパネルを使う。
 
 /**
  * 部門オーダー(fhir/orderKinds.ts の種別)の登録。DO(sourceSrId あり)では対象プロブレムも
- * DO 元から引き継ぐので problem は使わない。startDate は食事の暦で食事の無い日を押したときの、その日。
+ * DO 元から引き継ぐので problem は使わない。startDate は食事の暦・マトリックスビューで選んだ日。
  */
 interface OrderCreateState {
   kind: `${OrderKind}-create`;
@@ -95,7 +97,8 @@ function isOrderEditState(state: KartePaneState): state is OrderEditState {
 export type KartePaneState =
   | { kind: "empty" }
   // problem: 登録ボタンを押した時点で選択されていたプロブレム(対象の初期値)。
-  | { kind: "note-create"; problem?: ProblemRef }
+  // startDate: マトリックスビューで選んだ日(登録の state に共通。日付の初期値にする)。
+  | { kind: "note-create"; problem?: ProblemRef; startDate?: string }
   | { kind: "note-edit"; noteId: string }
   // 退院時サマリー。encounterId は対象の入院の初期値(通知・入院患者一覧のリンクから)。
   | { kind: "summary-create"; encounterId?: string }
@@ -112,20 +115,20 @@ export type KartePaneState =
   // 様式テンプレートから作った文書の内容を直す(ファイルタブの「内容編集」)。documentId は DocumentReference。
   // 作成済みの文書(documentId)か、下書きの回答(draftResponseId)のどちらかを指す。
   | { kind: "document-edit"; documentId?: string; draftResponseId?: string }
-  | { kind: "vital-create"; problem?: ProblemRef }
+  | { kind: "vital-create"; problem?: ProblemRef; startDate?: string }
   // 1 回の測定は複数の Observation なので、束ねている identifier で対象を指す。
   | { kind: "vital-edit"; entryId: string }
   // 留置物(docs/line-drain-design.md)。編集は挿入の Procedure を指す。
-  | { kind: "line-drain-create" }
+  | { kind: "line-drain-create"; startDate?: string }
   | { kind: "line-drain-edit"; procedureId: string }
   // 植込み機器(docs/implant-device-design.md)。編集は植込みの Procedure を指す。
-  | { kind: "implant-create" }
+  | { kind: "implant-create"; startDate?: string }
   | { kind: "implant-edit"; procedureId: string }
   // 予防接種の記録(docs/immunization-design.md)。
-  | { kind: "immunization-create" }
+  | { kind: "immunization-create"; startDate?: string }
   | { kind: "immunization-edit"; immunizationId: string }
   // 薬剤(処方・注射)の有害事象。治療に付ける有害事象は治療の側の記録のモーダルで書く。
-  | { kind: "adverse-event-create" }
+  | { kind: "adverse-event-create"; startDate?: string }
   | { kind: "adverse-event-edit"; observationId: string }
   // DO(sourceSrId あり)では対象プロブレムも DO 元から引き継ぐので problem は使わない。
   // broughtIds: 持参薬タブの「継続」で選んだ持参薬。その持参薬から初期値を作る。
@@ -134,6 +137,7 @@ export type KartePaneState =
       sourceSrId?: string;
       problem?: ProblemRef;
       broughtIds?: string[];
+      startDate?: string;
     }
   | { kind: "prescription-edit"; srId: string }
   // startDate / endDate: 注射カレンダーで選んだ日(その日から、または複写先の期間)。
@@ -167,6 +171,7 @@ export type KartePaneState =
       basedOn?: fhir4.Reference[];
       encounterId?: string;
       extension?: fhir4.Extension[];
+      startDate?: string;
     }
   // 入院診療計画書。施設設定のテンプレートで、その入院に紐付けて書き始める(入退院文書の作成状況から)。
   | { kind: "admission-plan-create"; encounterId: string }
@@ -399,20 +404,72 @@ function paneKey(state: KartePaneState): string {
     case "regimen-header":
       return `${state.kind}:${state.regimenSrId}`;
     case "prescription-create":
-      return `${state.kind}:${state.sourceSrId ?? ""}:${state.problem?.conditionId ?? ""}:${(state.broughtIds ?? []).join(",")}`;
+      return `${state.kind}:${state.sourceSrId ?? ""}:${state.problem?.conditionId ?? ""}:${(state.broughtIds ?? []).join(",")}:${state.startDate ?? ""}`;
     // 注射は暦の別の日を押したときも初期値(開始日)が変わるので、日付もキーに入れる。
     case "injection-create":
       return `${state.kind}:${state.sourceSrId ?? ""}:${state.problem?.conditionId ?? ""}:${state.startDate ?? ""}:${state.endDate ?? ""}`;
     case "qr-create":
-      return `${state.kind}:${state.problem?.conditionId ?? ""}:${state.templateCanonical ?? ""}:${state.encounterId ?? ""}`;
+      return `${state.kind}:${state.problem?.conditionId ?? ""}:${state.templateCanonical ?? ""}:${state.encounterId ?? ""}:${state.startDate ?? ""}`;
     case "note-create":
     case "vital-create":
+      return `${state.kind}:${state.problem?.conditionId ?? ""}:${state.startDate ?? ""}`;
+    case "line-drain-create":
+    case "implant-create":
+    case "immunization-create":
+    case "adverse-event-create":
+      return `${state.kind}:${state.startDate ?? ""}`;
     case "appointment-create":
     case "nursing-order-create":
       return `${state.kind}:${state.problem?.conditionId ?? ""}`;
     default:
       return state.kind;
   }
+}
+
+/** 右ペイン・モーダルの見出し。日を選んで開いた登録は、その日を添える。 */
+function kartePaneTitle(state: KartePaneState): string {
+  const title = PANE_TITLES[state.kind];
+  return "startDate" in state && state.startDate ? `${title} ${state.startDate}` : title;
+}
+
+interface KartePaneFormProps {
+  patientId: string;
+  state: KartePaneState;
+  onSaved: () => void;
+  onStateChange: (state: KartePaneState) => void;
+}
+
+/**
+ * 登録・編集のフォーム本体。右ペインと、全画面のタブから開くモーダルが同じものを描く。
+ * 対象切替でフォームを作り直す(初期値は初回描画時のみ反映されるため)。
+ */
+function KartePaneForm(props: KartePaneFormProps) {
+  return (
+    <div key={paneKey(props.state)}>
+      <PaneContent {...props} />
+    </div>
+  );
+}
+
+/**
+ * 右ペインのフォームをモーダルで出す。右ペインを覆う全画面のタブから登録・編集を開くときに、
+ * 右ペインの代わりに使う(保存・閉じるで state を空に戻す)。
+ */
+export function KartePaneModal({
+  patientId,
+  state,
+  onStateChange,
+}: {
+  patientId: string;
+  state: KartePaneState;
+  onStateChange: (state: KartePaneState) => void;
+}) {
+  const close = () => onStateChange({ kind: "empty" });
+  return (
+    <Modal title={kartePaneTitle(state)} onClose={close} className="modal--lab-order-item">
+      <KartePaneForm patientId={patientId} state={state} onSaved={close} onStateChange={onStateChange} />
+    </Modal>
+  );
 }
 
 interface KarteRightPaneProps {
@@ -441,20 +498,12 @@ export function KarteRightPane({
         ) : (
           <>
             <div className="karte-right__header">
-              <h2>{PANE_TITLES[state.kind]}</h2>
+              <h2>{kartePaneTitle(state)}</h2>
               <button type="button" onClick={close}>
                 閉じる
               </button>
             </div>
-            {/* 対象切替でフォームを作り直す(初期値は初回描画時のみ反映されるため)。 */}
-            <div key={paneKey(state)}>
-              <PaneContent
-                patientId={patientId}
-                state={state}
-                onSaved={close}
-                onStateChange={onStateChange}
-              />
-            </div>
+            <KartePaneForm patientId={patientId} state={state} onSaved={close} onStateChange={onStateChange} />
           </>
         )}
       </div>
@@ -486,17 +535,7 @@ function AdmissionPlanCreatePanel({
   );
 }
 
-function PaneContent({
-  patientId,
-  state,
-  onSaved,
-  onStateChange,
-}: {
-  patientId: string;
-  state: KartePaneState;
-  onSaved: () => void;
-  onStateChange: (state: KartePaneState) => void;
-}) {
+function PaneContent({ patientId, state, onSaved, onStateChange }: KartePaneFormProps) {
   if (isOrderCreateState(state)) {
     const { Panel } = ORDER_PANES[orderKindOfPane(state)].create;
     return (
@@ -554,6 +593,7 @@ function PaneContent({
         <ClinicalNoteCreatePanel
           patientId={patientId}
           defaultProblem={state.problem}
+          startDate={state.startDate}
           onSaved={onSaved}
         />
       );
@@ -614,24 +654,29 @@ function PaneContent({
       );
     case "vital-create":
       return (
-        <VitalCreatePanel patientId={patientId} defaultProblem={state.problem} onSaved={onSaved} />
+        <VitalCreatePanel
+          patientId={patientId}
+          defaultProblem={state.problem}
+          startDate={state.startDate}
+          onSaved={onSaved}
+        />
       );
     case "vital-edit":
       return <VitalEditPanel patientId={patientId} entryId={state.entryId} onSaved={onSaved} />;
     case "line-drain-create":
-      return <LineDrainCreatePanel patientId={patientId} onSaved={onSaved} />;
+      return <LineDrainCreatePanel patientId={patientId} startDate={state.startDate} onSaved={onSaved} />;
     case "line-drain-edit":
       return <LineDrainEditPanel patientId={patientId} procedureId={state.procedureId} onSaved={onSaved} />;
     case "implant-create":
-      return <ImplantCreatePanel patientId={patientId} onSaved={onSaved} />;
+      return <ImplantCreatePanel patientId={patientId} startDate={state.startDate} onSaved={onSaved} />;
     case "implant-edit":
       return <ImplantEditPanel patientId={patientId} procedureId={state.procedureId} onSaved={onSaved} />;
     case "immunization-create":
-      return <ImmunizationCreatePanel patientId={patientId} onSaved={onSaved} />;
+      return <ImmunizationCreatePanel patientId={patientId} startDate={state.startDate} onSaved={onSaved} />;
     case "immunization-edit":
       return <ImmunizationEditPanel patientId={patientId} immunizationId={state.immunizationId} onSaved={onSaved} />;
     case "adverse-event-create":
-      return <AdverseEventCreatePanel patientId={patientId} onSaved={onSaved} />;
+      return <AdverseEventCreatePanel patientId={patientId} startDate={state.startDate} onSaved={onSaved} />;
     case "adverse-event-edit":
       return <AdverseEventEditPanel patientId={patientId} observationId={state.observationId} onSaved={onSaved} />;
     case "prescription-create":
@@ -641,6 +686,7 @@ function PaneContent({
           sourceSrId={state.sourceSrId}
           defaultProblem={state.problem}
           broughtIds={state.broughtIds}
+          startDate={state.startDate}
           onSaved={onSaved}
         />
       );
@@ -694,6 +740,10 @@ function PaneContent({
           basedOn={state.basedOn}
           encounterId={state.encounterId}
           extension={state.extension}
+          // 今日以外の日を選んで開いたときは、その日の回答として残す(今日は保存時の日時)。
+          authored={
+            state.startDate && state.startDate !== today() ? toFhirDateTime(dateTimeInputOn(state.startDate)) : undefined
+          }
           allowDraft
           onSaved={onSaved}
         />

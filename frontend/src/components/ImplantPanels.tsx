@@ -23,17 +23,26 @@ import { isPatientMismatch } from "../fhir/patientHelpers";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { useValidationError } from "../hooks/useValidationError";
-import { nowDateTimeInput, toDateTimeInputValue } from "../lib/dates";
+import { dateTimeInputOn, nowDateTimeInput, toDateTimeInputValue } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { ImplantForm } from "./ImplantForm";
 
 // 植込み機器の登録・編集(カルテ右ペイン。docs/implant-device-design.md §4.1)。登録は機器ごとに Device と
 // 植込みの Procedure を 1 つの transaction で書き、編集は読んだ版を ifMatch に添えて組み直す。
 
-export function ImplantCreatePanel({ patientId, onSaved }: { patientId: string; onSaved: () => void }) {
+export function ImplantCreatePanel({
+  patientId,
+  startDate,
+  onSaved,
+}: {
+  patientId: string;
+  /** 日付の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
+  onSaved: () => void;
+}) {
   const enterer = useOrderEnterer();
   const [values, setValues] = useState<ImplantFormValues>(() => ({
-    ...emptyImplantForm(nowDateTimeInput()),
+    ...emptyImplantForm(startDate ? dateTimeInputOn(startDate) : nowDateTimeInput()),
     performerId: enterer?.practitionerId ?? "",
     performerName: enterer?.display ?? "",
   }));

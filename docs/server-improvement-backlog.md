@@ -467,6 +467,15 @@ lenient の検索(感染症)は条件が黙殺されて検体検査の結果が�
   （`usePatientChartPrescriptions`）。薬剤で絞ると別の検索になり、帯や薬歴も開いているときは読み込みが増える。
   処方帯を出していないときだけ絞る形にするかは未判断。優先度は低。
 
+### C-31. `ServiceRequest?order-period=` が服薬指導の終了日を見ていない
+
+- **現状**: `order-period` の終了は `nursing-order-end` / `meal-order-end` / `rehab-order-end` /
+  `nutrition-guidance-order-end` / `dialysis-order-end` の 5 つの拡張から取る。服薬指導の
+  `medication-guidance-order-end` は対象外なので、終了日のある服薬指導も「継続中」として返る。
+- **影響**: カルテのマトリックスビューの帯(期間で続くオーダー)。画面側で終了日を読んで帯を切っているので表示は正しいが、
+  終了済みの服薬指導を余分に読む。
+- **望ましい対応**: `ORDER_END_EXTENSION_URLS` に `medication-guidance-order-end` を足し、既存データを再索引する。
+
 ### C-11. `Condition.abatement-date`（R4 標準）
 
 - **現状**: 上流は `onset-date` と `recorded-date` だけ。医事送信の「その日に有効な保険病名」は

@@ -40,6 +40,8 @@ interface SurgeryOrderCreatePanelProps {
   defaultProblem?: ProblemRef;
   /** カレンダーの空き枠から開いたときの日程・手術室の初期値。 */
   defaultSchedule?: SurgeryDefaultSchedule;
+  /** 開始日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
   onSaved: () => void;
 }
 
@@ -48,6 +50,7 @@ export function SurgeryOrderCreatePanel({
   sourceSrId,
   defaultProblem,
   defaultSchedule,
+  startDate,
   onSaved,
 }: SurgeryOrderCreatePanelProps) {
   const createSurgeryOrder = useCreatePrescription();
@@ -60,13 +63,18 @@ export function SurgeryOrderCreatePanel({
   // DO も新しいオーダーなので、依頼元は DO 元ではなくヘッダーで選択中のものを使う。
   const requester = useOrderContext();
 
-  const initialValues = useMemo(() => {
+  const baseValues = useMemo(() => {
     const base = source.initialValues
       ? buildDoSurgeryOrderForm(source.initialValues, defaultSetting.setting)
       : emptySurgeryOrderForm(defaultProblem ?? null, defaultSetting.setting);
     // カレンダーの空き枠から開いたときは、掴んだ枠の日時・所要時間・手術室を入れておく。
     return defaultSchedule ? { ...base, ...defaultSchedule } : base;
   }, [source.initialValues, defaultProblem, defaultSchedule, defaultSetting.setting]);
+  // 開く日が指定されていれば(マトリックスビューで選んだ日)、その日を初期値にする。
+  const initialValues = useMemo(
+    () => (startDate ? { ...baseValues, scheduledDate: startDate } : baseValues),
+    [baseValues, startDate],
+  );
 
   function handleSubmit(values: SurgeryOrderFormValues) {
     // 新規オーダーには登録時点の入院病棟も焼き付ける(部門の一覧が入院を引き直さずに済む)。

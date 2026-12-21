@@ -40,7 +40,7 @@ import { KarteProblemList } from "../components/KarteProblemList";
 import { KarteProblemSummary } from "../components/KarteProblemSummary";
 import { KarteDetailModal } from "../components/KarteCardModals";
 import { KarteLinkContext, type KarteLinkActions } from "../components/KarteLinkContext";
-import { KarteRightPane, type KartePaneState } from "../components/KarteRightPane";
+import { KartePaneModal, KarteRightPane, type KartePaneState } from "../components/KarteRightPane";
 import { KarteSplitter } from "../components/KarteSplitter";
 import { KarteTodayPane } from "../components/KarteTodayPane";
 import { KarteImportantDayModal } from "../components/KarteImportantDayModal";
@@ -145,6 +145,8 @@ import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
 // 患者 1 人のカルテ画面。左ペインで登録済みの情報を参照し、右ペインで登録・編集する。
 // 「どのタブで何を開いているか」は URL に持たせる(karteUrl.ts 参照)。
+
+const EMPTY_PANE: KartePaneState = { kind: "empty" };
 
 // 診療日パネルから飛んだ先の枠を強調しておく時間。
 const HIGHLIGHT_DURATION_MS = 2000;
@@ -376,6 +378,8 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
   );
 
   const [pane, setPane] = useState<KartePaneState>({ kind: "empty" });
+  // 右ペインを覆う全画面のタブを開いている間は、フォームをモーダルで出す。
+  const [formInModal, setFormInModal] = useState(false);
   // 治療の記録(有害事象・放射線治療の週次レビュー)のモーダル。カードのメニュー・通知のリンクから開く。
   const [treatmentRecord, setTreatmentRecord] = useState<TreatmentRecordTarget | null>(null);
 
@@ -1032,6 +1036,7 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
   const panelActions = useMemo<KartePanelActions>(
     () => ({
       openForm,
+      setFormInModal,
       openDetail,
       openDay,
       selectedProblem,
@@ -1072,6 +1077,8 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
   }
 
   if (!patientId) return null;
+
+  const paneInModal = formInModal && !detached && pane.kind !== "empty";
 
   const karteBody = (
     <div className="karte-left__karte">
@@ -1349,13 +1356,15 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
 
               <KarteRightPane
                 patientId={patientId}
-                state={pane}
+                state={paneInModal ? EMPTY_PANE : pane}
                 selectedProblem={selectedProblem}
                 onStateChange={setPane}
               />
             </>
           )}
         </div>
+
+        {paneInModal && <KartePaneModal patientId={patientId} state={pane} onStateChange={setPane} />}
 
         {/* 詳細モーダルはタイムラインの読み込み位置に依存しないよう、対象を ID で
             受け取って自分で取得する(古い記録の URL を直接開いても表示できる)。 */}

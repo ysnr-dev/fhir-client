@@ -35,6 +35,8 @@ interface TreatmentOrderCreatePanelProps {
   /** DO(内容を流用して新規登録)する元の ServiceRequest id。 */
   sourceSrId?: string;
   defaultProblem?: ProblemRef;
+  /** 開始日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
   onSaved: () => void;
 }
 
@@ -42,6 +44,7 @@ export function TreatmentOrderCreatePanel({
   patientId,
   sourceSrId,
   defaultProblem,
+  startDate,
   onSaved,
 }: TreatmentOrderCreatePanelProps) {
   const createTreatmentOrder = useCreatePrescription();
@@ -58,12 +61,17 @@ export function TreatmentOrderCreatePanel({
   const { data: patientResult } = usePatient(patientId);
   const queryClient = useQueryClient();
 
-  const initialValues = useMemo(
+  const baseValues = useMemo(
     () =>
       source.initialValues
         ? buildDoTreatmentOrderForm(source.initialValues, defaultSetting.setting)
         : emptyTreatmentOrderForm(defaultProblem ?? null, defaultSetting.setting),
     [source.initialValues, defaultProblem, defaultSetting.setting],
+  );
+  // 開く日が指定されていれば(マトリックスビューで選んだ日)、その日を初期値にする。
+  const initialValues = useMemo(
+    () => (startDate ? { ...baseValues, startDate } : baseValues),
+    [baseValues, startDate],
   );
 
   function handleSubmit(

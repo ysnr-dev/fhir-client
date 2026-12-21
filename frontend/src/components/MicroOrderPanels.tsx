@@ -23,6 +23,8 @@ interface MicroOrderCreatePanelProps {
   /** DO(内容を流用して新規登録)する元の ServiceRequest id。 */
   sourceSrId?: string;
   defaultProblem?: ProblemRef;
+  /** 開始日の初期値(マトリックスビューで選んだ日)。 */
+  startDate?: string;
   onSaved: () => void;
 }
 
@@ -30,6 +32,7 @@ export function MicroOrderCreatePanel({
   patientId,
   sourceSrId,
   defaultProblem,
+  startDate,
   onSaved,
 }: MicroOrderCreatePanelProps) {
   const createMicroOrder = useCreatePrescription();
@@ -42,12 +45,17 @@ export function MicroOrderCreatePanel({
   // DO も新しいオーダーなので、依頼元は DO 元ではなくヘッダーで選択中のものを使う。
   const requester = useOrderContext();
 
-  const initialValues = useMemo(
+  const baseValues = useMemo(
     () =>
       source.initialValues
         ? buildDoMicroOrderForm(source.initialValues, defaultSetting.setting)
         : emptyMicroOrderForm(defaultProblem ?? null, defaultSetting.setting),
     [source.initialValues, defaultProblem, defaultSetting.setting],
+  );
+  // 開く日が指定されていれば(マトリックスビューで選んだ日)、その日を初期値にする。
+  const initialValues = useMemo(
+    () => (startDate ? { ...baseValues, startDate } : baseValues),
+    [baseValues, startDate],
   );
 
   function handleSubmit(values: MicroOrderFormValues) {
