@@ -46,7 +46,8 @@
   },
   "overrides": {
     "@kitware/vtk.js": {
-      "fflate": "0.7.5"
+      "fflate": "0.7.5",
+      "shelljs": "0.10.0"
     },
     "dcmjs": {
       "adm-zip": "0.6.1"
