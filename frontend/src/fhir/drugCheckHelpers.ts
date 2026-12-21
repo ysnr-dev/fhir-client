@@ -89,7 +89,7 @@ interface Partner {
 
 /**
  * 1 つの薬剤行に対する相互作用の警告。相手はフォームの別の行と投与中の薬。
- * 同じ規則・同じ相手は 1 回だけ出す。
+ * 同じ相手(成分と場所)に当たった規則は 1 行にまとめ、区分は重い方を採り、補足に当たった規則をすべて並べる。
  */
 function interactionWarnings(
   self: DrugIdentity,
@@ -97,8 +97,7 @@ function interactionWarnings(
   interactions: DrugInteraction[],
   groups: RuleDrugGroups,
 ): MedicationWarning[] {
-  const warnings: MedicationWarning[] = [];
-  const seen = new Set<string>();
+  const hits = new Map<string, { partner: Partner; rules: DrugInteraction[] }>();
 
   for (const rule of interactions) {
     const selfIsA = ruleCodeMatches(self, rule.code_a, groups);
@@ -110,20 +109,33 @@ function interactionWarnings(
         (selfIsA && ruleCodeMatches(partner.identity, rule.code_b, groups)) ||
         (selfIsB && ruleCodeMatches(partner.identity, rule.code_a, groups));
       if (!hit) continue;
-      const dedupe = `${rule.id}:${partner.identity.key}:${partner.where}`;
-      if (seen.has(dedupe)) continue;
-      seen.add(dedupe);
-
-      const label = rule.severity === "contraindicated" ? "併用禁忌" : "併用注意";
-      warnings.push({
-        kind: "interaction",
-        text: `${label}: ${partner.name}（${partner.where}）`,
-        high: rule.severity === "contraindicated",
-        detail: [`${rule.name_a} × ${rule.name_b}`, rule.note].filter(Boolean).join("\n"),
-      });
+      const key = `${partner.identity.key}:${partner.where}`;
+      const entry = hits.get(key);
+      if (!entry) hits.set(key, { partner, rules: [rule] });
+      else if (!entry.rules.includes(rule)) entry.rules.push(rule);
     }
   }
-  return warnings;
+
+  return [...hits.values()].map(({ partner, rules }) => {
+    const contraindicated = rules.some((rule) => rule.severity === "contraindicated");
+    const mixed = contraindicated && rules.some((rule) => rule.severity !== "contraindicated");
+    const ordered = mixed ? [...rules].sort((a, b) => severityRank(a) - severityRank(b)) : rules;
+    return {
+      kind: "interaction",
+      text: `${contraindicated ? "併用禁忌" : "併用注意"}: ${partner.name}（${partner.where}）`,
+      high: contraindicated,
+      detail: ordered
+        .map((rule) => {
+          const pair = `${rule.name_a} × ${rule.name_b}`;
+          return [mixed ? `${SEVERITY_LABELS[rule.severity]}: ${pair}` : pair, rule.note].filter(Boolean).join("\n");
+        })
+        .join("\n\n"),
+    };
+  });
+}
+
+function severityRank(rule: DrugInteraction): number {
+  return rule.severity === "contraindicated" ? 0 : 1;
 }
 
 function ageConditionText(rule: DrugDoseRule): string {
