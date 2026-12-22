@@ -53,6 +53,12 @@ type OutpatientOrderKind = keyof typeof KIND_MARKS;
 
 const KIND_ORDER = Object.keys(KIND_MARKS) as OutpatientOrderKind[];
 
+/** 印の 1 文字と種別の正式名。列の中での並び順(説明のモーダルに並べる)。 */
+export const OUTPATIENT_ORDER_MARKS: { mark: string; label: string }[] = KIND_ORDER.map((kind) => ({
+  mark: KIND_MARKS[kind],
+  label: KARTE_KIND_LABELS[kind],
+}));
+
 /** 中止・取消として印に数えない進捗の状態。 */
 const CANCELLED_STATUSES = new Set(["cancelled", "revoked", "entered-in-error", "rejected", "failed"]);
 /** まだ部門が受けていない状態。 */

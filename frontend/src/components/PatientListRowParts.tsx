@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   OUTPATIENT_ORDER_STAGE_LABELS,
   type OutpatientOrderSummary,
@@ -8,6 +10,7 @@ import {
   CautionPictogramBadges,
   InfectionPictogramBadge,
 } from "./PatientPictograms";
+import { OrderSummaryGuide } from "./OrderSummaryGuide";
 
 // 外来・救急・入院の患者一覧で共用する、行の中の部品。
 
@@ -75,6 +78,27 @@ export function OrderSummaryChips({ orders }: { orders: OutpatientOrderSummary[]
   );
 }
 
-/** 当日オーダーの列見出しのホバーに出す、印の見方。 */
-export const ORDER_LEGEND =
-  "青の塗り=結果あり / 青の枠=中間報告 / 灰の塗り=実施済 / 紫の枠=受付済 / 枠のみ=依頼";
+/**
+ * 当日オーダーの列見出し。「?」で印の見方(OrderSummaryGuide)を開く。
+ * 見出しは sticky で重なり順の文脈を作るので、モーダルは body 直下に出す。
+ */
+export function OrderSummaryHeadCell() {
+  const [guideOpen, setGuideOpen] = useState(false);
+  return (
+    <th>
+      <span className="outpatient__orders-head">
+        当日オーダー
+        <button
+          type="button"
+          className="modal__help outpatient__orders-help"
+          onClick={() => setGuideOpen(true)}
+          aria-label="当日オーダーの見方"
+          title="当日オーダーの見方"
+        >
+          ?
+        </button>
+      </span>
+      {guideOpen && createPortal(<OrderSummaryGuide onClose={() => setGuideOpen(false)} />, document.body)}
+    </th>
+  );
+}

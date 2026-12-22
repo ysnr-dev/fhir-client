@@ -57,7 +57,7 @@ import {
   PatientProfileHeadCells,
 } from "../components/PatientRowCells";
 import { NewPatientCheckInModal } from "../components/NewPatientCheckInModal";
-import { ORDER_LEGEND, OrderSummaryChips, RowPictograms } from "../components/PatientListRowParts";
+import { OrderSummaryChips, OrderSummaryHeadCell, RowPictograms } from "../components/PatientListRowParts";
 import { OutpatientReceptionModal } from "../components/OutpatientReceptionModal";
 import { PatientProfileDrawer, useRowDrawer } from "../components/PatientProfileDrawer";
 import { RowMenu } from "../components/RowMenu";
@@ -576,7 +576,7 @@ export function OutpatientListPage() {
                   <th>担当医</th>
                   <th>診察室</th>
                   <th>状態</th>
-                  <th title={ORDER_LEGEND}>当日オーダー</th>
+                  <OrderSummaryHeadCell />
                   <th>問診</th>
                   <th className="outpatient__actions sticky-table__fix-actions"></th>
                 </tr>

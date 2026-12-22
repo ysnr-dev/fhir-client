@@ -14770,8 +14770,8 @@ body.page-wide-md-toc .app__main {
 }
 
 /* 検査結果が返ったもの(もう一度呼び込む合図)をいちばん強く塗り(青)、中間報告は
-   同じ色の枠で予告する。実施済は地に沈め、受付済は紫の枠、依頼のままは素の枠にする
-   (列見出しの凡例 ORDER_LEGEND と揃える)。 */
+   同じ色の枠で予告する。実施済は灰で塗り、受付済は紫の枠、依頼のままは素の枠にする
+   (列見出しの「?」で開く OrderSummaryGuide と揃える)。 */
 .outpatient__order {
   display: inline-flex;
   align-items: center;
@@ -14786,13 +14786,54 @@ body.page-wide-md-toc .app__main {
   cursor: default;
 }
 
+.outpatient__orders-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.outpatient .outpatient__orders-help {
+  width: 18px;
+  height: 18px;
+  font-size: 11px;
+}
+
+/* 当日オーダーの見方(OrderSummaryGuide)。印の見本を段階名・種別名の前に置く。 */
+.order-guide__stages th .outpatient__order,
+.order-guide__marks .outpatient__order {
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.order-guide__stages th {
+  width: auto;
+}
+
+.order-guide__look {
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.patient-chart__guide ul.order-guide__marks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 12px;
+}
+
+.order-guide__marks li {
+  align-items: center;
+  gap: 0;
+}
+
 .outpatient__order--accepted {
   border-color: var(--accent);
   color: var(--accent);
 }
 
 .outpatient__order--done {
-  background: var(--surface-sunken);
+  color: var(--text-h);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text) 45%, transparent);
 }
 
 .outpatient__order--partial {

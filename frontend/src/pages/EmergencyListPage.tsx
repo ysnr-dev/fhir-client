@@ -29,7 +29,7 @@ import {
 } from "../components/EmergencyRowModals";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { TruncatedNotice } from "../components/TruncatedNotice";
-import { ORDER_LEGEND, OrderSummaryChips, RowPictograms } from "../components/PatientListRowParts";
+import { OrderSummaryChips, OrderSummaryHeadCell, RowPictograms } from "../components/PatientListRowParts";
 import {
   PatientKana,
   PatientProfileCells,
@@ -288,7 +288,7 @@ export function EmergencyListPage() {
                   <th>ベッド</th>
                   <th>担当医</th>
                   <th>状態</th>
-                  <th title={ORDER_LEGEND}>当日オーダー</th>
+                  <OrderSummaryHeadCell />
                   <th className="outpatient__actions sticky-table__fix-actions"></th>
                 </tr>
               </thead>
