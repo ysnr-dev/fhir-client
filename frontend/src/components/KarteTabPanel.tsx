@@ -33,6 +33,8 @@ import { ImmunizationSection } from "./ImmunizationSection";
 import { LineDrainSection } from "./LineDrainSection";
 import { ImplantSection } from "./ImplantSection";
 import { PatientAdverseEventSection } from "./PatientAdverseEventSection";
+import { KarteTumorResponseTab } from "./KarteTumorResponseTab";
+import type { RadiotherapyRecordKind } from "./TreatmentRecordModal";
 import { ReferralSection } from "./ReferralSection";
 import { LabResultTimelinePanel } from "./LabResultTimelinePanel";
 import { VitalFlowsheetPanel } from "./VitalFlowsheetPanel";
@@ -64,8 +66,8 @@ export interface KartePanelActions {
     onEdit: (item: KarteTimelineItem) => void;
     onDo: (item: KarteTimelineItem) => void;
     onDeleted: (item: KarteTimelineItem) => void;
-    /** 放射線治療コースの記録(週次レビュー・有害事象)のモーダルを開く。 */
-    onOpenRadiotherapyRecord: (kind: "adverse" | "review", srId: string) => void;
+    /** 放射線治療コースの記録(週次レビュー・有害事象・治療効果)のモーダルを開く。 */
+    onOpenRadiotherapyRecord: (kind: RadiotherapyRecordKind, srId: string) => void;
   };
 }
 
@@ -223,6 +225,13 @@ export function KarteTabPanel({ tab: key, patientId, view, onViewChange, baseDat
   }
   // 化学療法。次クールの登録・投与日の操作・有害事象はタブのモーダルで行い、右ペインで開くのは
   // 適用のヘッダと日オーダー(注射・処方)の編集だけ。
+  if (key === "tumor-response") {
+    return (
+      <div className="karte-tabpanel">
+        <KarteTumorResponseTab patientId={patientId} />
+      </div>
+    );
+  }
   if (key === "chemo") {
     return (
       <KarteChemoTab

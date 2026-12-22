@@ -14,14 +14,17 @@ import {
   type RegimenApplication,
   type RegimenDayOrder,
 } from "../fhir/regimenOrderHelpers";
+import { latestResponseOfTreatment, tumorResponseSummary, type TumorResponseSeries } from "../fhir/tumorResponseHelpers";
+import { useIsDoctorLogin } from "../hooks/useIsDoctorLogin";
 import { ErrorBanner } from "./ErrorBanner";
 import { RegimenRevokeModal } from "./RegimenPanels";
+import { TumorResponseBadge } from "./TumorResponseBadge";
 
 // カルテ左ペイン「化学療法」の「レジメン詳細」ビュー。適用 1 件の中身
 // (何を・いつから・どの体格で出したか、クールがどこまで進んだか)を読む。
 //
 // 暦と同じ左ペインに置くのは、どちらも「その適用を読む」ための面だから。次クールの登録・
-// 投与日・有害事象はタブのモーダル、適用の編集は右ペインで開き、ここには入口だけ置く。
+// 投与日・有害事象・治療効果はタブのモーダル、適用の編集は右ペインで開き、ここには入口だけ置く。
 // 状態を変える操作(休止 / 再開 / 完了 / 中止)はフォームを持たないのでここに置く(§7.6 C-1 / C-2)。
 // 帳票(クールごとの実施計画書・患者向けのスケジュール表)は PDF を新しいタブで開く(§8.25)。
 
@@ -38,6 +41,10 @@ interface RegimenDetailViewProps {
   adverseEvents: AdverseEventRecord[];
   /** クールの有害事象の記録をモーダルで開く。 */
   onOpenAdverseEvents: (cycle: number) => void;
+  /** 患者の治療効果の評価(系列ごと。適用で絞る前)。 */
+  tumorResponses: TumorResponseSeries[];
+  /** この適用の治療効果の評価をモーダルで開く。 */
+  onOpenTumorResponse: () => void;
   /** 適用の編集(予定クール数・入外区分・プロブレム・コメント)を右ペインで開く。 */
   onEditHeader: () => void;
 }
@@ -63,8 +70,12 @@ export function RegimenDetailView({
   onAddCycle,
   adverseEvents,
   onOpenAdverseEvents,
+  tumorResponses,
+  onOpenTumorResponse,
   onEditHeader,
 }: RegimenDetailViewProps) {
+  const isDoctor = useIsDoctorLogin();
+  const response = latestResponseOfTreatment(tumorResponses, application.id);
   const updateStatus = useUpdateRegimenStatus();
   const deleteCycle = useDeleteRegimenCycle();
   const [revoking, setRevoking] = useState(false);
@@ -135,6 +146,32 @@ export function RegimenDetailView({
           ]
             .filter(Boolean)
             .join(" / ") || "—"}
+        </dd>
+        <dt>治療効果</dt>
+        <dd className="regimen-detail__response">
+          {response?.timepoint.assessment.response ? (
+            <>
+              <TumorResponseBadge response={response.timepoint.assessment.response} />
+              <span className="regimen-detail__since">
+                {response.timepoint.assessment.date}
+                {response.timepoint.evaluation?.baselineChange !== null &&
+                response.timepoint.evaluation?.baselineChange !== undefined
+                  ? ` ${tumorResponseSummary(response.timepoint).replace(/^[^(]*/, "")}`
+                  : ""}
+              </span>
+            </>
+          ) : (
+            "—"
+          )}
+          <button
+            type="button"
+            className="rp-card__compact-button"
+            disabled={!isDoctor}
+            title={isDoctor ? undefined : "評価は医師が登録します"}
+            onClick={onOpenTumorResponse}
+          >
+            評価
+          </button>
         </dd>
         {application.problem && (
           <>

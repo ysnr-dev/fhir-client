@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { KarteTimeline } from "./KarteTimeline";
 import type { KarteDayGroup, KarteTimelineItem } from "../fhir/karteTimeline";
 import type { KarteDetailTarget } from "../karteUrl";
+import type { RadiotherapyRecordKind } from "./TreatmentRecordModal";
 
 // 左ペインを縦に割ったときの右側。本日 1 日分だけを出す。
 // カードの見た目・操作(編集 / DO / 詳細 / 削除)は通常のタイムラインと同じにするため
@@ -17,7 +18,7 @@ interface KarteTodayPaneProps {
   onEdit: (item: KarteTimelineItem) => void;
   onDo: (item: KarteTimelineItem) => void;
   onOpenDetail: (target: KarteDetailTarget) => void;
-  onOpenRadiotherapyRecord: (kind: "adverse" | "review", srId: string) => void;
+  onOpenRadiotherapyRecord: (kind: RadiotherapyRecordKind, srId: string) => void;
   onDeleted: (item: KarteTimelineItem) => void;
   problemsById: Map<string, fhir4.Condition>;
   selectedProblemIds: ReadonlySet<string> | null;

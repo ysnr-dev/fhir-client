@@ -230,6 +230,8 @@ export const KARTE_TABS = [
   { key: "injection", label: "注射カレンダー" },
   // 化学療法。レジメンの投与スケジュールは日付の器(暦)で見る(食事と同じ考え方)。
   { key: "chemo", label: "化学療法" },
+  // 治療効果。がんの治療の効き目を、評価のたびの病変の径と判定(CR・PR・SD・PD)で読む(docs/tumor-response-design.md)。
+  { key: "tumor-response", label: "治療効果" },
   // クリニカルパス。適用したパスを病日 × OAT ユニットのシートで見る(紙のパスシートの形)。
   { key: "pathway", label: "クリニカルパス" },
   // 食事は「開始したら次の指示まで続く」ので、カードを日付順に読むだけでは
@@ -304,7 +306,7 @@ export const KARTE_TAB_GROUPS: ReadonlyArray<{ label: string; keys: readonly Kar
   },
   {
     label: "診療情報",
-    keys: ["matrix", "medication-history", "injection", "chemo", "pathway", "meal", "chart", "clinical-dashboard"],
+    keys: ["matrix", "medication-history", "injection", "chemo", "tumor-response", "pathway", "meal", "chart", "clinical-dashboard"],
   },
   {
     label: "検査結果",
@@ -381,7 +383,10 @@ export function parseKarteTab(value: string | null): KarteTabKey {
  */
 // バイタル・パス評価・有害事象はカードに中身が全部出るので詳細モーダルを持たない。
 export type KarteDetailKind =
-  | Exclude<KarteItemKind, "vital" | "pathway-evaluation" | "adverse-event" | "line-drain" | "implant" | "immunization">
+  | Exclude<
+      KarteItemKind,
+      "vital" | "pathway-evaluation" | "adverse-event" | "tumor-response" | "line-drain" | "implant" | "immunization"
+    >
   | "lab-result"
   | "micro-result"
   | "patho-result"
@@ -658,6 +663,7 @@ const CARD_KINDS: KarteItemKind[] = [
   "qr",
   "pathway-evaluation",
   "adverse-event",
+  "tumor-response",
   "line-drain",
   "implant",
   "immunization",

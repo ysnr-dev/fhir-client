@@ -1,17 +1,14 @@
 import { useState } from "react";
-import { useCurrentPractitioner } from "../api/authQueries";
 import { useRegimen } from "../api/masterQueries";
 import {
   useBodyMeasures,
   useOrderEnterer,
   usePatient,
-  usePractitionerRoles,
   useRecentLabResults,
   useSaveRegimenDecision,
 } from "../api/queries";
 import { summarizeBodyMeasures, summarizeRenal } from "../fhir/bodyMeasureHelpers";
 import { calculateAge } from "../fhir/patientHelpers";
-import { baseRoleOf, isDoctorRoleCode, parsePractitionerRole } from "../fhir/practitionerRoleHelpers";
 import { checkLabCriteria, summarizeLabChecks } from "../fhir/regimenCheckHelpers";
 import {
   REGIMEN_DECISION_LABELS,
@@ -20,6 +17,7 @@ import {
   type RegimenDecisionState,
 } from "../fhir/regimenDecisionHelpers";
 import type { RegimenApplication, RegimenDayOrder } from "../fhir/regimenOrderHelpers";
+import { useIsDoctorLogin } from "../hooks/useIsDoctorLogin";
 import { dateTimeLabel, localDay } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { RegimenLabCheck } from "./RegimenPreCheck";
@@ -75,13 +73,6 @@ function combinedState(decisions: RegimenDecision[]): RegimenDecisionState {
   return "go";
 }
 
-function useIsDoctor(): boolean {
-  const { practitionerId } = useCurrentPractitioner();
-  const roles = usePractitionerRoles(practitionerId ?? undefined);
-  const base = baseRoleOf(roles.roles);
-  return isDoctorRoleCode(base ? parsePractitionerRole(base).roleCode : undefined);
-}
-
 /**
  * 投与日パネルの「投与可否」。その日の検査値で投与前チェックを出し直し、医師が「実施可」を
  * 記録する。基準外でも止めない(投与前チェックと同じ。§8.3)が、確かめてから記録させる。
@@ -103,7 +94,7 @@ export function RegimenDecisionFields({
   const body = useBodyMeasures(patientId);
   const patient = usePatient(patientId).data?.data;
   const enterer = useOrderEnterer();
-  const isDoctor = useIsDoctor();
+  const isDoctor = useIsDoctorLogin();
   const save = useSaveRegimenDecision();
   const [comment, setComment] = useState("");
 

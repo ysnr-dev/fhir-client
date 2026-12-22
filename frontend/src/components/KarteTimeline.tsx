@@ -87,7 +87,7 @@ import { cycleDayLabel, regimenOrderOf } from "../fhir/regimenOrderHelpers";
 import { InjectionCancelModal } from "./InjectionCancelModal";
 import { InjectionPerformModal } from "./InjectionPerformModal";
 import { ExamReportEntryModal } from "./ExamReportEntryModal";
-import { TreatmentRecordModal } from "./TreatmentRecordModal";
+import { TreatmentRecordModal, type RadiotherapyRecordKind } from "./TreatmentRecordModal";
 import { EXAM_REPORT_CONFIGS, EXAM_REPORT_KIND_OF_ORDER } from "../fhir/examReportHelpers";
 import { InjectionDeleteModal } from "./InjectionDeleteModal";
 import { KarteDeleteModal } from "./KarteDeleteModal";
@@ -107,6 +107,7 @@ import { useKarteLinkActions } from "./KarteLinkContext";
 import { InjectionPerformSection } from "./karteCardBodies/InjectionPerformSection";
 import { PathwayEvaluationCardBody } from "./karteCardBodies/PathwayEvaluationCardBody";
 import { AdverseEventCardBody } from "./karteCardBodies/AdverseEventCardBody";
+import { TumorResponseCardBody } from "./karteCardBodies/TumorResponseCardBody";
 import { isAdverseEventCause } from "../fhir/adverseEventHelpers";
 import { ImmunizationCardBody } from "./karteCardBodies/ImmunizationCardBody";
 import { LineDrainCardBody } from "./karteCardBodies/LineDrainCardBody";
@@ -133,7 +134,7 @@ interface KarteTimelineProps {
   /** 詳細表示。対象は URL に載せるので、モーダルは親(カルテ画面)が描く。 */
   onOpenDetail: (target: KarteDetailTarget) => void;
   /** 放射線治療コースの記録(週次レビュー・有害事象)をモーダルで開く(docs/radiotherapy-order-design.md §6.3)。 */
-  onOpenRadiotherapyRecord: (kind: "adverse" | "review", srId: string) => void;
+  onOpenRadiotherapyRecord: (kind: RadiotherapyRecordKind, srId: string) => void;
   /** 削除された項目。右ペインで開いていたら閉じるために親へ通知する。 */
   onDeleted: (item: KarteTimelineItem) => void;
   /** スクロールコンテナ。診療日パネルからのスクロール指示に使う。 */
@@ -381,7 +382,7 @@ const KarteCard = memo(function KarteCard({
   onEdit: (item: KarteTimelineItem) => void;
   onDo: (item: KarteTimelineItem) => void;
   onOpenDetail: (target: KarteDetailTarget) => void;
-  onOpenRadiotherapyRecord: (kind: "adverse" | "review", srId: string) => void;
+  onOpenRadiotherapyRecord: (kind: RadiotherapyRecordKind, srId: string) => void;
   /** 確認の後に呼ぶ削除。実行状態は deleting / deleteError で戻ってくる。 */
   onDelete: (item: KarteTimelineItem) => void;
   onDeleted: (item: KarteTimelineItem) => void;
@@ -843,6 +844,15 @@ const KarteCard = memo(function KarteCard({
                 有害事象
               </button>
             )}
+            {item.kind === "radiotherapy-order" && item.serviceRequest.id && (
+              <button
+                type="button"
+                className="row-menu__item"
+                onClick={() => onOpenRadiotherapyRecord("response", item.serviceRequest.id ?? "")}
+              >
+                治療効果
+              </button>
+            )}
             {/* 平文は元テンプレートの項目名と突き合わせて組み立てるので、
                 テンプレートが引けたときだけ開ける。 */}
             {item.kind === "qr" && (
@@ -965,6 +975,11 @@ const KarteCard = memo(function KarteCard({
             {item.kind === "pathway-evaluation" ? (
               <button type="button" className="row-menu__item" onClick={() => onEdit(item)}>
                 パス表示
+              </button>
+            ) : item.kind === "tumor-response" ? (
+              // 治療効果の編集・削除は、推移と一緒に見るタブ「治療効果」で行う。
+              <button type="button" className="row-menu__item" onClick={() => onEdit(item)}>
+                治療効果表示
               </button>
             ) : item.kind === "adverse-event" && !isAdverseEventCause(item.record.treatmentType) ? (
               // 治療の有害事象は治療の側の記録パネルで直す(削除もそこで行う)。
@@ -1164,6 +1179,7 @@ type KarteDetailItem = Exclude<
   | { kind: "vital" }
   | { kind: "pathway-evaluation" }
   | { kind: "adverse-event" }
+  | { kind: "tumor-response" }
   | { kind: "line-drain" }
   | { kind: "implant" }
   | { kind: "immunization" }
@@ -1174,6 +1190,7 @@ function hasDetailModal(item: KarteTimelineItem): item is KarteDetailItem {
     item.kind !== "vital" &&
     item.kind !== "pathway-evaluation" &&
     item.kind !== "adverse-event" &&
+    item.kind !== "tumor-response" &&
     item.kind !== "line-drain" &&
     item.kind !== "implant" &&
     item.kind !== "immunization"
@@ -1396,6 +1413,10 @@ export function KarteCardBody({ item }: { item: KarteTimelineItem }) {
 
   if (item.kind === "adverse-event") {
     return <AdverseEventCardBody record={item.record} />;
+  }
+
+  if (item.kind === "tumor-response") {
+    return <TumorResponseCardBody assessment={item.assessment} />;
   }
 
   if (item.kind === "line-drain") {

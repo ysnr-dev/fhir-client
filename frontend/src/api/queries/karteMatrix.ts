@@ -5,6 +5,7 @@ import { buildKarteTimeline, type KarteDayGroup } from "../../fhir/karteTimeline
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
 import { ORDER_KIND_CORE, PERIOD_ORDER_KINDS } from "../../fhir/orderKinds";
 import { usePatientAdverseEvents } from "./adverseEvent";
+import { usePatientTumorAssessments } from "./tumorResponse";
 import { searchAllPages, setOrderPeriod, type PagedItems } from "./core";
 import { usePatientImmunizations } from "./immunization";
 import { usePatientImplants } from "./implant";
@@ -123,6 +124,7 @@ export function useKarteMatrixTimeline(patientId: string | undefined, from: stri
   const pendingOrders = useKartePendingOrders(patientId, null, null);
   const pathwayEvaluations = useKartePathwayEvaluations(patientId, null);
   const adverseEvents = usePatientAdverseEvents(patientId);
+  const tumorResponses = usePatientTumorAssessments(patientId);
   const lineDrains = usePatientLineDrains(patientId);
   const implants = usePatientImplants(patientId);
   const immunizations = usePatientImmunizations(patientId);
@@ -142,6 +144,7 @@ export function useKarteMatrixTimeline(patientId: string | undefined, from: stri
       vitalBundles: vitals.data?.items ?? NO_BUNDLES,
       pathwayEvaluations: pathwayEvaluations.data ?? [],
       adverseEvents: adverseEvents.data ?? [],
+      tumorResponses: tumorResponses.data ?? [],
       lineDrains: lineDrains.data ?? [],
       implants: implants.data ?? [],
       immunizations: immunizations.data?.items ?? [],
@@ -159,6 +162,7 @@ export function useKarteMatrixTimeline(patientId: string | undefined, from: stri
     vitals.data,
     pathwayEvaluations.data,
     adverseEvents.data,
+    tumorResponses.data,
     lineDrains.data,
     implants.data,
     immunizations.data,
@@ -166,7 +170,7 @@ export function useKarteMatrixTimeline(patientId: string | undefined, from: stri
   ]);
 
   const ranged = [notes, orders, periodOrders, responses, vitals];
-  const all = [...ranged, pathwayEvaluations, adverseEvents, lineDrains, implants, immunizations];
+  const all = [...ranged, pathwayEvaluations, adverseEvents, tumorResponses, lineDrains, implants, immunizations];
   return {
     groups,
     /** 取得の上限に達し、期間の一部が欠けている。 */

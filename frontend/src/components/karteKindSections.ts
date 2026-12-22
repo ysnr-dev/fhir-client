@@ -40,6 +40,7 @@ export const KIND_SECTIONS: Record<Exclude<KarteItemKind, "qr">, KindSection> = 
   "team-request": "request",
   "pathway-evaluation": "other",
   "adverse-event": "other",
+  "tumor-response": "other",
   "line-drain": "other",
   implant: "other",
   immunization: "other",

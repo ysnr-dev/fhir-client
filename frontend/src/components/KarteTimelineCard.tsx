@@ -60,6 +60,7 @@ export function KarteTimelineCard({
         <ErrorBanner error={feed.errors.responses} />
         <ErrorBanner error={feed.errors.pathwayEvaluations} />
         <ErrorBanner error={feed.errors.adverseEvents} />
+        <ErrorBanner error={feed.errors.tumorResponses} />
         <KarteTimeline
           groups={timeline.groups}
           isLoading={feed.isLoading && timeline.groups.length === 0}

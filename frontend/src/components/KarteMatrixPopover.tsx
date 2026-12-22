@@ -4,6 +4,7 @@ import type { KarteDayGroup, KarteTimelineItem } from "../fhir/karteTimeline";
 import { useEscapeClose } from "../hooks/useEscapeClose";
 import type { KarteDetailTarget } from "../karteUrl";
 import { KarteTimeline } from "./KarteTimeline";
+import type { RadiotherapyRecordKind } from "./TreatmentRecordModal";
 
 // マトリックスビューのセルから開く吹き出し。そのセルのカードをタイムラインと同じ見た目・操作で出す
 // (KarteTimeline をそのまま使う)。表は縦横に送る入れ物の中にあるので、body 直下へ出してセルの位置に
@@ -23,7 +24,7 @@ interface KarteMatrixPopoverProps {
   onEdit: (item: KarteTimelineItem) => void;
   onDo: (item: KarteTimelineItem) => void;
   onOpenDetail: (target: KarteDetailTarget) => void;
-  onOpenRadiotherapyRecord: (kind: "adverse" | "review", srId: string) => void;
+  onOpenRadiotherapyRecord: (kind: RadiotherapyRecordKind, srId: string) => void;
   onDeleted: (item: KarteTimelineItem) => void;
   onClose: () => void;
 }

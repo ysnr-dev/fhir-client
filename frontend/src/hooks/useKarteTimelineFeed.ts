@@ -8,6 +8,7 @@ import {
   useKarteQuestionnaireResponsesInfinite,
   useKarteVitalsInfinite,
   usePatientAdverseEvents,
+  usePatientTumorAssessments,
   usePatientImmunizations,
   usePatientLineDrains,
   usePatientImplants,
@@ -15,6 +16,7 @@ import {
   type KarteScope,
 } from "../api/queries";
 import type { AdverseEventRecord } from "../fhir/adverseEventHelpers";
+import type { TumorAssessment } from "../fhir/tumorResponseHelpers";
 import type { ImmunizationRecord } from "../fhir/immunizationHelpers";
 import type { LineDrainRecord } from "../fhir/lineDrainHelpers";
 import type { ImplantRecord } from "../fhir/implantHelpers";
@@ -27,6 +29,7 @@ import { buildKarteTimeline, type KarteTimelineResult } from "../fhir/karteTimel
 // カルテ画面(左ペインのカルテタブ)と診療ダッシュボードの「カルテ」カードが同じ hook を使う。
 
 const NO_ADVERSE_EVENTS: AdverseEventRecord[] = [];
+const NO_TUMOR_RESPONSES: TumorAssessment[] = [];
 const NO_LINE_DRAINS: LineDrainRecord[] = [];
 const NO_IMPLANTS: ImplantRecord[] = [];
 const NO_IMMUNIZATIONS: ImmunizationRecord[] = [];
@@ -43,6 +46,15 @@ export function useKarteTimelineFeed(patientId: string | undefined, problemIds: 
   // 有害事象も患者ぶんを全部読む。プロブレムを指さないので、プロブレムで絞り込んでいるときは出さない。
   const adverseEventQuery = usePatientAdverseEvents(patientId);
   const adverseEvents = problemIds?.length ? NO_ADVERSE_EVENTS : (adverseEventQuery.data ?? NO_ADVERSE_EVENTS);
+  // 治療効果の評価も患者ぶんを全部読む。プロブレムで絞り込んでいるときは、そのプロブレムの評価だけ。
+  const tumorResponseQuery = usePatientTumorAssessments(patientId);
+  const problemKey = problemIds?.join(",") ?? "";
+  const tumorResponses = useMemo(() => {
+    const all = tumorResponseQuery.data ?? NO_TUMOR_RESPONSES;
+    if (!problemKey) return all;
+    const ids = problemKey.split(",");
+    return all.filter((assessment) => assessment.problem && ids.includes(assessment.problem.conditionId));
+  }, [tumorResponseQuery.data, problemKey]);
   // 留置物も同じ扱い。
   const lineDrainQuery = usePatientLineDrains(patientId);
   const lineDrains = problemIds?.length ? NO_LINE_DRAINS : (lineDrainQuery.data ?? NO_LINE_DRAINS);
@@ -62,6 +74,7 @@ export function useKarteTimelineFeed(patientId: string | undefined, problemIds: 
       vitalBundles: vitals.data?.pages.map((page) => page.data) ?? [],
       pathwayEvaluations: pathwayEvaluations.data ?? [],
       adverseEvents,
+      tumorResponses,
       lineDrains,
       implants,
       immunizations,
@@ -80,6 +93,7 @@ export function useKarteTimelineFeed(patientId: string | undefined, problemIds: 
     vitals.data,
     pathwayEvaluations.data,
     adverseEvents,
+    tumorResponses,
     lineDrains,
     implants,
     immunizations,
@@ -117,6 +131,7 @@ export function useKarteTimelineFeed(patientId: string | undefined, problemIds: 
     timeline,
     pathwayEvaluations: pathwayEvaluations.data ?? [],
     adverseEvents,
+    tumorResponses,
     lineDrains,
     implants,
     immunizations,
@@ -135,6 +150,7 @@ export function useKarteTimelineFeed(patientId: string | undefined, problemIds: 
       responses: responses.error,
       pathwayEvaluations: pathwayEvaluations.error,
       adverseEvents: problemIds?.length ? null : adverseEventQuery.error,
+      tumorResponses: tumorResponseQuery.error,
       lineDrains: problemIds?.length ? null : lineDrainQuery.error,
       implants: problemIds?.length ? null : implantQuery.error,
       immunizations: problemIds?.length ? null : immunizationQuery.error,

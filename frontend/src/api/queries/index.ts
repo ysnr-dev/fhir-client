@@ -55,6 +55,7 @@ export * from "./pathoReception";
 export * from "./transfusion";
 export * from "./regimen";
 export * from "./adverseEvent";
+export * from "./tumorResponse";
 export * from "./lineDrain";
 export * from "./implant";
 export * from "./immunization";

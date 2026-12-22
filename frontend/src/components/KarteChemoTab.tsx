@@ -3,6 +3,7 @@ import {
   useOrderAppointments,
   usePatientEncounterEvents,
   usePatientAdverseEvents,
+  usePatientTumorResponses,
   useRegimenApplications,
   useRegimenDayOrders,
 } from "../api/queries";
@@ -21,6 +22,7 @@ import {
   type RegimenApplication,
   type RegimenDayOrder,
 } from "../fhir/regimenOrderHelpers";
+import type { TumorResponseSeries } from "../fhir/tumorResponseHelpers";
 import { localDay, toDateInput, today, WEEKDAY_LABELS } from "../lib/dates";
 import { useHolidays } from "../api/masterQueries";
 import { calendarWeekday } from "../lib/holidays";
@@ -74,7 +76,10 @@ interface KarteChemoTabProps {
 type ChemoModal =
   | { kind: "cycle"; regimenSrId: string }
   | { kind: "day"; regimenSrId: string; date: string }
-  | { kind: "adverse"; regimenSrId: string; cycle: number };
+  | { kind: "adverse"; regimenSrId: string; cycle: number }
+  | { kind: "response"; regimenSrId: string };
+
+const NO_TUMOR_RESPONSES: TumorResponseSeries[] = [];
 
 function calendarDays(month: Date): { date: string; inMonth: boolean; weekday: number }[] {
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
@@ -117,6 +122,7 @@ export function KarteChemoTab({
 }: KarteChemoTabProps) {
   const applications = useRegimenApplications(patientId);
   const adverseEvents = usePatientAdverseEvents(patientId);
+  const tumorResponses = usePatientTumorResponses(patientId);
   const list = applications.data?.applications ?? [];
   // 適用中を先に、同じ状態なら新しい開始日を先に。
   const sorted = useMemo(
@@ -272,7 +278,7 @@ export function KarteChemoTab({
         </div>
       </div>
 
-      <ErrorBanner error={applications.error ?? orders.error ?? events.error} />
+      <ErrorBanner error={applications.error ?? orders.error ?? events.error ?? tumorResponses.error} />
 
       {sorted.length > 0 && !isHistory && (
         <div className="chemo-calendar__regimens" role="tablist" aria-label="適用中のレジメン">
@@ -330,6 +336,8 @@ export function KarteChemoTab({
             onOpenDay={(date) => onOpenDay(selected.id, date)}
             onAddCycle={() => onAddCycle(selected.id)}
             onOpenAdverseEvents={(cycle) => setModal({ kind: "adverse", regimenSrId: selected.id, cycle })}
+            tumorResponses={tumorResponses.data ?? NO_TUMOR_RESPONSES}
+            onOpenTumorResponse={() => setModal({ kind: "response", regimenSrId: selected.id })}
             onEditHeader={() => onEditHeader(selected.id)}
           />
         ) : (
@@ -367,6 +375,13 @@ export function KarteChemoTab({
         <TreatmentRecordModal
           patientId={patientId}
           target={{ kind: "regimen-adverse", regimenSrId: modal.regimenSrId, cycle: modal.cycle }}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal?.kind === "response" && (
+        <TreatmentRecordModal
+          patientId={patientId}
+          target={{ kind: "tumor-response", treatment: { type: "chemo-regimen", srId: modal.regimenSrId } }}
           onClose={() => setModal(null)}
         />
       )}

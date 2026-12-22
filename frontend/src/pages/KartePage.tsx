@@ -44,7 +44,11 @@ import { KartePaneModal, KarteRightPane, type KartePaneState } from "../componen
 import { KarteSplitter } from "../components/KarteSplitter";
 import { KarteTodayPane } from "../components/KarteTodayPane";
 import { KarteImportantDayModal } from "../components/KarteImportantDayModal";
-import { TreatmentRecordModal, type TreatmentRecordTarget } from "../components/TreatmentRecordModal";
+import {
+  TreatmentRecordModal,
+  type RadiotherapyRecordKind,
+  type TreatmentRecordTarget,
+} from "../components/TreatmentRecordModal";
 import { useKarteImportantDays } from "../api/masterQueries";
 import { KARTE_TARGET_ATTR, KarteTimeline } from "../components/KarteTimeline";
 import { PatientHeader } from "../components/PatientHeader";
@@ -705,6 +709,7 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
             {
               pathwayEvaluations: feed.pathwayEvaluations,
               adverseEvents: feed.adverseEvents,
+              tumorResponses: feed.tumorResponses,
               lineDrains: feed.lineDrains,
               implants: feed.implants,
               immunizations: feed.immunizations,
@@ -723,6 +728,7 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
       cardFilter,
       feed.pathwayEvaluations,
       feed.adverseEvents,
+      feed.tumorResponses,
       feed.lineDrains,
       feed.implants,
       feed.immunizations,
@@ -942,6 +948,8 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
     else if (item.kind === "vital") openForm({ kind: "vital-edit", entryId: item.id });
     // パス評価はパスタブの日めくりでその病日を開く(記載はそこから評価で書き直す)。
     else if (item.kind === "pathway-evaluation") openPathwayDayRef.current(item.evaluation.applyId, item.evaluation.eventId);
+    // 治療効果は推移と一緒に見るので、カードからはタブ「治療効果」を開く(編集もそこで行う)。
+    else if (item.kind === "tumor-response") selectTab("tumor-response");
     // 有害事象は治療の側の記録のモーダル(そのクール・その治療処方の一覧と編集)で直す。
     // 右ペインで登録した有害事象(原因が薬剤・オーダー・その他)は、登録と同じ右ペインで直す。
     else if (item.kind === "adverse-event") {
@@ -969,7 +977,7 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
       openForm({ kind: "document-edit", draftResponseId: item.id });
     }
     else openForm({ kind: "qr-edit", qrId: item.id });
-  }, [openForm]);
+  }, [openForm, selectTab]);
 
   // DO(複写して新規登録)。種別ごとの登録フォームを、複写元を指して開く。
   const handleDo = useCallback((item: KarteTimelineItem) => {
@@ -1024,10 +1032,16 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
     [detailTarget, closeDetail],
   );
 
-  // 放射線治療の有害事象・週次レビューはモーダルで開く(治療の評価なので右ペインは使わない)。
+  // 放射線治療の有害事象・週次レビュー・治療効果はモーダルで開く(治療の評価なので右ペインは使わない)。
   const openRadiotherapyRecord = useCallback(
-    (kind: "adverse" | "review", srId: string) =>
-      setTreatmentRecord(kind === "review" ? { kind: "radiotherapy-review", srId } : { kind: "radiotherapy-adverse", srId }),
+    (kind: RadiotherapyRecordKind, srId: string) =>
+      setTreatmentRecord(
+        kind === "review"
+          ? { kind: "radiotherapy-review", srId }
+          : kind === "response"
+            ? { kind: "tumor-response", treatment: { type: "radiotherapy", srId } }
+            : { kind: "radiotherapy-adverse", srId },
+      ),
     [],
   );
 
@@ -1141,6 +1155,7 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
         <ErrorBanner error={feed.errors.responses} />
         <ErrorBanner error={feed.errors.pathwayEvaluations} />
         <ErrorBanner error={feed.errors.adverseEvents} />
+        <ErrorBanner error={feed.errors.tumorResponses} />
         <ErrorBanner error={feed.errors.lineDrains} />
         <ErrorBanner error={feed.errors.implants} />
         <ErrorBanner error={feed.errors.immunizations} />

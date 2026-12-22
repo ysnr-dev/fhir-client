@@ -1251,6 +1251,7 @@ function recordRef(item: KarteTimelineItem): { type: fhir4.FhirResource["resourc
   if (item.kind === "qr") return { type: "QuestionnaireResponse", ids: ids([item.response]) };
   if (item.kind === "pathway-evaluation") return { type: "Observation", ids: ids([item.evaluation.observation]) };
   if (item.kind === "adverse-event") return { type: "Observation", ids: ids([item.record.observation]) };
+  if (item.kind === "tumor-response") return { type: "Observation", ids: ids([item.assessment.observation]) };
   if (item.kind === "line-drain" || item.kind === "implant") return { type: "Procedure", ids: ids([item.record.procedure]) };
   if (item.kind === "immunization") return { type: "Immunization", ids: ids([item.record.immunization]) };
   return { type: "ServiceRequest", ids: ids([item.serviceRequest]) };

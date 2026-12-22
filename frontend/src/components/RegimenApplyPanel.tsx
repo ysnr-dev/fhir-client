@@ -16,10 +16,12 @@ import {
   usePatient,
   useRecentLabResults,
   useTreatmentAdverseEvents,
+  usePatientTumorResponses,
   useRegimenApplications,
   useRegimenDayOrders,
 } from "../api/queries";
 import { adverseEventsOf, type AdverseEventRecord } from "../fhir/adverseEventHelpers";
+import { latestResponseOfTreatment, type TreatmentResponse } from "../fhir/tumorResponseHelpers";
 import { type Advisory, advisoriesOfScope, advisoryKey, severityOf, unscopedAdvisories } from "../fhir/advisoryHelpers";
 import { medicationAllergyWarnings } from "../fhir/allergyClassHelpers";
 import { summarizeBodyMeasures, summarizeRenal, uncorrectedGfr } from "../fhir/bodyMeasureHelpers";
@@ -87,6 +89,7 @@ import {
   RegimenCumulativeCheck,
   RegimenInfoView,
   RegimenLabCheck,
+  RegimenLatestResponse,
   RegimenPreviousAdverseEvents,
 } from "./RegimenPreCheck";
 
@@ -286,6 +289,8 @@ export function RegimenCyclePanel({
   const previousAdverse = previousCycle
     ? adverseEventsOf(adverseEvents.data ?? [], application.id, previousCycle.cycle)
     : [];
+  const tumorResponses = usePatientTumorResponses(patientId);
+  const latestResponse = latestResponseOfTreatment(tumorResponses.data ?? [], application.id);
   const create = useCreatePrescription();
   const requester = useOrderContext();
   const defaultSetting = useDefaultOrderSetting(patientId);
@@ -313,6 +318,7 @@ export function RegimenCyclePanel({
         previousBody={{ height: application.height, weight: application.weight, bsa: application.bsa }}
         previousCycle={previousCycle}
         previousAdverse={previousAdverse}
+        latestResponse={latestResponse}
         masterChangedOn={masterChangedOn(regimen.updated_at, application.authoredOn)}
         lastAdministered={lastAdministered}
         submitting={create.isPending}
@@ -345,6 +351,8 @@ interface RegimenApplyFormProps {
   previousCycle?: PreviousCycle | null;
   /** 前クールの有害事象(減量・継続の判断材料)。 */
   previousAdverse?: AdverseEventRecord[];
+  /** その適用の最新の治療効果(継続の判断材料)。 */
+  latestResponse?: TreatmentResponse | null;
   /**
    * 適用した後にレジメンマスタが変更された日(YYYY-MM-DD)。空なら変更なし。
    * マスタを編集すると薬剤 id が振り直されて前クールの引き当てが医薬品コード頼みになるので、
@@ -373,6 +381,7 @@ function RegimenApplyForm({
   previousBody,
   previousCycle,
   previousAdverse = [],
+  latestResponse = null,
   availabilityNotice = "",
   masterChangedOn = "",
   conflicts = NO_CONFLICTS,
@@ -812,6 +821,7 @@ function RegimenApplyForm({
       <RegimenLabCheck checks={checks} summary={checkSummary} />
       <RegimenCumulativeCheck checks={cumulativeChecks} />
       {previousCycle && <RegimenPreviousAdverseEvents cycle={previousCycle.cycle} records={previousAdverse} />}
+      <RegimenLatestResponse response={latestResponse} />
 
       <fieldset className="regimen-apply__fields">
         <legend>スケジュール</legend>

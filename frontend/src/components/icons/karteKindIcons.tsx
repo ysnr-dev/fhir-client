@@ -280,6 +280,16 @@ function AdverseEventIcon() {
   );
 }
 
+/** 治療効果: 下がっていく折れ線。 */
+function TumorResponseIcon() {
+  return (
+    <Line>
+      <path d="M2 2v12h12" />
+      <path d="M4.5 5l3 3.5 2.5-1.5 3.5 3.5" />
+    </Line>
+  );
+}
+
 /** 留置物: 接続口のあるチューブ。 */
 function LineDrainIcon() {
   return (
@@ -336,6 +346,7 @@ const KARTE_KIND_ICONS: Record<KarteItemKind, ComponentType> = {
   qr: TemplateIcon,
   "pathway-evaluation": PathwayEvaluationIcon,
   "adverse-event": AdverseEventIcon,
+  "tumor-response": TumorResponseIcon,
   "line-drain": LineDrainIcon,
   implant: ImplantIcon,
   immunization: ImmunizationIcon,

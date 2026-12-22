@@ -10,6 +10,8 @@ import {
   REGIMEN_PURPOSE_OPTIONS,
 } from "../fhir/regimenHelpers";
 import { displayOf } from "../fhir/shared";
+import { treatmentNames, tumorResponseSummary, type TreatmentResponse } from "../fhir/tumorResponseHelpers";
+import { TumorResponseBadge } from "./TumorResponseBadge";
 
 // 適用フォーム・次クール登録フォームの上に出す「読むための面」。レジメンマスタが
 // 持っている適応基準・中止基準・副作用は、投与量を決める前に医師が見るものなので、
@@ -307,6 +309,24 @@ export function RegimenPreviousAdverseEvents({ cycle, records }: { cycle: number
             {r.note && <span className="regimen-adverse__note">{r.note}</span>}
           </li>
         ))}
+      </ul>
+    </RegimenFold>
+  );
+}
+
+/** その適用の最新の治療効果(次クール登録で継続の判断材料にする。docs/tumor-response-design.md §4.3)。 */
+export function RegimenLatestResponse({ response }: { response: TreatmentResponse | null }) {
+  const assessment = response?.timepoint.assessment;
+  if (!response || !assessment?.response) return null;
+  return (
+    <RegimenFold title="治療効果" summary={`${assessment.date} ${tumorResponseSummary(response.timepoint)}`} open>
+      <ul className="regimen-adverse__list regimen-adverse__list--compact">
+        <li className="regimen-adverse__item">
+          <TumorResponseBadge response={assessment.response} />
+          <span className="regimen-adverse__term">{treatmentNames(assessment)}</span>
+          <span className="regimen-adverse__period">{assessment.date}</span>
+          {assessment.note && <span className="regimen-adverse__note">{assessment.note}</span>}
+        </li>
       </ul>
     </RegimenFold>
   );

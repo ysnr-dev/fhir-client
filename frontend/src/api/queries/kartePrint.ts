@@ -45,6 +45,7 @@ import {
   useKartePathwayEvaluations,
 } from "./karte";
 import { usePatientAdverseEvents } from "./adverseEvent";
+import { usePatientTumorAssessments } from "./tumorResponse";
 import { usePatientImmunizations } from "./immunization";
 import { usePatientLineDrains } from "./lineDrain";
 import { IMPLANT_CATEGORY_TOKEN, usePatientImplants } from "./implant";
@@ -340,6 +341,7 @@ export function useKartePrintTimeline(
   });
   const pathwayEvaluations = useKartePathwayEvaluations(patientId, null);
   const adverseEvents = usePatientAdverseEvents(patientId);
+  const tumorResponses = usePatientTumorAssessments(patientId);
   const lineDrains = usePatientLineDrains(patientId);
   const implants = usePatientImplants(patientId);
   const immunizations = usePatientImmunizations(patientId);
@@ -347,7 +349,15 @@ export function useKartePrintTimeline(
 
   const { groups, deletions } = useMemo(() => {
     const empty = { groups: [] as KarteDayGroup[], deletions: new Map<string, DeleteRecord>() };
-    if (!source.data || !pathwayEvaluations.data || !adverseEvents.data || !lineDrains.data || !implants.data || !immunizations.data) {
+    if (
+      !source.data ||
+      !pathwayEvaluations.data ||
+      !adverseEvents.data ||
+      !tumorResponses.data ||
+      !lineDrains.data ||
+      !implants.data ||
+      !immunizations.data
+    ) {
       return empty;
     }
     if (withDeleted && !deleted.data) return empty;
@@ -360,6 +370,7 @@ export function useKartePrintTimeline(
       vitalBundles: [...source.data.vitalBundles, ...(extra?.vitalBundles ?? [])],
       pathwayEvaluations: pathwayEvaluations.data,
       adverseEvents: [...adverseEvents.data, ...(extra?.adverseEvents ?? [])],
+      tumorResponses: tumorResponses.data,
       lineDrains: [...lineDrains.data, ...(extra?.lineDrains ?? [])],
       implants: [...implants.data, ...(extra?.implants ?? [])],
       immunizations: [...immunizations.data.items, ...(extra?.immunizations ?? [])],
@@ -376,9 +387,31 @@ export function useKartePrintTimeline(
       }))
       .sort((a, b) => a.day.localeCompare(b.day));
     return { groups, deletions: extra ? itemDeletions(groups, extra.deletions) : empty.deletions };
-  }, [source.data, deleted.data, withDeleted, pathwayEvaluations.data, adverseEvents.data, lineDrains.data, implants.data, immunizations.data, from, to, cardOrder]);
+  }, [
+    source.data,
+    deleted.data,
+    withDeleted,
+    pathwayEvaluations.data,
+    adverseEvents.data,
+    tumorResponses.data,
+    lineDrains.data,
+    implants.data,
+    immunizations.data,
+    from,
+    to,
+    cardOrder,
+  ]);
 
-  const queries = [source, ...(withDeleted ? [deleted] : []), pathwayEvaluations, adverseEvents, lineDrains, implants, immunizations];
+  const queries = [
+    source,
+    ...(withDeleted ? [deleted] : []),
+    pathwayEvaluations,
+    adverseEvents,
+    tumorResponses,
+    lineDrains,
+    implants,
+    immunizations,
+  ];
   return {
     groups,
     deletions,

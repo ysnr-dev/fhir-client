@@ -2,6 +2,7 @@ import { localDay } from "../lib/dates";
 import { karteItemKey, orderCardDay, type KarteTimelineItem } from "./karteTimeline";
 import { labOrderItemRequests } from "./labOrderHelpers";
 import { parseAdverseEvent } from "./adverseEventHelpers";
+import { parseTumorAssessment } from "./tumorResponseHelpers";
 import { immunizationDay, parseImmunization } from "./immunizationHelpers";
 import { parseLineDrain } from "./lineDrainHelpers";
 import { parseImplant } from "./implantHelpers";
@@ -38,7 +39,9 @@ export function karteCardHistoryPlan(item: HistoryCardItem): KarteCardHistoryPla
   if (item.kind === "pathway-evaluation") {
     return { main: { resourceType: "Observation", id: item.evaluation.observation.id ?? "" } };
   }
-  if (item.kind === "adverse-event") return { main: { resourceType: "Observation", id: item.id } };
+  if (item.kind === "adverse-event" || item.kind === "tumor-response") {
+    return { main: { resourceType: "Observation", id: item.id } };
+  }
   if (item.kind === "line-drain" || item.kind === "implant") return { main: { resourceType: "Procedure", id: item.id } };
   if (item.kind === "immunization") return { main: { resourceType: "Immunization", id: item.id } };
   const main = { resourceType: "ServiceRequest", id: item.id };
@@ -149,6 +152,10 @@ function rebuildItem(
   if (item.kind === "adverse-event") {
     const record = parseAdverseEvent(resource as fhir4.Observation);
     return record ? { ...item, record, day: record.onset, dateTime: record.onset } : null;
+  }
+  if (item.kind === "tumor-response") {
+    const assessment = parseTumorAssessment(resource as fhir4.Observation);
+    return assessment ? { ...item, assessment, day: assessment.date, dateTime: assessment.date } : null;
   }
   if (item.kind === "line-drain") {
     const record = parseLineDrain(resource as fhir4.Procedure, item.record.observations.map((o) => o.observation));

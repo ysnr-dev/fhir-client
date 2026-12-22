@@ -1,5 +1,7 @@
 import { KARTE_KIND_LABELS, isOrderItem, type KarteTimelineItem } from "../fhir/karteTimeline";
 import { adverseEventLabel, adverseEventTreatmentLabel } from "../fhir/adverseEventHelpers";
+import { treatmentNames } from "../fhir/tumorResponseHelpers";
+import { criteriaOf } from "../fhir/tumorResponseRules";
 import { immunizationLabel } from "../fhir/immunizationHelpers";
 import { lineDrainLabel } from "../fhir/lineDrainHelpers";
 import { implantLabel } from "../fhir/implantHelpers";
@@ -46,6 +48,7 @@ export function cardTitle(item: KarteTimelineItem): string {
   // パス評価はどのアウトカムの評価かが見出し(パス名・病日は本文の先頭に出す)。
   if (item.kind === "pathway-evaluation") return item.evaluation.unitName;
   if (item.kind === "adverse-event") return adverseEventLabel(item.record);
+  if (item.kind === "tumor-response") return treatmentNames(item.assessment);
   if (item.kind === "line-drain") return lineDrainLabel(item.record);
   if (item.kind === "implant") return implantLabel(item.record);
   if (item.kind === "immunization") return immunizationLabel(item.record);
@@ -107,6 +110,10 @@ function cardBaseMeta(item: KarteTimelineItem): string {
   // 有害事象は日付だけで時刻を持たない。原因の治療と記録者を出す。
   if (item.kind === "adverse-event") {
     return [adverseEventTreatmentLabel(item.record), item.record.performer?.display].filter(Boolean).join(" | ");
+  }
+  // 治療効果も日付だけ。判定方式と判定した医師を出す。
+  if (item.kind === "tumor-response") {
+    return [criteriaOf(item.assessment.criteria).display, item.assessment.performer?.display].filter(Boolean).join(" | ");
   }
   // 留置物は挿入時刻・診療科・挿入者。
   if (item.kind === "line-drain") {
