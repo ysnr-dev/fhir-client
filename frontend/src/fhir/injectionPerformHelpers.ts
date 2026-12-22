@@ -449,8 +449,6 @@ export interface InjectionPerformDisplay {
   counted: boolean;
   /** 3点認証の結果「照合済」「照合スキップ(緊急・急変)」。照合を出さなかった記録は空。 */
   verification: string;
-  /** 照合をスキップした記録か(目立たせる)。 */
-  verificationSkipped: boolean;
 }
 
 /** 注射の実施記録か。処置・手術・輸血の Procedure と振り分ける。 */
@@ -513,7 +511,6 @@ export function injectionPerformsByOrderId(
       administrationIds: children.map((a) => a.id).filter((id): id is string => Boolean(id)),
       counted: hub.status !== "not-done",
       verification: injectionVerificationLabel(verification),
-      verificationSkipped: verification?.status === "skipped",
     };
 
     for (const basedOn of hub.basedOn ?? []) {
