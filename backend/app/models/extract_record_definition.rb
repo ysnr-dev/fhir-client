@@ -6,7 +6,8 @@
 # 比較群と担当医・出力する患者の列。タブ固有の項目は TAB_FIELDS に足す。中身のコード(どの薬・どの検査か)は解釈しない。
 module ExtractRecordDefinition
   SCHEMA_VERSION = 1
-  TABS = %w[encounter condition template lab medication micro surgery perform adverse pathway intervention immunization cluster indicator event].freeze
+  TABS = %w[encounter condition template lab medication micro surgery perform adverse tumor-response pathway intervention immunization cluster
+            indicator event].freeze
   MAX_ITEMS = 50
 
   CODE_SHAPE = ExtractQuery::CODE_SHAPE
@@ -179,6 +180,14 @@ module ExtractRecordDefinition
         "treatment_type" => { enum: %w[chemo-regimen radiotherapy rad medication order immunization other] },
         "terms" => { list: :text, unique: true, max: MAX_ITEMS },
         "mode" => { enum: %w[event treatment] }
+      }
+    },
+    # 治療効果(docs/tumor-response-design.md)。responses は総合効果のコード(系列ごとは最良総合効果に当てる)。
+    "tumor-response" => {
+      fields: {
+        "treatment_type" => { enum: %w[chemo-regimen radiotherapy none] },
+        "responses" => { list: { enum: %w[CR PR SD PD NE non-CR-non-PD] }, unique: true },
+        "mode" => { enum: %w[assessment series] }
       }
     },
     "pathway" => { fields: { "pathway_code" => :string } },

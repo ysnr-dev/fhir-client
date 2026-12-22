@@ -1,14 +1,22 @@
 import { useMemo, useState } from "react";
 import {
+  useExamReportDetail,
   usePatientRadiotherapyOrders,
   usePatientTumorResponses,
   useRegimenApplications,
   useSaveTumorResponse,
   useTumorResponseSourceCandidates,
 } from "../api/queries";
+import {
+  EXAM_REPORT_CONFIGS,
+  examReportDateTimeLabel,
+  parseExamReportForm,
+  splitExamReportBundle,
+} from "../fhir/examReportHelpers";
 import { summarizeRadiotherapyOrder } from "../fhir/radiotherapyOrderHelpers";
 import {
   changeLabel,
+  copiedLesionRows,
   draftResponse,
   emptyLesionRow,
   evaluateDraft,
@@ -24,6 +32,7 @@ import {
   type TumorAssessment,
   type TumorResponseFormValues,
   type TumorResponseSeries,
+  type TumorResponseSource,
   type TumorResponseTreatment,
   type TumorResponseTreatmentType,
 } from "../fhir/tumorResponseHelpers";
@@ -51,7 +60,7 @@ import { TumorResponseBadge } from "./TumorResponseBadge";
 
 // 治療効果の評価の登録・編集(TreatmentRecordModal の中身。docs/tumor-response-design.md §4.2)。
 // タブ「治療効果」・レジメン詳細・放射線治療のカードから同じものを開く。評価 1 回ぶん(評価 + その時点の病変の計測)を
-// まとめて保存する。計算した総合効果は提案で、医師が確定する。
+// まとめて保存する。計算した総合効果は提案で、医師が確定する。根拠の読影レポートを選ぶと、所見と診断を横に並べる。
 
 /** 評価を開いた側の治療。新しい評価の治療の初期値になり、その治療の系列があればそこへ足す。 */
 export interface TumorResponseTreatmentTarget {
@@ -66,7 +75,15 @@ interface TumorResponsePanelProps {
   seriesKey?: string;
   /** 編集する評価。無ければ新規。 */
   assessmentId?: string;
+  /** 評価を開いた読影レポート。新しい評価の根拠と評価日の初期値になる。 */
+  source?: TumorResponseSourceTarget;
   onSaved: () => void;
+}
+
+export interface TumorResponseSourceTarget {
+  reportId: string;
+  /** 検査日。 */
+  date: string;
 }
 
 const NEW_SERIES = "new";
@@ -112,12 +129,21 @@ function useTreatmentOptions(patientId: string) {
   };
 }
 
-export function TumorResponsePanel({ patientId, treatment, seriesKey, assessmentId, onSaved }: TumorResponsePanelProps) {
+export function TumorResponsePanel({
+  patientId,
+  treatment,
+  seriesKey,
+  assessmentId,
+  source,
+  onSaved,
+}: TumorResponsePanelProps) {
   // 開いた時点の内容に固定する(保存後の読み直しでフォームの元を差し替えない)。
   const responses = useEditSnapshot(usePatientTumorResponses(patientId), assessmentId ?? NEW_SERIES);
   const treatments = useTreatmentOptions(patientId);
+  // 開いた読影レポートの写し(検査日 診断)は、根拠の候補と同じものを使う。
+  const candidates = useTumorResponseSourceCandidates(source ? patientId : undefined);
 
-  if (responses.isLoading || treatments.isPending) return <p>読み込み中...</p>;
+  if (responses.isLoading || treatments.isPending || (source && candidates.isPending)) return <p>読み込み中...</p>;
   if (!responses.data) return <ErrorBanner error={responses.error ?? treatments.error} />;
 
   const seriesList = responses.data;
@@ -137,7 +163,16 @@ export function TumorResponsePanel({ patientId, treatment, seriesKey, assessment
           existing?.seriesKey ??
           seriesKey ??
           (treatment ? seriesOfTreatment(seriesList, treatment.srId)?.key : undefined) ??
+          // 読影レポートから開いたときは、続きの評価が多いので最新の系列を選んでおく。
+          (source ? seriesList[0]?.key : undefined) ??
           NEW_SERIES
+        }
+        initialSource={
+          source && {
+            reportId: source.reportId,
+            date: source.date,
+            display: candidates.data?.find((c) => c.reportId === source.reportId)?.display || source.date,
+          }
         }
         treatment={treatment}
         treatmentOptions={treatments.options}
@@ -153,6 +188,7 @@ function SeriesChooser({
   seriesList,
   existing,
   initialSeriesKey,
+  initialSource,
   treatment,
   treatmentOptions,
   onSaved,
@@ -161,6 +197,7 @@ function SeriesChooser({
   seriesList: TumorResponseSeries[];
   existing: TumorAssessment | undefined;
   initialSeriesKey: string;
+  initialSource: InitialSource | undefined;
   treatment: TumorResponseTreatmentTarget | undefined;
   treatmentOptions: TreatmentOption[];
   onSaved: () => void;
@@ -191,7 +228,9 @@ function SeriesChooser({
         patientId={patientId}
         series={series}
         seriesKey={series?.key ?? newSeriesKey}
+        copySources={seriesList.filter((one) => one.key !== series?.key && one.lesions.length > 0)}
         existing={existing}
+        initialSource={initialSource}
         treatment={treatment}
         treatmentOptions={treatmentOptions}
         onSaved={onSaved}
@@ -200,11 +239,16 @@ function SeriesChooser({
   );
 }
 
+/** 評価を開いた読影レポート(根拠の写しつき)。 */
+type InitialSource = TumorResponseSource & { date: string };
+
 function TumorResponseForm({
   patientId,
   series,
   seriesKey,
+  copySources,
   existing,
+  initialSource,
   treatment,
   treatmentOptions,
   onSaved,
@@ -212,7 +256,10 @@ function TumorResponseForm({
   patientId: string;
   series: TumorResponseSeries | null;
   seriesKey: string;
+  /** 病変を写せるほかの系列。 */
+  copySources: TumorResponseSeries[];
   existing: TumorAssessment | undefined;
+  initialSource: InitialSource | undefined;
   treatment: TumorResponseTreatmentTarget | undefined;
   treatmentOptions: TreatmentOption[];
   onSaved: () => void;
@@ -232,10 +279,11 @@ function TumorResponseForm({
     return tumorResponseFormOf({
       series,
       existing,
-      date: today(),
+      date: initialSource?.date || today(),
       criteria: criteria ?? last?.criteria ?? "recist-1.1",
       treatments: defaults,
       problem: last?.problem ?? opened?.problem ?? null,
+      sources: initialSource ? [{ reportId: initialSource.reportId, display: initialSource.display }] : undefined,
     });
   }
   const [values, setValues] = useState<TumorResponseFormValues>(() => initialValues());
@@ -295,213 +343,276 @@ function TumorResponseForm({
     (option) => option.code !== "non-CR-non-PD" || suggested === "non-CR-non-PD" || response === "non-CR-non-PD",
   );
 
+  const copyable = measured && draft.baseline && !existing ? copySources : [];
+
   return (
-    <>
-      {validationError && (
-        <div className="error-banner" role="alert" ref={validationErrorRef}>
-          <p className="error-banner__line error-banner__line--error">{validationError}</p>
-        </div>
-      )}
-      <ErrorBanner error={save.error ?? sourceCandidates.error} />
-
-      <fieldset className="regimen-apply__fields">
-        <legend>{measured ? (draft.baseline ? "評価(ベースライン)" : "評価(効果判定)") : "評価"}</legend>
-        <div className="lab-order-item__fields">
-          <label>
-            評価日
-            <input type="date" value={values.date} onChange={(e) => update("date", e.target.value)} />
-          </label>
-          <label>
-            判定方式
-            <select
-              value={values.criteria}
-              disabled={Boolean(existing)}
-              onChange={(e) => changeCriteria(criteriaOf(e.target.value).code)}
-            >
-              {TUMOR_RESPONSE_CRITERIA.map((criteria) => (
-                <option key={criteria.code} value={criteria.code}>
-                  {criteria.display}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            病名
-            <ProblemSelect value={values.problem} options={problemOptions} onChange={(problem) => update("problem", problem)} />
-          </label>
-        </div>
-
-        {treatmentChoices.length > 0 && (
-          <div className="tumor-response__group">
-            <span className="tumor-response__group-label">治療</span>
-            <div className="tumor-response__checks">
-              {treatmentChoices.map((option) => (
-                <label key={option.srId} className="profile-tab__toggle">
-                  <input
-                    type="checkbox"
-                    checked={values.treatments.some((t) => t.srId === option.srId)}
-                    onChange={(e) => toggleTreatment(option, e.target.checked)}
-                  />
-                  {option.label}
-                </label>
-              ))}
-            </div>
+    <div className={values.sources.length > 0 ? "tumor-response__layout" : undefined}>
+      <div>
+        {validationError && (
+          <div className="error-banner" role="alert" ref={validationErrorRef}>
+            <p className="error-banner__line error-banner__line--error">{validationError}</p>
           </div>
         )}
+        <ErrorBanner error={save.error ?? sourceCandidates.error} />
 
-        <div className="tumor-response__group">
-          <ul className="regimen-adverse__list regimen-adverse__list--compact tumor-response__sources">
-            {values.sources.map((source) => (
-              <li key={source.reportId} className="regimen-adverse__item">
-                <span className="regimen-adverse__term">{source.display || "読影レポート"}</span>
-                <span className="regimen-adverse__actions">
-                  <button
-                    type="button"
-                    className="rp-card__icon-button"
-                    title="読影レポートを削除"
-                    aria-label="読影レポートを削除"
-                    onClick={() => update("sources", values.sources.filter((s) => s.reportId !== source.reportId))}
-                  >
-                    <TrashIcon />
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
+        <fieldset className="regimen-apply__fields">
+          <legend>{measured ? (draft.baseline ? "評価(ベースライン)" : "評価(効果判定)") : "評価"}</legend>
           <div className="lab-order-item__fields">
             <label>
-              根拠
+              評価日
+              <input type="date" value={values.date} onChange={(e) => update("date", e.target.value)} />
+            </label>
+            <label>
+              判定方式
               <select
-                value=""
-                aria-label="根拠の読影レポート"
-                disabled={sourceOptions.length === 0}
-                onChange={(e) => {
-                  const picked = sourceOptions.find((candidate) => candidate.reportId === e.target.value);
-                  if (picked) update("sources", [...values.sources, picked]);
-                }}
+                value={values.criteria}
+                disabled={Boolean(existing)}
+                onChange={(e) => changeCriteria(criteriaOf(e.target.value).code)}
               >
-                <option value=""></option>
-                {sourceOptions.map((candidate) => (
-                  <option key={candidate.reportId} value={candidate.reportId}>
-                    {candidate.display}
+                {TUMOR_RESPONSE_CRITERIA.map((criteria) => (
+                  <option key={criteria.code} value={criteria.code}>
+                    {criteria.display}
                   </option>
                 ))}
               </select>
             </label>
+            <label>
+              病名
+              <ProblemSelect value={values.problem} options={problemOptions} onChange={(problem) => update("problem", problem)} />
+            </label>
           </div>
-        </div>
-      </fieldset>
 
-      {measured && (
-        <fieldset className="regimen-apply__fields">
-          <legend>病変</legend>
-          {values.lesions.length > 0 && (
-            <table className="master-search__table tumor-response__lesions">
-              <thead>
-                <tr>
-                  <th className="rad-item__compact">区分</th>
-                  <th className="rad-item__compact">部位</th>
-                  <th>名前</th>
-                  <th className="rad-item__compact">長径 mm</th>
-                  <th className="rad-item__compact">短径 mm</th>
-                  <th className="rad-item__compact">状態</th>
-                  {!draft.baseline && <th className="rad-item__compact">前回</th>}
-                  <th className="rad-item__compact"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {values.lesions.map((row) => (
-                  <LesionRow
-                    key={row.rowId}
-                    row={row}
-                    notice={notices.get(row.rowId)}
-                    showPrevious={!draft.baseline}
-                    onChange={(patch) => updateRow(row.rowId, patch)}
-                    onChangeRole={(role) => changeRole(row, role)}
-                    onRemove={() => update("lesions", values.lesions.filter((r) => r.rowId !== row.rowId))}
-                  />
+          {treatmentChoices.length > 0 && (
+            <div className="tumor-response__group">
+              <span className="tumor-response__group-label">治療</span>
+              <div className="tumor-response__checks">
+                {treatmentChoices.map((option) => (
+                  <label key={option.srId} className="profile-tab__toggle">
+                    <input
+                      type="checkbox"
+                      checked={values.treatments.some((t) => t.srId === option.srId)}
+                      onChange={(e) => toggleTreatment(option, e.target.checked)}
+                    />
+                    {option.label}
+                  </label>
                 ))}
-              </tbody>
-            </table>
+              </div>
+            </div>
           )}
-          <div className="lab-order-item__actions">
-            {LESION_ROLE_OPTIONS.filter((option) => (draft.baseline ? option.value !== "new" : true)).map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className="rp-card__compact-button"
-                onClick={() => update("lesions", [...values.lesions, emptyLesionRow(option.value)])}
-              >
-                {option.label}追加
-              </button>
-            ))}
+
+          <div className="tumor-response__group">
+            <ul className="regimen-adverse__list regimen-adverse__list--compact tumor-response__sources">
+              {values.sources.map((source) => (
+                <li key={source.reportId} className="regimen-adverse__item">
+                  <span className="regimen-adverse__term">{source.display || "読影レポート"}</span>
+                  <span className="regimen-adverse__actions">
+                    <button
+                      type="button"
+                      className="rp-card__icon-button"
+                      title="読影レポートを削除"
+                      aria-label="読影レポートを削除"
+                      onClick={() => update("sources", values.sources.filter((s) => s.reportId !== source.reportId))}
+                    >
+                      <TrashIcon />
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="lab-order-item__fields">
+              <label>
+                根拠
+                <select
+                  value=""
+                  aria-label="根拠の読影レポート"
+                  disabled={sourceOptions.length === 0}
+                  onChange={(e) => {
+                    const picked = sourceOptions.find((candidate) => candidate.reportId === e.target.value);
+                    if (picked) update("sources", [...values.sources, picked]);
+                  }}
+                >
+                  <option value=""></option>
+                  {sourceOptions.map((candidate) => (
+                    <option key={candidate.reportId} value={candidate.reportId}>
+                      {candidate.display}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </div>
         </fieldset>
-      )}
 
-      <fieldset className="regimen-apply__fields">
-        <legend>判定</legend>
-        {measured && evaluation && (
-          <dl className="regimen-detail__summary tumor-response__calc">
-            <dt>径和</dt>
-            <dd>
-              {evaluation.sum === null ? "—" : `${evaluation.sum} mm`}
-              {!evaluation.sumComplete && <span className="regimen-detail__since">一部のみ</span>}
-            </dd>
-            {!draft.baseline && (
-              <>
-                <dt>ベースライン比</dt>
-                <dd>{changeLabel(evaluation.baselineChange) || "—"}</dd>
-                <dt>最小値比</dt>
-                <dd>{changeLabel(evaluation.nadirChange) || "—"}</dd>
-                <dt>標的</dt>
-                <dd>{responseLabel(evaluation.target) || "—"}</dd>
-                <dt>非標的</dt>
-                <dd>{responseLabel(evaluation.nonTarget) || "—"}</dd>
-                <dt>新病変</dt>
-                <dd>{evaluation.newLesion ? "あり" : "なし"}</dd>
-                <dt>計算</dt>
-                <dd>{suggested ? <TumorResponseBadge response={suggested} /> : "—"}</dd>
-              </>
+        {measured && (
+          <fieldset className="regimen-apply__fields">
+            <legend>病変</legend>
+            {copyable.length > 0 && (
+              <div className="lab-order-item__fields">
+                <label>
+                  複写元
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const picked = copyable.find((one) => one.key === e.target.value);
+                      if (picked) update("lesions", [...values.lesions, ...copiedLesionRows(picked, values.lesions)]);
+                    }}
+                  >
+                    <option value=""></option>
+                    {copyable.map((one) => (
+                      <option key={one.key} value={one.key}>
+                        {one.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
             )}
-          </dl>
+            {values.lesions.length > 0 && (
+              <table className="master-search__table tumor-response__lesions">
+                <thead>
+                  <tr>
+                    <th className="rad-item__compact">区分</th>
+                    <th className="rad-item__compact">部位</th>
+                    <th>名前</th>
+                    <th className="rad-item__compact">長径 mm</th>
+                    <th className="rad-item__compact">短径 mm</th>
+                    <th className="rad-item__compact">状態</th>
+                    {!draft.baseline && <th className="rad-item__compact">前回</th>}
+                    <th className="rad-item__compact"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {values.lesions.map((row) => (
+                    <LesionRow
+                      key={row.rowId}
+                      row={row}
+                      notice={notices.get(row.rowId)}
+                      showPrevious={!draft.baseline}
+                      onChange={(patch) => updateRow(row.rowId, patch)}
+                      onChangeRole={(role) => changeRole(row, role)}
+                      onRemove={() => update("lesions", values.lesions.filter((r) => r.rowId !== row.rowId))}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <div className="lab-order-item__actions">
+              {LESION_ROLE_OPTIONS.filter((option) => (draft.baseline ? option.value !== "new" : true)).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className="rp-card__compact-button"
+                  onClick={() => update("lesions", [...values.lesions, emptyLesionRow(option.value)])}
+                >
+                  {option.label}追加
+                </button>
+              ))}
+            </div>
+          </fieldset>
         )}
-        <div className="lab-order-item__fields">
-          {!draft.baseline && (
-            <label>
-              総合効果
-              <select
-                value={response}
-                onChange={(e) => update("response", isResponseCode(e.target.value) ? e.target.value : "")}
-              >
-                {!suggested && <option value=""></option>}
-                {responseOptions.map((option) => (
-                  <option key={option.code} value={option.code}>
-                    {option.label} {option.display}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {overridden && (
-            <label className="regimen-apply__reason">
-              理由
-              <input type="text" value={values.reason} onChange={(e) => update("reason", e.target.value)} />
-            </label>
-          )}
-          <label className="regimen-apply__reason">
-            コメント
-            <input type="text" value={values.note} onChange={(e) => update("note", e.target.value)} />
-          </label>
-        </div>
-      </fieldset>
 
-      <div className="lab-order-item__actions">
-        <button type="button" onClick={handleSubmit} disabled={save.isPending}>
-          {existing ? "更新" : "登録"}
-        </button>
+        <fieldset className="regimen-apply__fields">
+          <legend>判定</legend>
+          {measured && evaluation && (
+            <dl className="regimen-detail__summary tumor-response__calc">
+              <dt>径和</dt>
+              <dd>
+                {evaluation.sum === null ? "—" : `${evaluation.sum} mm`}
+                {!evaluation.sumComplete && <span className="regimen-detail__since">一部のみ</span>}
+              </dd>
+              {!draft.baseline && (
+                <>
+                  <dt>ベースライン比</dt>
+                  <dd>{changeLabel(evaluation.baselineChange) || "—"}</dd>
+                  <dt>最小値比</dt>
+                  <dd>{changeLabel(evaluation.nadirChange) || "—"}</dd>
+                  <dt>標的</dt>
+                  <dd>{responseLabel(evaluation.target) || "—"}</dd>
+                  <dt>非標的</dt>
+                  <dd>{responseLabel(evaluation.nonTarget) || "—"}</dd>
+                  <dt>新病変</dt>
+                  <dd>{evaluation.newLesion ? "あり" : "なし"}</dd>
+                  <dt>計算</dt>
+                  <dd>{suggested ? <TumorResponseBadge response={suggested} /> : "—"}</dd>
+                </>
+              )}
+            </dl>
+          )}
+          <div className="lab-order-item__fields">
+            {!draft.baseline && (
+              <label>
+                総合効果
+                <select
+                  value={response}
+                  onChange={(e) => update("response", isResponseCode(e.target.value) ? e.target.value : "")}
+                >
+                  {!suggested && <option value=""></option>}
+                  {responseOptions.map((option) => (
+                    <option key={option.code} value={option.code}>
+                      {option.label} {option.display}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {overridden && (
+              <label className="regimen-apply__reason">
+                理由
+                <input type="text" value={values.reason} onChange={(e) => update("reason", e.target.value)} />
+              </label>
+            )}
+            <label className="regimen-apply__reason">
+              コメント
+              <input type="text" value={values.note} onChange={(e) => update("note", e.target.value)} />
+            </label>
+          </div>
+        </fieldset>
+
+        <div className="lab-order-item__actions">
+          <button type="button" onClick={handleSubmit} disabled={save.isPending}>
+            {existing ? "更新" : "登録"}
+          </button>
+        </div>
       </div>
-    </>
+      {values.sources.length > 0 && (
+        <aside className="tumor-response__reports" aria-label="根拠の読影レポート">
+          {values.sources.map((source) => (
+            <SourceReport key={source.reportId} source={source} />
+          ))}
+        </aside>
+      )}
+    </div>
+  );
+}
+
+/** 根拠の読影レポートの所見と診断。径を読みながら入力できるよう、フォームの横に並べる。 */
+function SourceReport({ source }: { source: TumorResponseSource }) {
+  const config = EXAM_REPORT_CONFIGS.rad;
+  const detail = useExamReportDetail(source.reportId);
+  const { report, observations } = splitExamReportBundle(config, detail.data?.data);
+  const values = report ? parseExamReportForm(config, report, observations) : null;
+
+  return (
+    <section className="tumor-response__report">
+      <h4>
+        {values
+          ? [examReportDateTimeLabel(values.effectiveDateTime), values.examText].filter(Boolean).join(" ")
+          : source.display || config.labels.report}
+      </h4>
+      <ErrorBanner error={detail.error} />
+      {detail.isLoading ? (
+        <p>読み込み中...</p>
+      ) : (
+        values && (
+          <dl>
+            <dt>所見</dt>
+            <dd className="exam-report-detail__text">{values.findings || "-"}</dd>
+            <dt>{config.labels.conclusion}</dt>
+            <dd className="exam-report-detail__text">{values.conclusion || "-"}</dd>
+          </dl>
+        )
+      )}
+    </section>
   );
 }
 

@@ -11,11 +11,16 @@ import { KarteLinkMenu } from "./KarteLinkMenu";
 import { ResultReviewAction } from "./ResultReviewAction";
 import { SpecimenDateList } from "./SpecimenDateList";
 import { latestSummaryOnOrBefore } from "../fhir/labResultHelpers";
+import { useIsDoctorLogin } from "../hooks/useIsDoctorLogin";
 import { LoadingSpinner } from "./LoadingSpinner";
+import { TreatmentRecordModal } from "./TreatmentRecordModal";
 
 // カルテ画面の「放射線検査」「生理検査」「内視鏡」タブ(検査結果配下)。「病理検査」タブと同じ構成で、
 // 左端のペインに検査日を新しい順で並べ、その右に選択したレポートの内容を表示する。
 // 登録・編集もタブの中で行う(病理検査タブと同じく、内容表示をフォームに切り替える)。
+//
+// 読影レポートは、行メニューの「治療効果」から、そのレポートを根拠にした治療効果の評価を始められる
+// (docs/tumor-response-design.md §4.3)。
 //
 // 表示対象は URL(view パラメータ)で表す。登録・編集は入力途中の内容を URL では
 // 復元できないので、このコンポーネント内の状態に留める。
@@ -40,6 +45,8 @@ export function KarteExamReportTab({
   baseDate,
 }: KarteExamReportTabProps) {
   const [form, setForm] = useState<FormMode | null>(null);
+  const [tumorResponseOpen, setTumorResponseOpen] = useState(false);
+  const isDoctor = useIsDoctorLogin();
   const { entries, isLoading, error, truncated } = useExamReportEntries(config, patientId);
   const unreviewed = useUnreviewedReportIds(patientId);
   const { labels } = config;
@@ -126,7 +133,19 @@ export function KarteExamReportTab({
                     }
                   : null
               }
-            />
+            >
+              {config.kind === "rad" && (
+                <button
+                  type="button"
+                  className="row-menu__item"
+                  disabled={!selected || !isDoctor}
+                  title={isDoctor ? undefined : "評価は医師が登録します"}
+                  onClick={() => setTumorResponseOpen(true)}
+                >
+                  治療効果
+                </button>
+              )}
+            </KarteLinkMenu>
           </div>
         </div>
 
@@ -143,6 +162,13 @@ export function KarteExamReportTab({
           <p className="patient-table__empty">{`登録されている${labels.report}がありません。`}</p>
         )}
       </div>
+      {tumorResponseOpen && selected && (
+        <TreatmentRecordModal
+          patientId={patientId}
+          target={{ kind: "tumor-response", source: { reportId: selected.id, date: selected.date } }}
+          onClose={() => setTumorResponseOpen(false)}
+        />
+      )}
     </div>
   );
 }

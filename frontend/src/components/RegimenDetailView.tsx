@@ -193,6 +193,9 @@ export function RegimenDetailView({
               {application.discontinuation.note && (
                 <span className="regimen-detail__since">{application.discontinuation.note}</span>
               )}
+              {application.discontinuation.evidence && (
+                <span className="regimen-detail__since">根拠 {application.discontinuation.evidence.display}</span>
+              )}
             </dd>
           </>
         )}
@@ -354,6 +357,7 @@ export function RegimenDetailView({
           application={application}
           header={header}
           orders={orders}
+          tumorResponses={tumorResponses}
           onClose={() => setRevoking(false)}
           onDone={() => setRevoking(false)}
         />

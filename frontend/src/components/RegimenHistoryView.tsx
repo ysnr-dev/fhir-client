@@ -72,6 +72,9 @@ export function RegimenHistoryView({ applications, orders, onSelect }: RegimenHi
                     {a.discontinuation.note && (
                       <span className="regimen-history__note">{a.discontinuation.note}</span>
                     )}
+                    {a.discontinuation.evidence && (
+                      <span className="regimen-history__note">根拠 {a.discontinuation.evidence.display}</span>
+                    )}
                   </>
                 ) : (
                   "—"

@@ -413,7 +413,7 @@ basedOn=原因の治療のヘッダ)を表と CSV にする。設定は保存し
 月次の統計のように同じ条件を繰り返す使い方のため。
 
 - **保存先**: 「患者」タブと同じ `extract_queries` に、どのタブの条件かを表す `tab` 列(`patient` / `template` / `lab` /
-  `medication` / `micro` / `surgery` / `perform` / `adverse` / `pathway` / `intervention` / `immunization` / `encounter` / `condition` / `cluster`。既存は `patient`。migration
+  `medication` / `micro` / `surgery` / `perform` / `adverse` / `tumor-response` / `pathway` / `intervention` / `immunization` / `encounter` / `condition` / `cluster`。既存は `patient`。migration
   `20261009000000_add_tab_to_extract_queries.rb`)を足した。名前の重なりは持ち主 × タブごとに見る。タブは作るときだけ受け取り、
   保存した後は変えない(`attr_readonly`)。一覧は `?tab=` で絞る(画面はいつもタブを指定し、「患者」タブと患者の絞り込みの選択肢は
   `patient` だけを読む)。
@@ -423,7 +423,7 @@ basedOn=原因の治療のヘッダ)を表と CSV にする。設定は保存し
   - タブ固有: テンプレート(`template_url` 必須・`latest_only`・診療科)、検査結果(`items` 必須。ChartItem と同じ形・`mode`・
     `aggregates`(`delta` は変化)・`interpretation`・診療科)、投薬(`codes`・`drug_classes`・`order_type`・依頼科)、細菌検査
     (`include_no_isolate`・`first_isolate_only`・`susceptibility`)、手術(`procedures`・依頼科)、部門実施(`order_kind` 必須)、
-    有害事象(`treatment_type`・`terms`・`mode`)、パス(`pathway_code`)、薬剤師介入(`result`・`order_kind`・`types`・依頼科。
+    有害事象(`treatment_type`・`terms`・`mode`)、治療効果(`treatment_type`・`responses`・`mode`。§26)、パス(`pathway_code`)、薬剤師介入(`result`・`order_kind`・`types`・依頼科。
     `docs/rx-verification-design.md` §4.2)、クラスタ(`strata` 必須・1 件以上、`metrics`。§22)。知らない項目は弾く。
 - **画面**: 各タブの上の「条件」の帯(`components/extract/RecordQueryBar.tsx`)。保存・別名保存・削除と「未保存」の印は「患者」タブと同じ。
   名前と持ち主を入れるモーダルは「患者」タブと共通(`SaveQueryModal`)。各タブは「今の入力 → 保存する形」(空の値は落とす。
@@ -675,3 +675,33 @@ basedOn=原因の治療のヘッダ)を表と CSV にする。設定は保存し
   「2型糖尿病の診断から腎症の病名まで」(基準=2型糖尿病の開始日、結果=糖尿病性腎症(E112)、数え始め 0)。
 - 条件 1 件の入力(`StrataEditorModal` を条件だけ・1 件で)では入院・外来の期間欄が出るが、基準イベントでは使わない(タブの期間で読む)。
 
+## 26. 治療効果の抽出
+
+「治療効果」タブ(`?tab=tumor-response`、`components/extract/TumorResponseExtractPanel.tsx`)は、治療効果の評価
+(`docs/tumor-response-design.md`。Observation、category=tumor-response、effectiveDateTime=評価日、valueCodeableConcept=総合効果、
+identifier=系列の鍵、basedOn=治療のヘッダ)を表と CSV にする。
+
+- **取得**(`api/queries/tumorResponseExtract.ts`): 2 回に分けて読む。どちらも strict の `searchAllPages`。
+  1. 条件に当たる評価: `Observation?category=tumor-response&date=ge…&date=le…[&based-on.category=order-type|<種別>|based-on:missing=true]
+     [&value-concept=tumor-response|<総合効果,…>]&_include=Observation:subject&_sort=-date`。患者の絞り込みは §8 と同じ。
+     治療の種別は治療のヘッダの order-type(`chemo-regimen` / `radiotherapy`)をチェーンで引き、「治療なし」は `based-on:missing=true`。
+     総合効果を上流で絞るのは「評価ごと」のときだけ(「系列ごと」は最良総合効果に当てるので、評価の値では絞らない)。
+  2. 当たった評価の患者の、評価と病変の計測すべて: `Observation?category=tumor-response,tumor-lesion&subject=<100 人ずつ>&_sort=date`
+     (期間は付けない)。径和の最小値・最良総合効果・増悪日は系列の全部の評価から数え、径和の変化率と計算した総合効果は病変の計測から
+     数え直す(カルテの「治療効果」タブと同じ `tumorResponseSeriesOf`)ので、期間の外の評価と計測も要る。
+- **行**(`fhir/tumorResponseExtractHelpers.ts`)。行の単位は読み込みの条件で、結果が持つ(切り替えたら実行し直す)。
+  - 評価ごと: 1. で当たった評価が 1 行。評価日・区分(ベースライン / 効果判定)・判定方式・治療の種別・治療・病名・総合効果・計算(数え直した総合効果)・
+    径和(mm)・ベースライン比(%)・最小値比(%)・標的・非標的・新病変・判定医・根拠・理由・コメント。評価日の新しい順。ベースラインは総合効果を持たないので、
+    総合効果で絞ると当たらない。
+  - 系列ごと: 1. で当たった評価を含む系列が 1 行。開始日(最初の評価日)・治療の種別・治療・病名・判定方式・評価回数(効果判定の数)・
+    ベースライン径和(mm)・最小径和(mm)・最良の径和変化率(%。ベースライン比の最小)・最良総合効果・奏効(最良が CR か PR なら「あり」)・
+    確定した奏効(`tumor-response-design.md` §3.7)・増悪日・増悪までの日数(開始日から)・最新の評価日・最新の総合効果。患者番号 → 開始日の順。
+    総合効果の絞り込みは最良総合効果に手元で当てる(上流は系列をまたいだ集計を持たない)。
+  - 治療が複数ある評価・系列は「、」でつなぐ(内訳の「分割」で値ごとに数えられる)。
+- **奏効率**: 系列ごとの表の `headline` に「奏効率 40%(4/10) 確定 30%(3/10)」を出す(画面は件数の横、分析ダッシュボードは件数のタイル)。
+  分母は表に出ている系列のうち効果判定が 1 回以上あるもの(ベースラインだけの系列は除く。NE だけの系列は含む)、分子は最良総合効果が CR か PR の系列、
+  「確定」は確定した奏効のある系列。比較群ごとの奏効率は、内訳で行=比較群・列=奏効にして読む。
+- **読み切れないとき**: 2. が読み切れなければ表を出さない(径和の変化率と最良総合効果が嘘になる)。1. が読み切れないときは、評価ごとは
+  新しいものから一部を出して注記し、系列ごとは表を出さない(奏効率の分母が欠ける)。
+- **保存**(§17。`tab` は `tumor-response`): `treatment_type`(`chemo-regimen` / `radiotherapy` / `none`)・`responses`(総合効果のコード)・
+  `mode`(`assessment` / `series`)+ 共通項目。

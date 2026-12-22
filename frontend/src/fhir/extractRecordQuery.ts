@@ -15,6 +15,8 @@ import type {
 import type { LabExtractAggregate, LabExtractRowMode } from "./labExtractHelpers";
 import type { MicroSusceptibilityField } from "./microExtractHelpers";
 import type { BreakdownSettings } from "./recordBreakdownHelpers";
+import type { TumorResponseRowMode, TumorResponseTreatmentFilter } from "./tumorResponseExtractHelpers";
+import type { ResponseCode } from "./tumorResponseRules";
 
 // データ抽出の記録を表にするタブで保存する条件(docs/data-extract-design.md §17)。タブごとの入力欄の値を
 // そのまま持つ。形の検証は backend(ExtractRecordDefinition)。
@@ -27,6 +29,7 @@ export type ExtractRecordTab =
   | "surgery"
   | "perform"
   | "adverse"
+  | "tumor-response"
   | "pathway"
   | "intervention"
   | "immunization"
@@ -53,6 +56,7 @@ export const EXTRACT_TABS: { key: ExtractTab; label: string }[] = [
   { key: "surgery", label: "手術" },
   { key: "perform", label: "部門実施" },
   { key: "adverse", label: "有害事象" },
+  { key: "tumor-response", label: "治療効果" },
   { key: "pathway", label: "パス" },
   { key: "intervention", label: "薬剤師介入" },
   { key: "immunization", label: "予防接種" },
@@ -138,6 +142,13 @@ export interface AdverseEventExtractDefinition extends ExtractRecordDefinition {
   treatment_type?: TreatmentType;
   terms?: string[];
   mode?: AdverseEventRowMode;
+}
+
+export interface TumorResponseExtractDefinition extends ExtractRecordDefinition {
+  treatment_type?: TumorResponseTreatmentFilter;
+  /** 総合効果のコード。評価ごとは評価の総合効果、系列ごとは最良総合効果に当てる。 */
+  responses?: ResponseCode[];
+  mode?: TumorResponseRowMode;
 }
 
 export interface InterventionExtractDefinition extends ExtractRecordDefinition {

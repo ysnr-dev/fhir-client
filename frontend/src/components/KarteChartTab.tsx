@@ -11,6 +11,7 @@ import {
 } from "../api/masterQueries";
 import {
   usePatientAdverseEvents,
+  usePatientTumorResponses,
   usePatientChartObservations,
   usePatientEncounterEvents,
   useKarteConditions,
@@ -30,6 +31,7 @@ import {
   CHART_AXIS_UNIT_LABELS,
   CHART_COLUMN_CHOICES,
   buildAdverseChartEvents,
+  buildTumorResponseChartEvents,
   buildChartLanes,
   buildChoiceTracks,
   centeredBaseDate,
@@ -710,6 +712,7 @@ function useChartEvents(
   const prescriptions = usePatientChartPrescriptions(wants("prescription"), rangeStart, rangeEnd);
   // 有害事象は category で引く(code は用語の text だけなので、項目の code 検索には乗らない)。
   const adverse = usePatientAdverseEvents(wants("adverse"));
+  const tumorResponses = usePatientTumorResponses(wants("tumor-response"));
 
   const events = useMemo(() => {
     const events: ChartEvent[] = [];
@@ -730,6 +733,7 @@ function useChartEvents(
     }
     if (procedures.data) events.push(...buildProcedureChartEvents(procedures.data));
     if (adverse.data) events.push(...buildAdverseChartEvents(adverse.data, rangeEnd));
+    if (tumorResponses.data) events.push(...buildTumorResponseChartEvents(tumorResponses.data));
     if (prescriptions.data) {
       events.push(
         ...buildPrescriptionChartEvents(
@@ -749,6 +753,7 @@ function useChartEvents(
     radiotherapy.data,
     procedures.data,
     adverse.data,
+    tumorResponses.data,
     prescriptions.data,
     rangeEnd,
   ]);

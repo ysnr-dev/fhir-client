@@ -441,7 +441,7 @@ export function useRevokeRegimen() {
     }: {
       header: fhir4.ServiceRequest;
       targets: RegimenDayOrder[];
-      discontinuation: Pick<RegimenDiscontinuation, "reason" | "note">;
+      discontinuation: Pick<RegimenDiscontinuation, "reason" | "note" | "evidence">;
     }) => {
       const pending = pendingRegimenOrders(targets);
       return postBundle({

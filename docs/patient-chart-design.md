@@ -179,6 +179,7 @@ backend は `app/models/chart_definition.rb` と `app/controllers/master/chart_d
 | 手術 | `usePatientSurgeryPerforms` | 実施記録のハブ Procedure、入室時刻に印 |
 | 化学療法 | `useRegimenApplications` + `useRegimenDayOrders` | 適用 × クールで 1 本(その日オーダーの最初〜最後) |
 | 放射線治療 | `usePatientRadiotherapyOrders` + `useRadiotherapyProcedures` | コースごとに実施済み照射の最初〜最後で 1 本 |
+| 治療効果 | `usePatientTumorResponses`(カルテの「治療効果」タブと同じ読み出し) | 評価日に印、総合効果と径和を添える(§5.4) |
 | 有害事象 | `usePatientAdverseEvents`(category で引く。code は用語の text だけなので項目の code 検索には乗らない) | 用語ごとに 1 行、発現〜回復のバーを Grade の濃さで(§5.3) |
 | 検査実施 / 注射実施 | `usePatientPerformedProcedures` | ハブ Procedure 1 件が印 1 つ |
 | 処方 | `usePatientChartPrescriptions` | オーダー 1 件が**飲んでいた期間**のバー |
@@ -277,6 +278,18 @@ backend は `app/models/chart_definition.rb` と `app/controllers/master/chart_d
   名前は「G3」。
 - **Grade 3 以上の発現日は各レーンに縦線**を落とす(手術・入退院と同じ節目の扱い)。
 - 開く先は無い(記録の編集は化学療法・放射線治療の右ペインにあり、`KarteDetailTarget` ではない)。
+
+## 5.4 治療効果の行
+
+種別 `tumor-response` を ON にすると、治療効果の評価(`docs/tumor-response-design.md`)を 1 行で出す
+(`buildTumorResponseChartEvents`)。腫瘍マーカーや有害事象と同じ時間軸で、判定の前後を読むための行。
+
+- 評価日に印。名前は総合効果と径和(「PR 52 mm」)で、隣の印までに入らなければ総合効果だけ(「PR」)。ベースラインは「ベースライン 80 mm」か「BL」。
+  ホバーにはベースライン比・判定方式・治療の名前を出す。
+- **PD の評価日は各レーンに縦線**を落とす(有害事象の Grade 3 以上と同じ節目の扱い)。
+- 径和をグラフのレーンにはしない。系列(治療ライン)が替わると標的病変が替わるので、1 本の線でつなぐと読み違える。
+  径和の推移は「治療効果」タブのグラフで読む。
+- 開く先は無い(編集は「治療効果」タブで行う)。印を押したときのメニューは「基準日に設定」だけ。
 
 ## 5.5 項目ごとに分ける / 1 つに重ねる
 

@@ -12,6 +12,7 @@ import { appointmentDateTimeLabel } from "../fhir/appointmentHelpers";
 import { groupInjectionByRp, injectionTimesLabel, injectionUsageSummary } from "../fhir/injectionHelpers";
 import { doseText, groupByRp, type PrescriptionSetting } from "../fhir/prescriptionHelpers";
 import {
+  PROGRESSION_REASON,
   REGIMEN_DISCONTINUATION_REASON_OPTIONS,
   buildRegimenHeaderUpdateBundle,
   cycleDayLabel,
@@ -29,6 +30,13 @@ import {
   type RegimenDayOrder,
 } from "../fhir/regimenOrderHelpers";
 import { SETTING_OPTIONS } from "../fhir/shared";
+import {
+  defaultProgressionEvidence,
+  progressionEvidenceCandidates,
+  treatmentNames,
+  tumorAssessmentEvidenceLabel,
+  type TumorResponseSeries,
+} from "../fhir/tumorResponseHelpers";
 import { diffDays } from "../lib/dates";
 import { useRegimenApplication } from "../hooks/useRegimenApplication";
 import { useProblemOptions } from "../hooks/useProblemOptions";
@@ -504,6 +512,8 @@ interface RegimenRevokeModalProps {
   application: RegimenApplication;
   header: fhir4.ServiceRequest;
   orders: RegimenDayOrder[];
+  /** 患者の治療効果の評価。理由が病勢進行のとき、根拠の評価の候補になる。 */
+  tumorResponses: TumorResponseSeries[];
   onClose: () => void;
   onDone: () => void;
 }
@@ -511,11 +521,23 @@ interface RegimenRevokeModalProps {
 /**
  * レジメンの中止の確認(§7.6 C-2)。理由の区分と自由記述を残すので、確認だけの
  * `window.confirm` ではなくモーダルにする。未実施の日オーダーは一緒に中止になる。
+ * 理由が病勢進行のときは、根拠にした治療効果の評価を選べる(docs/tumor-response-design.md §4.3)。
  */
-export function RegimenRevokeModal({ application, header, orders, onClose, onDone }: RegimenRevokeModalProps) {
+export function RegimenRevokeModal({
+  application,
+  header,
+  orders,
+  tumorResponses,
+  onClose,
+  onDone,
+}: RegimenRevokeModalProps) {
   const revoke = useRevokeRegimen();
   const [reason, setReason] = useState<string>(REGIMEN_DISCONTINUATION_REASON_OPTIONS[0].code);
   const [note, setNote] = useState("");
+  const evidenceCandidates = progressionEvidenceCandidates(tumorResponses);
+  const [evidenceId, setEvidenceId] = useState(
+    () => defaultProgressionEvidence(evidenceCandidates, application.id)?.id ?? "",
+  );
   const pending = orders.filter((o) => o.status !== "completed" && o.status !== "cancelled");
   const appointments = useOrderAppointments(
     pending.filter((o) => o.kind === "injection").map((o) => o.serviceRequest.id ?? ""),
@@ -523,7 +545,9 @@ export function RegimenRevokeModal({ application, header, orders, onClose, onDon
   const booked = pending.filter((o) => appointments.data?.has(o.serviceRequest.id ?? "")).length;
 
   function run() {
-    revoke.mutate({ header, targets: orders, discontinuation: { reason, note } }, { onSuccess: onDone });
+    const picked = evidenceCandidates.find((assessment) => assessment.id === evidenceId);
+    const evidence = picked ? { observationId: picked.id, display: tumorAssessmentEvidenceLabel(picked) } : null;
+    revoke.mutate({ header, targets: orders, discontinuation: { reason, note, evidence } }, { onSuccess: onDone });
   }
 
   return (
@@ -546,6 +570,19 @@ export function RegimenRevokeModal({ application, header, orders, onClose, onDon
             ))}
           </select>
         </label>
+        {reason === PROGRESSION_REASON && evidenceCandidates.length > 0 && (
+          <label>
+            根拠の評価
+            <select value={evidenceId} onChange={(e) => setEvidenceId(e.target.value)}>
+              <option value=""></option>
+              {evidenceCandidates.map((assessment) => (
+                <option key={assessment.id} value={assessment.id}>
+                  {[tumorAssessmentEvidenceLabel(assessment), treatmentNames(assessment)].filter(Boolean).join(" ")}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="regimen-apply__reason">
           詳細
           <input type="text" value={note} onChange={(e) => setNote(e.target.value)} />

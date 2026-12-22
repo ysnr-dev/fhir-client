@@ -57,6 +57,8 @@ export const TUMOR_RESPONSE_CATEGORY = { code: "tumor-response", display: "治�
 export const TUMOR_LESION_CATEGORY = { code: "tumor-lesion", display: "病変" };
 
 const RESPONSE_SYSTEM = "http://fhir-client.local/CodeSystem/tumor-response";
+/** 総合効果(valueCodeableConcept)のコード体系。データ抽出の検索に使う。 */
+export const TUMOR_RESPONSE_VALUE_SYSTEM = RESPONSE_SYSTEM;
 const CRITERIA_SYSTEM = "http://fhir-client.local/CodeSystem/tumor-response-criteria";
 const LESION_STATUS_SYSTEM = "http://fhir-client.local/CodeSystem/tumor-lesion-status";
 const LESION_SITE_SYSTEM = "http://fhir-client.local/CodeSystem/tumor-lesion-site";
@@ -140,6 +142,11 @@ export interface TumorResponseSource {
   reportId: string;
   /** 「2026-11-26 肝転移は縮小」のような、選んだ時点の写し。 */
   display: string;
+}
+
+/** 根拠の読影レポートの写し。「検査日 診断の 1 行目」。 */
+export function tumorResponseSourceDisplay(date: string | undefined, conclusion: string | undefined): string {
+  return [date?.slice(0, 10), conclusion?.split("\n")[0].slice(0, 40)].filter(Boolean).join(" ");
 }
 
 /** ある時点の病変の計測。 */
@@ -468,6 +475,25 @@ export function seriesOfTreatment(series: TumorResponseSeries[], srId: string): 
   );
 }
 
+/** レジメン中止の根拠に選べる評価(効果判定の新しい順)。 */
+export function progressionEvidenceCandidates(series: TumorResponseSeries[]): TumorAssessment[] {
+  return assessmentsOfSeries(series)
+    .filter((assessment) => !assessment.baseline && assessment.response)
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** 中止の根拠の初期値。その治療に結び付く最新の PD。 */
+export function defaultProgressionEvidence(candidates: TumorAssessment[], srId: string): TumorAssessment | undefined {
+  return candidates.find(
+    (assessment) => assessment.response === "PD" && assessment.treatments.some((treatment) => treatment.srId === srId),
+  );
+}
+
+/** 根拠の評価の写し。「2026-12-10 PD」。 */
+export function tumorAssessmentEvidenceLabel(assessment: TumorAssessment): string {
+  return `${assessment.date} ${responseLabel(assessment.response)}`.trim();
+}
+
 // ---- 表示 ----
 
 /** 「-35%」「+20%」。出せなければ空。 */
@@ -578,6 +604,25 @@ export function emptyLesionRow(role: LesionRole): LesionRowValues {
     status: LESION_STATUSES_BY_ROLE[role][0],
     previous: "",
   };
+}
+
+/**
+ * ほかの系列の病変を、新しい系列のベースラインの行として写す(径は測り直すので空)。
+ * 最後の計測で消失していた病変は写さず、新病変は非標的にする。同じ区分・部位・名前の行があれば足さない。
+ */
+export function copiedLesionRows(source: TumorResponseSeries, current: LesionRowValues[]): LesionRowValues[] {
+  const copied: LesionRowValues[] = [];
+  for (const definition of source.lesions) {
+    const last = source.timepoints
+      .flatMap((timepoint) => timepoint.assessment.lesions.filter((lesion) => lesion.key === definition.key))
+      .at(-1);
+    if (last?.status === "absent") continue;
+    const role: LesionRole = definition.role === "new" ? "non-target" : definition.role;
+    const same = (row: LesionRowValues) => row.role === role && row.site === definition.site && row.name === definition.name;
+    if ([...current, ...copied].some(same)) continue;
+    copied.push({ ...emptyLesionRow(role), site: definition.site, name: definition.name });
+  }
+  return copied;
 }
 
 /** その評価日の直前の計測(前回の値の表示に使う)。 */

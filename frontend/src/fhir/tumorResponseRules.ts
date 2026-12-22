@@ -1,3 +1,5 @@
+import { diffDays } from "../lib/dates";
+
 /**
  * 治療効果の判定の規則(docs/tumor-response-design.md §3)。React にも FHIR にも依らない純粋関数。
  *
@@ -210,4 +212,28 @@ export function bestResponse(responses: (ResponseCode | null)[]): ResponseCode |
   const present = responses.filter((r): r is ResponseCode => r !== null);
   if (present.length === 0) return null;
   return present.reduce((best, r) => (BEST_RESPONSE_ORDER.indexOf(r) < BEST_RESPONSE_ORDER.indexOf(best) ? r : best));
+}
+
+/** 奏効の確定に要る再評価までの間隔(日)。 */
+export const RESPONSE_CONFIRMATION_DAYS = 28;
+
+/**
+ * 確定した奏効(docs/tumor-response-design.md §3.7)。奏効(CR・PR)の評価から 28 日以上あけた後ろの評価でも
+ * 奏効が続いていれば確定とする(CR は CR、PR は PR か CR)。間の評価は奏効か評価不能だけを許し、
+ * それ以外(SD・PD など)をはさんだら数え直す。確定した奏効が無ければ null。points は評価日の古い順。
+ */
+export function confirmedResponse(points: { date: string; response: ResponseCode | null }[]): "CR" | "PR" | null {
+  for (const level of ["CR", "PR"] as const) {
+    const holds = (response: ResponseCode | null) => response === "CR" || (level === "PR" && response === "PR");
+    for (let first = 0; first < points.length; first++) {
+      if (!holds(points[first].response)) continue;
+      for (let later = first + 1; later < points.length; later++) {
+        const { date, response } = points[later];
+        if (response === "NE") continue;
+        if (!holds(response)) break;
+        if (diffDays(points[first].date, date) >= RESPONSE_CONFIRMATION_DAYS) return level;
+      }
+    }
+  }
+  return null;
 }

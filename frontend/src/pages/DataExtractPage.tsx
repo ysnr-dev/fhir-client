@@ -28,6 +28,7 @@ import { SurgeryExtractPanel } from "../components/extract/SurgeryExtractPanel";
 import { PatientColumnsField } from "../components/extract/PatientColumnsField";
 import { SaveQueryModal } from "../components/extract/SaveQueryModal";
 import { TemplateExtractPanel } from "../components/extract/TemplateExtractPanel";
+import { TumorResponseExtractPanel } from "../components/extract/TumorResponseExtractPanel";
 import { TrashIcon } from "../components/icons/TrashIcon";
 import {
   collectLeaves,
@@ -47,7 +48,7 @@ import { downloadBlob } from "../lib/download";
 // 診療科 / 自分)ごとに保存できる。ほかのタブは記録 1 件を 1 行にした表にする: 「入院・外来」は入院・外来受診、「病名」は病名、
 // 「テンプレート」は 1 つのテンプレートの回答、「検査結果」は検査・バイタルの結果、「投薬」は処方・注射の薬剤、
 // 「細菌検査」は分離菌と薬剤感受性、「手術」は手術の実施記録、「部門実施」は放射線・内視鏡などの実施記録、
-// 「有害事象」は CTCAE Grade の記録、「パス」はクリニカルパスの適用と評価(バリアンス)。
+// 「有害事象」は CTCAE Grade の記録、「治療効果」は治療効果の評価(総合効果・径和。系列ごとの最良総合効果と奏効率)、「パス」はクリニカルパスの適用と評価(バリアンス)。
 // いずれも保存した患者の条件や患者フォルダの患者に絞れる。「クラスタ」は保存した患者の条件・患者フォルダを
 // クラスタにして、人数・性別・年齢・指標(記録の件数と値)・重なりを比べる。「指標」は分母・分子の条件を期間の刻みごとに
 // 評価し、割合(再入院率・達成率など)の推移を出す。「イベント」は基準イベントから結果イベント(か死亡)までの日数と
@@ -115,6 +116,7 @@ export function DataExtractPage() {
       {tab === "surgery" && <SurgeryExtractPanel />}
       {tab === "perform" && <PerformExtractPanel />}
       {tab === "adverse" && <AdverseEventExtractPanel />}
+      {tab === "tumor-response" && <TumorResponseExtractPanel />}
       {tab === "pathway" && <PathwayExtractPanel />}
       {tab === "intervention" && <InterventionExtractPanel />}
       {tab === "immunization" && <ImmunizationExtractPanel />}

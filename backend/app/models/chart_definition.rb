@@ -43,7 +43,7 @@ class ChartDefinition < ApplicationRecord
   ITEM_SOURCES = %w[lab vital template].freeze
   # 選択肢の尺度。省略は順序あり(並び順 = 程度)。nominal は順序なし(陽性/陰性など)。
   ITEM_SCALES = %w[ordinal nominal].freeze
-  EVENT_KINDS = %w[condition encounter surgery chemo radiotherapy adverse exam injection prescription].freeze
+  EVENT_KINDS = %w[condition encounter surgery chemo radiotherapy tumor-response adverse exam injection prescription].freeze
   MAX_ITEMS = 30
   MAX_DRUGS = 20
   BACKGROUND_KINDS = %w[item drug event].freeze

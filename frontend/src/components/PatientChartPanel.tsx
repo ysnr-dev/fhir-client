@@ -223,7 +223,7 @@ export function PatientChartPanel({
   // 節目のイベント(病名・手術・入退院)だけ各レーンにも縦線を落とす。検査・注射は件数が多く、
   // すべて線にすると値の動きが読めなくなるので帯の印だけにする。
   // 薬剤は開始・用量の変わり目・途切れた所に線を落とす(治療の前後で値を比べる目印)。
-  // 有害事象は Grade 3 以上の発現日、選択肢の項目は程度が上がった(悪化した)記録の日。
+  // 有害事象は Grade 3 以上の発現日、治療効果は PD の評価日、選択肢の項目は程度が上がった(悪化した)記録の日。
   const anchorT = anchor ? epochOf(anchor) : null;
   const anchorX = anchorT !== null && anchorT >= range.tMin && anchorT < range.tMax ? toX(anchorT) : null;
   // 範囲の外で起きた変わり目は端に寄せて描かない。
@@ -240,6 +240,9 @@ export function PatientChartPanel({
     ...events
       .filter((event) => event.kind === "adverse" && (event.grade ?? 0) >= 3 && inRange(epochOf(event.at)))
       .map((event) => ({ x: toX(epochOf(event.at)), kind: "adverse" })),
+    ...events
+      .filter((event) => event.progression && inRange(epochOf(event.at)))
+      .map((event) => ({ x: toX(epochOf(event.at)), kind: event.kind })),
     ...drugTracks.flatMap((track) =>
       track.segments
         .flatMap((segment) => [

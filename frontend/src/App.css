@@ -6783,6 +6783,15 @@ fieldset.rp-card {
   color: #fb7185;
 }
 
+/* 治療効果の評価の行と、PD の評価日の縦線。 */
+.patient-chart__event--tumor-response {
+  color: #4d7c0f;
+}
+
+:root[data-theme="dark"] .patient-chart__event--tumor-response {
+  color: #a3e635;
+}
+
 /* 選択肢の項目が悪化した(程度が上がった)記録の日。行と同じ色の破線。 */
 .patient-chart__event--worse {
   color: #0369a1;
@@ -35447,6 +35456,53 @@ button.dialysis-board__empty--book:hover {
 
 .tumor-response__calc {
   margin-bottom: 8px;
+}
+
+/* 根拠の読影レポートを選んだら、モーダルを広げて所見と診断をフォームの横に並べる。 */
+.modal--wide:has(.tumor-response__layout) {
+  width: min(1280px, 96vw);
+}
+
+.tumor-response__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: 20px;
+  align-items: start;
+}
+
+.tumor-response__reports {
+  position: sticky;
+  top: 0;
+  max-height: 75vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tumor-response__report {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+.tumor-response__report h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-h);
+}
+
+.tumor-response__report dl {
+  margin: 0;
+}
+
+.tumor-response__report dt {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.tumor-response__report dd {
+  margin: 2px 0 10px;
 }
 
 .tumor-response__sources:empty {

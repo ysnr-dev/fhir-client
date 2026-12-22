@@ -282,6 +282,7 @@ RSpec.describe "Master::ExtractQueries", type: :request do
         "surgery" => { "procedures" => [{ "code" => "150254110", "name" => "腹腔鏡下胆嚢摘出術" }], "department_id" => "d1" },
         "perform" => { "order_kind" => "rad" },
         "adverse" => { "treatment_type" => "chemo-regimen", "terms" => ["好中球数減少"], "mode" => "treatment" },
+        "tumor-response" => { "treatment_type" => "chemo-regimen", "responses" => %w[CR PR], "mode" => "series" },
         "pathway" => { "pathway_code" => "900001" },
         "intervention" => { "result" => "intervened", "order_kind" => "prescription", "types" => %w[dose renal],
                             "department_id" => "d1" },

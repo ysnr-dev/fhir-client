@@ -85,6 +85,15 @@ export function PatientChartGuide({ onClose }: { onClose: () => void }) {
             <Row
               sample={
                 <Sample>
+                  <VLine className="patient-chart__event-line patient-chart__event--tumor-response" />
+                </Sample>
+              }
+            >
+              治療効果が PD(進行)と判定された評価日
+            </Row>
+            <Row
+              sample={
+                <Sample>
                   <VLine className="patient-chart__event-line patient-chart__event--worse" />
                 </Sample>
               }
@@ -177,7 +186,7 @@ export function PatientChartGuide({ onClose }: { onClose: () => void }) {
                 </Sample>
               }
             >
-              その日のできごと(手術・検査実施・注射実施、頓用・外用・注射の薬剤、病名)
+              その日のできごと(手術・検査実施・注射実施、頓用・外用・注射の薬剤、病名、治療効果の評価)。治療効果は総合効果と径和(「PR 52 mm」)を添え、ベースラインは「BL」です
             </Row>
             <Row
               sample={

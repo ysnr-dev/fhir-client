@@ -8,6 +8,7 @@ import {
   TUMOR_LESION_CATEGORY,
   TUMOR_RESPONSE_CATEGORY,
   tumorResponseSeriesOf,
+  tumorResponseSourceDisplay,
   type TumorAssessment,
   type TumorResponseSaveInput,
   type TumorResponseSeries,
@@ -72,9 +73,7 @@ export function useTumorResponseSourceCandidates(patientId: string | undefined) 
           ? [
               {
                 reportId: report.id,
-                display: [report.effectiveDateTime?.slice(0, 10), report.conclusion?.split("\n")[0].slice(0, 40)]
-                  .filter(Boolean)
-                  .join(" "),
+                display: tumorResponseSourceDisplay(report.effectiveDateTime, report.conclusion),
               },
             ]
           : [],

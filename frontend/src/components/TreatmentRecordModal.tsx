@@ -3,10 +3,14 @@ import { RadAdverseEventPanel } from "./RadAdverseEventPanel";
 import { RadiotherapyAdverseEventPanel } from "./RadiotherapyAdverseEventPanel";
 import { RadiotherapyReviewPanel } from "./RadiotherapyReviewPanel";
 import { RegimenAdverseEventPanel } from "./RegimenAdverseEventPanel";
-import { TumorResponsePanel, type TumorResponseTreatmentTarget } from "./TumorResponsePanel";
+import {
+  TumorResponsePanel,
+  type TumorResponseSourceTarget,
+  type TumorResponseTreatmentTarget,
+} from "./TumorResponsePanel";
 
 // 治療(化学療法のクール・放射線治療のコース)と放射線検査に付ける記録のモーダル。有害事象・週次レビュー・治療効果は
-// 治療の評価なので、右ペインではなく開いた場所(化学療法タブ・治療効果タブ・カルテのカード・通知のリンク)に重ねる。
+// 治療の評価なので、右ペインではなく開いた場所(化学療法タブ・治療効果タブ・読影レポートのタブ・カルテのカード・通知のリンク)に重ねる。
 
 /** 放射線治療のカードから開く記録。 */
 export type RadiotherapyRecordKind = "adverse" | "review" | "response";
@@ -22,9 +26,15 @@ export type TreatmentRecordTarget =
   | { kind: "radiotherapy-review"; srId: string }
   /**
    * 治療効果の評価(docs/tumor-response-design.md)。treatment は開いた側の治療、seriesKey はタブで選んでいる系列、
-   * assessmentId は編集する評価。どれも無ければ、治療に結び付かない新しい系列の評価。
+   * assessmentId は編集する評価、source は開いた読影レポート(根拠の初期値)。どれも無ければ、治療に結び付かない新しい系列の評価。
    */
-  | { kind: "tumor-response"; treatment?: TumorResponseTreatmentTarget; seriesKey?: string; assessmentId?: string };
+  | {
+      kind: "tumor-response";
+      treatment?: TumorResponseTreatmentTarget;
+      seriesKey?: string;
+      assessmentId?: string;
+      source?: TumorResponseSourceTarget;
+    };
 
 const TITLES: Record<TreatmentRecordTarget["kind"], string> = {
   "regimen-adverse": "化学療法(有害事象)",
@@ -57,6 +67,7 @@ export function TreatmentRecordModal({
           treatment={target.treatment}
           seriesKey={target.seriesKey}
           assessmentId={target.assessmentId}
+          source={target.source}
           onSaved={onClose}
         />
       ) : (

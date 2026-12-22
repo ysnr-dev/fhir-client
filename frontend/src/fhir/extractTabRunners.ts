@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { ExtractQuery, PatientFolder } from "../api/masterClient";
 import {
   fetchAdverseEventExtract,
+  fetchTumorResponseExtract,
   fetchClusterExtract,
   fetchConditionExtract,
   fetchEncounterExtract,
@@ -18,6 +19,8 @@ import {
   fetchTemplateExtract,
   type AdverseEventExtractCriteria,
   type AdverseEventExtractResult,
+  type TumorResponseExtractCriteria,
+  type TumorResponseExtractResult,
   type ClusterExtractCriteria,
   type ClusterExtractResult,
   type ConditionExtractCriteria,
@@ -91,6 +94,7 @@ import type {
   PerformExtractDefinition,
   SurgeryExtractDefinition,
   TemplateExtractDefinition,
+  TumorResponseExtractDefinition,
 } from "./extractRecordQuery";
 import {
   INDICATOR_HIT,
@@ -120,6 +124,7 @@ import {
   templateExtractTable,
   templateFixedCells,
 } from "./templateExtractHelpers";
+import { tumorResponseExtractHeader, tumorResponseExtractTable } from "./tumorResponseExtractHelpers";
 import type { VitalThresholdSettings } from "./vitalHelpers";
 
 // データ抽出の記録を表にするタブの、保存した条件だけからの実行(docs/data-extract-design.md §17)。
@@ -692,6 +697,51 @@ export const immunizationRunner: ExtractTabRunner<
   },
 };
 
+export const tumorResponseRunner: ExtractTabRunner<
+  TumorResponseExtractDefinition,
+  TumorResponseExtractCriteria,
+  TumorResponseExtractResult
+> = {
+  label: "治療効果",
+  emptyLabel: "該当する治療効果の評価はありません",
+  truncatedMessage: "評価が多いため、新しいものから一部だけを読みました。期間を絞ってください。",
+  incompleteMessage: "記録が多く読み切れなかったため、径和の変化率と最良総合効果を出せません。期間か患者を絞ってください。",
+  criteria(definition, { range, patientIds }) {
+    return {
+      ...fromTo(range),
+      treatmentType: definition.treatment_type,
+      responses: definition.responses ?? [],
+      mode: definition.mode ?? "assessment",
+      patientIds,
+    };
+  },
+  fetch: fetchTumorResponseExtract,
+  table(result, definition) {
+    const table = tumorResponseExtractTable(
+      result.observations,
+      result.matchedIds,
+      result.patients,
+      result.mode,
+      result.responses,
+    );
+    // 系列の集計(最良総合効果・奏効率)と径和の変化率は、欠けた記録では嘘になるので読み切れなかったら出さない。
+    const incomplete = result.incomplete || (result.mode === "series" && result.truncated);
+    const rows = incomplete ? [] : table.rows;
+    return {
+      header: tumorResponseExtractHeader(table, definition.output),
+      rows: rows.map(({ key, patient, cells }) => ({
+        key,
+        patient,
+        fixed: cells.slice(0, table.fixedCount),
+        values: cells.slice(table.fixedCount),
+      })),
+      unit: result.mode === "assessment" ? "件" : "行",
+      incomplete,
+      headline: incomplete ? undefined : table.responseRate,
+    };
+  },
+};
+
 /** タブ → 実行の組。タブを足すときはここに 1 行足す。 */
 export const EXTRACT_TAB_RUNNERS: {
   [K in ExtractRecordTab]: ExtractTabRunner<ExtractRecordDefinition, unknown, unknown>;
@@ -705,6 +755,7 @@ export const EXTRACT_TAB_RUNNERS: {
   surgery: surgeryRunner,
   perform: performRunner,
   adverse: adverseEventRunner,
+  "tumor-response": tumorResponseRunner,
   pathway: pathwayRunner,
   intervention: interventionRunner,
   immunization: immunizationRunner,

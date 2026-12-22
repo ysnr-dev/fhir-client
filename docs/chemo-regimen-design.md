@@ -583,6 +583,8 @@ ServiceRequest + MedicationRequest(日オーダー)  通常の注射・処方そ
   投与日を止めたければ投与日パネルから「この日以降すべて」を中止する(休止と独立の操作)。
 - **中止理由**(`revokeRegimenEntry`): 区分(病勢進行 / 有害事象 / 患者希望 / 治療変更 / その他。`REGIMEN_DISCONTINUATION_REASON_OPTIONS`)
   と自由記述を `regimen` 拡張(`discontinuationReason` / `discontinuationNote` / `discontinuedOn`)に残す。
+  理由が病勢進行のときは、根拠にした治療効果の評価を選べ、`discontinuationEvidence`(valueReference → 評価の `Observation`)に残す
+  (`docs/tumor-response-design.md` §4.3)。
   ［決定］「完遂」は中止理由に入れない(それは「完了」)。理由を入れるので確認は `window.confirm` ではなく
   モーダル(`RegimenRevokeModal`)。一緒に止める日オーダーの Task には区分の名前を `statusReason` に写す。
 - **日オーダーの中止理由**: 投与日パネルの「中止」に理由(自由記述 1 欄)を足し、`Task.statusReason.text` に入れる。

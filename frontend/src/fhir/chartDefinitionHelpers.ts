@@ -28,6 +28,8 @@ import type { EncounterEvent } from "./encounterHelpers";
 import type { RegimenApplication, RegimenDayOrder } from "./regimenOrderHelpers";
 import type { RadiotherapyFractionDisplay } from "./radiotherapyResultHelpers";
 import { summarizeRadiotherapyOrder } from "./radiotherapyOrderHelpers";
+import { changeLabel, treatmentNames, type TumorResponseSeries } from "./tumorResponseHelpers";
+import { criteriaOf, responseLabel } from "./tumorResponseRules";
 import { ORDER_TYPE_SYSTEM } from "./orderHeader";
 import {
   GENERAL_ORDER_CODE_SYSTEM,
@@ -119,6 +121,7 @@ export type ChartEventKind =
   | "surgery"
   | "chemo"
   | "radiotherapy"
+  | "tumor-response"
   | "adverse"
   | "exam"
   | "injection"
@@ -198,6 +201,7 @@ export const CHART_EVENT_KINDS: ReadonlyArray<{ kind: ChartEventKind; label: str
   { kind: "surgery", label: "手術" },
   { kind: "chemo", label: "化学療法" },
   { kind: "radiotherapy", label: "放射線治療" },
+  { kind: "tumor-response", label: "治療効果" },
   { kind: "adverse", label: "有害事象" },
   { kind: "exam", label: "検査実施" },
   { kind: "injection", label: "注射実施" },
@@ -992,6 +996,8 @@ export interface ChartEvent {
   term?: string;
   /** 有害事象の Grade(1〜5)。バーの濃さと縦線の要否に使う。 */
   grade?: number;
+  /** 治療効果の評価が PD。各レーンに縦線を落とす。 */
+  progression?: boolean;
 }
 
 export function chartEventKindLabel(kind: ChartEventKind): string {
@@ -1058,6 +1064,37 @@ export function buildAdverseChartEvents(
         .filter(Boolean)
         .join(" / "),
     }));
+}
+
+/**
+ * 治療効果の評価(docs/tumor-response-design.md)。評価日に印を置き、名前は総合効果と径和(「PR 52 mm」)。
+ * 余地が無ければ総合効果だけにする。ベースラインは「BL」。開く先は持たない(編集はタブ「治療効果」で行う)。
+ */
+export function buildTumorResponseChartEvents(series: TumorResponseSeries[], now: Date = new Date()): ChartEvent[] {
+  const limit = now.getTime();
+  return series.flatMap((one) =>
+    one.timepoints
+      .filter(({ assessment }) => assessment.date && epochOf(assessment.date) <= limit)
+      .map(({ assessment, evaluation }): ChartEvent => {
+        const name = assessment.baseline ? "ベースライン" : responseLabel(assessment.response);
+        const sum = evaluation?.sum ?? assessment.sum;
+        const change = changeLabel(evaluation?.baselineChange);
+        return {
+          at: assessment.date,
+          kind: "tumor-response",
+          label: [name, sum === null ? "" : `${sum} mm`].filter(Boolean).join(" "),
+          mark: assessment.baseline ? "BL" : name,
+          progression: assessment.response === "PD",
+          detail: [
+            change ? `ベースライン比 ${change}` : "",
+            criteriaOf(assessment.criteria).display,
+            treatmentNames(assessment),
+          ]
+            .filter(Boolean)
+            .join(" / "),
+        };
+      }),
+  );
 }
 
 /**

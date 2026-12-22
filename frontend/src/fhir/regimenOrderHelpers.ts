@@ -126,11 +126,29 @@ export interface RegimenDiscontinuation {
   reason: string;
   note: string;
   date: string;
+  /** 理由が病勢進行のときの、根拠にした治療効果の評価(docs/tumor-response-design.md §4.3)。無ければ null。 */
+  evidence: RegimenDiscontinuationEvidence | null;
+}
+
+export interface RegimenDiscontinuationEvidence {
+  /** 治療効果の評価の Observation。 */
+  observationId: string;
+  /** 「2026-12-10 PD」のような、選んだ時点の写し。 */
+  display: string;
+}
+
+/** 中止の根拠に評価を選べる理由。 */
+export const PROGRESSION_REASON = "progression";
+
+function discontinuationEvidenceOf(ext: fhir4.Extension | undefined): RegimenDiscontinuationEvidence | null {
+  const reference = ext?.extension?.find((e) => e.url === "discontinuationEvidence")?.valueReference;
+  const observationId = reference?.reference?.match(/^Observation\/(.+)$/)?.[1];
+  return observationId ? { observationId, display: reference?.display ?? "" } : null;
 }
 
 /** レジメンを中止する理由の区分。完遂は中止ではなく「完了」で扱う。 */
 export const REGIMEN_DISCONTINUATION_REASON_OPTIONS = [
-  { code: "progression", display: "病勢進行" },
+  { code: PROGRESSION_REASON, display: "病勢進行" },
   { code: "adverse-event", display: "有害事象" },
   { code: "patient-request", display: "患者希望" },
   { code: "change", display: "治療変更" },
@@ -183,6 +201,7 @@ export function parseRegimenApplication(sr: fhir4.ServiceRequest): RegimenApplic
             reason: extString(ext, "discontinuationReason"),
             note: extString(ext, "discontinuationNote"),
             date: extString(ext, "discontinuedOn"),
+            evidence: discontinuationEvidenceOf(ext),
           }
         : null,
     completedOn: sr.status === "completed" ? extString(ext, "completedOn") || null : null,
@@ -1662,14 +1681,23 @@ function regimenStatusEntry(
   return { resource, request: { method: "PUT", url: `ServiceRequest/${header.id}` } };
 }
 
-/** レジメンの中止。理由は `regimen` 拡張に残す(治療歴で読む。§7.6 C-2)。 */
+/** レジメンの中止。理由と、病勢進行の根拠にした評価は `regimen` 拡張に残す(治療歴で読む。§7.6 C-2)。 */
 export function revokeRegimenEntry(
   header: fhir4.ServiceRequest,
-  discontinuation: Pick<RegimenDiscontinuation, "reason" | "note">,
+  discontinuation: Pick<RegimenDiscontinuation, "reason" | "note" | "evidence">,
 ): fhir4.BundleEntry {
+  const evidence = discontinuation.reason === PROGRESSION_REASON ? discontinuation.evidence : null;
   return regimenStatusEntry(header, "revoked", [
     { url: "discontinuationReason", valueCode: discontinuation.reason },
     ...(discontinuation.note.trim() ? [{ url: "discontinuationNote", valueString: discontinuation.note.trim() }] : []),
+    ...(evidence
+      ? [
+          {
+            url: "discontinuationEvidence",
+            valueReference: { reference: `Observation/${evidence.observationId}`, display: evidence.display },
+          },
+        ]
+      : []),
     { url: "discontinuedOn", valueDate: today() },
   ]);
 }

@@ -296,6 +296,22 @@ function TopicBody({ topic }: { topic: GuideTopic }) {
           </section>
 
           <section>
+            <h3>治療効果の抽出</h3>
+            <dl className="extract-guide__terms">
+              <Term name="期間">評価日で絞る</Term>
+              <Term name="治療">化学療法・放射線治療のどちらの評価か、治療に結び付かない評価かで絞る</Term>
+              <Term name="行">
+                評価ごと(総合効果・径和・変化率) / 系列ごと(同じベースラインと比べる評価のまとまり。最良総合効果・増悪日・確定した奏効)。
+                系列ごとは、期間に評価のある系列を、期間の外の評価も含めて数える
+              </Term>
+              <Term name="総合効果">評価ごとは評価の総合効果、系列ごとは最良総合効果で絞る(複数選ぶとどれか)</Term>
+              <Term name="奏効率">
+                系列ごとの件数の横に出す。効果判定のある系列のうち、最良総合効果が CR か PR の割合。「確定」は、28 日以上あけた後ろの評価でも奏効が続いた系列の割合
+              </Term>
+            </dl>
+          </section>
+
+          <section>
             <h3>パスの抽出</h3>
             <dl className="extract-guide__terms">
               <Term name="表">パスの適用 1 件が 1 行。日数(予定・実際・差)、入院、終了区分、評価の件数とバリアンスの内容の列つき</Term>
