@@ -7,8 +7,7 @@ import {
 } from "../fhir/injectionVerificationHelpers";
 import { displayName, patientNumberOf } from "../fhir/patientHelpers";
 import { BarcodeScanField } from "./BarcodeScanField";
-import { MatchIcon } from "./icons/MatchIcon";
-import { MismatchIcon } from "./icons/MismatchIcon";
+import { VerifyState } from "./VerifyState";
 
 // 注射の3点認証の照合(docs/injection-order-design.md §6.5)。実施入力の前段。
 // 患者番号(リストバンド・注射ラベル)と RP バーコードを順不同で読み、実施者はログイン中の医療従事者で代替する。
@@ -52,7 +51,7 @@ export function InjectionVerifyStep({
   return (
     <div className="injection-verify">
       <label className="injection-verify__scan">
-        読み取り
+        バーコード
         <BarcodeScanField ariaLabel="バーコードの読み取り" onScan={handleScan} />
       </label>
       {scan.message && (
@@ -73,11 +72,11 @@ export function InjectionVerifyStep({
             </td>
             <td>
               {scan.patient === "matched" ? (
-                <State kind="ok" />
+                <VerifyState kind="ok" />
               ) : scan.patient === "mismatch" ? (
-                <State kind="error">{scan.scannedPatient}</State>
+                <VerifyState kind="error">{scan.scannedPatient}</VerifyState>
               ) : (
-                <State kind="none">未読取</State>
+                <VerifyState kind="none">未読取</VerifyState>
               )}
             </td>
           </tr>
@@ -85,7 +84,7 @@ export function InjectionVerifyStep({
             <th>実施者</th>
             <td>{practitionerName ?? "(未設定)"}</td>
             <td>
-              {practitionerName !== null ? <State kind="ok" /> : <State kind="error" />}
+              {practitionerName !== null ? <VerifyState kind="ok" /> : <VerifyState kind="error" />}
             </td>
           </tr>
           {rps.map((rp) => (
@@ -94,9 +93,9 @@ export function InjectionVerifyStep({
               <td>{rp.medicines.map((m) => m.name).join("、")}</td>
               <td>
                 {scan.rpNumbers.includes(rp.rpNumber) ? (
-                  <State kind="ok" />
+                  <VerifyState kind="ok" />
                 ) : (
-                  <State kind="none">未読取</State>
+                  <VerifyState kind="none">未読取</VerifyState>
                 )}
               </td>
             </tr>
@@ -148,22 +147,5 @@ export function InjectionVerifyStep({
         )}
       </div>
     </div>
-  );
-}
-
-/** 一致はマル、不一致はバツ。不一致に添える読んだ値は children で渡す。 */
-function State({ kind, children }: { kind: "ok" | "error" | "none"; children?: string }) {
-  const label = kind === "ok" ? "一致" : kind === "error" ? "不一致" : undefined;
-  return (
-    <span
-      className={`injection-verify__state injection-verify__state--${kind}`}
-      role={label ? "img" : undefined}
-      aria-label={label && children ? `${label} ${children}` : label}
-      title={label}
-    >
-      {kind === "ok" && <MatchIcon />}
-      {kind === "error" && <MismatchIcon />}
-      {children}
-    </span>
   );
 }

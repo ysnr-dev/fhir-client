@@ -8,8 +8,7 @@ import {
   type TransfusionScanState,
 } from "../fhir/transfusionResultHelpers";
 import { BarcodeScanField } from "./BarcodeScanField";
-import { MatchIcon } from "./icons/MatchIcon";
-import { MismatchIcon } from "./icons/MismatchIcon";
+import { VerifyState } from "./VerifyState";
 
 // 輸血の投与時の照合(JAHIS 患者安全ガイド 輸血編 7.5.3-1)。実施入力の前段。
 // 患者番号(リストバンド)と製剤ラベルの献血番号(ISBT 128)を順不同で読み、実施中の
@@ -58,7 +57,7 @@ export function TransfusionVerifyStep({
   return (
     <div className="injection-verify">
       <label className="injection-verify__scan">
-        読み取り
+        バーコード
         <BarcodeScanField ariaLabel="バーコードの読み取り" onScan={handleScan} />
       </label>
       {scan.message && (
@@ -77,23 +76,23 @@ export function TransfusionVerifyStep({
             <td>{patient ? patientVerifyLabel(patient) : "読み込み中..."}</td>
             <td>
               {scan.patient === "matched" ? (
-                <State kind="ok" />
+                <VerifyState kind="ok" />
               ) : scan.patient === "mismatch" ? (
-                <State kind="error">{scan.scannedPatient}</State>
+                <VerifyState kind="error">{scan.scannedPatient}</VerifyState>
               ) : (
-                <State kind="none">未読取</State>
+                <VerifyState kind="none">未読取</VerifyState>
               )}
             </td>
           </tr>
           <tr>
             <th>実施者</th>
             <td>{practitionerName ?? "(未設定)"}</td>
-            <td>{practitionerName !== null ? <State kind="ok" /> : <State kind="error" />}</td>
+            <td>{practitionerName !== null ? <VerifyState kind="ok" /> : <VerifyState kind="error" />}</td>
           </tr>
           <tr>
             <th>確認者</th>
             <td>{confirmerName || "(未選択)"}</td>
-            <td>{confirmerName ? <State kind="ok" /> : <State kind="none">未選択</State>}</td>
+            <td>{confirmerName ? <VerifyState kind="ok" /> : <VerifyState kind="none">未選択</VerifyState>}</td>
           </tr>
           {bags.map((bag, index) => (
             <tr key={index}>
@@ -104,9 +103,9 @@ export function TransfusionVerifyStep({
               </td>
               <td>
                 {bag.lotNumber && matched(bag.lotNumber) ? (
-                  <State kind="ok" />
+                  <VerifyState kind="ok" />
                 ) : (
-                  <State kind="none">未読取</State>
+                  <VerifyState kind="none">未読取</VerifyState>
                 )}
               </td>
             </tr>
@@ -158,22 +157,5 @@ export function TransfusionVerifyStep({
         )}
       </div>
     </div>
-  );
-}
-
-/** 一致はマル、不一致はバツ。不一致に添える読んだ値は children で渡す。 */
-function State({ kind, children }: { kind: "ok" | "error" | "none"; children?: string }) {
-  const label = kind === "ok" ? "一致" : kind === "error" ? "不一致" : undefined;
-  return (
-    <span
-      className={`injection-verify__state injection-verify__state--${kind}`}
-      role={label ? "img" : undefined}
-      aria-label={label && children ? `${label} ${children}` : label}
-      title={label}
-    >
-      {kind === "ok" && <MatchIcon />}
-      {kind === "error" && <MismatchIcon />}
-      {children}
-    </span>
   );
 }
