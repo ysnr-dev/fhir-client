@@ -14786,13 +14786,13 @@ body.page-wide-md-toc .app__main {
   cursor: default;
 }
 
-.outpatient__orders-head {
+.outpatient__head-with-help {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
-.outpatient .outpatient__orders-help {
+.outpatient .outpatient__head-help {
   width: 18px;
   height: 18px;
   font-size: 11px;
@@ -14823,6 +14823,16 @@ body.page-wide-md-toc .app__main {
 .order-guide__marks li {
   align-items: center;
   gap: 0;
+}
+
+/* 外来患者一覧の状態の見方(OutpatientStatusGuide)。状態と医事送信の表で列をそろえる。 */
+.status-guide__table th {
+  width: 6em;
+}
+
+.status-guide__look {
+  white-space: nowrap;
+  color: var(--text);
 }
 
 .outpatient__order--accepted {

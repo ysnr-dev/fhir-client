@@ -339,7 +339,11 @@ export function outpatientStatusLabel(
   appointment: fhir4.Appointment,
   encounter: fhir4.Encounter | undefined,
 ): string {
-  const code = outpatientStatusCode(appointment, encounter);
+  return outpatientStatusLabelOf(outpatientStatusCode(appointment, encounter));
+}
+
+/** 外来一覧の状態コード(outpatientStatusCode の値)のラベル。 */
+export function outpatientStatusLabelOf(code: string): string {
   if (code === IN_EXAM_STATUS) return IN_EXAM_LABEL;
   if (code === EXAM_PAUSED_CODE) return EXAM_PAUSED_LABEL;
   return appointmentStatusLabel(code);

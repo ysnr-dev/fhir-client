@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   OUTPATIENT_ORDER_STAGE_LABELS,
@@ -79,26 +79,45 @@ export function OrderSummaryChips({ orders }: { orders: OutpatientOrderSummary[]
 }
 
 /**
- * 当日オーダーの列見出し。「?」で印の見方(OrderSummaryGuide)を開く。
+ * 見方のモーダルを「?」で開く列見出し。
  * 見出しは sticky で重なり順の文脈を作るので、モーダルは body 直下に出す。
  */
-export function OrderSummaryHeadCell() {
+export function GuideHeadCell({
+  label,
+  guideTitle,
+  renderGuide,
+}: {
+  label: string;
+  guideTitle: string;
+  renderGuide: (onClose: () => void) => ReactNode;
+}) {
   const [guideOpen, setGuideOpen] = useState(false);
   return (
     <th>
-      <span className="outpatient__orders-head">
-        当日オーダー
+      <span className="outpatient__head-with-help">
+        {label}
         <button
           type="button"
-          className="modal__help outpatient__orders-help"
+          className="modal__help outpatient__head-help"
           onClick={() => setGuideOpen(true)}
-          aria-label="当日オーダーの見方"
-          title="当日オーダーの見方"
+          aria-label={guideTitle}
+          title={guideTitle}
         >
           ?
         </button>
       </span>
-      {guideOpen && createPortal(<OrderSummaryGuide onClose={() => setGuideOpen(false)} />, document.body)}
+      {guideOpen && createPortal(renderGuide(() => setGuideOpen(false)), document.body)}
     </th>
+  );
+}
+
+/** 当日オーダーの列見出し。「?」で印の見方(OrderSummaryGuide)を開く。 */
+export function OrderSummaryHeadCell() {
+  return (
+    <GuideHeadCell
+      label="当日オーダー"
+      guideTitle="当日オーダーの見方"
+      renderGuide={(onClose) => <OrderSummaryGuide onClose={onClose} />}
+    />
   );
 }

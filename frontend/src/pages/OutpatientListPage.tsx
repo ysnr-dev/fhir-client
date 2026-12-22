@@ -57,7 +57,13 @@ import {
   PatientProfileHeadCells,
 } from "../components/PatientRowCells";
 import { NewPatientCheckInModal } from "../components/NewPatientCheckInModal";
-import { OrderSummaryChips, OrderSummaryHeadCell, RowPictograms } from "../components/PatientListRowParts";
+import {
+  GuideHeadCell,
+  OrderSummaryChips,
+  OrderSummaryHeadCell,
+  RowPictograms,
+} from "../components/PatientListRowParts";
+import { OutpatientStatusGuide } from "../components/OutpatientStatusGuide";
 import { OutpatientReceptionModal } from "../components/OutpatientReceptionModal";
 import { PatientProfileDrawer, useRowDrawer } from "../components/PatientProfileDrawer";
 import { RowMenu } from "../components/RowMenu";
@@ -575,7 +581,13 @@ export function OutpatientListPage() {
                   <th>診療科</th>
                   <th>担当医</th>
                   <th>診察室</th>
-                  <th>状態</th>
+                  <GuideHeadCell
+                    label="状態"
+                    guideTitle="状態の見方"
+                    renderGuide={(onClose) => (
+                      <OutpatientStatusGuide billingEnabled={receiptEnabled} onClose={onClose} />
+                    )}
+                  />
                   <OrderSummaryHeadCell />
                   <th>問診</th>
                   <th className="outpatient__actions sticky-table__fix-actions"></th>
