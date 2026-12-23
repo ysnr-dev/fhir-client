@@ -151,7 +151,10 @@ export function RegimenDetailView({
         <dd className="regimen-detail__response">
           {response?.timepoint.assessment.response ? (
             <>
-              <TumorResponseBadge response={response.timepoint.assessment.response} />
+              <TumorResponseBadge
+                response={response.timepoint.assessment.response}
+                criteria={response.timepoint.assessment.criteria}
+              />
               <span className="regimen-detail__since">
                 {response.timepoint.assessment.date}
                 {response.timepoint.evaluation?.baselineChange !== null &&

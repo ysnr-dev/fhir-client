@@ -7,6 +7,7 @@ import {
   type ExtractPatientRow,
 } from "./extractQueryHelpers";
 import {
+  findingsLabel,
   parseTumorAssessments,
   tumorResponseSeriesOf,
   type TumorAssessment,
@@ -58,18 +59,19 @@ const ASSESSMENT_HEADERS = [
   "病名",
   "総合効果",
   "計算",
-  "径和(mm)",
+  "径和",
   "ベースライン比(%)",
   "最小値比(%)",
   "標的",
   "非標的",
   "新病変",
+  "所見",
   "判定医",
   "根拠",
   "理由",
   "コメント",
 ];
-const ASSESSMENT_FIXED = 15;
+const ASSESSMENT_FIXED = 16;
 
 const SERIES_HEADERS = [
   "開始日",
@@ -78,8 +80,8 @@ const SERIES_HEADERS = [
   "病名",
   "判定方式",
   "評価回数",
-  "ベースライン径和(mm)",
-  "最小径和(mm)",
+  "ベースライン径和",
+  "最小径和",
   "最良の径和変化率(%)",
   "最良総合効果",
   "奏効",
@@ -125,14 +127,15 @@ function assessmentCells({ assessment, evaluation }: TumorResponseTimepoint): st
     treatmentTypes([assessment]),
     treatmentNamesOf([assessment]),
     assessment.problem?.display ?? "",
-    responseLabel(assessment.response),
-    judged ? responseLabel(evaluation?.overall) : "",
+    responseLabel(assessment.response, assessment.criteria),
+    judged ? responseLabel(evaluation?.overall, assessment.criteria) : "",
     numberCell(evaluation?.sum ?? assessment.sum),
     judged ? percentCell(evaluation?.baselineChange) : "",
     judged ? percentCell(evaluation?.nadirChange) : "",
-    judged ? responseLabel(evaluation?.target) : "",
-    judged ? responseLabel(evaluation?.nonTarget) : "",
+    judged ? responseLabel(evaluation?.target, assessment.criteria) : "",
+    judged ? responseLabel(evaluation?.nonTarget, assessment.criteria) : "",
     judged && evaluation ? (evaluation.newLesion ? "あり" : "なし") : "",
+    findingsLabel(assessment),
     assessment.performer?.display ?? "",
     joined(assessment.sources.map((source) => source.display)),
     assessment.reason,
@@ -172,13 +175,13 @@ function seriesCells(series: TumorResponseSeries): string[] {
     numberCell(series.baselineSum),
     numberCell(sums.length > 0 ? Math.min(...sums) : null),
     percentCell(changes.length > 0 ? Math.min(...changes) : null),
-    responseLabel(series.best),
+    responseLabel(series.best, series.criteria),
     judged.length > 0 ? (isResponder(series.best) ? "あり" : "なし") : "",
-    responseLabel(confirmedOf(series)),
+    responseLabel(confirmedOf(series), series.criteria),
     series.progressionDate,
     series.progressionDate ? String(diffDays(series.startDate, series.progressionDate)) : "",
     series.latest?.assessment.date ?? "",
-    responseLabel(series.latest?.assessment.response),
+    responseLabel(series.latest?.assessment.response, series.latest?.assessment.criteria),
   ];
 }
 

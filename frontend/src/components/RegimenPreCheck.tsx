@@ -322,7 +322,7 @@ export function RegimenLatestResponse({ response }: { response: TreatmentRespons
     <RegimenFold title="治療効果" summary={`${assessment.date} ${tumorResponseSummary(response.timepoint)}`} open>
       <ul className="regimen-adverse__list regimen-adverse__list--compact">
         <li className="regimen-adverse__item">
-          <TumorResponseBadge response={assessment.response} />
+          <TumorResponseBadge response={assessment.response} criteria={assessment.criteria} />
           <span className="regimen-adverse__term">{treatmentNames(assessment)}</span>
           <span className="regimen-adverse__period">{assessment.date}</span>
           {assessment.note && <span className="regimen-adverse__note">{assessment.note}</span>}

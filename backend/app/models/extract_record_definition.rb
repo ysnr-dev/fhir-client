@@ -186,7 +186,7 @@ module ExtractRecordDefinition
     "tumor-response" => {
       fields: {
         "treatment_type" => { enum: %w[chemo-regimen radiotherapy none] },
-        "responses" => { list: { enum: %w[CR PR SD PD NE non-CR-non-PD] }, unique: true },
+        "responses" => { list: { enum: %w[CR PR SD PD iUPD iCPD NE non-CR-non-PD] }, unique: true },
         "mode" => { enum: %w[assessment series] }
       }
     },

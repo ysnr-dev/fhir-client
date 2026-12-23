@@ -17,6 +17,7 @@ import { summarizeRadiotherapyOrder } from "../fhir/radiotherapyOrderHelpers";
 import {
   changeLabel,
   copiedLesionRows,
+  criteriaChoices,
   draftResponse,
   emptyLesionRow,
   evaluateDraft,
@@ -40,10 +41,8 @@ import {
   criteriaOf,
   isResponseCode,
   LESION_STATUS_LABELS,
-  LESION_STATUSES_BY_ROLE,
   RESPONSE_OPTIONS,
   responseLabel,
-  TUMOR_RESPONSE_CRITERIA,
   type CriteriaCode,
   type LesionRole,
   type LesionStatus,
@@ -61,6 +60,7 @@ import { TumorResponseBadge } from "./TumorResponseBadge";
 // 治療効果の評価の登録・編集(TreatmentRecordModal の中身。docs/tumor-response-design.md §4.2)。
 // タブ「治療効果」・レジメン詳細・放射線治療のカードから同じものを開く。評価 1 回ぶん(評価 + その時点の病変の計測)を
 // まとめて保存する。計算した総合効果は提案で、医師が確定する。根拠の読影レポートを選ぶと、所見と診断を横に並べる。
+// 病変の状態・径の入力欄・追加の所見(Deauville スコアなど)・選べる総合効果は、判定方式の定義から決まる。
 
 /** 評価を開いた側の治療。新しい評価の治療の初期値になり、その治療の系列があればそこへ足す。 */
 export interface TumorResponseTreatmentTarget {
@@ -289,8 +289,12 @@ function TumorResponseForm({
   const [values, setValues] = useState<TumorResponseFormValues>(() => initialValues());
 
   const draft = useMemo(() => evaluateDraft(values, series, existing), [values, series, existing]);
-  const notices = useMemo(() => lesionRowNotices(values.lesions, draft.baseline), [values.lesions, draft.baseline]);
-  const measured = criteriaOf(values.criteria).measured;
+  const notices = useMemo(
+    () => lesionRowNotices(values.lesions, draft.baseline, values.criteria),
+    [values.lesions, draft.baseline, values.criteria],
+  );
+  const criteria = criteriaOf(values.criteria);
+  const measured = criteria.measured;
   const evaluation = draft.evaluation;
   const suggested = draft.baseline ? null : (evaluation?.overall ?? null);
   const response = draftResponse(values, draft);
@@ -305,12 +309,12 @@ function TumorResponseForm({
   }
 
   function changeRole(row: LesionRowValues, role: LesionRole) {
-    updateRow(row.rowId, { role, status: LESION_STATUSES_BY_ROLE[role][0], longest: "", short: "" });
+    updateRow(row.rowId, { role, status: criteria.statuses[role][0], longest: "", short: "" });
   }
 
   function changeCriteria(criteria: CriteriaCode) {
-    // 病変の行は判定方式で決まる(臨床判断は病変を持たない)。
-    setValues((v) => ({ ...v, criteria, response: "", lesions: initialValues(criteria).lesions }));
+    // 病変の行と所見は判定方式で決まる(臨床判断は病変を持たない)。
+    setValues((v) => ({ ...v, criteria, response: "", findings: {}, lesions: initialValues(criteria).lesions }));
   }
 
   function toggleTreatment(option: TreatmentOption, on: boolean) {
@@ -340,8 +344,11 @@ function TumorResponseForm({
     (candidate) => !values.sources.some((source) => source.reportId === candidate.reportId),
   );
   const responseOptions = RESPONSE_OPTIONS.filter(
-    (option) => option.code !== "non-CR-non-PD" || suggested === "non-CR-non-PD" || response === "non-CR-non-PD",
+    (option) =>
+      option.code === response ||
+      (criteria.responses.includes(option.code) && (option.code !== "non-CR-non-PD" || suggested === "non-CR-non-PD")),
   );
+  const findingFields = measured && !draft.baseline ? criteria.findings : [];
 
   const copyable = measured && draft.baseline && !existing ? copySources : [];
 
@@ -369,9 +376,9 @@ function TumorResponseForm({
                 disabled={Boolean(existing)}
                 onChange={(e) => changeCriteria(criteriaOf(e.target.value).code)}
               >
-                {TUMOR_RESPONSE_CRITERIA.map((criteria) => (
-                  <option key={criteria.code} value={criteria.code}>
-                    {criteria.display}
+                {criteriaChoices(existing ? null : series).map((choice) => (
+                  <option key={choice.code} value={choice.code}>
+                    {choice.display}
                   </option>
                 ))}
               </select>
@@ -454,7 +461,9 @@ function TumorResponseForm({
                     value=""
                     onChange={(e) => {
                       const picked = copyable.find((one) => one.key === e.target.value);
-                      if (picked) update("lesions", [...values.lesions, ...copiedLesionRows(picked, values.lesions)]);
+                      if (picked) {
+                        update("lesions", [...values.lesions, ...copiedLesionRows(picked, values.lesions, values.criteria)]);
+                      }
                     }}
                   >
                     <option value=""></option>
@@ -474,7 +483,9 @@ function TumorResponseForm({
                     <th className="rad-item__compact">区分</th>
                     <th className="rad-item__compact">部位</th>
                     <th>名前</th>
-                    <th className="rad-item__compact">長径 mm</th>
+                    <th className="rad-item__compact">
+                      {criteria.diameterNote ? `長径(${criteria.diameterNote}) mm` : "長径 mm"}
+                    </th>
                     <th className="rad-item__compact">短径 mm</th>
                     <th className="rad-item__compact">状態</th>
                     {!draft.baseline && <th className="rad-item__compact">前回</th>}
@@ -486,6 +497,8 @@ function TumorResponseForm({
                     <LesionRow
                       key={row.rowId}
                       row={row}
+                      statuses={criteria.statuses[row.role]}
+                      product={criteria.measure === "product"}
                       notice={notices.get(row.rowId)}
                       showPrevious={!draft.baseline}
                       onChange={(patch) => updateRow(row.rowId, patch)}
@@ -502,7 +515,7 @@ function TumorResponseForm({
                   key={option.value}
                   type="button"
                   className="rp-card__compact-button"
-                  onClick={() => update("lesions", [...values.lesions, emptyLesionRow(option.value)])}
+                  onClick={() => update("lesions", [...values.lesions, emptyLesionRow(option.value, values.criteria)])}
                 >
                   {option.label}追加
                 </button>
@@ -513,11 +526,31 @@ function TumorResponseForm({
 
         <fieldset className="regimen-apply__fields">
           <legend>判定</legend>
+          {findingFields.length > 0 && (
+            <div className="lab-order-item__fields">
+              {findingFields.map((finding) => (
+                <label key={finding.code}>
+                  {finding.label}
+                  <select
+                    value={values.findings[finding.code] ?? ""}
+                    onChange={(e) => update("findings", { ...values.findings, [finding.code]: e.target.value })}
+                  >
+                    <option value=""></option>
+                    {finding.options.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+          )}
           {measured && evaluation && (
             <dl className="regimen-detail__summary tumor-response__calc">
-              <dt>径和</dt>
+              <dt>{criteria.sumLabel}</dt>
               <dd>
-                {evaluation.sum === null ? "—" : `${evaluation.sum} mm`}
+                {evaluation.sum === null ? "—" : `${evaluation.sum} ${criteria.sumUnit}`}
                 {!evaluation.sumComplete && <span className="regimen-detail__since">一部のみ</span>}
               </dd>
               {!draft.baseline && (
@@ -527,13 +560,21 @@ function TumorResponseForm({
                   <dt>最小値比</dt>
                   <dd>{changeLabel(evaluation.nadirChange) || "—"}</dd>
                   <dt>標的</dt>
-                  <dd>{responseLabel(evaluation.target) || "—"}</dd>
+                  <dd>{responseLabel(evaluation.target, values.criteria) || "—"}</dd>
                   <dt>非標的</dt>
-                  <dd>{responseLabel(evaluation.nonTarget) || "—"}</dd>
+                  <dd>{responseLabel(evaluation.nonTarget, values.criteria) || "—"}</dd>
                   <dt>新病変</dt>
-                  <dd>{evaluation.newLesion ? "あり" : "なし"}</dd>
+                  <dd>
+                    {evaluation.newLesion ? "あり" : "なし"}
+                    {evaluation.newLesionSum !== null && (
+                      <span className="regimen-detail__since">径和 {evaluation.newLesionSum} mm</span>
+                    )}
+                  </dd>
                   <dt>計算</dt>
-                  <dd>{suggested ? <TumorResponseBadge response={suggested} /> : "—"}</dd>
+                  <dd>
+                    {suggested ? <TumorResponseBadge response={suggested} criteria={values.criteria} /> : "—"}
+                    {evaluation.basis && <span className="regimen-detail__since">{evaluation.basis}</span>}
+                  </dd>
                 </>
               )}
             </dl>
@@ -549,7 +590,7 @@ function TumorResponseForm({
                   {!suggested && <option value=""></option>}
                   {responseOptions.map((option) => (
                     <option key={option.code} value={option.code}>
-                      {option.label} {option.display}
+                      {responseLabel(option.code, values.criteria)} {option.display}
                     </option>
                   ))}
                 </select>
@@ -618,6 +659,8 @@ function SourceReport({ source }: { source: TumorResponseSource }) {
 
 function LesionRow({
   row,
+  statuses,
+  product,
   notice,
   showPrevious,
   onChange,
@@ -625,6 +668,10 @@ function LesionRow({
   onRemove,
 }: {
   row: LesionRowValues;
+  /** その区分で選べる状態(判定方式で決まる)。 */
+  statuses: readonly LesionStatus[];
+  /** 二方向の判定方式(長径と短径の積を数える)。 */
+  product: boolean;
   notice: string | undefined;
   showPrevious: boolean;
   onChange: (patch: Partial<LesionRowValues>) => void;
@@ -632,8 +679,10 @@ function LesionRow({
   onRemove: () => void;
 }) {
   const roleLabel = LESION_ROLE_OPTIONS.find((option) => option.value === row.role)?.label ?? "";
-  const sized = row.role === "target" && row.status === "measured";
-  const nodal = isNodalSite(row.site);
+  const sized = row.status === "measured";
+  // 径の欄は、径を測る状態を選べる区分にだけ出す(標的と、iRECIST の新病変)。
+  const sizable = statuses.includes("measured");
+  const nodal = isNodalSite(row.site) && !product;
   const label = row.name || lesionSiteDisplay(row.site) || roleLabel;
 
   return (
@@ -674,7 +723,7 @@ function LesionRow({
         )}
       </td>
       <td className="rad-item__compact">
-        {row.role === "target" && (
+        {sizable && (
           <input
             type="number"
             className="tumor-response__mm"
@@ -688,7 +737,7 @@ function LesionRow({
         )}
       </td>
       <td className="rad-item__compact">
-        {row.role === "target" && (
+        {sizable && (
           <input
             type="number"
             className="tumor-response__mm"
@@ -703,7 +752,7 @@ function LesionRow({
       </td>
       <td className="rad-item__compact">
         <select value={row.status} aria-label={`${label} 状態`} onChange={(e) => onChange({ status: e.target.value as LesionStatus })}>
-          {LESION_STATUSES_BY_ROLE[row.role].map((status) => (
+          {statuses.map((status) => (
             <option key={status} value={status}>
               {LESION_STATUS_LABELS[status]}
             </option>

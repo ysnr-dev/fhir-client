@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useDeleteTumorResponse, usePatientTumorResponses } from "../api/queries";
 import { changeLabel, type TumorAssessment } from "../fhir/tumorResponseHelpers";
+import { criteriaOf } from "../fhir/tumorResponseRules";
 import { useIsDoctorLogin } from "../hooks/useIsDoctorLogin";
 import { ErrorBanner } from "./ErrorBanner";
 import { TreatmentRecordModal, type TreatmentRecordTarget } from "./TreatmentRecordModal";
@@ -71,7 +72,7 @@ export function KarteTumorResponseTab({ patientId }: { patientId: string }) {
             <dd>
               {latest?.assessment.response ? (
                 <>
-                  <TumorResponseBadge response={latest.assessment.response} />
+                  <TumorResponseBadge response={latest.assessment.response} criteria={latest.assessment.criteria} />
                   <span className="regimen-detail__since">{latest.assessment.date}</span>
                 </>
               ) : (
@@ -79,12 +80,12 @@ export function KarteTumorResponseTab({ patientId }: { patientId: string }) {
               )}
             </dd>
             <dt>最良</dt>
-            <dd>{series.best ? <TumorResponseBadge response={series.best} /> : "—"}</dd>
+            <dd>{series.best ? <TumorResponseBadge response={series.best} criteria={series.criteria} /> : "—"}</dd>
             {latest?.evaluation?.sum !== null && latest?.evaluation?.sum !== undefined && (
               <>
-                <dt>径和</dt>
+                <dt>{criteriaOf(series.criteria).sumLabel}</dt>
                 <dd>
-                  {latest.evaluation.sum} mm
+                  {latest.evaluation.sum} {criteriaOf(series.criteria).sumUnit}
                   {changeLabel(latest.evaluation.baselineChange) && (
                     <span className="regimen-detail__since">
                       ベースライン比 {changeLabel(latest.evaluation.baselineChange)}

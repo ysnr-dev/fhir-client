@@ -4,22 +4,26 @@ import { withVersionLock } from "./shared";
 import {
   bestResponse,
   criteriaOf,
+  evaluateBaseline,
   evaluateTimepoint,
+  isProgression,
   isResponseCode,
-  lesionDiameter,
+  lesionSize,
   LESION_STATUS_LABELS,
   LESION_STATUSES_BY_ROLE,
-  MAX_TARGET_LESIONS,
-  MAX_TARGET_LESIONS_PER_ORGAN,
-  MIN_TARGET_LONGEST_MM,
-  MIN_TARGET_NODE_SHORT_MM,
+  missingFinding,
+  nadirSumOf,
   responseLabel,
+  TUMOR_RESPONSE_CRITERIA,
   type CriteriaCode,
+  type EvaluatedTimepoint,
+  type FindingValues,
   type LesionPoint,
   type LesionRole,
   type LesionStatus,
   type ResponseCode,
   type TimepointEvaluation,
+  type TimepointInput,
 } from "./tumorResponseRules";
 import { VITAL_PROBLEM_EXT_URL } from "./vitalHelpers";
 
@@ -33,10 +37,11 @@ import { VITAL_PROBLEM_EXT_URL } from "./vitalHelpers";
  * - identifier: 系列の鍵(同じ系列の評価はすべて同じ値)。径和の最小値・最良総合効果・増悪日は系列の中で数える
  * - effectiveDateTime: 評価日(根拠の画像の検査日)
  * - valueCodeableConcept: 医師が確定した総合効果。ベースラインは持たない
- * - method: 判定方式(RECIST 1.1 / 臨床判断)
+ * - method: 判定方式(RECIST 1.1・mRECIST・iRECIST・Lugano・RANO-HGG / 臨床判断)
  * - basedOn: その評価のとき受けていた治療のヘッダ(レジメン適用 / 放射線治療の治療処方)。0 件以上
  * - hasMember: その時点の病変の計測
- * - component: 計算の写し(標的・非標的の効果、新病変、径和、提案)と、提案と違う判定にした理由
+ * - component: 計算の写し(標的・非標的の効果、新病変、径和か積和、提案)、提案と違う判定にした理由、
+ *   判定方式ごとの所見(Deauville スコア・集積の変化 / T2/FLAIR・ステロイド・臨床症状)
  * - extension `treatment-context`: 治療の種別と名前の写し(basedOn と同じ順)
  * - extension `observation-problem`: 対象の病名
  * - extension `tumor-response-source`: 根拠の読影レポート
@@ -64,11 +69,15 @@ const LESION_STATUS_SYSTEM = "http://fhir-client.local/CodeSystem/tumor-lesion-s
 const LESION_SITE_SYSTEM = "http://fhir-client.local/CodeSystem/tumor-lesion-site";
 const SERIES_IDENTIFIER_SYSTEM = "http://fhir-client.local/tumor-response-series";
 const LESION_IDENTIFIER_SYSTEM = "http://fhir-client.local/tumor-lesion";
+/** 判定方式ごとの所見(component の code)。値のコード体系は、この URL に「-所見のコード」を付けたもの。 */
+const FINDING_SYSTEM = "http://fhir-client.local/CodeSystem/tumor-response-finding";
 const SOURCE_EXT_URL = "http://fhir-client.local/StructureDefinition/tumor-response-source";
 const LESION_EXT_URL = "http://fhir-client.local/StructureDefinition/tumor-lesion";
 const LOINC = "http://loinc.org";
 const UCUM = "http://unitsofmeasure.org";
 
+const SUM_OF_DIAMETERS_CODE = "sum-of-diameters";
+const SUM_OF_PRODUCTS_CODE = "sum-of-products";
 const BASELINE_CODE = "baseline";
 const OVERALL_CODE = "overall-response";
 const TUMOR_SIZE_CODE = { system: LOINC, code: "21889-1", display: "Size Tumor" };
@@ -176,8 +185,10 @@ export interface TumorAssessment {
   response: ResponseCode | null;
   /** 保存したときの提案。臨床判断とベースラインは null。 */
   suggested: ResponseCode | null;
-  /** 保存したときの径和(mm)。カルテのカードに出す。計測の無い評価は null。 */
+  /** 保存したときの径和(mm。二方向の判定方式は積和 mm²)。カルテのカードに出す。計測の無い評価は null。 */
   sum: number | null;
+  /** 判定方式ごとの所見(所見のコード → 値のコード)。 */
+  findings: FindingValues;
   treatments: TumorResponseTreatment[];
   problem: ProblemRef | null;
   sources: TumorResponseSource[];
@@ -214,6 +225,16 @@ function componentOf(observation: fhir4.Observation, system: string, code: strin
 function responseOf(concept: fhir4.CodeableConcept | undefined): ResponseCode | null {
   const code = concept?.coding?.find((coding) => coding.system === RESPONSE_SYSTEM)?.code;
   return isResponseCode(code) ? code : null;
+}
+
+function findingsOf(observation: fhir4.Observation): FindingValues {
+  const findings: FindingValues = {};
+  for (const component of observation.component ?? []) {
+    const code = component.code?.coding?.find((coding) => coding.system === FINDING_SYSTEM)?.code;
+    const value = component.valueCodeableConcept?.coding?.[0]?.code;
+    if (code && value) findings[code] = value;
+  }
+  return findings;
 }
 
 function isLesionRole(value: string | undefined): value is LesionRole {
@@ -271,7 +292,12 @@ function parseAssessment(
     criteria: criteriaOf(observation.method?.coding?.find((c) => c.system === CRITERIA_SYSTEM)?.code).code,
     response: responseOf(observation.valueCodeableConcept),
     suggested: responseOf(componentOf(observation, RESPONSE_SYSTEM, "suggested-response")?.valueCodeableConcept),
-    sum: componentOf(observation, RESPONSE_SYSTEM, "sum-of-diameters")?.valueQuantity?.value ?? null,
+    sum:
+      (
+        componentOf(observation, RESPONSE_SYSTEM, SUM_OF_DIAMETERS_CODE) ??
+        componentOf(observation, RESPONSE_SYSTEM, SUM_OF_PRODUCTS_CODE)
+      )?.valueQuantity?.value ?? null,
+    findings: findingsOf(observation),
     treatments,
     problem: problemRefFromReference(
       observation.extension?.find((e) => e.url === VITAL_PROBLEM_EXT_URL)?.valueReference,
@@ -323,6 +349,8 @@ export interface SeriesLesion {
 
 export interface TumorResponseTimepoint {
   assessment: TumorAssessment;
+  /** 計算に使った入力(その時点の病変と所見)。計算しない評価は null。 */
+  input: TimepointInput | null;
   /** 径和と効果の計算。計測のある判定方式で、ベースライン以降の評価だけ。 */
   evaluation: TimepointEvaluation | null;
   /** その時点より前の最小径和(増悪の基準)。 */
@@ -336,6 +364,8 @@ export interface TumorResponseSeries {
   /** 「2026-09-01〜 mFOLFOX6」。 */
   label: string;
   startDate: string;
+  /** 系列の判定方式(ベースラインのもの。計測する判定方式は系列で 1 つ)。ベースラインが無ければ臨床判断。 */
+  criteria: CriteriaCode;
   /** 評価日の古い順。 */
   timepoints: TumorResponseTimepoint[];
   lesions: SeriesLesion[];
@@ -344,7 +374,7 @@ export interface TumorResponseSeries {
   latest: TumorResponseTimepoint | null;
   /** 最良総合効果。 */
   best: ResponseCode | null;
-  /** 最初に PD と確定した評価日。無ければ空。 */
+  /** 最初に進行(PD・iCPD)と確定した評価日。iCPD は、確定の前に続いていた iUPD の最初の評価日。無ければ空。 */
   progressionDate: string;
 }
 
@@ -370,6 +400,7 @@ function seriesLesionsOf(assessments: TumorAssessment[]): SeriesLesion[] {
 
 function lesionPoint(definition: SeriesLesion, measurement: TumorLesionMeasurement | undefined): LesionPoint {
   return {
+    key: definition.key,
     role: definition.role,
     nodal: isNodalSite(definition.site),
     // 続いているはずの病変に計測が無い時点は、評価不能として数える。
@@ -387,55 +418,79 @@ function pointsAt(lesions: SeriesLesion[], assessment: TumorAssessment): LesionP
     .map((lesion) => lesionPoint(lesion, measured.get(lesion.key)));
 }
 
-/** ベースラインの計算。径和だけを出し、効果は判定しない。 */
-function evaluateBaseline(points: LesionPoint[]): TimepointEvaluation {
-  return { ...evaluateTimepoint(points, null, null), nonTarget: null, overall: null };
-}
-
 function seriesLabel(assessments: TumorAssessment[]): string {
   const names = [...new Set(assessments.flatMap((a) => a.treatments.map((t) => t.name)).filter(Boolean))];
   const subject = names.join("・") || assessments.find((a) => a.problem)?.problem?.display || "";
   return [`${assessments[0]?.date ?? ""}〜`, subject].filter(Boolean).join(" ");
 }
 
+function evaluatedOf(timepoint: TumorResponseTimepoint): EvaluatedTimepoint | null {
+  const { input, evaluation, assessment } = timepoint;
+  return input && evaluation ? { input, evaluation, response: assessment.response } : null;
+}
+
+/** 増悪日。iRECIST の確定した進行(iCPD)は、確定の前に続いていた iUPD の最初の評価日にさかのぼる。 */
+function progressionDateOf(judged: TumorResponseTimepoint[]): string {
+  const index = judged.findIndex((timepoint) => isProgression(timepoint.assessment.response));
+  if (index < 0) return "";
+  let first = index;
+  if (judged[index].assessment.response === "iCPD") {
+    for (let i = index - 1; i >= 0; i--) {
+      const response = judged[i].assessment.response;
+      if (response === "NE") continue;
+      if (response !== "iUPD") break;
+      first = i;
+    }
+  }
+  return judged[first].assessment.date;
+}
+
 function buildSeries(key: string, unsorted: TumorAssessment[]): TumorResponseSeries {
   const assessments = [...unsorted].sort((a, b) => a.date.localeCompare(b.date));
   const lesions = seriesLesionsOf(assessments);
   const baseline = assessments.find((a) => a.baseline);
-  let baselineSum: number | null = null;
-  let nadirSum: number | null = null;
+  const criteria = baseline?.criteria ?? "clinical";
+  let baselineEntry: EvaluatedTimepoint | null = null;
+  const prior: EvaluatedTimepoint[] = [];
+  const timepoints: TumorResponseTimepoint[] = [];
 
-  const timepoints = assessments.map((assessment): TumorResponseTimepoint => {
-    const measured = criteriaOf(assessment.criteria).measured;
-    if (!measured || !baseline || assessment.date < baseline.date) {
-      return { assessment, evaluation: null, nadirSum: null, stale: false };
+  for (const assessment of assessments) {
+    const measured = criteriaOf(assessment.criteria).measured && baseline && assessment.date >= baseline.date;
+    if (!measured || (assessment !== baseline && !baselineEntry)) {
+      timepoints.push({ assessment, input: null, evaluation: null, nadirSum: null, stale: false });
+      continue;
     }
-    const points = pointsAt(lesions, assessment);
-    if (assessment === baseline) {
-      const evaluation = evaluateBaseline(points);
-      baselineSum = evaluation.sumComplete ? evaluation.sum : null;
-      nadirSum = baselineSum;
-      return { assessment, evaluation, nadirSum: null, stale: false };
+    const input: TimepointInput = { points: pointsAt(lesions, assessment), findings: assessment.findings };
+    if (assessment === baseline || !baselineEntry) {
+      const evaluation = evaluateBaseline(criteria, input);
+      baselineEntry = { input, evaluation, response: null };
+      timepoints.push({ assessment, input, evaluation, nadirSum: null, stale: false });
+      continue;
     }
-    const before = nadirSum;
-    const evaluation = evaluateTimepoint(points, baselineSum, before);
-    if (evaluation.sumComplete && evaluation.sum !== null && (nadirSum === null || evaluation.sum < nadirSum)) {
-      nadirSum = evaluation.sum;
-    }
-    return { assessment, evaluation, nadirSum: before, stale: assessment.suggested !== evaluation.overall };
-  });
+    const evaluation = evaluateTimepoint(criteria, input, baselineEntry, prior);
+    timepoints.push({
+      assessment,
+      input,
+      evaluation,
+      nadirSum: nadirSumOf(baselineEntry, prior),
+      stale: assessment.suggested !== evaluation.overall,
+    });
+    prior.push({ input, evaluation, response: assessment.response });
+  }
 
   const judged = timepoints.filter((timepoint) => !timepoint.assessment.baseline);
+  const baselineEvaluation = timepoints.find((timepoint) => timepoint.assessment === baseline)?.evaluation;
   return {
     key,
     label: seriesLabel(assessments),
     startDate: assessments[0]?.date ?? "",
+    criteria,
     timepoints,
     lesions,
-    baselineSum,
+    baselineSum: baselineEvaluation?.sumComplete ? baselineEvaluation.sum : null,
     latest: judged.at(-1) ?? null,
     best: bestResponse(judged.map((timepoint) => timepoint.assessment.response)),
-    progressionDate: judged.find((timepoint) => timepoint.assessment.response === "PD")?.assessment.date ?? "",
+    progressionDate: progressionDateOf(judged),
   };
 }
 
@@ -482,16 +537,18 @@ export function progressionEvidenceCandidates(series: TumorResponseSeries[]): Tu
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** 中止の根拠の初期値。その治療に結び付く最新の PD。 */
+/** 中止の根拠の初期値。その治療に結び付く最新の進行(PD・iCPD。確定前の iUPD も含める)。 */
 export function defaultProgressionEvidence(candidates: TumorAssessment[], srId: string): TumorAssessment | undefined {
   return candidates.find(
-    (assessment) => assessment.response === "PD" && assessment.treatments.some((treatment) => treatment.srId === srId),
+    (assessment) =>
+      (isProgression(assessment.response) || assessment.response === "iUPD") &&
+      assessment.treatments.some((treatment) => treatment.srId === srId),
   );
 }
 
 /** 根拠の評価の写し。「2026-12-10 PD」。 */
 export function tumorAssessmentEvidenceLabel(assessment: TumorAssessment): string {
-  return `${assessment.date} ${responseLabel(assessment.response)}`.trim();
+  return `${assessment.date} ${responseLabel(assessment.response, assessment.criteria)}`.trim();
 }
 
 // ---- 表示 ----
@@ -503,26 +560,39 @@ export function changeLabel(ratio: number | null | undefined): string {
   return `${percent > 0 ? "+" : ""}${percent}%`;
 }
 
-/** 「標的 1 肝 S6」。リンパ節の標的は径が短径であることを添える。 */
-export function seriesLesionLabel(lesion: Pick<SeriesLesion, "role" | "number" | "site" | "name">): string {
+/** 「標的 1 肝 S6」。径和に短径を入れるリンパ節の標的は、径が短径であることを添える。 */
+export function seriesLesionLabel(
+  lesion: Pick<SeriesLesion, "role" | "number" | "site" | "name">,
+  criteria: CriteriaCode,
+): string {
   const name = lesion.name || lesionSiteDisplay(lesion.site);
-  const suffix = lesion.role === "target" && isNodalSite(lesion.site) ? "(短径)" : "";
+  const shortAxis = lesion.role === "target" && isNodalSite(lesion.site) && criteriaOf(criteria).measure === "diameter";
+  const suffix = shortAxis ? "(短径)" : "";
   return `${lesionRoleLabel(lesion.role)} ${lesion.number} ${name}${suffix}`.trim();
 }
 
-/** 追跡表のセル。標的は径和に入る径(mm)、それ以外は状態。 */
-export function lesionCellLabel(definition: SeriesLesion, measurement: TumorLesionMeasurement | undefined): string {
+/** 追跡表のセル。径を測った病変は径和に入る径(mm。二方向の判定方式は「長径×短径」)、それ以外は状態。 */
+export function lesionCellLabel(
+  definition: SeriesLesion,
+  measurement: TumorLesionMeasurement | undefined,
+  criteria: CriteriaCode,
+): string {
   if (!measurement) return "";
-  if (definition.role !== "target" || measurement.status !== "measured") return LESION_STATUS_LABELS[measurement.status];
-  const diameter = lesionDiameter(lesionPoint(definition, measurement));
+  if (measurement.status !== "measured") return LESION_STATUS_LABELS[measurement.status];
+  if (criteriaOf(criteria).measure === "product") {
+    return measurement.longest === null || measurement.short === null ? "" : `${measurement.longest}×${measurement.short}`;
+  }
+  const diameter = lesionSize(lesionPoint(definition, measurement), "diameter");
   return diameter === null ? "" : String(diameter);
 }
 
 /** カルテのカードと一覧に出す 1 行。「PR(径和 -35%)」「ベースライン」。 */
 export function tumorResponseSummary(timepoint: TumorResponseTimepoint): string {
   if (timepoint.assessment.baseline) return "ベースライン";
+  const { assessment } = timepoint;
   const change = changeLabel(timepoint.evaluation?.baselineChange);
-  return `${responseLabel(timepoint.assessment.response)}${change ? `(径和 ${change})` : ""}`;
+  const sumName = criteriaOf(assessment.criteria).sumLabel;
+  return `${responseLabel(assessment.response, assessment.criteria)}${change ? `(${sumName} ${change})` : ""}`;
 }
 
 /** 系列に分ける前の評価の並び(カルテのタイムラインに 1 件ずつ置く)。 */
@@ -532,7 +602,10 @@ export function assessmentsOfSeries(series: TumorResponseSeries[]): TumorAssessm
 
 /** カルテのカードの見出し。「PR mFOLFOX6」「ベースライン mFOLFOX6」。 */
 export function tumorAssessmentLabel(assessment: TumorAssessment): string {
-  return [assessment.baseline ? "ベースライン" : responseLabel(assessment.response), treatmentNames(assessment)]
+  return [
+    assessment.baseline ? "ベースライン" : responseLabel(assessment.response, assessment.criteria),
+    treatmentNames(assessment),
+  ]
     .filter(Boolean)
     .join(" ");
 }
@@ -573,6 +646,8 @@ export interface TumorResponseFormValues {
   problem: ProblemRef | null;
   sources: TumorResponseSource[];
   lesions: LesionRowValues[];
+  /** 判定方式ごとの所見(所見のコード → 値のコード)。 */
+  findings: FindingValues;
   /** 医師が選んだ総合効果。空は提案に従う。 */
   response: ResponseCode | "";
   reason: string;
@@ -588,7 +663,23 @@ function parseDiameter(text: string): number | null {
   return text.trim() === "" || !Number.isFinite(value) || value < 0 ? null : value;
 }
 
-export function emptyLesionRow(role: LesionRole): LesionRowValues {
+/** 評価に付けた所見を「Deauville 2、集積 減少」の形にする。無ければ空。 */
+export function findingsLabel(assessment: Pick<TumorAssessment, "criteria" | "findings">): string {
+  return criteriaOf(assessment.criteria)
+    .findings.flatMap((finding) => {
+      const option = finding.options.find((one) => one.value === assessment.findings[finding.code]);
+      return option ? [`${finding.label} ${option.label}`] : [];
+    })
+    .join("、");
+}
+
+/** その系列の評価に選べる判定方式。計測する判定方式は系列で 1 つ(ベースラインのもの)にそろえる。 */
+export function criteriaChoices(series: TumorResponseSeries | null) {
+  const fixed = series && criteriaOf(series.criteria).measured ? series.criteria : null;
+  return TUMOR_RESPONSE_CRITERIA.filter((criteria) => !fixed || !criteria.measured || criteria.code === fixed);
+}
+
+export function emptyLesionRow(role: LesionRole, criteria: CriteriaCode): LesionRowValues {
   return {
     rowId: crypto.randomUUID(),
     key: crypto.randomUUID(),
@@ -601,7 +692,7 @@ export function emptyLesionRow(role: LesionRole): LesionRowValues {
     name: "",
     longest: "",
     short: "",
-    status: LESION_STATUSES_BY_ROLE[role][0],
+    status: criteriaOf(criteria).statuses[role][0],
     previous: "",
   };
 }
@@ -610,7 +701,11 @@ export function emptyLesionRow(role: LesionRole): LesionRowValues {
  * ほかの系列の病変を、新しい系列のベースラインの行として写す(径は測り直すので空)。
  * 最後の計測で消失していた病変は写さず、新病変は非標的にする。同じ区分・部位・名前の行があれば足さない。
  */
-export function copiedLesionRows(source: TumorResponseSeries, current: LesionRowValues[]): LesionRowValues[] {
+export function copiedLesionRows(
+  source: TumorResponseSeries,
+  current: LesionRowValues[],
+  criteria: CriteriaCode,
+): LesionRowValues[] {
   const copied: LesionRowValues[] = [];
   for (const definition of source.lesions) {
     const last = source.timepoints
@@ -620,7 +715,7 @@ export function copiedLesionRows(source: TumorResponseSeries, current: LesionRow
     const role: LesionRole = definition.role === "new" ? "non-target" : definition.role;
     const same = (row: LesionRowValues) => row.role === role && row.site === definition.site && row.name === definition.name;
     if ([...current, ...copied].some(same)) continue;
-    copied.push({ ...emptyLesionRow(role), site: definition.site, name: definition.name });
+    copied.push({ ...emptyLesionRow(role, criteria), site: definition.site, name: definition.name });
   }
   return copied;
 }
@@ -661,9 +756,18 @@ export function tumorResponseFormOf(args: {
       .filter((timepoint) => existing && timepoint.assessment.id !== existing.id && timepoint.assessment.date > existing.date)
       .flatMap((timepoint) => timepoint.assessment.lesions.map((lesion) => lesion.key)),
   );
+  const criteria = existing?.criteria ?? args.criteria;
+  const previousOf = (key: string) => previousMeasurement(series, key, date, existing?.id);
   const previousLabel = (key: string) => {
-    const previous = previousMeasurement(series, key, date, existing?.id);
-    return previous ? lesionCellLabel(previous.definition, previous.measurement) : "";
+    const previous = previousOf(key);
+    return previous ? lesionCellLabel(previous.definition, previous.measurement, criteria) : "";
+  };
+  // 径を測っていた病変は、続きの評価でも径を入れる状態から始める(iRECIST の新病変)。
+  const initialStatus = (definition: SeriesLesion): LesionStatus => {
+    const statuses = criteriaOf(criteria).statuses[definition.role];
+    return previousOf(definition.key)?.measurement.status === "measured" && statuses.includes("measured")
+      ? "measured"
+      : statuses[0];
   };
 
   const lesions: LesionRowValues[] = existing
@@ -699,18 +803,19 @@ export function tumorResponseFormOf(args: {
           name: definition.name,
           longest: "",
           short: "",
-          status: LESION_STATUSES_BY_ROLE[definition.role][0],
+          status: initialStatus(definition),
           previous: previousLabel(definition.key),
         }))
       : [];
 
   return {
     date,
-    criteria: existing?.criteria ?? args.criteria,
+    criteria,
     treatments: existing?.treatments ?? args.treatments,
     problem: existing?.problem ?? args.problem,
     sources: existing?.sources ?? args.sources ?? [],
     lesions,
+    findings: existing?.findings ?? {},
     // 提案どおりに確定した評価は空にして、開き直したときの計算に従わせる。
     response: existing?.response && existing.response !== existing.suggested ? existing.response : "",
     reason: existing?.reason ?? "",
@@ -720,6 +825,7 @@ export function tumorResponseFormOf(args: {
 
 function rowPoint(row: LesionRowValues): LesionPoint {
   return {
+    key: row.key,
     role: row.role,
     nodal: isNodalSite(row.site),
     status: row.status,
@@ -746,15 +852,14 @@ export function evaluateDraft(
   if (!criteriaOf(values.criteria).measured) return { baseline: false, evaluation: null };
   const others = (series?.timepoints ?? []).filter((timepoint) => timepoint.assessment.id !== existing?.id);
   const seriesBaseline = others.find((timepoint) => timepoint.assessment.baseline);
-  const points = values.lesions.map(rowPoint);
-  if (!seriesBaseline) return { baseline: true, evaluation: evaluateBaseline(points) };
+  const baselineEntry = seriesBaseline && evaluatedOf(seriesBaseline);
+  const input: TimepointInput = { points: values.lesions.map(rowPoint), findings: values.findings };
+  if (!baselineEntry) return { baseline: true, evaluation: evaluateBaseline(values.criteria, input) };
 
-  const baselineSum = seriesBaseline.evaluation?.sumComplete ? seriesBaseline.evaluation.sum : null;
-  const earlierSums = others
-    .filter((timepoint) => timepoint.assessment.date < values.date && timepoint.evaluation?.sumComplete)
-    .flatMap((timepoint) => (timepoint.evaluation?.sum === null || timepoint.evaluation?.sum === undefined ? [] : [timepoint.evaluation.sum]));
-  const nadirSum = earlierSums.length > 0 ? Math.min(...earlierSums) : null;
-  return { baseline: false, evaluation: evaluateTimepoint(points, baselineSum, nadirSum) };
+  const prior = others
+    .filter((timepoint) => !timepoint.assessment.baseline && timepoint.assessment.date < values.date)
+    .flatMap((timepoint) => evaluatedOf(timepoint) ?? []);
+  return { baseline: false, evaluation: evaluateTimepoint(values.criteria, input, baselineEntry, prior) };
 }
 
 /** 入力中の評価の総合効果(医師が選んでいなければ提案)。 */
@@ -767,26 +872,26 @@ export function draftResponse(values: TumorResponseFormValues, draft: DraftEvalu
  * 基準から外れた標的の行(行の鍵 → 理由)。保存は止めず、行に印を出すだけ。
  * 径の下限はベースラインのときだけ見る(縮小した病変を弾かない)。
  */
-export function lesionRowNotices(rows: LesionRowValues[], baseline: boolean): Map<string, string> {
+export function lesionRowNotices(
+  rows: LesionRowValues[],
+  baseline: boolean,
+  criteria: CriteriaCode,
+): Map<string, string> {
+  const { maxTargets, maxTargetsPerOrgan, targetCheck } = criteriaOf(criteria);
   const notices = new Map<string, string>();
   const targets = rows.filter((row) => row.role === "target");
   const perSite = new Map<string, number>();
   targets.forEach((row, index) => {
     const reasons: string[] = [];
-    if (index >= MAX_TARGET_LESIONS) reasons.push(`標的病変は ${MAX_TARGET_LESIONS} 個まで`);
-    if (row.site && row.site !== OTHER_SITE) {
+    if (index >= maxTargets) reasons.push(`標的病変は ${maxTargets} 個まで`);
+    if (maxTargetsPerOrgan !== null && row.site && row.site !== OTHER_SITE) {
       const count = (perSite.get(row.site) ?? 0) + 1;
       perSite.set(row.site, count);
-      if (count > MAX_TARGET_LESIONS_PER_ORGAN) reasons.push(`標的病変は 1 臓器 ${MAX_TARGET_LESIONS_PER_ORGAN} 個まで`);
+      if (count > maxTargetsPerOrgan) reasons.push(`標的病変は 1 臓器 ${maxTargetsPerOrgan} 個まで`);
     }
     if (baseline && row.status === "measured") {
-      const point = rowPoint(row);
-      if (point.nodal && point.short !== null && point.short < MIN_TARGET_NODE_SHORT_MM) {
-        reasons.push(`標的のリンパ節は短径 ${MIN_TARGET_NODE_SHORT_MM} mm 以上`);
-      }
-      if (!point.nodal && point.longest !== null && point.longest < MIN_TARGET_LONGEST_MM) {
-        reasons.push(`標的病変は長径 ${MIN_TARGET_LONGEST_MM} mm 以上`);
-      }
+      const reason = targetCheck(rowPoint(row));
+      if (reason) reasons.push(reason);
     }
     if (reasons.length > 0) notices.set(row.rowId, reasons.join("、"));
   });
@@ -815,13 +920,21 @@ export function validateTumorResponse(
       return "ベースラインの評価日は、ほかの評価より前の日にしてください";
     }
     if (draft.baseline && values.lesions.length === 0) return "病変を 1 つ以上入力してください";
+    const product = criteriaOf(values.criteria).measure === "product";
     for (const row of values.lesions) {
       if (!row.site) return "病変の部位を選んでください";
-      if (row.role !== "target" || row.status !== "measured") continue;
+      if (row.status !== "measured") continue;
       const point = rowPoint(row);
-      if ((point.nodal ? point.short : point.longest) === null) {
-        return point.nodal ? "リンパ節の標的病変は短径を入力してください" : "標的病変の長径を入力してください";
+      const subject = row.role === "new" ? "新病変" : "標的病変";
+      if (product) {
+        if (point.longest === null || point.short === null) return `${subject}の長径と短径を入力してください`;
+      } else if ((point.nodal ? point.short : point.longest) === null) {
+        return point.nodal ? `リンパ節の${subject}は短径を入力してください` : `${subject}の長径を入力してください`;
       }
+    }
+    if (!draft.baseline) {
+      const missing = missingFinding(values.criteria, values.findings);
+      if (missing) return `${missing}を選んでください`;
     }
   }
   if (draft.baseline) return null;
@@ -836,8 +949,8 @@ export function validateTumorResponse(
 
 // ---- 書く ----
 
-function responseConcept(code: ResponseCode): fhir4.CodeableConcept {
-  return { coding: [{ system: RESPONSE_SYSTEM, code, display: responseLabel(code) }] };
+function responseConcept(code: ResponseCode, criteria: CriteriaCode): fhir4.CodeableConcept {
+  return { coding: [{ system: RESPONSE_SYSTEM, code, display: responseLabel(code, criteria) }] };
 }
 
 function component(code: string, display: string): fhir4.CodeableConcept {
@@ -870,7 +983,7 @@ function lesionDefinitionOf(row: Pick<LesionRowValues, "role" | "site" | "name" 
 
 function buildLesionMeasurement(row: LesionRowValues, patientId: string, date: string): fhir4.Observation {
   const point = rowPoint(row);
-  const measured = row.role === "target" && row.status === "measured";
+  const measured = row.status === "measured";
   return {
     resourceType: "Observation",
     ...(row.measurementId ? { id: row.measurementId } : {}),
@@ -962,7 +1075,7 @@ export function buildTumorResponseBundle(input: TumorResponseSaveInput): fhir4.B
     identifier: [{ system: SERIES_IDENTIFIER_SYSTEM, value: seriesKey }],
     subject: { reference: `Patient/${patientId}` },
     effectiveDateTime: values.date,
-    ...(response ? { valueCodeableConcept: responseConcept(response) } : {}),
+    ...(response ? { valueCodeableConcept: responseConcept(response, criteria.code) } : {}),
     method: { coding: [{ system: CRITERIA_SYSTEM, code: criteria.code, display: criteria.display }] },
     ...(values.treatments.length > 0
       ? { basedOn: values.treatments.map((treatment) => ({ reference: `ServiceRequest/${treatment.srId}` })) }
@@ -1001,17 +1114,45 @@ export function buildTumorResponseBundle(input: TumorResponseSaveInput): fhir4.B
   const components: fhir4.ObservationComponent[] = [];
   if (measured && evaluation) {
     if (evaluation.sum !== null) {
-      components.push({ code: component("sum-of-diameters", "径和"), valueQuantity: millimeters(evaluation.sum) });
+      components.push(
+        criteria.measure === "product"
+          ? {
+              code: component(SUM_OF_PRODUCTS_CODE, "積和"),
+              valueQuantity: { value: evaluation.sum, unit: "mm2", system: UCUM, code: "mm2" },
+            }
+          : { code: component(SUM_OF_DIAMETERS_CODE, "径和"), valueQuantity: millimeters(evaluation.sum) },
+      );
     }
     if (evaluation.target) {
-      components.push({ code: component("target-response", "標的病変の効果"), valueCodeableConcept: responseConcept(evaluation.target) });
+      components.push({
+        code: component("target-response", "標的病変の効果"),
+        valueCodeableConcept: responseConcept(evaluation.target, criteria.code),
+      });
     }
     if (evaluation.nonTarget) {
-      components.push({ code: component("non-target-response", "非標的病変の効果"), valueCodeableConcept: responseConcept(evaluation.nonTarget) });
+      components.push({
+        code: component("non-target-response", "非標的病変の効果"),
+        valueCodeableConcept: responseConcept(evaluation.nonTarget, criteria.code),
+      });
     }
     if (!draft.baseline) components.push({ code: component("new-lesion", "新病変"), valueBoolean: evaluation.newLesion });
     if (suggested) {
-      components.push({ code: component("suggested-response", "計算した総合効果"), valueCodeableConcept: responseConcept(suggested) });
+      components.push({
+        code: component("suggested-response", "計算した総合効果"),
+        valueCodeableConcept: responseConcept(suggested, criteria.code),
+      });
+    }
+  }
+  if (measured && !draft.baseline) {
+    for (const finding of criteria.findings) {
+      const option = finding.options.find((one) => one.value === values.findings[finding.code]);
+      if (!option) continue;
+      components.push({
+        code: { coding: [{ system: FINDING_SYSTEM, code: finding.code, display: finding.label }] },
+        valueCodeableConcept: {
+          coding: [{ system: `${FINDING_SYSTEM}-${finding.code}`, code: option.value, display: option.label }],
+        },
+      });
     }
   }
   if (suggested && response && response !== suggested && values.reason.trim()) {

@@ -35328,9 +35328,17 @@ button.dialysis-board__empty--book:hover {
   border-color: var(--success);
 }
 
-.tumor-response__badge--PD {
+.tumor-response__badge--PD,
+.tumor-response__badge--iCPD {
   color: var(--danger);
   border-color: var(--danger);
+}
+
+/* 確定前の進行(iRECIST)。確定した進行と見分けられるよう、枠を破線にする。 */
+.tumor-response__badge--iUPD {
+  color: var(--danger);
+  border-color: var(--danger);
+  border-style: dashed;
 }
 
 .tumor-response__badge--NE {

@@ -29,7 +29,7 @@ import type { RegimenApplication, RegimenDayOrder } from "./regimenOrderHelpers"
 import type { RadiotherapyFractionDisplay } from "./radiotherapyResultHelpers";
 import { summarizeRadiotherapyOrder } from "./radiotherapyOrderHelpers";
 import { changeLabel, treatmentNames, type TumorResponseSeries } from "./tumorResponseHelpers";
-import { criteriaOf, responseLabel } from "./tumorResponseRules";
+import { criteriaOf, isProgression, responseLabel } from "./tumorResponseRules";
 import { ORDER_TYPE_SYSTEM } from "./orderHeader";
 import {
   GENERAL_ORDER_CODE_SYSTEM,
@@ -1067,7 +1067,7 @@ export function buildAdverseChartEvents(
 }
 
 /**
- * 治療効果の評価(docs/tumor-response-design.md)。評価日に印を置き、名前は総合効果と径和(「PR 52 mm」)。
+ * 治療効果の評価(docs/tumor-response-design.md)。評価日に印を置き、名前は総合効果と径和(「PR 52 mm」。二方向の判定方式は積和 mm²)。
  * 余地が無ければ総合効果だけにする。ベースラインは「BL」。開く先は持たない(編集はタブ「治療効果」で行う)。
  */
 export function buildTumorResponseChartEvents(series: TumorResponseSeries[], now: Date = new Date()): ChartEvent[] {
@@ -1076,15 +1076,15 @@ export function buildTumorResponseChartEvents(series: TumorResponseSeries[], now
     one.timepoints
       .filter(({ assessment }) => assessment.date && epochOf(assessment.date) <= limit)
       .map(({ assessment, evaluation }): ChartEvent => {
-        const name = assessment.baseline ? "ベースライン" : responseLabel(assessment.response);
+        const name = assessment.baseline ? "ベースライン" : responseLabel(assessment.response, assessment.criteria);
         const sum = evaluation?.sum ?? assessment.sum;
         const change = changeLabel(evaluation?.baselineChange);
         return {
           at: assessment.date,
           kind: "tumor-response",
-          label: [name, sum === null ? "" : `${sum} mm`].filter(Boolean).join(" "),
+          label: [name, sum === null ? "" : `${sum} ${criteriaOf(assessment.criteria).sumUnit}`].filter(Boolean).join(" "),
           mark: assessment.baseline ? "BL" : name,
-          progression: assessment.response === "PD",
+          progression: isProgression(assessment.response),
           detail: [
             change ? `ベースライン比 ${change}` : "",
             criteriaOf(assessment.criteria).display,
