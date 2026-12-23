@@ -7,7 +7,7 @@ import { formatValue, niceTicks } from "./chartScale";
 // 判定方式の定義から引き、病変ごとに進行を見る判定方式(Lugano)は PD の基準を描かない。評価日の点に確定した総合効果を添える。
 
 const VB_WIDTH = 720;
-const VB_HEIGHT = 220;
+const VB_HEIGHT = 170;
 const MARGIN = { top: 24, right: 72, bottom: 28, left: 44 };
 const PLOT_W = VB_WIDTH - MARGIN.left - MARGIN.right;
 const PLOT_H = VB_HEIGHT - MARGIN.top - MARGIN.bottom;

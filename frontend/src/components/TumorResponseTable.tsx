@@ -1,7 +1,7 @@
 import {
   changeLabel,
   lesionCellLabel,
-  seriesLesionLabel,
+  seriesLesionHeading,
   tumorResponseDeleteBlock,
   type TumorAssessment,
   type TumorResponseSeries,
@@ -12,7 +12,9 @@ import { FieldAlertIcon } from "./FieldAlert";
 import { RowMenu } from "./RowMenu";
 import { TumorResponseBadge } from "./TumorResponseBadge";
 
-// 治療効果の追跡表(docs/tumor-response-design.md §4.1)。行が病変と計算、列が評価の時点。
+// 治療効果の追跡表(docs/tumor-response-design.md §4.1)。行が評価の時点(新しい順)、列が径和・変化率と病変。
+// 評価は治療が続く限り増え、病変は判定方式が数を限るので、増えるほうを縦に流す。
+// 数でない内訳(標的・非標的・新病変の効果、判定方式ごとの所見)と文は、評価の行の下に 1 行で添える。
 // 径和・変化率・提案は保存した値ではなく、読むたびに系列から計算したものを出す。
 
 interface TumorResponseTableProps {
@@ -29,39 +31,90 @@ function sumLabel(timepoint: TumorResponseTimepoint): string {
   return evaluation.sumComplete ? String(evaluation.sum) : `${evaluation.sum}+`;
 }
 
-/** 評価に付けた文の行。どの時点にも無い行は出さない。 */
-const TEXT_ROWS: { label: string; text: (assessment: TumorAssessment) => string }[] = [
-  { label: "判定医", text: (assessment) => assessment.performer?.display ?? "" },
-  { label: "根拠", text: (assessment) => assessment.sources.map((source) => source.display).join("\n") },
-  { label: "理由", text: (assessment) => assessment.reason },
-  { label: "コメント", text: (assessment) => assessment.note },
-];
+interface DetailItem {
+  label: string;
+  text: string;
+}
+
+/** 評価の行の下に添える内訳と文。入っているものだけを返す。 */
+function detailItems(timepoint: TumorResponseTimepoint, series: TumorResponseSeries): DetailItem[] {
+  const { assessment, evaluation } = timepoint;
+  const evaluated = evaluation && !assessment.baseline ? evaluation : null;
+  const newLesionSum = evaluated?.newLesionSum ?? null;
+  const items: DetailItem[] = [
+    { label: "標的", text: responseLabel(evaluated?.target, series.criteria) },
+    { label: "非標的", text: responseLabel(evaluated?.nonTarget, series.criteria) },
+    {
+      label: "新病変",
+      text: evaluated ? (evaluated.newLesion ? `あり${newLesionSum === null ? "" : `(径和 ${newLesionSum} mm)`}` : "なし") : "",
+    },
+    ...criteriaOf(series.criteria).findings.map((finding) => ({
+      label: finding.label,
+      text: finding.options.find((option) => option.value === assessment.findings[finding.code])?.label ?? "",
+    })),
+    { label: "判定医", text: assessment.performer?.display ?? "" },
+    { label: "根拠", text: assessment.sources.map((source) => source.display).join("\n") },
+    { label: "理由", text: assessment.reason },
+    { label: "コメント", text: assessment.note },
+  ];
+  return items.filter((item) => item.text);
+}
 
 export function TumorResponseTable({ series, editable, onEdit, onDelete }: TumorResponseTableProps) {
   const { timepoints, lesions } = series;
   const criteria = criteriaOf(series.criteria);
   const measured = timepoints.some((timepoint) => timepoint.evaluation);
-  const findingRows = criteria.findings.filter((finding) =>
-    timepoints.some((timepoint) => timepoint.assessment.findings[finding.code]),
-  );
-  const hasNewLesionSum = timepoints.some((timepoint) => (timepoint.evaluation?.newLesionSum ?? null) !== null);
-  const textRows = TEXT_ROWS.filter((row) => timepoints.some((timepoint) => row.text(timepoint.assessment)));
+  /** 評価日・総合効果・(径和と変化率)・病変・余白。 */
+  const columnCount = 3 + (measured ? 3 : 0) + lesions.length;
 
   return (
-    <div className="lab-timeline__table-wrap">
-      <table className="lab-timeline__table lab-timeline__table--ruled tumor-response__table">
+    <div className="lab-timeline__table-wrap tumor-response__table-wrap">
+      <table className="lab-timeline__table tumor-response__table">
         <thead>
           <tr>
-            <th className="lab-timeline__item-col">{lesions.length > 0 ? "病変" : "評価"}</th>
-            {timepoints.map((timepoint) => {
-              const { assessment } = timepoint;
-              const block = tumorResponseDeleteBlock(series, assessment);
+            <th className="lab-timeline__item-col">評価日</th>
+            <th>総合効果</th>
+            {measured && (
+              <>
+                <th className="tumor-response__cell">
+                  {criteria.sumLabel} {criteria.sumUnit}
+                </th>
+                <th className="tumor-response__cell" title="ベースライン比">
+                  BL比
+                </th>
+                <th className="tumor-response__cell">最小値比</th>
+              </>
+            )}
+            {lesions.map((lesion, i) => {
+              const heading = seriesLesionHeading(lesion, series.criteria);
+              const divide = i === 0 || lesions[i - 1].role !== lesion.role;
               return (
-                <th key={assessment.id} className="lab-timeline__date-col">
-                  <span className="tumor-response__column">
+                <th key={lesion.key} className={`tumor-response__cell${divide ? " tumor-response__divide" : ""}`}>
+                  {heading.role}
+                  <span className="tumor-response__lesion-name">{heading.name}</span>
+                </th>
+              );
+            })}
+            <th className="tumor-response__filler" aria-hidden="true" />
+          </tr>
+        </thead>
+        {[...timepoints].reverse().map((timepoint) => {
+          const { assessment, evaluation, stale } = timepoint;
+          const block = tumorResponseDeleteBlock(series, assessment);
+          const overridden = Boolean(evaluation?.overall && assessment.response && assessment.response !== evaluation.overall);
+          const details = detailItems(timepoint, series);
+          return (
+            <tbody key={assessment.id} className={details.length > 0 ? "tumor-response__record--detailed" : undefined}>
+              <tr>
+                <th scope="row" className="lab-timeline__item-col">
+                  <span className="tumor-response__date">
                     <span>
                       {assessment.date}
-                      {assessment.baseline && <span className="tumor-response__baseline">ベースライン</span>}
+                      {assessment.baseline && (
+                        <span className="tumor-response__baseline" title="ベースライン">
+                          BL
+                        </span>
+                      )}
                     </span>
                     {editable && (
                       <RowMenu label={`${assessment.date} の評価の操作`} escapesClipping>
@@ -81,110 +134,7 @@ export function TumorResponseTable({ series, editable, onEdit, onDelete }: Tumor
                     )}
                   </span>
                 </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {lesions.map((lesion) => (
-            <tr key={lesion.key}>
-              <td className="lab-timeline__item-col">{seriesLesionLabel(lesion, series.criteria)}</td>
-              {timepoints.map((timepoint) => (
-                <td key={timepoint.assessment.id} className="tumor-response__cell">
-                  {lesionCellLabel(
-                    lesion,
-                    timepoint.assessment.lesions.find((measurement) => measurement.key === lesion.key),
-                    series.criteria,
-                  )}
-                </td>
-              ))}
-            </tr>
-          ))}
-          {measured && (
-            <>
-              <tr className="tumor-response__calc-row">
-                <td className="lab-timeline__item-col">
-                  {criteria.sumLabel} {criteria.sumUnit}
-                </td>
-                {timepoints.map((timepoint) => (
-                  <td key={timepoint.assessment.id} className="tumor-response__cell">
-                    {sumLabel(timepoint)}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="lab-timeline__item-col">ベースライン比</td>
-                {timepoints.map((timepoint) => (
-                  <td key={timepoint.assessment.id} className="tumor-response__cell">
-                    {changeLabel(timepoint.evaluation?.baselineChange)}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="lab-timeline__item-col">最小値比</td>
-                {timepoints.map((timepoint) => (
-                  <td key={timepoint.assessment.id} className="tumor-response__cell">
-                    {changeLabel(timepoint.evaluation?.nadirChange)}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="lab-timeline__item-col">標的</td>
-                {timepoints.map((timepoint) => (
-                  <td key={timepoint.assessment.id} className="tumor-response__cell">
-                    {responseLabel(timepoint.evaluation?.target, series.criteria)}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="lab-timeline__item-col">非標的</td>
-                {timepoints.map((timepoint) => (
-                  <td key={timepoint.assessment.id} className="tumor-response__cell">
-                    {responseLabel(timepoint.evaluation?.nonTarget, series.criteria)}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <td className="lab-timeline__item-col">新病変</td>
-                {timepoints.map((timepoint) => (
-                  <td key={timepoint.assessment.id} className="tumor-response__cell">
-                    {timepoint.evaluation && !timepoint.assessment.baseline
-                      ? timepoint.evaluation.newLesion
-                        ? "あり"
-                        : "なし"
-                      : ""}
-                  </td>
-                ))}
-              </tr>
-              {hasNewLesionSum && (
-                <tr>
-                  <td className="lab-timeline__item-col">新病変の径和 mm</td>
-                  {timepoints.map((timepoint) => (
-                    <td key={timepoint.assessment.id} className="tumor-response__cell">
-                      {timepoint.evaluation?.newLesionSum ?? ""}
-                    </td>
-                  ))}
-                </tr>
-              )}
-              {findingRows.map((finding) => (
-                <tr key={finding.code}>
-                  <td className="lab-timeline__item-col">{finding.label}</td>
-                  {timepoints.map((timepoint) => (
-                    <td key={timepoint.assessment.id} className="tumor-response__cell">
-                      {finding.options.find((option) => option.value === timepoint.assessment.findings[finding.code])?.label}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </>
-          )}
-          <tr className="tumor-response__calc-row">
-            <td className="lab-timeline__item-col">総合効果</td>
-            {timepoints.map((timepoint) => {
-              const { assessment, evaluation, stale } = timepoint;
-              const overridden = Boolean(evaluation?.overall && assessment.response && assessment.response !== evaluation.overall);
-              return (
-                <td key={assessment.id} className="tumor-response__cell">
+                <td>
                   {assessment.response && <TumorResponseBadge response={assessment.response} criteria={assessment.criteria} />}
                   {stale ? (
                     <FieldAlertIcon
@@ -198,20 +148,44 @@ export function TumorResponseTable({ series, editable, onEdit, onDelete }: Tumor
                     )
                   )}
                 </td>
-              );
-            })}
-          </tr>
-          {textRows.map((row) => (
-            <tr key={row.label}>
-              <td className="lab-timeline__item-col">{row.label}</td>
-              {timepoints.map((timepoint) => (
-                <td key={timepoint.assessment.id} className="tumor-response__text">
-                  {row.text(timepoint.assessment)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
+                {measured && (
+                  <>
+                    <td className="tumor-response__cell">{sumLabel(timepoint)}</td>
+                    <td className="tumor-response__cell">{changeLabel(evaluation?.baselineChange)}</td>
+                    <td className="tumor-response__cell">{changeLabel(evaluation?.nadirChange)}</td>
+                  </>
+                )}
+                {lesions.map((lesion, i) => (
+                  <td
+                    key={lesion.key}
+                    className={`tumor-response__cell${i === 0 || lesions[i - 1].role !== lesion.role ? " tumor-response__divide" : ""}`}
+                  >
+                    {lesionCellLabel(
+                      lesion,
+                      assessment.lesions.find((measurement) => measurement.key === lesion.key),
+                      series.criteria,
+                    )}
+                  </td>
+                ))}
+                <td className="tumor-response__filler" />
+              </tr>
+              {details.length > 0 && (
+                <tr>
+                  <td colSpan={columnCount} className="tumor-response__details-cell">
+                    <dl className="tumor-response__details">
+                      {details.map((item) => (
+                        <div key={item.label}>
+                          <dt>{item.label}</dt>
+                          <dd>{item.text}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          );
+        })}
       </table>
     </div>
   );

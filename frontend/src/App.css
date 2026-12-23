@@ -35357,18 +35357,39 @@ button.dialysis-board__empty--book:hover {
   margin-left: 0;
 }
 
+/* タブの要約。項目を 1 行に並べ、幅が足りなければ折り返す。 */
+.tumor-response__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.tumor-response__summary > div,
 .tumor-response__summary dd {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.tumor-response__summary .regimen-detail__since {
-  margin-left: 0;
+.tumor-response__summary dt {
+  color: var(--text);
 }
 
+.tumor-response__summary dd {
+  margin: 0;
+}
+
+.tumor-response__sub {
+  font-size: 12px;
+  color: var(--text);
+}
+
+/* 径和のグラフ。ペインを広げても間延びしないよう、幅に上限を置く。 */
 .tumor-response__chart {
-  margin-bottom: 12px;
+  max-width: 720px;
+  margin-bottom: 8px;
 }
 
 /* PR・PD の基準の線。 */
@@ -35386,36 +35407,98 @@ button.dialysis-board__empty--book:hover {
   stroke: var(--danger);
 }
 
-/* 追跡表。数は右寄せにして桁をそろえる。 */
+/* タブの高さに収めて積み、収まらない分は追跡表が縮んで枠の中で縦に送る。見出し行は
+   枠の上に留める(枠が横スクロールを持つので、縦の固定も枠を基準にするしかない)。
+   要約とグラフは送らずに残る。 */
+.tumor-response {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.tumor-response > * {
+  flex: none;
+}
+
+/* 追跡表。行が評価、列が計算と病変。数は右寄せにして桁をそろえる。
+   タブが低いときも枠は数回ぶんの高さ(タブがそれより低ければタブの高さ)を保ち、足りない分は
+   タブごと送る。そのとき行が少ないと枠が表より高くなるので、地の色は枠ではなく表に付ける。 */
+.tumor-response > .tumor-response__table-wrap {
+  flex: 0 1 auto;
+  min-height: min(100%, 320px);
+  overflow: auto;
+  margin-bottom: 0;
+  background: none;
+  container-type: inline-size;
+}
+
+.karte-tabpanel .tumor-response__table {
+  background: var(--surface-card);
+}
+
+.tumor-response__table thead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+.tumor-response__table th,
+.tumor-response__table td {
+  padding: 4px 6px;
+}
+
+.tumor-response__table thead th {
+  font-size: 12px;
+  vertical-align: bottom;
+}
+
 .tumor-response__table .tumor-response__cell {
   text-align: right;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-.tumor-response__table .tumor-response__text {
-  max-width: 200px;
-  font-size: 12px;
-  text-align: right;
-  white-space: pre-line;
+.tumor-response__table tbody .lab-timeline__item-col {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 径和・変化率と病変、病変の区分どうしの境目。 */
+.tumor-response__table .tumor-response__divide {
+  border-left: 1px solid var(--border);
+}
+
+/* 残りの幅を受ける空の列。列を間延びさせず、表はペインの幅まで敷く。 */
+.tumor-response__table .tumor-response__filler {
+  width: 100%;
+  padding: 0;
+}
+
+/* 病変の見出しの 2 行目(部位・名前)。長い名前は列を広げずに折り返す。 */
+.tumor-response__lesion-name {
+  display: block;
+  width: max-content;
+  max-width: 6em;
+  margin-left: auto;
+  font-weight: 400;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.tumor-response__table .tumor-response__calc-row td {
-  border-top: 2px solid var(--border);
+/* 行メニューを開いた評価日のセルは、下の行の(横に送っても残る)評価日のセルより前に出す。 */
+.tumor-response__table .lab-timeline__item-col:has(.row-menu__items) {
+  z-index: 2;
 }
 
-.tumor-response__column {
+.tumor-response__date {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 4px;
 }
 
 .tumor-response__baseline {
-  display: block;
+  margin-left: 6px;
   font-size: 11px;
-  font-weight: 400;
   opacity: 0.7;
 }
 
@@ -35423,6 +35506,58 @@ button.dialysis-board__empty--book:hover {
   margin-left: 6px;
   font-size: 11px;
   opacity: 0.7;
+}
+
+/* 内訳と文は評価の行のすぐ下に続け、罫線はその下に 1 本だけ引く。 */
+.tumor-response__table .tumor-response__record--detailed tr:first-child > * {
+  border-bottom: 0;
+}
+
+.tumor-response__table .tumor-response__details-cell {
+  padding-top: 0;
+  white-space: normal;
+}
+
+/* 表を横に送っても内訳と文は見えている幅に留める。cqw は枠の縦のスクロールバーを含む幅で
+   決まるので、その幅ぶんも引く。 */
+.tumor-response__details {
+  position: sticky;
+  left: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  width: calc(100cqw - 12px - 16px);
+  margin: 0;
+  font-size: 12px;
+}
+
+.tumor-response__details > div {
+  display: flex;
+  gap: 5px;
+}
+
+.tumor-response__details dt {
+  flex: none;
+  color: var(--text);
+}
+
+.tumor-response__details dd {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* 評価ごとに tbody を分けているので、縞は行ではなく評価の単位で付ける。 */
+.karte-tabpanel .tumor-response__table tbody tr:nth-child(even) {
+  background: transparent;
+}
+
+.karte-tabpanel .tumor-response__table tbody:nth-of-type(even) tr {
+  background: var(--surface-stripe);
+}
+
+.karte-tabpanel .tumor-response__table tbody:nth-of-type(even) .lab-timeline__item-col {
+  background-image: linear-gradient(var(--surface-stripe), var(--surface-stripe));
 }
 
 /* 評価のモーダル。治療・根拠は見出しの下に選択肢を並べる。 */

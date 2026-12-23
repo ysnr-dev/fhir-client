@@ -11,7 +11,7 @@ import { TumorResponseTable } from "./TumorResponseTable";
 
 /**
  * カルテの「治療効果」タブ(docs/tumor-response-design.md §4.1)。がんの治療の効き目を、評価のたびの病変の径と
- * 判定(CR・PR・SD・PD)で読む。系列(1 つのベースラインと比べる評価の並び)を選び、径和のグラフと追跡表を出す。
+ * 判定(CR・PR・SD・PD)で読む。系列(1 つのベースラインと比べる評価の並び)を選び、1 行の要約・径和のグラフ・追跡表を出す。
  *
  * 評価の登録・編集はタブの中のモーダルで行う(右ペインは開かない)。治療に結び付かない評価もここから入れる。
  */
@@ -65,37 +65,45 @@ export function KarteTumorResponseTab({ patientId }: { patientId: string }) {
         <p className="patient-table__empty">治療効果の評価はありません。</p>
       ) : (
         <>
-          <dl className="regimen-detail__summary tumor-response__summary">
-            <dt>系列</dt>
-            <dd>{series.label}</dd>
-            <dt>最新</dt>
-            <dd>
-              {latest?.assessment.response ? (
-                <>
-                  <TumorResponseBadge response={latest.assessment.response} criteria={latest.assessment.criteria} />
-                  <span className="regimen-detail__since">{latest.assessment.date}</span>
-                </>
-              ) : (
-                "—"
-              )}
-            </dd>
-            <dt>最良</dt>
-            <dd>{series.best ? <TumorResponseBadge response={series.best} criteria={series.criteria} /> : "—"}</dd>
+          <dl className="tumor-response__summary">
+            {seriesList.length === 1 && (
+              <div>
+                <dt>系列</dt>
+                <dd>{series.label}</dd>
+              </div>
+            )}
+            <div>
+              <dt>最新</dt>
+              <dd>
+                {latest?.assessment.response ? (
+                  <>
+                    <TumorResponseBadge response={latest.assessment.response} criteria={latest.assessment.criteria} />
+                    <span className="tumor-response__sub">{latest.assessment.date}</span>
+                  </>
+                ) : (
+                  "—"
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>最良</dt>
+              <dd>{series.best ? <TumorResponseBadge response={series.best} criteria={series.criteria} /> : "—"}</dd>
+            </div>
             {latest?.evaluation?.sum !== null && latest?.evaluation?.sum !== undefined && (
-              <>
+              <div>
                 <dt>{criteriaOf(series.criteria).sumLabel}</dt>
                 <dd>
                   {latest.evaluation.sum} {criteriaOf(series.criteria).sumUnit}
                   {changeLabel(latest.evaluation.baselineChange) && (
-                    <span className="regimen-detail__since">
-                      ベースライン比 {changeLabel(latest.evaluation.baselineChange)}
-                    </span>
+                    <span className="tumor-response__sub">ベースライン比 {changeLabel(latest.evaluation.baselineChange)}</span>
                   )}
                 </dd>
-              </>
+              </div>
             )}
-            <dt>増悪日</dt>
-            <dd>{series.progressionDate || "—"}</dd>
+            <div>
+              <dt>増悪日</dt>
+              <dd>{series.progressionDate || "—"}</dd>
+            </div>
           </dl>
           <TumorResponseChart series={series} />
           <TumorResponseTable

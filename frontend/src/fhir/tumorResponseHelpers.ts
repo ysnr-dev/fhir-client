@@ -560,15 +560,14 @@ export function changeLabel(ratio: number | null | undefined): string {
   return `${percent > 0 ? "+" : ""}${percent}%`;
 }
 
-/** 「標的 1 肝 S6」。径和に短径を入れるリンパ節の標的は、径が短径であることを添える。 */
-export function seriesLesionLabel(
+/** 追跡表の病変の見出し。区分と番号(「標的 1」)と名前(「肝 S6」)。径和に短径を入れるリンパ節の標的は、径が短径であることを名前に添える。 */
+export function seriesLesionHeading(
   lesion: Pick<SeriesLesion, "role" | "number" | "site" | "name">,
   criteria: CriteriaCode,
-): string {
+): { role: string; name: string } {
   const name = lesion.name || lesionSiteDisplay(lesion.site);
   const shortAxis = lesion.role === "target" && isNodalSite(lesion.site) && criteriaOf(criteria).measure === "diameter";
-  const suffix = shortAxis ? "(短径)" : "";
-  return `${lesionRoleLabel(lesion.role)} ${lesion.number} ${name}${suffix}`.trim();
+  return { role: `${lesionRoleLabel(lesion.role)} ${lesion.number}`, name: `${name}${shortAxis ? "(短径)" : ""}` };
 }
 
 /** 追跡表のセル。径を測った病変は径和に入る径(mm。二方向の判定方式は「長径×短径」)、それ以外は状態。 */
