@@ -41,6 +41,8 @@
   文書作成依頼の台帳、供給停止への対応が上位。
 - §1〜§8 と各 `*-backlog.md` のどこにも無いものは §9(2026-12-22)。二要素認証、定期実行の基盤、検査結果の到着を起点にした見張り、
   入院前支援、面会・在院照会の制限、医師の異動時の引き継ぎが上位。
+- HL7 FHIR アクセラレータ(Argonaut・CodeX ほか 9 つ)の実装ガイドとの照合は §10(2026-12-24)。mCODE の形での腫瘍データの出力、
+  CDS Hooks の注射・部門オーダーへの展開、社会的リスクのスクリーニングが上位。Da Vinci・CARIN は米国の保険者向けで型だけ借りる。
 
 ## 1. 優先度の高い候補(まとめ)
 
@@ -1081,3 +1083,121 @@ DPC 期間Ⅱの残日数・救急のトリアージ・通称名と旧姓(実装
 
 - **プリンタへの直接印刷**: §3 で「病棟プリンタ指定」を対象外にしたが、院内エージェントができたので、ラベル・注射ラベルの無人印刷
   (エージェントが PDF を受け取って院内のプリンタに送る)だけは再検討の余地がある。
+
+## 10. 2026-12-24 HL7 FHIR アクセラレータとの照合
+
+HL7 の FHIR アクセラレータ(分野ごとに実装ガイドを作る共同体)の成果物を、本リポジトリと上流 `../fhir-server` の現状に突き合わせた。
+顔ぶれは Argonaut・CodeX・Gravity・Vulcan・Helios・Caliper(2026-05 発足)・FAST・Da Vinci・CARIN の 9 つ。
+§1〜§9 に既に載っている候補は**既載**として番号を引き、ここでは「どのアクセラレータのどの実装ガイドに当たるか」だけを足す。
+顔ぶれと 2026 年の動きは HL7 のニュース・ブログで確かめたが、公式の一覧ページは取得できていない。
+各アクセラレータの実装ガイドの名前と中身は一次資料で確かめていないので、着手時に版と合わせて確認する。
+
+### 10.0 候補の一覧
+
+| # | 候補 | アクセラレータ | 区分 | 必要度 | 大きさ | 詳細 |
+|---|---|---|---|---|---|---|
+| 1 | mCODE の形での腫瘍データの出力 | CodeX | 拡張 | 中(がん診療) | 小〜中 | §10.1 |
+| 2 | CDS Hooks の注射・部門オーダーへの展開(既載: `cds-hooks-design.md` §7) | Argonaut | 拡張 | 中 | 小〜中 | §10.1 |
+| 3 | Subscriptions Backport(既載: §5.5 の #19) | Argonaut | 新規 | 中 | 中(上流) | §10.1 |
+| 4 | 持続血糖測定(CGM)・家庭血圧の取込(既載: §5.4 の #11 の一部) | Argonaut / CodeX | 拡張 | 中 | 中 | §10.1 |
+| 5 | 予約の空き枠の検索と取得の API | Argonaut | 新規 | 低〜中 | 中(上流) | §10.1 |
+| 6 | 診療記録の文書としての読み出し(Clinical Notes) | Argonaut | 拡張 | 低 | 小(上流) | §10.1 |
+| 7 | 患者リストの読み取り専用の写し | Argonaut | 拡張 | 低 | 小 | §10.1 |
+| 8 | 社会的リスクのスクリーニングから紹介まで | Gravity | 拡張 | 中 | 小 | §10.2 |
+| 9 | 研究データの出力(既載: §6.4 の #12) | Vulcan | 新規 | 中 | 中 | §10.2 |
+| 10 | 治験の来院スケジュール | Vulcan | 新規 | 低〜中(治験を受ける病院) | 中〜大(上流) | §10.2 |
+| 11 | 公衆衛生への集計報告と一括提供 | Helios | 拡張 | 低(国内に受け口が無い) | 中(上流) | §10.2 |
+| 12 | 機器の値の取込(既載: `dialysis-chart-design.md` §5、`anesthesia-chart-design.md` の残り) | Caliper | 拡張 | 中 | 中〜大 | §10.2 |
+| 13 | 患者の名寄せ(`$match`)(既載: §2.3 の二重登録患者) | FAST | 拡張 | 中 | 小〜中(上流) | §10.3 |
+| 14 | 同意(Consent)(既載: §5.4 の #10) | FAST | 拡張 | 中 | 中(上流) | §10.3 |
+| 15 | 連携先のディレクトリ | FAST | 拡張 | 低 | 中(上流) | §10.3 |
+| 16 | 保険者向けの実装ガイドの型の流用(算定要件チェック・様式の自動充填・臨床指標) | Da Vinci | 拡張 | 低〜中 | 小(個別) | §10.4 |
+
+着手順の案: 1(上流の変更なしで始められ、治療効果判定・放射線治療が既に mCODE に寄せてある)と 2(処方の実装をなぞれる)が先。
+次に 3(ベルと病棟の一覧のポーリングが減り、本番のレート制限に効く。上流が先)と 8(テンプレート 1 本で始められる)。
+9 は §6.4 の着手時に Vulcan の Real World Data の形を見る。10〜15 は想定する導入先と上流の予定で判断する。
+
+### 10.1 今の器で進められるもの(CodeX・Argonaut)
+
+- **mCODE の形での腫瘍データの出力**(CodeX、拡張、中・がん診療、小〜中)
+  - ［対応物］治療効果判定(`tumor-response-design.md`。腫瘍径は mCODE の TumorSize と同じ `Observation.component` の形)、
+    放射線治療(`radiotherapy-order-design.md` §2。要素の構成と名前を mCODE / CodeX の放射線治療に 1:1 で合わせてある)、
+    院内がん登録(`cancer-registry-design.md`)、レジメン(`chemo-regimen-design.md`)、CTCAE の有害事象、病理のシノプティックレポート(pTNM・病期・組織型)。
+  - ［不足］原発がんの病名・TNM 病期・病勢(CancerDiseaseStatus)・がんに対する投薬の、mCODE のプロファイルとの対応表。
+    病期と組織型はシノプティックレポートと院内がん登録の回答(QuestionnaireResponse)の中にあり、病期の Observation にはなっていない。
+    mCODE の Bundle として外へ出す口も無い。上流は書き込み時に `meta.profile` を捨てるので、プロファイルの宣言は出力のときに付ける。
+  - ［当たり］対応表は `tumor-response-design.md` §8 の要確認(CancerDiseaseStatus)と合わせて決め、実装ガイド(`../fhir-ig`)に載せる。
+    出力は患者 1 人ぶんの読み出しを backend で写して Bundle にする(SS-MIX2 出力と同じく、画面の書き込みは変えない)。
+    病期を Observation に持つかは、テンプレートの Observation 生成(`features/templates.md`)で足りるかを先に見る。
+    病変をリソースにする形(mCODE の Tumor、上流に `BodyStructure`)は同 §8 のとおり必要になってから。
+- **CDS Hooks の注射・部門オーダーへの展開**(Argonaut、拡張、中、小〜中): hook は `patient-view` と処方の `order-select` / `order-sign` まで
+  (`cds-hooks-design.md` §3.3)。残りは同 §7 の 1(注射・部門オーダー、order-sign への `encounterId`)と 3(suggestion の適用)。
+  注射は Bundle の組み立てが処方と別実装なので、draftOrders の組み立てを足すところから。
+- **Subscriptions Backport**(Argonaut、新規、中、中・上流): §5.5 に既載。上流に R4 向けの Subscriptions Backport を足し、通知 Task の作成と
+  パニック値の Observation を topic にする。ベル・病棟の一覧の読み直しが減るので、全利用者で 1 トークンを共有する本番のレート制限(1500 件/分)にも効く。
+  FAST の同意の実装ガイドも同意の変更の通知に Subscription を使う方向なので、§5.5 の「規格の普及が萌芽期」は見直してよい。
+- **持続血糖測定(CGM)・家庭血圧の取込**(Argonaut の CGM、CodeX の循環器領域、拡張、中、中)
+  - ［対応物］マルチチャート(検査値・バイタル・薬剤の行)、インスリンスケール、血糖の Observation。患者入力の継続は §5.4 の #11。
+  - ［不足］機器・患者のアプリから届く期間の要約(平均血糖・目標範囲内の時間の割合など)と測定値の列の受け口、チャートの行。
+  - ［当たり］受け口は SMART アプリ(`smart-app-launch-design.md`)か院内エージェントにし、要約は `Observation`(期間は `effectivePeriod`)で上流へ書く。
+    画面はチャート定義に行を足すだけにし、測定値の列は件数が多いので要約だけを先に載せる。
+- **予約の空き枠の検索と取得の API**(Argonaut の Scheduling、新規、低〜中、中・上流): 予約枠(Schedule / Slot)と予約(Appointment)は上流にあるが、
+  外部(患者向けの予約サイト・紹介元)が空きを探して押さえる操作は無い。`web-intake-design.md` は予約の Web 取得を対象外にしているので、
+  患者向けの経路を決めるときに操作の形だけこの実装ガイドに合わせる。
+- **診療記録の文書としての読み出し**(Argonaut の Clinical Notes、拡張、低、小・上流): 記録は Composition、取込ファイルは DocumentReference。
+  外部アプリが「この患者の退院時サマリー・読影レポート」を種別で引く形(DocumentReference の区分と `$docref`)は無い。SMART アプリからの要望が出てから。
+- **患者リストの読み取り専用の写し**(Argonaut の Patient List、拡張、低、小): 患者フォルダは backend に持つと決めてある(`patient-folder-design.md`。
+  入れ子の木と持ち主ごとの読み取り制限を `Group` で表しにくい)。正本は動かさず、SMART アプリ・研究の出力(#9)に渡すときだけ上流の `Group` に写す。
+
+### 10.2 器はあるが、上流の型か日本向けの読み替えが要るもの(Gravity・Vulcan・Helios・Caliper)
+
+- **社会的リスクのスクリーニングから紹介まで**(Gravity、拡張、中、小)
+  - ［対応物］テンプレートと回答からの Observation 生成、看護プロファイル、看護計画の問題・目標(Condition / Goal)、他科依頼・通知(ServiceRequest / Task)。
+    相談の記録は §6.2 の MSW 医療相談、入院前の聞き取りは §9.2 の入院前支援が候補。
+  - ［不足］経済・住まい・食事・移動・孤立・介護力などの設問を点数と区分で残し、該当した項目を課題にして相談窓口・地域の資源への紹介と結果までを追う流れ。
+  - ［当たり］Gravity の実装ガイド(SDOH Clinical Care)の流れ(スクリーニング → 課題 → 目標 → 紹介 → 結果)をそのまま借り、設問は様式テンプレート 1 本、
+    回答から Observation を生成、該当項目は病名の区分を 1 つ足して Condition に、紹介は MSW あての通知 Task。
+    米国の質問票と ICD-10-CM のコードは使えないので、設問は国内の入退院支援のスクリーニング項目から、コードは ICD-10 の Z55〜Z65 から選ぶ。
+- **研究データの出力**(Vulcan の Real World Data、新規、中、中): §6.4 の「研究利用のオプトアウトと仮名化エクスポート」に既載
+  (データ抽出の結果 → 上流 `Group` → `Group/$export` → backend で仮名化)。着手時に出力する型と要素を Real World Data の実装ガイドに合わせる。
+- **治験の来院スケジュール**(Vulcan の Schedule of Activities、新規、低〜中・治験を受ける病院、中〜大・上流)
+  - ［対応物］クリニカルパスとレジメン(日ごとの予定をオーダーに展開する器)。治験情報は `patient-profile-design.md` §2.6 で保留、§2.11 に `ResearchSubject` の当たり。
+  - ［不足］治験ごとの来院・検査の予定表を受け取り、被験者に展開して逸脱(来院の許容幅・未実施の検査)を拾う。上流に ResearchStudy / ResearchSubject / PlanDefinition が無い。
+  - ［当たり］予定表はパスのマスタ(backend)に写し、被験者の印は §6.4 の Flag と同じ形から。上流の型は治験の件数が見えてから。
+    同じ Vulcan の有害事象の報告は上流に `AdverseEvent` が無く、§6.1 の ADR 報告と合わせて判断する。電子添文(ePI)は国内の添付文書の配布形式と別物なので取り込まない。
+- **公衆衛生への集計報告と一括提供**(Helios、拡張、低、中・上流)
+  - ［対応物］病床状況(`bed-management-design.md`)、感染症の発生届、感染サーベイランス、JANIS 出力、上流の Bulk Data `$export`。
+  - ［不足］病床・資源の集計を決まった形(Measure / MeasureReport)で外へ出す口。上流に両方とも無い。
+  - ［当たり］国内の報告先(G-MIS・感染症サーベイランスシステム・JANIS)は FHIR の受け口を持たないので、いまは各設計書の出力形式のまま。
+    受け口ができたら、病床状況の集計を MeasureReport に写す。§4.5 の医療の質指標(`data-extract-design.md` §23)も同じ型で外へ出せる。
+- **機器の値の取込**(Caliper、拡張、中、中〜大): 透析装置(`dialysis-chart-design.md` §5)と生体情報モニタ(`anesthesia-chart-design.md` の残り)に既載。
+  どちらも「外のシステムが手入力と同じ形で上流へ書く。受け口は院内エージェント」と決めてあり、打点には `Device` を添えられる(上流に Device あり)。
+  Caliper は発足したばかりで実装ガイドがまだ薄いので、エージェントに受け口を作るときに機器の値の Observation の形だけ確認する。
+
+### 10.3 上流が主になるもの(FAST)
+
+- **患者の名寄せ**(FAST の Identity、拡張、中、小〜中・上流): §2.3 に二重登録患者(`Patient.link`)と同姓同名警告が既載。上流に `Patient/$match`
+  (氏名・カナ・生年月日・性別・保険の記号番号での候補と一致度)を足すと、新患登録の重複確認、日レセ連携の患者の付け替え、§6.3 の仮患者の統合が同じ操作に乗る。
+- **同意**(FAST の Consent、拡張、中、中・上流): §5.4 の ACP・コードステータスと `server-improvement-backlog.md` L-3 に既載の `Consent`。
+  研究のオプトアウト(§6.4)と電子カルテ情報共有サービスの同意(§4.1)も同じ型に載るので、上流に足すときは区分(`category`)を 3 用途で分ける。
+- **連携先のディレクトリ**(FAST の National Directory、拡張、低、中・上流): 連携先は Organization / PractitionerRole で持っている(`features/facility.md`)。
+  診療科・受け入れ可能な診療・電子的な宛先(HealthcareService / Endpoint)は上流に無い。地域連携の台帳(`referral-design.md`)で宛先の検索が要るようになってから。
+- FAST の Security(クライアントの動的登録と証明書での信頼)は上流の認可サーバーの話で、院外のアプリを施設ごとに手で登録する今の運用で足りているあいだは見送る。
+
+### 10.4 型だけ借りるもの・取り込まないもの(Da Vinci・CARIN)
+
+- **Da Vinci**(保険者と医療機関のあいだの交換)は、事前承認・保険者への診療情報の提出が日本の制度に相手を持たないので、実装ガイドとしては取り込まない。型は次の 3 つが借りられる。
+  - 算定要件チェック(CRD の型): オーダーの確定時に CDS Hooks で要件を返す。§2.8 の共通チェック(算定回数制限・適応病名)と §9.1 の処方の種類数・枚数を、
+    施設の規則で書けないものだけ外部サービスにする。hook は #2 と共用。
+  - 様式の自動充填(DTR の型): テンプレートの初期値式(`document-template-data-model.md` の `sdc-questionnaire-initialExpression`)で既に同じことをしている。
+    CQL は入れない。
+  - 臨床指標(DEQM の型): `data-extract-design.md` §23 の指標を外へ出すときの形(Measure / MeasureReport)。Helios の集計報告(#11)と同じ器。
+  - 入退院の通知(Notifications)は、2026-12-17 の HL7 のブログで 2027 年は休止する 4 つのユースケースに入っている。かかりつけ医への入退院の連絡は
+    地域連携の台帳(`referral-design.md`)と #3 の Subscription で考える。
+- **CARIN**(患者・加入者向け)は取り込まない。請求明細の患者への開示と保険証のデジタル化は、国内ではマイナポータルとオンライン資格確認が担う(§4.1)。
+
+### 10.5 主な出典
+
+- HL7 のニュース(FHIR アクセラレータの区分): https://hl7news.hl7.org/category/fhir-accelerators/
+- HL7 のブログ(FHIR Accelerator の話題。Da Vinci の 2027 年の休止、FAST の 2026 年のまとめ): https://blog.hl7.org/topic/fhir-accelerator
+- 公式の一覧(https://www.hl7.org/about/fhir-accelerator/)は 2026-12-24 の時点で取得できなかった。
