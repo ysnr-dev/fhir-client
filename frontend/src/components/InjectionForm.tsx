@@ -354,18 +354,19 @@ export function InjectionForm({
     [values.rps],
   );
   const orderContext = useOrderContext();
-  const medicationAdvisories = useMedicationAdvisories({
+  // 選んだ薬の警告と、医薬品を選ぶモーダルの候補の印は同じ条件で照合する。
+  const medicationCheck = {
     patientId: setMode ? "" : patientId,
     startDate: values.startDate,
     // 編集は 1 日分(後続日は同じ束ねとして外す)。
     endDate: mode === "edit" ? values.startDate : values.endDate,
-    orderKind: "injection",
-    rps: checkedRps,
+    orderKind: "injection" as const,
     excludeOrderId: orderId,
     excludeSeriesId: seriesId,
-    dispensing: "internal",
+    dispensing: "internal" as const,
     departmentId: orderContext.departmentId,
-  });
+  };
+  const medicationAdvisories = useMedicationAdvisories({ ...medicationCheck, rps: checkedRps });
   const pregnancy = usePregnancyAdvisory(setMode ? "" : patientId);
   const orderItems = useMemo(() => advisoryOrderItemsOf(checkedRps), [checkedRps]);
   const ruleAdvisories = useAdvisoryRuleAdvisories(setMode ? "" : patientId, "injection", orderItems);
@@ -1320,6 +1321,7 @@ export function InjectionForm({
           formularyPick={{ dosageForm: "4" }}
           adoptedPick
           availableOn={values.startDate || today()}
+          candidateCheck={medicationCheck}
         />
       )}
     </form>

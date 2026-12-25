@@ -83,6 +83,8 @@ export function useMedicationWarnings(args: {
   departmentId?: string;
   /** 処方区分(施設設定の日数の上限を引く)と表示名。 */
   category?: { code: string; display: string } | null;
+  /** rps が医薬品を選ぶ候補の一覧(1 RP に 1 剤)。候補どうしは照合せず、1 剤ずつ別に調べる。 */
+  candidates?: boolean;
 }): MedicationWarning[][][] {
   const {
     patientId,
@@ -94,6 +96,7 @@ export function useMedicationWarnings(args: {
     dispensing = null,
     departmentId,
     category,
+    candidates = false,
   } = args;
   const endDate = args.endDate && args.endDate >= startDate ? args.endDate : checkEndDate(startDate, args.rps);
   const { allergies } = useActiveAllergies(patientId);
@@ -143,7 +146,7 @@ export function useMedicationWarnings(args: {
   const orderDepartmentCode = orderDepartment ? departmentCode(orderDepartment) : undefined;
   const categoryDays = category ? (checkSettings.days_limits[category.code] ?? 0) : 0;
   const { data: conversions } = useMedicineDoseFactors(
-    enabled && (doseRules?.length ?? 0) > 0
+    enabled && !candidates && (doseRules?.length ?? 0) > 0
       ? rps.flatMap((rp) =>
           rp.medicines.flatMap((m) => (m.medicine ? [m.medicine.medicine_code] : [])),
         )
@@ -167,49 +170,53 @@ export function useMedicationWarnings(args: {
   );
 
   return useMemo(() => {
-    const base = buildMedicationWarnings({
-      rps,
-      allergies,
-      active,
-      orderKind,
-      ingredients,
-      allergyDrugGroups,
-      ...exclusions,
-    });
-    if (!enabled) return base;
-    const checks = buildDrugCheckWarnings({
-      rps: rps.map((rp) => ({ medicines: rp.medicines.map((line) => ({ ...line, days: line.days ?? rp.days })) })),
-      active,
-      interactions: interactions ?? [],
-      doseRules: doseRules ?? [],
-      diseaseRules: diseaseRules ?? [],
-      diagnoses,
-      patient,
-      conversions,
-      ingredients,
-      drugGroups,
-      ...exclusions,
-    });
-    const antimicrobial = buildAntimicrobialWarnings({ rps, startDate, courses, attributes, antimicrobialCodes });
-    const facility = buildPrescriptionCheckWarnings({
-      rps,
-      attributes,
-      dispensing,
-      startDate,
-      departmentCode: orderDepartmentCode,
-      departmentNames,
-      checkAdoption: checkSettings.check_adoption,
-      categoryDaysLimit: category && categoryDays > 0 ? { label: category.display, days: categoryDays } : null,
-    });
-    return base.map((rp, i) =>
-      rp.map((line, j) => [
-        ...line,
-        ...(checks[i]?.[j] ?? []),
-        ...(antimicrobial[i]?.[j] ?? []),
-        ...(facility[i]?.[j] ?? []),
-      ]),
-    );
+    const check = (rps: MedicationCheckRp[]) => {
+      const base = buildMedicationWarnings({
+        rps,
+        allergies,
+        active,
+        orderKind,
+        ingredients,
+        allergyDrugGroups,
+        ...exclusions,
+      });
+      if (!enabled) return base;
+      const checks = buildDrugCheckWarnings({
+        rps: rps.map((rp) => ({ medicines: rp.medicines.map((line) => ({ ...line, days: line.days ?? rp.days })) })),
+        active,
+        interactions: interactions ?? [],
+        doseRules: doseRules ?? [],
+        diseaseRules: diseaseRules ?? [],
+        diagnoses,
+        patient,
+        conversions,
+        ingredients,
+        drugGroups,
+        ...exclusions,
+      });
+      const antimicrobial = buildAntimicrobialWarnings({ rps, startDate, courses, attributes, antimicrobialCodes });
+      const facility = buildPrescriptionCheckWarnings({
+        rps,
+        attributes,
+        dispensing,
+        startDate,
+        departmentCode: orderDepartmentCode,
+        departmentNames,
+        checkAdoption: checkSettings.check_adoption,
+        categoryDaysLimit: category && categoryDays > 0 ? { label: category.display, days: categoryDays } : null,
+      });
+      return base.map((rp, i) =>
+        rp.map((line, j) => [
+          ...line,
+          ...(checks[i]?.[j] ?? []),
+          ...(antimicrobial[i]?.[j] ?? []),
+          ...(facility[i]?.[j] ?? []),
+        ]),
+      );
+    };
+    return candidates ? rps.flatMap((rp) => check([rp])) : check(rps);
   }, [
+    candidates,
     diseaseRules,
     diagnoses,
     dispensing,
@@ -245,7 +252,7 @@ export function useMedicationAdvisories(args: Parameters<typeof useMedicationWar
 }
 
 /** RP の日数の最大から出す投与の最後の日。日数を持たない RP だけなら開始日。 */
-function checkEndDate(startDate: string, rps: MedicationCheckRp[]): string {
+export function checkEndDate(startDate: string, rps: MedicationCheckRp[]): string {
   const days = Math.max(1, ...rps.map((rp) => rp.days ?? 0));
   return startDate ? addDays(startDate, days - 1) : "";
 }

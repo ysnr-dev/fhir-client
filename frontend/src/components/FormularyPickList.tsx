@@ -1,8 +1,14 @@
 import { useMemo, useState } from "react";
-import type { FormularyEntry, FormularyGroup } from "../api/masterClient";
+import type { FormularyEntry, FormularyGroup, Medicine } from "../api/masterClient";
 import { useFormularyGroups } from "../api/masterQueries";
 import { dosageFormLabel } from "../fhir/medicineHelpers";
 import { ErrorBanner } from "./ErrorBanner";
+import {
+  MedicineCandidateMarks,
+  useMedicineCandidateMarks,
+  type MedicineCandidateCheck,
+  type MedicineCandidateMark,
+} from "./MedicineCandidateMarks";
 
 // 院内フォーミュラリから選ぶモード(docs/formulary-design.md)。医薬品の検索モーダルに足す。
 // 薬効群ごとに見出しを置き、その下に推奨順位の順で薬剤を並べる。
@@ -28,16 +34,45 @@ function filterGroups(groups: FormularyGroup[], query: string): FormularyGroup[]
   });
 }
 
+/** 照合に渡す医薬品。フォーミュラリの行が持たない列は空にする。 */
+function entryMedicine(entry: FormularyEntry): Medicine {
+  return {
+    id: entry.id,
+    medicine_code: entry.medicine_code,
+    name: entry.medicine_name ?? "",
+    name_kana: null,
+    unit_code: null,
+    unit_name: entry.medicine_unit_name,
+    dosage_form: entry.medicine_dosage_form,
+    injection_volume: null,
+    yakka_code: null,
+    price: null,
+    generic_name_description: entry.generic_name,
+    abolished_on: null,
+    yakko_code: entry.yakko_code,
+    yakko_name: entry.yakko_name,
+    yj_code: entry.yj_code,
+  };
+}
+
 export function FormularyPickTable({
   dosageForm,
+  candidateCheck,
   onSelect,
   selecting,
 }: FormularyPickProps & {
   onSelect: (entry: FormularyEntry) => void;
   /** 選択後に医薬品マスタを引いている間。二重に選ばせない。 */
   selecting?: boolean;
+  /** 行に患者のアレルギー・投与中の薬などの印を出す。 */
+  candidateCheck?: MedicineCandidateCheck;
 }) {
   const groups = useFormularyGroups(dosageForm);
+  const medicines = useMemo(
+    () => (groups.data ?? []).flatMap((group) => group.entries.filter((e) => e.medicine_name).map(entryMedicine)),
+    [groups.data],
+  );
+  const marks = useMedicineCandidateMarks(medicines, candidateCheck);
   const [query, setQuery] = useState("");
   const visible = useMemo(() => filterGroups(groups.data ?? [], query), [groups.data, query]);
 
@@ -69,7 +104,7 @@ export function FormularyPickTable({
           </thead>
           <tbody>
             {visible.map((group) => (
-              <GroupRows key={group.id} group={group} onSelect={onSelect} selecting={selecting} />
+              <GroupRows key={group.id} group={group} marks={marks} onSelect={onSelect} selecting={selecting} />
             ))}
             {groups.data && visible.length === 0 && (
               <tr>
@@ -89,10 +124,12 @@ export function FormularyPickTable({
 
 function GroupRows({
   group,
+  marks,
   onSelect,
   selecting,
 }: {
   group: FormularyGroup;
+  marks: ReadonlyMap<string, MedicineCandidateMark[]>;
   onSelect: (entry: FormularyEntry) => void;
   selecting?: boolean;
 }) {
@@ -118,6 +155,7 @@ function GroupRows({
             </td>
             <td>
               {entry.medicine_name ?? `(マスタに無いコード ${entry.medicine_code})`}
+              <MedicineCandidateMarks marks={marks.get(entry.medicine_code)} />
               {entry.generic_name && (
                 <span className="lab-order-item__code">{entry.generic_name}</span>
               )}

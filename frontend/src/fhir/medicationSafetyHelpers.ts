@@ -279,6 +279,8 @@ export interface MedicationWarning {
   high: boolean;
   /** 補足(アレルギーの症状など)。title 属性に出す。 */
   detail?: string;
+  /** 医薬品を選ぶモーダルの候補の行に出す短い印。省くと候補の行には出さない。 */
+  mark?: string;
 }
 
 export interface MedicationLine {
@@ -374,7 +376,7 @@ export function buildMedicationWarnings(
         .filter((candidate) => sameIngredient(candidate.identity, identity))
         .map((candidate) => candidate.medication);
       for (const a of ongoing) {
-        warnings.push({ kind: "duplicate", text: ongoingDuplicateText(a), high: false });
+        warnings.push({ kind: "duplicate", text: ongoingDuplicateText(a), high: false, mark: "投与中" });
       }
 
       return warnings;

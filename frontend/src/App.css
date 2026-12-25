@@ -25343,6 +25343,11 @@ button.chemo-calendar__cell[draggable="true"] {
   font-weight: 600;
 }
 
+.medicine-caution--notice {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
 /* 院内フォーミュラリの推奨順位の印(docs/formulary-design.md)。 */
 .medicine-caution.formulary-mark {
   border-color: var(--accent-border);

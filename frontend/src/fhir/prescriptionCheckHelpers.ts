@@ -118,9 +118,9 @@ function adoptionWarning(
 ): MedicationWarning | null {
   if (dispensing !== "internal") return null;
   if (flags.adopted && flags.discontinued_on && startDate && flags.discontinued_on <= startDate) {
-    return { kind: "adoption", text: `採用中止の薬です(${flags.discontinued_on} から)`, high: true };
+    return { kind: "adoption", text: `採用中止の薬です(${flags.discontinued_on} から)`, high: true, mark: "採用中止" };
   }
-  if (checkNotAdopted && !flags.adopted) return { kind: "adoption", text: "採用外の薬です", high: true };
+  if (checkNotAdopted && !flags.adopted) return { kind: "adoption", text: "採用外の薬です", high: true, mark: "採用外" };
   return null;
 }
 

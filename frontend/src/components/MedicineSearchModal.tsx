@@ -13,9 +13,12 @@ import {
 } from "./DatasetPickList";
 import { ErrorBanner } from "./ErrorBanner";
 import { FormularyPickTable, type FormularyPickProps } from "./FormularyPickList";
+import { MedicineCandidateMarks, useMedicineCandidateMarks, type MedicineCandidateCheck } from "./MedicineCandidateMarks";
 import { FormularyMark, MedicineCautionMarks } from "./MedicineWarnings";
 import { Modal } from "./Modal";
 import { PromisedPrescriptionPickTable } from "./PromisedPrescriptionPickTable";
+
+const NO_ITEMS: Medicine[] = [];
 
 /** 打ち終わりとみなすまでの時間。 */
 const SEARCH_DELAY_MS = 250;
@@ -64,6 +67,8 @@ interface MedicineSearchModalProps {
    * 検索結果に出さない。過去の薬も探す用途(アレルギー・持参薬・抽出条件など)では渡さない。
    */
   availableOn?: string;
+  /** 候補の行に、患者のアレルギー・投与中の薬・採用中止・使える期限の印を出す(処方・注射オーダー)。 */
+  candidateCheck?: MedicineCandidateCheck;
 }
 
 export function MedicineSearchModal({
@@ -79,6 +84,7 @@ export function MedicineSearchModal({
   adoptedPick,
   promisedPick,
   availableOn,
+  candidateCheck,
 }: MedicineSearchModalProps) {
   // 採用外の警告を使っていない施設は採用薬を登録していないことがあるので、空の一覧から始めない。
   const { check_adoption: checkAdoption } = usePrescriptionCheckSettings();
@@ -109,6 +115,7 @@ export function MedicineSearchModal({
     searching,
   );
   const data = searching ? found : undefined;
+  const candidateMarks = useMedicineCandidateMarks(data?.items ?? NO_ITEMS, candidateCheck);
   // 一覧が今の入力の結果になっているか。検索を待つ間は前の結果が残っているので、キーボードで選ばせない。
   const settled = Boolean(data) && !isPlaceholderData && term === name.trim();
   // ↑↓ で選んでいる行(-1 は無し)。
@@ -295,6 +302,7 @@ export function MedicineSearchModal({
           <ErrorBanner error={selectError} />
           <FormularyPickTable
             dosageForm={formularyPick.dosageForm}
+            candidateCheck={candidateCheck}
             onSelect={handleFormularySelect}
             selecting={selecting}
           />
@@ -363,6 +371,7 @@ export function MedicineSearchModal({
                   >
                     <td>
                       {medicine.name}
+                      <MedicineCandidateMarks marks={candidateMarks.get(medicine.medicine_code)} />
                       <MedicineCautionMarks medicine={medicine} />
                       <FormularyMark medicine={medicine} />
                     </td>

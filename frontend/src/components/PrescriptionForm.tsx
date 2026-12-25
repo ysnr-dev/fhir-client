@@ -57,7 +57,7 @@ import { useValidationError } from "../hooks/useValidationError";
 import type { ValidationFailure } from "../lib/validation";
 import { ErrorBanner } from "./ErrorBanner";
 import { shownValidationError, useFieldAlert } from "./FieldAlert";
-import { FormularyMark, MedicineCautionMarks, useMedicationAdvisories } from "./MedicineWarnings";
+import { checkEndDate, FormularyMark, MedicineCautionMarks, useMedicationAdvisories } from "./MedicineWarnings";
 import {
   prescriptionCategoryOption,
   prescriptionCheckRpOf,
@@ -340,16 +340,18 @@ export function PrescriptionForm({
     () => prescriptionCategoryOption(values.setting, values.category),
     [values.setting, values.category],
   );
-  const medicationAdvisories = useMedicationAdvisories({
+  // 選んだ薬の警告と、医薬品を選ぶモーダルの候補の印は同じ条件で照合する。
+  const medicationCheck = {
     patientId: setMode ? "" : patientId,
     startDate: values.startDate,
-    rps: checkedRps,
+    endDate: checkEndDate(values.startDate, checkedRps),
     excludeOrderId: orderId,
     excludeBroughtIds: broughtIds,
     dispensing: prescriptionDispensing(values.setting, values.category),
     departmentId: requester.departmentId,
     category: categoryOption,
-  });
+  };
+  const medicationAdvisories = useMedicationAdvisories({ ...medicationCheck, rps: checkedRps });
   // 催奇形性・乳汁移行の判断に要るので、妊娠中・授乳中は入力欄の前に出す。
   const pregnancy = usePregnancyAdvisory(setMode ? "" : patientId);
   const orderItems = useMemo(() => advisoryOrderItemsOf(checkedRps), [checkedRps]);
@@ -1292,6 +1294,7 @@ export function PrescriptionForm({
           adoptedPick={prescriptionDispensing(values.setting, values.category) === "internal"}
           promisedPick={{ onSelect: handlePromisedSelect }}
           availableOn={values.startDate || today()}
+          candidateCheck={medicationCheck}
         />
       )}
       {confirm && (

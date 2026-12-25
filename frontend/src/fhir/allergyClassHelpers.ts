@@ -24,6 +24,8 @@ export interface MedicationAllergyWarning {
   high: boolean;
   /** 症状。 */
   detail?: string;
+  /** 医薬品を選ぶモーダルの候補の行に出す短い印。 */
+  mark: string;
 }
 
 /** 系統として選べる群(マスタの並び順)。名称・コード・構成の名称に、空白で区切った語がすべて含まれるもの。 */
@@ -110,6 +112,7 @@ function classWarnings(drug: DrugIdentity, sources: AllergySource[], drugGroups:
         text: `同系統の${headingOf(hits)}: ${group.name}（${namesOf(hits)}）`,
         high: group.allergy_check === "warning" || hits.some((source) => source.high),
         detail: reactionsOf(hits),
+        mark: `同系統${headingOf(hits)}`,
       }];
     });
 }
@@ -129,6 +132,7 @@ function crossWarnings(drug: DrugIdentity, sources: AllergySource[], drugGroups:
       text: `交差に注意: ${group.name}の${headingOf(hits)}${names === group.name ? "" : `（${names}）`}`,
       high: false,
       detail: reactionsOf(hits),
+      mark: "交差注意",
     }];
   });
 }
@@ -153,6 +157,7 @@ export function medicationAllergyWarnings(
       text: `${allergyMatchHeading(match)}: ${allergyMatchLabel(match)}`,
       high: true,
       detail: match.reaction || undefined,
+      mark: allergyMatchHeading(match),
     }));
   }
 
@@ -163,6 +168,7 @@ export function medicationAllergyWarnings(
     kind: "allergy" as const,
     text: `系統の${headingOf([source])}「${source.name}」は照合できません`,
     high: false,
+    mark: "アレルギー照合不可",
   }));
   const sameClass = classWarnings(drug, sources, drugGroups);
   return [...unresolved, ...(sameClass.length > 0 ? sameClass : crossWarnings(drug, sources, drugGroups))];
