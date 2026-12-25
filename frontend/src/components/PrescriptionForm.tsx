@@ -1298,6 +1298,7 @@ export function PrescriptionForm({
         <MedicineSearchModal
           onSelect={handleMedicineSelect}
           onClose={closeMedicineModal}
+          dosageFormSwitch
           allowGeneric={allowGeneric}
           formularyPick={{}}
           adoptedPick={prescriptionDispensing(values.setting, values.category) === "internal"}

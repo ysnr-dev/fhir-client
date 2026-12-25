@@ -12,7 +12,8 @@ module Master
         scope = search.filter(generic_medicines, brands: generic_brands)
         scope = scope.where(generic_name_code: params[:medicine_code].split(",")) if params[:medicine_code].present?
         scope = filter_by_similarity(scope, "generic_name_code")
-        scope = scope.where("LEFT(master_medicines.generic_name_code, 4) = ?", params[:yakko_code]) if params[:yakko_code].present?
+        scope = scope.where(dosage_form: params[:dosage_form]) if params[:dosage_form].present?
+        scope = filter_by_yakko_code(scope, "generic_name_code")
         scope = filter_by_yakko_name(scope, params[:yakko_name], code_column: "generic_name_code") if params[:yakko_name].present?
         scope = filter_by_adoption(scope, GENERIC_ADOPTED_SQL)
         return render json: paginate(sort_searched(scope, search))
@@ -35,8 +36,8 @@ module Master
       scope = scope.where.not(contrast_medium_category: [nil, "", "0"]) if params[:contrast_medium] == "true"
       search = MedicineNameSearch.new(params[:name])
       scope = filter_by_similarity(search.filter(scope), "yakka_code")
-      # 薬効分類は YJコード(yakka_code)の上4桁。code 完全一致 / 名称検索の2通りで絞り込む。
-      scope = scope.where("LEFT(master_medicines.yakka_code, 4) = ?", params[:yakko_code]) if params[:yakko_code].present?
+      # 薬効分類は YJコード(yakka_code)の上4桁。番号の先頭 / 名称検索の2通りで絞り込む。
+      scope = filter_by_yakko_code(scope, "yakka_code")
       scope = filter_by_yakko_name(scope, params[:yakko_name]) if params[:yakko_name].present?
       scope = filter_by_adoption(scope, ADOPTED_SQL)
       scope = available_on(scope)
@@ -246,6 +247,15 @@ module Master
           "#{GENERIC_FORMULARY_GROUP_NAME_SQL} AS formulary_group_name",
           "TRUE AS generic",
         )
+    end
+
+    # 薬効分類番号の先頭 1〜4 桁での絞り込み。番号でない値は何にも当たらない。
+    def filter_by_yakko_code(scope, code_column)
+      code = params[:yakko_code].to_s
+      return scope if code.blank?
+      return scope.none unless code.match?(/\A\d{1,4}\z/)
+
+      scope.where("master_medicines.#{code_column} LIKE ?", "#{code}%")
     end
 
     # 薬効分類名称での絞り込み。名称を表記ゆれ吸収検索で該当コードに解決し、

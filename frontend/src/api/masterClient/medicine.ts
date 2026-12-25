@@ -119,7 +119,9 @@ export async function searchMedicines(params: {
   name?: string;
   /** レセプト電算コード(generic なら一般名処方コード)の完全一致。カンマ区切りで複数指定できる。 */
   medicine_code?: string;
+  /** 薬効分類番号の先頭 1〜4 桁。 */
   yakko_code?: string;
+  /** 薬効分類の名称(部分一致)。 */
   yakko_name?: string;
   dosage_form?: string;
   /** true なら造影剤とその補助剤(発泡顆粒・腸管洗浄剤)だけ。放射線検査で使う。 */

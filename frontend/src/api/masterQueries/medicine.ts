@@ -45,8 +45,10 @@ const DOSE_CONVERSIONS_KEY = ["master", "medicine_dose_conversions"];
 
 export interface MedicineSearchConditions {
   name: string;
-  /** 薬効分類(YJ コードの上 4 桁)。空なら絞らない。 */
+  /** 薬効分類番号(YJ コードの上 4 桁)の先頭の桁。空なら絞らない。 */
   yakkoCode: string;
+  /** 薬効分類の名称(部分一致)。空なら絞らない。 */
+  yakkoName: string;
   page: number;
   /** 剤形区分("4"=注射薬 など)。 */
   dosageForm?: string;
@@ -62,7 +64,7 @@ export interface MedicineSearchConditions {
 }
 
 export function useMedicineSearch(conditions: MedicineSearchConditions, enabled: boolean) {
-  const { name, yakkoCode, page, dosageForm, contrastMedium, generic, adopted, similarTo, availableOn } =
+  const { name, yakkoCode, yakkoName, page, dosageForm, contrastMedium, generic, adopted, similarTo, availableOn } =
     conditions;
   return useQuery({
     queryKey: [
@@ -70,6 +72,7 @@ export function useMedicineSearch(conditions: MedicineSearchConditions, enabled:
       "medicines",
       name,
       yakkoCode,
+      yakkoName,
       dosageForm ?? "",
       contrastMedium ? "contrast" : "",
       generic ? "generic" : "",
@@ -82,6 +85,7 @@ export function useMedicineSearch(conditions: MedicineSearchConditions, enabled:
       searchMedicines({
         name: name || undefined,
         yakko_code: yakkoCode || undefined,
+        yakko_name: yakkoName || undefined,
         dosage_form: dosageForm || undefined,
         contrast_medium: contrastMedium || undefined,
         generic: generic || undefined,

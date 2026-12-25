@@ -25,11 +25,34 @@ const NO_PATIENT: MedicineCandidateCheck = { patientId: "", startDate: "" };
 /** 打ち終わりとみなすまでの時間。 */
 const SEARCH_DELAY_MS = 250;
 
+/** 剤形の切り替え。歯科用薬剤などは「すべて」でだけ出す。 */
+const DOSAGE_FORM_OPTIONS = [
+  { value: "", label: "すべて" },
+  { value: "1", label: "内用" },
+  { value: "6", label: "外用" },
+  { value: "4", label: "注射" },
+];
+
+/** 変換途中のローマ字(「ろｋ」など)で終わっているか。検索に使わない。 */
+function endsWithRomaji(value: string, composing: boolean): boolean {
+  return composing && /[a-zａ-ｚ]$/i.test(value);
+}
+
+/** 薬効分類の欄の文字を、分類番号の先頭の桁と名称に分ける。候補から選んだ分類は番号だけにする。 */
+function yakkoConditions(input: string, labelToCode: ReadonlyMap<string, string>) {
+  const picked = labelToCode.get(input);
+  if (picked) return { yakkoCode: picked, yakkoName: "" };
+  const numbered = input.normalize("NFKC").match(/^(\d{1,4})\s*(\D.*)?$/);
+  return numbered ? { yakkoCode: numbered[1], yakkoName: numbered[2] ?? "" } : { yakkoCode: "", yakkoName: input };
+}
+
 interface MedicineSearchModalProps {
   onSelect: (medicine: Medicine) => void;
   onClose: () => void;
   /** 剤形区分での絞り込み(注射オーダーでは "4"=注射薬)。指定しなければ全剤形。 */
   dosageForm?: string;
+  /** 剤形(内用・外用・注射)の切り替えを出す。内用・外用・自己注射を混ぜて選ぶ処方オーダーで使う。 */
+  dosageFormSwitch?: boolean;
   /**
    * 造影剤(と発泡顆粒などの補助剤)だけに絞る。放射線検査の実施入力で使う。
    * 経口造影剤は内用薬なので、剤形では絞れない。
@@ -81,7 +104,8 @@ interface MedicineSearchModalProps {
 export function MedicineSearchModal({
   onSelect,
   onClose,
-  dosageForm,
+  dosageForm: fixedDosageForm,
+  dosageFormSwitch = false,
   contrastMedium,
   initialYakkoCode = "",
   title = "医薬品を選択",
@@ -98,10 +122,13 @@ export function MedicineSearchModal({
   const { check_adoption: checkAdoption } = usePrescriptionCheckSettings();
   const [mode, setMode] = useDatasetPickMode(datasetPick, adoptedPick && checkAdoption ? "adopted" : "all");
   const [name, setName] = useState("");
-  // yakkoInput は入力欄の表示文字列、yakkoCode は候補確定時のみ更新する薬効分類番号。
-  // yakkoInput が null の間は未操作で、初期値の薬効分類の表示名を出す。
+  // yakkoInput は入力欄の表示文字列。null の間は未操作で、初期値の薬効分類の表示名を出す。
   const [yakkoInput, setYakkoInput] = useState<string | null>(initialYakkoCode ? null : "");
-  const [yakkoCode, setYakkoCode] = useState(initialYakkoCode);
+  // 絞り込みに使う薬効分類の文字。name と typedTerm の関係と同じ。
+  const [typedYakko, setTypedYakko] = useState(initialYakkoCode);
+  const yakkoTerm = useDebouncedValue(typedYakko, SEARCH_DELAY_MS);
+  const [medicineForm, setMedicineForm] = useState("");
+  const dosageForm = fixedDosageForm ?? (medicineForm || undefined);
   const [page, setPage] = useState(1);
   // 銘柄 / 一般名の切り替え。一般名は院外処方だけなので既定は銘柄(一般名の行の変更は一般名)。
   const [generic, setGeneric] = useState(allowGeneric && Boolean(currentMedicine?.generic));
@@ -111,9 +138,17 @@ export function MedicineSearchModal({
   // 検索に使う名称。入力欄の文字(name)から、変換途中のローマ字(「ろｋ」など)と打っている途中を除いたもの。
   const [typedTerm, setTypedTerm] = useState("");
   const term = useDebouncedValue(typedTerm, SEARCH_DELAY_MS);
+  const yakkoOptions = useMedicineTypeOptions(true);
+  const yakkoListId = useId();
+  // datalist の表示ラベル("code name") → 薬効分類番号 の対応。code は一意なのでラベルも一意。
+  const labelToCode = useMemo(
+    () => new Map((yakkoOptions.data ?? []).map((type) => [`${type.code} ${type.name ?? ""}`, type.code])),
+    [yakkoOptions.data],
+  );
+  const { yakkoCode, yakkoName } = yakkoConditions(yakkoTerm, labelToCode);
   // 条件を入れるまでは医薬品マスタの一覧を出さない(開いた直後の一覧から違う薬を選ばせない)。
   // 用途で候補が絞られていれば初めから出す。
-  const searching = Boolean(term || yakkoCode || contrastMedium);
+  const searching = Boolean(term || yakkoTerm || contrastMedium);
   // 検索の前に並べる薬。「変更」なら今の薬と同じ成分の薬、無ければ患者の薬。
   const similarTo = searching ? "" : (currentMedicine?.medicine_code ?? "");
   const adopted = mode === "adopted";
@@ -123,7 +158,18 @@ export function MedicineSearchModal({
     isFetching,
     isPlaceholderData,
   } = useMedicineSearch(
-    { name: term, yakkoCode, page, dosageForm, contrastMedium, generic, adopted, similarTo, availableOn },
+    {
+      name: term,
+      yakkoCode,
+      yakkoName,
+      page,
+      dosageForm,
+      contrastMedium,
+      generic,
+      adopted,
+      similarTo,
+      availableOn,
+    },
     searching || Boolean(similarTo),
   );
   const noSimilar = found?.total === 0 && !isPlaceholderData;
@@ -139,7 +185,11 @@ export function MedicineSearchModal({
   const data = showsHistory ? historyPage : found;
   const candidateMarks = useMedicineCandidateMarks(data?.items ?? NO_ITEMS, candidateCheck);
   // 一覧が今の入力の結果になっているか。検索を待つ間は前の結果が残っているので、キーボードで選ばせない。
-  const settled = Boolean(data) && (showsHistory || !isPlaceholderData) && term === name.trim();
+  const settled =
+    Boolean(data) &&
+    (showsHistory || !isPlaceholderData) &&
+    term === name.trim() &&
+    yakkoTerm === (yakkoInput ?? initialYakkoCode).trim();
   // ↑↓ で選んでいる行(-1 は無し)。
   const [activeIndex, setActiveIndex] = useState(-1);
   const isActive = (index: number) => settled && index === activeIndex;
@@ -153,17 +203,6 @@ export function MedicineSearchModal({
   useEffect(() => {
     void activeRowRef.current?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, data]);
-  const yakkoOptions = useMedicineTypeOptions(true);
-  const yakkoListId = useId();
-
-  // datalist の表示ラベル("code name") → 薬効分類番号 の対応。code は一意なのでラベルも一意。
-  const labelToCode = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const type of yakkoOptions.data ?? []) {
-      map.set(`${type.code} ${type.name ?? ""}`, type.code);
-    }
-    return map;
-  }, [yakkoOptions.data]);
 
   const initialYakkoType = yakkoOptions.data?.find((type) => type.code === initialYakkoCode);
   const yakkoInputValue =
@@ -177,8 +216,7 @@ export function MedicineSearchModal({
   function handleNameChange(value: string, composing: boolean) {
     setName(value);
     movePage(1);
-    if (composing && /[a-zａ-ｚ]$/i.test(value)) return;
-    setTypedTerm(value.trim());
+    if (!endsWithRomaji(value, composing)) setTypedTerm(value.trim());
   }
 
   function handleModeChange(next: DatasetPickMode) {
@@ -218,20 +256,15 @@ export function MedicineSearchModal({
     onSelect(medicine);
   }
 
-  function handleYakkoInputChange(value: string) {
+  function handleYakkoInputChange(value: string, composing: boolean) {
     setYakkoInput(value);
-    if (value === "") {
-      // 空にしたら「すべて」に戻す
-      setYakkoCode("");
-      movePage(1);
-      return;
-    }
-    // 候補を選択（またはラベル完全一致入力）した時だけ絞り込みを確定する。
-    const code = labelToCode.get(value);
-    if (code) {
-      setYakkoCode(code);
-      movePage(1);
-    }
+    movePage(1);
+    if (!endsWithRomaji(value, composing)) setTypedYakko(value.trim());
+  }
+
+  function handleMedicineFormChange(next: string) {
+    setMedicineForm(next);
+    movePage(1);
   }
 
   const hasNext = data ? page * data.per < data.total : false;
@@ -288,11 +321,32 @@ export function MedicineSearchModal({
     !(formularyPick && mode === "formulary") &&
     !(promisedPick && mode === "promised");
   const showGenericSwitch = allowGeneric && searchesMaster;
+  const showDosageFormSwitch = dosageFormSwitch && (searchesMaster || mode === "formulary");
 
   return (
     <Modal title={title} onClose={onClose} className="modal--wide">
       <div className="master-search__mode-row">
         {tabs.length > 1 && <DatasetPickModeTabs mode={mode} onChange={handleModeChange} tabs={tabs} />}
+      </div>
+      <div className="master-search__mode-row">
+        {showDosageFormSwitch && (
+          <div className="master-search__mode">
+            <span className="master-search__mode-legend">剤形</span>
+            <div className="master-search__mode-options">
+              {DOSAGE_FORM_OPTIONS.map((option) => (
+                <label key={option.value} className="master-search__mode-option">
+                  <input
+                    type="radio"
+                    name="medicine-dosage-form"
+                    checked={medicineForm === option.value}
+                    onChange={() => handleMedicineFormChange(option.value)}
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
         {showGenericSwitch && (
           <div className="master-search__mode">
             <span className="master-search__mode-legend">処方名</span>
@@ -326,6 +380,7 @@ export function MedicineSearchModal({
           <ErrorBanner error={selectError} />
           <FormularyPickTable
             dosageForm={formularyPick.dosageForm}
+            medicineForm={medicineForm}
             candidateCheck={candidateCheck}
             query={name}
             onQueryChange={setName}
@@ -366,9 +421,10 @@ export function MedicineSearchModal({
               <input
                 type="text"
                 value={yakkoInputValue}
-                onChange={(e) => handleYakkoInputChange(e.target.value)}
+                onChange={(e) => handleYakkoInputChange(e.target.value, (e.nativeEvent as InputEvent).isComposing)}
+                onCompositionEnd={(e) => setTypedYakko(e.currentTarget.value.trim())}
                 list={yakkoListId}
-                placeholder="薬効名・番号で絞り込んで選択(例: 冠血管、2171)"
+                placeholder="薬効名・番号の一部で絞り込み(例: 冠血管、2171)"
               />
               <datalist id={yakkoListId}>
                 {yakkoOptions.data?.map((type) => (
@@ -385,16 +441,17 @@ export function MedicineSearchModal({
               <thead>
                 <tr>
                   <th>名称</th>
-                  <th>単位</th>
-                  <th>剤形</th>
+                  <th className="master-search__short">単位</th>
+                  <th className="master-search__short">剤形</th>
                   <th>薬効分類</th>
                   <th></th>
                 </tr>
               </thead>
               <tbody>
+                {/* 一般名の行は代表の銘柄の id を持ち、銘柄の行と重なるので、コードをキーにする。 */}
                 {data?.items.map((medicine, index) => (
                   <tr
-                    key={medicine.id}
+                    key={medicine.medicine_code}
                     id={`${tableId}-${index}`}
                     ref={isActive(index) ? activeRowRef : undefined}
                     className={`master-search__row${isActive(index) ? " master-search__row--active" : ""}`}

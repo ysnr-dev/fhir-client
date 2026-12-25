@@ -2846,7 +2846,7 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   column-gap: 32px;
 }
 
-/* 銘柄 / 一般名の切り替え(院外処方の一般名処方)。 */
+/* 候補・剤形・処方名(銘柄 / 一般名)の切り替え。 */
 .master-search__mode {
   display: flex;
   align-items: center;
@@ -3231,7 +3231,7 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   white-space: nowrap;
 }
 
-.master-search__table td.master-search__short {
+.master-search__table .master-search__short {
   white-space: nowrap;
 }
 

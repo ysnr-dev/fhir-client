@@ -20,10 +20,19 @@ export interface FormularyPickProps {
   dosageForm?: string;
 }
 
-/** 群名・薬剤名・一般名のどれかにクエリが当たる群だけ残す(群が当たれば薬剤は全部出す)。 */
-function filterGroups(groups: FormularyGroup[], query: string): FormularyGroup[] {
+/**
+ * 群名・薬剤名・一般名のどれかにクエリが当たる群だけ残す(群が当たれば薬剤は全部出す)。
+ * medicineForm を渡すと、その剤形区分の薬剤だけにする。
+ */
+function filterGroups(groups: FormularyGroup[], query: string, medicineForm: string): FormularyGroup[] {
   const matches = medicineNameMatcher(query);
-  return groups.flatMap((group) => {
+  const shown = medicineForm
+    ? groups.flatMap((group) => {
+        const entries = group.entries.filter((e) => e.medicine_dosage_form === medicineForm);
+        return entries.length > 0 ? [{ ...group, entries }] : [];
+      })
+    : groups;
+  return shown.flatMap((group) => {
     if (matches([group.name, group.code])) return [group];
     const entries = group.entries.filter((e) => matches([e.medicine_name, e.generic_name]));
     return entries.length > 0 ? [{ ...group, entries }] : [];
@@ -53,12 +62,15 @@ function entryMedicine(entry: FormularyEntry): Medicine {
 
 export function FormularyPickTable({
   dosageForm,
+  medicineForm,
   candidateCheck,
   query,
   onQueryChange,
   onSelect,
   selecting,
 }: FormularyPickProps & {
+  /** 薬剤の剤形区分での絞り込み。空なら絞らない。 */
+  medicineForm: string;
   /** 絞り込みの語。候補を切り替えても残るよう、モーダルが持つ。 */
   query: string;
   onQueryChange: (query: string) => void;
@@ -74,7 +86,10 @@ export function FormularyPickTable({
     [groups.data],
   );
   const marks = useMedicineCandidateMarks(medicines, candidateCheck);
-  const visible = useMemo(() => filterGroups(groups.data ?? [], query), [groups.data, query]);
+  const visible = useMemo(
+    () => filterGroups(groups.data ?? [], query, medicineForm),
+    [groups.data, query, medicineForm],
+  );
 
   return (
     <>

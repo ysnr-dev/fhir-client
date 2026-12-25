@@ -313,10 +313,11 @@ RSpec.describe "Master::Medicines", type: :request do
       expect(item["yakko_name"]).to eq("Ｈ２遮断剤")
     end
 
-    it "yakko_code(薬効分類番号)の完全一致で絞り込む" do
-      get "/master/medicines", params: { yakko_code: "2171" }
-      names = JSON.parse(response.body)["items"].map { |i| i["name"] }
-      expect(names).to eq(["アダラート錠"])
+    it "yakko_code(薬効分類番号)の先頭の桁で絞り込む" do
+      { "2171" => ["アダラート錠"], "217" => ["アダラート錠"], "171" => [], "2%" => [] }.each do |code, expected|
+        get "/master/medicines", params: { yakko_code: code }
+        expect(JSON.parse(response.body)["items"].map { |i| i["name"] }).to eq(expected)
+      end
     end
 
     it "yakko_name(薬効名の部分一致)で絞り込む" do
@@ -533,6 +534,15 @@ RSpec.describe "Master::Medicines", type: :request do
     it "一般名処方コードごとに1件へまとめて返す" do
       names = generic_items.map { |i| i["name"] }
       expect(names).to contain_exactly("【般】ファモチジン散２％", "【般】ファモチジン錠１０ｍｇ")
+    end
+
+    it "剤形区分と薬効分類番号の先頭の桁で絞り込む" do
+      Master::Medicine.create!(
+        medicine_code: "660000034", name: "ロキソニンテープ５０ｍｇ", dosage_form: "6",
+        generic_name_code: "2649735S2ZZZ", generic_name_description: "【般】ロキソプロフェンＮａテープ５０ｍｇ"
+      )
+      expect(generic_items(dosage_form: "6").map { |i| i["name"] }).to eq(["【般】ロキソプロフェンＮａテープ５０ｍｇ"])
+      expect(generic_items(yakko_code: "264").map { |i| i["name"] }).to eq(["【般】ロキソプロフェンＮａテープ５０ｍｇ"])
     end
 
     it "medicine_code に一般名処方コードを入れ、generic フラグを立てる" do
