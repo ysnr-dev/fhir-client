@@ -1,7 +1,7 @@
 # 医薬品の名称検索(GET /master/medicines の name)。docs/features/medication.md「医薬品の検索」。
 #
 # 規格違い・名称類似の取り違えを減らすため、ほかのマスタの検索(BaseController#flexible_name_match)とは
-# 次の点が違う。表記ゆれの正規化は SearchNormalizer と同じ。
+# 次の点が違う。表記ゆれの正規化は SearchNormalizer と同じ(数字にはさまれた空白だけは残す)。
 #   - 数字は前後の桁まで見て一致させる(「5」は「50」「2.5」に当たらない。「5%」は「50%」に当たらない)
 #   - 販売名・読み・一般名のほか、成分マスタの成分名でも当たる(注射薬の大半は一般名の記載を持たない)
 #   - 先頭が一致する薬、単剤、規格の小さい順に並べる
@@ -88,7 +88,9 @@ class MedicineNameSearch
   def token_sql(token)
     if token.match?(NUMBER)
       # 読み(search_kana)は 20 文字ほどで切れていて数字が途中で終わることがあるので見ない。
-      pattern = quote("(?<![0-9.])#{token.gsub('.', '\\.')}(?![0-9]|\\.[0-9])")
+      # % で終わる語は桁が続かないので、直後の数字(「20%5mL」)を見ない。
+      boundary = token.end_with?("%") ? "" : "(?![0-9]|\\.[0-9])"
+      pattern = quote("(?<![0-9.])#{token.gsub('.', '\\.')}#{boundary}")
       return "(master_medicines.search_name ~ #{pattern} OR master_medicines.search_generic ~ #{pattern})"
     end
 

@@ -49,6 +49,12 @@ RSpec.describe MasterImport::MedicineImporter do
     expect(Master::ImportFile.latest("medicines").filename).to eq("y_r07_ALL20260317.csv")
   end
 
+  it "検索用の名称は、数字にはさまれた空白だけを残して詰める" do
+    import("y_r07_ALL20260317.csv") { |rows| row_of(rows, gaster)[4] = "ガスター　錠１０　１０ｍｇ" }
+
+    expect(Master::Medicine.find_by(medicine_code: gaster).search_name).to eq("ガスター錠10 10mg")
+  end
+
   it "薬価改定の全件ファイルで、前の世代を閉じて新しい世代を作る" do
     import("y_r07_ALL20260317.csv")
     result = import("y_ALL20261203.csv") do |rows|

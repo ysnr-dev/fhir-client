@@ -27,9 +27,9 @@ module Master
     end
 
     def set_search_columns
-      self.search_name = SearchNormalizer.normalize(name)
+      self.search_name = SearchNormalizer.normalize_medicine_name(name)
       self.search_kana = SearchNormalizer.normalize(name_kana)
-      self.search_generic = SearchNormalizer.normalize(generic_name_description)
+      self.search_generic = SearchNormalizer.normalize_medicine_name(generic_name_description)
     end
   end
 end

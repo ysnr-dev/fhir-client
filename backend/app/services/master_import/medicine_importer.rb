@@ -19,11 +19,7 @@ module MasterImport
       anti_hiv_flag long_term_listed_related_code selective_treatment_category
     ].freeze
     self.decimal_columns = %i[price old_price].freeze
-    self.search_columns = {
-      search_name: :name,
-      search_kana: :name_kana,
-      search_generic: :generic_name_description
-    }.freeze
+    self.search_columns = { search_kana: :name_kana }.freeze
 
     MASTER = "medicines".freeze
 
@@ -33,5 +29,14 @@ module MasterImport
     self.full_filename = /\Ay_(?:r\d{2}_)?ALL(\d{8})\.(csv|zip)\z/i
     self.diff_filename = /\Ay_\d{8}\.csv\z/i
     self.filename_hint = "y_ALL{YYYYMMDD}.csv / .zip"
+
+    private
+
+    def row_attrs(attrs, now)
+      row = super
+      row[:search_name] = Master::SearchNormalizer.normalize_medicine_name(row[:name])
+      row[:search_generic] = Master::SearchNormalizer.normalize_medicine_name(row[:generic_name_description])
+      row
+    end
   end
 end

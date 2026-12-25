@@ -131,6 +131,28 @@ RSpec.describe "Master::Medicines", type: :request do
       expect(names_for("5%ブドウ糖")).to eq(["ブドウ糖注５％「Ａ」"])
     end
 
+    it "販売名の数字と規格の数字が続く薬を、販売名どおりの検索で見つける" do
+      create_medicines("トリプタノール錠１０　１０ｍｇ", "トリプタノール錠２５　２５ｍｇ", "ベイスン錠０．２　０．２ｍｇ")
+
+      expect(names_for("トリプタノール錠10")).to eq(["トリプタノール錠１０　１０ｍｇ"])
+      expect(names_for("トリプタノール錠１０　１０ｍｇ")).to eq(["トリプタノール錠１０　１０ｍｇ"])
+      expect(names_for("ベイスン0.2")).to eq(["ベイスン錠０．２　０．２ｍｇ"])
+      expect(names_for("トリプタノール1")).to be_empty
+    end
+
+    it "% の直後に数字が続く薬も濃度で見つける" do
+      create_medicines("ブドウ糖注２０％　５ｍＬ", "ブドウ糖注５％　２０ｍＬ")
+
+      expect(names_for("ブドウ糖20%")).to eq(["ブドウ糖注２０％　５ｍＬ"])
+      expect(names_for("ブドウ糖注5% 20mL")).to eq(["ブドウ糖注５％　２０ｍＬ"])
+    end
+
+    it "販売名の数字と規格の数字が続く薬も規格の小さい順に並べる" do
+      create_medicines("カルバン錠１００　１００ｍｇ", "カルバン錠５０　５０ｍｇ", "カルバン錠２５　２５ｍｇ")
+
+      expect(names_for("カルバン")).to eq(["カルバン錠２５　２５ｍｇ", "カルバン錠５０　５０ｍｇ", "カルバン錠１００　１００ｍｇ"])
+    end
+
     it "英字の直後に続けた数字も別の語として一致させる" do
       create_medicines("ロサルタンＫ錠５０ｍｇ「Ａ」", "ロサルタンＫ錠２５ｍｇ「Ａ」")
 

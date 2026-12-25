@@ -19,11 +19,16 @@ export function medicineNameMatcher(query: string): (names: (string | null | und
   if (tokens.length === 0) return () => false;
   const tests = tokens.map((token) => {
     if (!/^\d/.test(token)) return (text: string) => text.includes(token);
-    const pattern = new RegExp(`(?<![0-9.])${token.replace(".", "\\.")}(?![0-9]|\\.[0-9])`);
+    // % で終わる語は桁が続かないので、直後の数字(「20%5mL」)を見ない。
+    const boundary = token.endsWith("%") ? "" : "(?![0-9]|\\.[0-9])";
+    const pattern = new RegExp(`(?<![0-9.])${token.replace(".", "\\.")}${boundary}`);
     return (text: string) => pattern.test(text);
   });
   return (names) => {
-    const texts = names.map((name) => foldText(name ?? "").replace(/[\s・]+/g, ""));
+    // 数字にはさまれた区切りは空白で残す(「錠10 10mg」の数字をつなげない)。
+    const texts = names.map((name) =>
+      foldText(name ?? "").replace(/(\d)[\s・]+(?=\d)/g, "$1 ").replace(/(?<!\d)[\s・]+|[\s・]+(?!\d)/g, ""),
+    );
     return tests.every((test) => texts.some(test));
   };
 }

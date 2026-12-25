@@ -16,6 +16,12 @@ module Master
       fold(text).gsub(SEPARATOR, "")
     end
 
+    # カラム保存用(医薬品名): 数字にはさまれた区切りだけは空白 1 つで残す。販売名の数字と規格の数字
+    # (「錠１０　１０ｍｇ」)がつながると、数字を桁の途中で当てない検索(MedicineNameSearch)で見つからなくなる。
+    def normalize_medicine_name(text)
+      fold(text).gsub(/(?<=\d)#{SEPARATOR}(?=\d)/, " ").gsub(/(?<!\d)#{SEPARATOR}|#{SEPARATOR}(?!\d)/, "")
+    end
+
     # 検索クエリ用: 正規化した上でトークン列に分割する。空白・中点に加えて
     # 英数字とそれ以外の境界でも分割するので、「PL顆粒」は「pl」「顆粒」の
     # AND 検索となり「ＰＬ配合顆粒」にもヒットする。
