@@ -114,9 +114,10 @@ module Master
         text = params[:generic] == "true" ? similar_medicine.search_generic : similar_medicine.search_name
         return search.order_similar(scope, text)
       end
-      return scope if [params[:name], params[:yakko_code], params[:yakko_name]].all?(&:blank?)
+      return search.order(scope) if [params[:name], params[:yakko_code], params[:yakko_name]].any?(&:present?)
 
-      search.order(scope)
+      # 採用薬は、条件を入れなくても全体を見渡せるよう名前順に並べる。
+      params[:adopted] == "true" ? search.order_by_name(scope) : scope
     end
 
     def code_list(name, pattern)

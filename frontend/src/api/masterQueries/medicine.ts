@@ -38,6 +38,8 @@ export interface MedicineDoseConversionFilters {
 }
 
 export const MASTER_SEARCH_PER = 10;
+// 採用薬は一覧を見渡して選ぶので、1 ページに多く出す。
+const ADOPTED_MEDICINE_PER = 50;
 // メンテ画面は一覧をじっくり見る画面なので検索モーダルより多く出す。
 const DOSE_CONVERSION_PER = 20;
 // 換算行と未紐付け一覧はどちらも generate / CRUD で同時に変わるのでまとめて破棄する。
@@ -93,7 +95,7 @@ export function useMedicineSearch(conditions: MedicineSearchConditions, enabled:
         similar_to: similarTo || undefined,
         available_on: availableOn || undefined,
         page,
-        per: MASTER_SEARCH_PER,
+        per: adopted ? ADOPTED_MEDICINE_PER : MASTER_SEARCH_PER,
       }),
     placeholderData: keepPreviousData,
     enabled,

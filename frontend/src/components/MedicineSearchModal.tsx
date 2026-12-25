@@ -147,11 +147,11 @@ export function MedicineSearchModal({
   );
   const { yakkoCode, yakkoName } = yakkoConditions(yakkoTerm, labelToCode);
   // 条件を入れるまでは医薬品マスタの一覧を出さない(開いた直後の一覧から違う薬を選ばせない)。
-  // 用途で候補が絞られていれば初めから出す。
-  const searching = Boolean(term || yakkoTerm || contrastMedium);
+  // 用途で候補が絞られていれば初めから出す。採用薬は、何があるかを見渡せるよう初めから全体を出す。
+  const adopted = mode === "adopted";
+  const searching = Boolean(term || yakkoTerm || contrastMedium || adopted);
   // 検索の前に並べる薬。「変更」なら今の薬と同じ成分の薬、無ければ患者の薬。
   const similarTo = searching ? "" : (currentMedicine?.medicine_code ?? "");
-  const adopted = mode === "adopted";
   const {
     data: found,
     error,
@@ -175,8 +175,8 @@ export function MedicineSearchModal({
   const noSimilar = found?.total === 0 && !isPlaceholderData;
   const showsHistory = !searching && (!similarTo || noSimilar);
   const history = usePatientMedicines(
-    { ...(candidateCheck ?? NO_PATIENT), dosageForm, adopted, generic: allowGeneric },
-    showsHistory && (mode === "all" || adopted),
+    { ...(candidateCheck ?? NO_PATIENT), dosageForm, generic: allowGeneric },
+    showsHistory && mode === "all",
   );
   const historyPage = useMemo(() => {
     const items = history.items.filter((medicine) => !generic || medicine.generic);
@@ -196,12 +196,15 @@ export function MedicineSearchModal({
   const tableId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const activeRowRef = useRef<HTMLTableRowElement>(null);
+  const tableWrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     nameRef.current?.focus();
   }, []);
   // scrollIntoView は Promise を返すブラウザがあるので、effect の戻り値(後始末)にしない。
   useEffect(() => {
-    void activeRowRef.current?.scrollIntoView({ block: "nearest" });
+    if (activeIndex >= 0) void activeRowRef.current?.scrollIntoView({ block: "nearest" });
+    // ページや条件が変わったら一覧の先頭から見せる。
+    else if (tableWrapRef.current) tableWrapRef.current.scrollTop = 0;
   }, [activeIndex, data]);
 
   const initialYakkoType = yakkoOptions.data?.find((type) => type.code === initialYakkoCode);
@@ -436,7 +439,11 @@ export function MedicineSearchModal({
           <ErrorBanner error={error ?? yakkoOptions.error ?? (showsHistory ? history.error : null)} />
           <TruncatedNotice show={showsHistory && history.truncated} />
           {/* 開いたボタンのダブルクリックの 2 回目で、検索欄からフォーカスを外さない。 */}
-          <div className="master-search__table-wrap" onMouseDown={(e) => e.detail > 1 && e.preventDefault()}>
+          <div
+            ref={tableWrapRef}
+            className="master-search__table-wrap"
+            onMouseDown={(e) => e.detail > 1 && e.preventDefault()}
+          >
             <table id={tableId} className="master-search__table">
               <thead>
                 <tr>
@@ -487,7 +494,9 @@ export function MedicineSearchModal({
                 {data && data.items.length === 0 && (
                   <tr>
                     <td colSpan={5} className="master-search__empty">
-                      該当する医薬品がありません
+                      {adopted && !term && !yakkoTerm && !dosageForm
+                        ? "採用薬の登録がありません"
+                        : "該当する医薬品がありません"}
                     </td>
                   </tr>
                 )}

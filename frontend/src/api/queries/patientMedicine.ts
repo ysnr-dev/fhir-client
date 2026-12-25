@@ -27,16 +27,13 @@ export interface PatientMedicineConditions {
   excludeSeriesId?: string;
   /** 剤形区分("4"=注射薬 など)。 */
   dosageForm?: string;
-  /** 院内採用薬だけにする。 */
-  adopted?: boolean;
   /** 一般名(【般】〜)で出した薬も含める。 */
   generic?: boolean;
 }
 
 /** 患者にこの 1 年に出した処方(orderKind が injection なら注射)の薬を、医薬品マスタの行で返す。 */
 export function usePatientMedicines(conditions: PatientMedicineConditions, enabled: boolean) {
-  const { patientId, orderKind = "prescription", excludeOrderId, excludeSeriesId, dosageForm, adopted, generic } =
-    conditions;
+  const { patientId, orderKind = "prescription", excludeOrderId, excludeSeriesId, dosageForm, generic } = conditions;
   const onDate = conditions.startDate || today();
 
   const orders = useQuery({
@@ -83,7 +80,7 @@ export function usePatientMedicines(conditions: PatientMedicineConditions, enabl
   const codes = useMemo(() => (enabled ? shown.map((medicine) => medicine.code) : NO_CODES), [enabled, shown]);
 
   const medicines = useQuery({
-    queryKey: ["master", "medicines", "patient-medicines", codes, onDate, dosageForm ?? "", Boolean(adopted)],
+    queryKey: ["master", "medicines", "patient-medicines", codes, onDate, dosageForm ?? ""],
     queryFn: async () => {
       const search = (generic: boolean) => {
         const wanted = shown.filter((medicine) => medicine.generic === generic).map((medicine) => medicine.code);
@@ -92,7 +89,6 @@ export function usePatientMedicines(conditions: PatientMedicineConditions, enabl
           medicine_code: wanted.join(","),
           generic: generic || undefined,
           dosage_form: dosageForm || undefined,
-          adopted: adopted || undefined,
           available_on: onDate,
           per: MEDICINE_LIMIT,
         }).then((result) => result.items);

@@ -54,6 +54,11 @@ class MedicineNameSearch
     scope.order(*clauses.map { |sql| Arel.sql(sql) })
   end
 
+  # 並び順(条件を入れずに一覧するとき)。薬の名前 → 剤形 → 規格の小さい順。
+  def order_by_name(scope)
+    scope.order(*natural_order_sql.map { |sql| Arel.sql(sql) })
+  end
+
   # 並び順(同じ成分の薬の一覧)。text(検索用に正規化した名称)の規格違い → 同じ名前の薬 → 残り。その中は order と同じ。
   def order_similar(scope, text)
     column = @generic ? GENERIC_TEXT_SQL : BRAND_TEXT_SQL

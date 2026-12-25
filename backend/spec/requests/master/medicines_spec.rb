@@ -391,6 +391,21 @@ RSpec.describe "Master::Medicines", type: :request do
     end
   end
 
+  describe "GET /master/medicines (採用薬の一覧)" do
+    it "条件が無ければ、薬の名前・規格の小さい順に並べる" do
+      ["ワーファリン錠５ｍｇ", "アムロジピン錠１０ｍｇ", "アムロジピン錠２．５ｍｇ", "エックスフォージ配合錠"].each_with_index do |name, index|
+        code = (610_000_070 + index).to_s
+        Master::Medicine.create!(medicine_code: code, name: name, dosage_form: "1")
+        Master::MedicineAttribute.create!(medicine_code: code, settings: { "adopted" => true })
+      end
+
+      get "/master/medicines", params: { adopted: "true" }
+      expect(JSON.parse(response.body)["items"].map { |i| i["name"] }).to eq(
+        ["アムロジピン錠２．５ｍｇ", "アムロジピン錠１０ｍｇ", "エックスフォージ配合錠", "ワーファリン錠５ｍｇ"]
+      )
+    end
+  end
+
   describe "GET /master/medicines (採用薬)" do
     before do
       generic = { generic_name_code: "2325003B2ZZZ", generic_name_description: "【般】ファモチジン散２％" }
