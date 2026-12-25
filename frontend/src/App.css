@@ -12500,8 +12500,16 @@ input.lot-number-cell__input.is-invalid {
   cursor: pointer;
 }
 
-.master-search__row:hover {
+.master-search__row:hover,
+.master-search__row--active {
   background: var(--accent-bg);
+}
+
+/* キーボードで選んでいる行。見出しは sticky なので、その下に隠れない位置までスクロールさせる。 */
+.master-search__row--active {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  scroll-margin-top: 36px;
 }
 
 /* コードは名称の添え物なので小さく薄く出す。 */

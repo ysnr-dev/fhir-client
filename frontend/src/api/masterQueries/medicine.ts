@@ -43,17 +43,24 @@ const DOSE_CONVERSION_PER = 20;
 // 換算行と未紐付け一覧はどちらも generate / CRUD で同時に変わるのでまとめて破棄する。
 const DOSE_CONVERSIONS_KEY = ["master", "medicine_dose_conversions"];
 
-export function useMedicineSearch(
-  name: string,
-  yakkoCode: string,
-  page: number,
-  enabled: boolean,
-  dosageForm?: string,
-  contrastMedium?: boolean,
-  generic?: boolean,
-  adopted?: boolean,
-  availableOn?: string,
-) {
+export interface MedicineSearchConditions {
+  name: string;
+  /** 薬効分類(YJ コードの上 4 桁)。空なら絞らない。 */
+  yakkoCode: string;
+  page: number;
+  /** 剤形区分("4"=注射薬 など)。 */
+  dosageForm?: string;
+  contrastMedium?: boolean;
+  /** 一般名(【般】〜)を探す。 */
+  generic?: boolean;
+  /** 院内採用薬だけを探す。 */
+  adopted?: boolean;
+  /** この日(YYYY-MM-DD)に使える薬だけを探す。 */
+  availableOn?: string;
+}
+
+export function useMedicineSearch(conditions: MedicineSearchConditions, enabled: boolean) {
+  const { name, yakkoCode, page, dosageForm, contrastMedium, generic, adopted, availableOn } = conditions;
   return useQuery({
     queryKey: [
       "master",

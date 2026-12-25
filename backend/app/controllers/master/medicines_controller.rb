@@ -7,14 +7,13 @@ module Master
       # 一般名検索(処方オーダーの一般名処方用)。銘柄ではなく、一般名処方マスタ由来の
       # 一般名(【般】付き)を1件ずつ返す。レスポンス形は銘柄検索と同じ。
       if params[:generic] == "true"
-        scope = generic_medicines
-        if params[:name].present?
-          scope = flexible_name_match(scope, params[:name], %w[master_medicines.search_generic])
-        end
+        # 名称は一般名のほか、その一般名の銘柄の販売名でも引ける。
+        search = MedicineNameSearch.new(params[:name], generic: true)
+        scope = search.filter(generic_medicines, brands: generic_brands)
         scope = scope.where("LEFT(master_medicines.generic_name_code, 4) = ?", params[:yakko_code]) if params[:yakko_code].present?
         scope = filter_by_yakko_name(scope, params[:yakko_name], code_column: "generic_name_code") if params[:yakko_name].present?
         scope = filter_by_adoption(scope, GENERIC_ADOPTED_SQL)
-        return render json: paginate(scope)
+        return render json: paginate(sort_searched(scope, search))
       end
 
       # 同じコードの世代から、基準日(投与開始日 available_on、省略は今日)のものを 1 行ずつ返す。
@@ -32,18 +31,15 @@ module Master
       # 造影剤区分(0:該当しない、1:造影剤、2:造影の補助剤=発泡顆粒・腸管洗浄剤)。
       # 放射線検査の造影剤選択で使う。剤形では絞れない(経口造影剤は内用薬のため)。
       scope = scope.where.not(contrast_medium_category: [nil, "", "0"]) if params[:contrast_medium] == "true"
-      # JOIN 後は master_medicine_types にも search_name があるためテーブル修飾で曖昧さを回避する。
-      if params[:name].present?
-        scope = flexible_name_match(scope, params[:name],
-                                    %w[master_medicines.search_name master_medicines.search_kana master_medicines.search_generic])
-      end
+      search = MedicineNameSearch.new(params[:name])
+      scope = search.filter(scope)
       # 薬効分類は YJコード(yakka_code)の上4桁。code 完全一致 / 名称検索の2通りで絞り込む。
       scope = scope.where("LEFT(master_medicines.yakka_code, 4) = ?", params[:yakko_code]) if params[:yakko_code].present?
       scope = filter_by_yakko_name(scope, params[:yakko_name]) if params[:yakko_name].present?
       scope = filter_by_adoption(scope, ADOPTED_SQL)
       scope = available_on(scope)
 
-      render json: paginate(scope)
+      render json: paginate(sort_searched(scope, search))
     end
 
     # 使えなくなった薬の代替薬(薬剤付加情報の代替薬。docs/lot-number-design.md §1.5)。処方の DO・セットの展開が使う。
@@ -87,6 +83,13 @@ module Master
       @on_date ||= Date.iso8601(params[:available_on].to_s)
     rescue Date::Error
       @on_date = FacilityClock.today
+    end
+
+    # 名称か薬効分類で探したときは、似た名称・規格を見分けやすい順に並べる。
+    def sort_searched(scope, search)
+      return scope if [params[:name], params[:yakko_code], params[:yakko_name]].all?(&:blank?)
+
+      search.order(scope)
     end
 
     def code_list(name, pattern)
@@ -177,21 +180,21 @@ module Master
         )
     end
 
+    # 一般名処方の候補の元になる銘柄。使える銘柄が 1 つも残っていない一般名は出さない。
+    def generic_brands
+      available_on(Master::Medicine.on(on_date))
+        .where.not(generic_name_code: [nil, ""])
+        .where.not(generic_name_description: [nil, ""])
+    end
+
     # 一般名処方(【般】〜)の候補。医薬品マスタの一般名処方コード・一般名記載を、
     # コードごとに 1 件へまとめて返す(同じ一般名に多数の銘柄がぶら下がるため)。
     # 一般名には薬価・YJコード・剤形が一意に定まらない項目があるので、代表行
     # (コードごとの最小 id)の値をそのまま使い、無い項目は NULL で返す。
     # 呼び出し側が銘柄と取り違えないよう generic=true を立てる。
     def generic_medicines
-      # 使える銘柄が 1 つも残っていない一般名は出さない。
-      representative_ids = available_on(Master::Medicine.on(on_date))
-        .where.not(generic_name_code: [nil, ""])
-        .where.not(generic_name_description: [nil, ""])
-        .group(:generic_name_code)
-        .select("MIN(id)")
-
       Master::Medicine
-        .where(id: representative_ids)
+        .where(id: generic_brands.group(:generic_name_code).select("MIN(id)"))
         .joins("LEFT JOIN master_medicine_types ON master_medicine_types.code = LEFT(master_medicines.generic_name_code, 4)")
         .select(
           "master_medicines.id",

@@ -36,6 +36,8 @@ export interface DatasetPickProps {
   onSelect: (option: DatasetPickOption) => void;
   /** 候補が 1 件も無いときの文言。 */
   emptyText?: string;
+  /** コードの列を出さない(医薬品)。 */
+  hideCode?: boolean;
 }
 
 /**
@@ -171,15 +173,16 @@ export function DatasetPickTable({
   noteLabel,
   onSelect,
   emptyText = "オーダー項目のデータセットに登録がありません",
+  hideCode = false,
 }: DatasetPickProps) {
-  const columns = noteLabel ? 4 : 3;
+  const columns = 2 + (hideCode ? 0 : 1) + (noteLabel ? 1 : 0);
 
   return (
     <div className="lab-order-item__table-wrap">
       <table className="master-search__table">
         <thead>
           <tr>
-            <th>コード</th>
+            {!hideCode && <th>コード</th>}
             <th>名称</th>
             {noteLabel && <th className="rad-item__compact">{noteLabel}</th>}
             <th></th>
@@ -188,7 +191,7 @@ export function DatasetPickTable({
         <tbody>
           {options.map((option) => (
             <tr key={option.key}>
-              <td>{option.code}</td>
+              {!hideCode && <td>{option.code}</td>}
               <td>{option.name}</td>
               {noteLabel && <td className="rad-item__compact">{option.note}</td>}
               <td className="master-search__actions">

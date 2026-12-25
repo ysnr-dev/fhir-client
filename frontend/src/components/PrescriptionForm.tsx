@@ -1,6 +1,6 @@
 import { makeFieldUpdater } from "../lib/form";
 import { today } from "../lib/dates";
-import { Fragment, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, useId, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   lookupMedicineAttributes,
   searchMedicineUsages,
@@ -51,6 +51,7 @@ import {
 import { presetUsageFilters } from "../fhir/usageMapping";
 import { usePrescriptionCategoryDefaults } from "../api/queries";
 import { useBulkStartDate } from "../hooks/useBulkStartDate";
+import { useFocusAfterRender } from "../hooks/useFocusAfterRender";
 import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
 import type { ValidationFailure } from "../lib/validation";
@@ -307,6 +308,10 @@ export function PrescriptionForm({
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<PrescriptionField>();
   const [modal, setModal] = useState<ModalState>(null);
+  // 医薬品を選んだら、その行の用量欄に移る。
+  const formId = useId();
+  const doseInputId = (rpIndex: number, medIndex: number) => `${formId}-dose-${rpIndex}-${medIndex}`;
+  const focusAfterRender = useFocusAfterRender();
   // コメント欄は常に入力する訳ではないため、既に値がある場合のみ初期表示し、
   // それ以外はボタン操作で表示する。
   const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
@@ -563,6 +568,7 @@ export function PrescriptionForm({
       // 初期値は入力の補助なので、読めなければ入れないだけにする。
       if (!medicine.generic) applyMedicineDefaults(rpIndex, medIndex, medicine.medicine_code).catch(() => {});
     }
+    focusAfterRender(doseInputId(rpIndex, medIndex));
     setModal(null);
   }
 
@@ -640,6 +646,7 @@ export function PrescriptionForm({
       ],
       ...(master.mix && !instructions.includes("MX") ? { dispenseInstructions: [...instructions, "MX"] } : {}),
     });
+    focusAfterRender(doseInputId(rpIndex, medIndex));
     setModal(null);
   }
 
@@ -884,6 +891,7 @@ export function PrescriptionForm({
                         </td>
                         <td>
                           <input
+                            id={doseInputId(rpIndex, medIndex)}
                             type="number"
                             step="any"
                             min="0"
@@ -1014,6 +1022,7 @@ export function PrescriptionForm({
                     </td>
                     <td className={fieldAlert.className(`dose:${rpIndex}:${medIndex}`)}>
                       <input
+                        id={doseInputId(rpIndex, medIndex)}
                         type="number"
                         step="any"
                         min="0"

@@ -1,8 +1,9 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { searchMedicines, type FormularyEntry, type Medicine, type PromisedPrescription } from "../api/masterClient";
 import { useMedicineSearch, useMedicineTypeOptions } from "../api/masterQueries";
 import { usePrescriptionCheckSettings } from "../api/queries";
 import { dosageFormLabel } from "../fhir/medicineHelpers";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import {
   DatasetPickModeTabs,
   DatasetPickTable,
@@ -15,6 +16,9 @@ import { FormularyPickTable, type FormularyPickProps } from "./FormularyPickList
 import { FormularyMark, MedicineCautionMarks } from "./MedicineWarnings";
 import { Modal } from "./Modal";
 import { PromisedPrescriptionPickTable } from "./PromisedPrescriptionPickTable";
+
+/** 打ち終わりとみなすまでの時間。 */
+const SEARCH_DELAY_MS = 250;
 
 interface MedicineSearchModalProps {
   onSelect: (medicine: Medicine) => void;
@@ -90,17 +94,36 @@ export function MedicineSearchModal({
   // フォーミュラリの行から選んだあと、医薬品マスタの行を引き直している間。
   const [selecting, setSelecting] = useState(false);
   const [selectError, setSelectError] = useState<Error | null>(null);
-  const { data, error, isFetching } = useMedicineSearch(
-    name,
-    yakkoCode,
-    page,
-    true,
-    dosageForm,
-    contrastMedium,
-    generic,
-    mode === "adopted",
-    availableOn,
+  // 検索に使う名称。入力欄の文字(name)から、変換途中のローマ字(「ろｋ」など)と打っている途中を除いたもの。
+  const [typedTerm, setTypedTerm] = useState("");
+  const term = useDebouncedValue(typedTerm, SEARCH_DELAY_MS);
+  // 条件を入れるまでは一覧を出さない(開いた直後の一覧から違う薬を選ばせない)。用途で候補が絞られていれば初めから出す。
+  const searching = Boolean(term || yakkoCode || contrastMedium);
+  const {
+    data: found,
+    error,
+    isFetching,
+    isPlaceholderData,
+  } = useMedicineSearch(
+    { name: term, yakkoCode, page, dosageForm, contrastMedium, generic, adopted: mode === "adopted", availableOn },
+    searching,
   );
+  const data = searching ? found : undefined;
+  // 一覧が今の入力の結果になっているか。検索を待つ間は前の結果が残っているので、キーボードで選ばせない。
+  const settled = Boolean(data) && !isPlaceholderData && term === name.trim();
+  // ↑↓ で選んでいる行(-1 は無し)。
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const isActive = (index: number) => settled && index === activeIndex;
+  const tableId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const activeRowRef = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    nameRef.current?.focus();
+  }, []);
+  // scrollIntoView は Promise を返すブラウザがあるので、effect の戻り値(後始末)にしない。
+  useEffect(() => {
+    void activeRowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, data]);
   const yakkoOptions = useMedicineTypeOptions(true);
   const yakkoListId = useId();
 
@@ -117,19 +140,51 @@ export function MedicineSearchModal({
   const yakkoInputValue =
     yakkoInput ?? (initialYakkoType ? `${initialYakkoType.code} ${initialYakkoType.name ?? ""}` : initialYakkoCode);
 
-  function handleNameChange(value: string) {
+  function movePage(next: number, active = -1) {
+    setPage(next);
+    setActiveIndex(active);
+  }
+
+  function handleNameChange(value: string, composing: boolean) {
     setName(value);
-    setPage(1);
+    movePage(1);
+    if (composing && /[a-zａ-ｚ]$/i.test(value)) return;
+    setTypedTerm(value.trim());
   }
 
   function handleModeChange(next: DatasetPickMode) {
     setMode(next);
-    setPage(1);
+    movePage(1);
   }
 
   function handleGenericChange(next: boolean) {
     setGeneric(next);
-    setPage(1);
+    movePage(1);
+  }
+
+  // ↑↓ で行を選び、Enter で決める。端の行からは前後のページへ続ける。
+  function handleNameKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.nativeEvent.isComposing || !["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
+    // Enter で外側のフォームを送信させない。
+    e.preventDefault();
+    if (!settled || !data) return;
+    if (e.key === "Enter") {
+      const medicine = data.items[activeIndex];
+      if (medicine) onSelect(medicine);
+    } else if (e.key === "ArrowDown") {
+      if (activeIndex < data.items.length - 1) setActiveIndex(activeIndex + 1);
+      else if (hasNext) movePage(page + 1, 0);
+    } else if (activeIndex > 0) {
+      setActiveIndex(activeIndex - 1);
+    } else if (page > 1) {
+      movePage(page - 1, data.per - 1);
+    }
+  }
+
+  // モーダルを開いたボタンのダブルクリックは、2 回目が一覧の行に当たるので選択にしない。
+  function handleRowClick(e: MouseEvent, medicine: Medicine) {
+    if (e.detail > 1) return;
+    onSelect(medicine);
   }
 
   function handleYakkoInputChange(value: string) {
@@ -137,14 +192,14 @@ export function MedicineSearchModal({
     if (value === "") {
       // 空にしたら「すべて」に戻す
       setYakkoCode("");
-      setPage(1);
+      movePage(1);
       return;
     }
     // 候補を選択（またはラベル完全一致入力）した時だけ絞り込みを確定する。
     const code = labelToCode.get(value);
     if (code) {
       setYakkoCode(code);
-      setPage(1);
+      movePage(1);
     }
   }
 
@@ -234,7 +289,7 @@ export function MedicineSearchModal({
         )}
       </div>
       {datasetPick && mode === "dataset" ? (
-        <DatasetPickTable {...datasetPick} />
+        <DatasetPickTable {...datasetPick} hideCode />
       ) : formularyPick && mode === "formulary" ? (
         <>
           <ErrorBanner error={selectError} />
@@ -253,11 +308,17 @@ export function MedicineSearchModal({
         <>
           <div className="master-search__form">
             <label>
-              {generic ? "一般名" : "医薬品名"}
+              医薬品名
               <input
+                ref={nameRef}
                 type="text"
                 value={name}
-                onChange={(e) => handleNameChange(e.target.value)}
+                onChange={(e) => handleNameChange(e.target.value, (e.nativeEvent as InputEvent).isComposing)}
+                onCompositionEnd={(e) => setTypedTerm(e.currentTarget.value.trim())}
+                onKeyDown={handleNameKeyDown}
+                autoComplete="off"
+                aria-controls={tableId}
+                aria-activedescendant={settled && data?.items[activeIndex] ? `${tableId}-${activeIndex}` : undefined}
                 placeholder="部分一致で検索(かな・全半角の違いは無視)"
               />
             </label>
@@ -278,11 +339,11 @@ export function MedicineSearchModal({
             </label>
           </div>
           <ErrorBanner error={error ?? yakkoOptions.error} />
-          <div className="master-search__table-wrap">
-            <table className="master-search__table">
+          {/* 開いたボタンのダブルクリックの 2 回目で、検索欄からフォーカスを外さない。 */}
+          <div className="master-search__table-wrap" onMouseDown={(e) => e.detail > 1 && e.preventDefault()}>
+            <table id={tableId} className="master-search__table">
               <thead>
                 <tr>
-                  <th>{generic ? "一般名処方コード" : "医薬品コード"}</th>
                   <th>名称</th>
                   <th>単位</th>
                   <th>剤形</th>
@@ -291,9 +352,15 @@ export function MedicineSearchModal({
                 </tr>
               </thead>
               <tbody>
-                {data?.items.map((medicine) => (
-                  <tr key={medicine.id} className="master-search__row" onClick={() => onSelect(medicine)}>
-                    <td>{medicine.medicine_code}</td>
+                {data?.items.map((medicine, index) => (
+                  <tr
+                    key={medicine.id}
+                    id={`${tableId}-${index}`}
+                    ref={isActive(index) ? activeRowRef : undefined}
+                    className={`master-search__row${isActive(index) ? " master-search__row--active" : ""}`}
+                    aria-selected={isActive(index)}
+                    onClick={(e) => handleRowClick(e, medicine)}
+                  >
                     <td>
                       {medicine.name}
                       <MedicineCautionMarks medicine={medicine} />
@@ -321,7 +388,7 @@ export function MedicineSearchModal({
                 ))}
                 {data && data.items.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="master-search__empty">
+                    <td colSpan={5} className="master-search__empty">
                       該当する医薬品がありません
                     </td>
                   </tr>
@@ -330,11 +397,11 @@ export function MedicineSearchModal({
             </table>
           </div>
           <div className="master-search__pager">
-            <button type="button" onClick={() => setPage((p) => p - 1)} disabled={page <= 1 || isFetching}>
+            <button type="button" onClick={() => movePage(page - 1)} disabled={page <= 1 || isFetching}>
               前へ
             </button>
-            <span>{page} ページ目 (全 {data?.total ?? 0} 件)</span>
-            <button type="button" onClick={() => setPage((p) => p + 1)} disabled={!hasNext || isFetching}>
+            <span>{data && `${page} ページ目 (全 ${data.total} 件)`}</span>
+            <button type="button" onClick={() => movePage(page + 1)} disabled={!hasNext || isFetching}>
               次へ
             </button>
           </div>

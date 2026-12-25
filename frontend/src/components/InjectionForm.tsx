@@ -1,6 +1,6 @@
 import { makeFieldUpdater } from "../lib/form";
 import { diffDays, today } from "../lib/dates";
-import { Fragment, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, useId, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { lookupMedicineAttributes, searchMedicineDoseConversions, type Medicine } from "../api/masterClient";
 import { advisoryOrderItemsOf } from "../fhir/advisoryRuleHelpers";
 import { refreshProblemDisplay } from "../fhir/conditionHelpers";
@@ -54,6 +54,7 @@ import { substitutedFromLabel } from "../fhir/medicineSubstitutionHelpers";
 import { useSubstituteOnOpen } from "../hooks/useSubstituteOnOpen";
 import { switchDoseUnit } from "../fhir/doseConversionHelpers";
 import { useBulkStartDate } from "../hooks/useBulkStartDate";
+import { useFocusAfterRender } from "../hooks/useFocusAfterRender";
 import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
 import type { ValidationFailure } from "../lib/validation";
@@ -327,6 +328,10 @@ export function InjectionForm({
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<InjectionField>();
   const [modal, setModal] = useState<ModalState>(null);
+  // 医薬品を選んだら、その行の投与量の欄に移る。
+  const formId = useId();
+  const doseInputId = (rpIndex: number, medIndex: number) => `${formId}-dose-${rpIndex}-${medIndex}`;
+  const focusAfterRender = useFocusAfterRender();
   const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
   const [usageCommentOpen, setUsageCommentOpen] = useState<boolean[]>(() =>
     (initialValues ?? emptyInjectionForm()).rps.map((rp) => Boolean(rp.usageComment)),
@@ -587,6 +592,7 @@ export function InjectionForm({
   async function handleMedicineSelect(selected: Medicine) {
     if (modal?.kind !== "medicine") return;
     const { rpIndex, medIndex } = modal;
+    focusAfterRender(doseInputId(rpIndex, medIndex));
     setModal(null);
     const medicine = (await isInsulinSelection(selected)) ? withInsulinUnit(selected) : selected;
     const insulin = medicine.unit_name === INSULIN_UNIT;
@@ -955,6 +961,7 @@ export function InjectionForm({
                     </td>
                     <td className={fieldAlert.className(`dose:${rpIndex}:${medIndex}`)}>
                       <input
+                        id={doseInputId(rpIndex, medIndex)}
                         type="number"
                         step="any"
                         min="0"

@@ -105,6 +105,107 @@ RSpec.describe "Master::Medicines", type: :request do
     end
   end
 
+  describe "GET /master/medicines (並び順と一致のしかた)" do
+    def create_medicines(*names, **attrs)
+      names.each do |name|
+        @code = (@code || 620_000_000) + 1
+        Master::Medicine.create!(medicine_code: @code.to_s, name: name, dosage_form: "1", **attrs)
+      end
+    end
+
+    def names_for(query, params = {})
+      get "/master/medicines", params: params.merge(name: query)
+      JSON.parse(response.body)["items"].map { |i| i["name"] }
+    end
+
+    it "数字は桁の途中では一致させない" do
+      create_medicines("プレドニン錠５ｍｇ", "水溶性プレドニン５０ｍｇ", "プレドニン眼軟膏　０．２５％", "プレドニン錠２．５ｍｇ")
+
+      expect(names_for("プレドニン5")).to eq(["プレドニン錠５ｍｇ"])
+      expect(names_for("プレドニン2.5")).to eq(["プレドニン錠２．５ｍｇ"])
+    end
+
+    it "% の付いた数字は濃度として一致させる" do
+      create_medicines("ブドウ糖注５％「Ａ」", "５０％ブドウ糖注射液「Ｂ」", "ブドウ糖注２０％　５ｍＬ")
+
+      expect(names_for("5%ブドウ糖")).to eq(["ブドウ糖注５％「Ａ」"])
+    end
+
+    it "英字の直後に続けた数字も別の語として一致させる" do
+      create_medicines("ロサルタンＫ錠５０ｍｇ「Ａ」", "ロサルタンＫ錠２５ｍｇ「Ａ」")
+
+      expect(names_for("ロサルタンK50")).to eq(["ロサルタンＫ錠５０ｍｇ「Ａ」"])
+    end
+
+    it "先頭が一致する薬を、途中が一致する薬より先に並べる" do
+      create_medicines("エストラサイトカプセル１５６．７ｍｇ", "サイトテック錠２００　２００μｇ", "サイトテック錠１００　１００μｇ")
+
+      expect(names_for("さいと")).to eq(["サイトテック錠１００　１００μｇ", "サイトテック錠２００　２００μｇ", "エストラサイトカプセル１５６．７ｍｇ"])
+    end
+
+    it "薬の名前ごとにまとめ、規格の小さい順に並べる" do
+      create_medicines("ノルバスク錠１０ｍｇ", "ノルバデックス錠１０ｍｇ", "ノルバスクＯＤ錠２．５ｍｇ", "ノルバスク錠２．５ｍｇ", "ノルバスク錠５ｍｇ")
+
+      expect(names_for("のるば")).to eq(["ノルバスク錠２．５ｍｇ", "ノルバスク錠５ｍｇ", "ノルバスク錠１０ｍｇ", "ノルバスクＯＤ錠２．５ｍｇ", "ノルバデックス錠１０ｍｇ"])
+    end
+
+    it "規格は単位をそろえて比べる" do
+      create_medicines("セファゾリンＮａ注射用１ｇ", "セファゾリンＮａ注射用５００ｍｇ")
+
+      expect(names_for("セファゾリン")).to eq(["セファゾリンＮａ注射用５００ｍｇ", "セファゾリンＮａ注射用１ｇ"])
+    end
+
+    it "配合剤とキットを単剤の後ろに並べる" do
+      create_medicines("アムロジピン・アトルバスタチン配合錠", generic_name_description: "【般】アムロジピン５ｍｇ・アトルバスタチン配合錠")
+      create_medicines("アムロジピン錠５ｍｇ「Ａ」", generic_name_description: "【般】アムロジピン錠５ｍｇ")
+
+      expect(names_for("アムロジピン5")).to eq(["アムロジピン錠５ｍｇ「Ａ」", "アムロジピン・アトルバスタチン配合錠"])
+    end
+
+    it "薬効分類だけの絞り込みも同じ順に並べる" do
+      create_medicines("ワーファリン錠５ｍｇ", "ワーファリン錠０．５ｍｇ", yakka_code: "3332001F1")
+
+      expect(names_for(nil, yakko_code: "3332")).to eq(["ワーファリン錠０．５ｍｇ", "ワーファリン錠５ｍｇ"])
+    end
+
+    it "記号だけの検索は何も返さない" do
+      create_medicines("アスピリン")
+
+      expect(names_for("%")).to be_empty
+    end
+
+    context "成分マスタがあるとき" do
+      before do
+        [["1141400", 1, "アセトアミノフェン"], ["3319501", 2, "塩化カリウム"], ["3319501", 3, "ブドウ糖"], ["3319402", 2, "塩化カリウム"],
+         ["4291003", 4, "成分七桁"], ["4291003F1", 5, "成分九桁"]].each do |prefix, id, name|
+          Master::MedicineIngredient.create!(code_prefix: prefix, ingredient_id: id, name: "ingredient-#{id}", name_ja: name)
+        end
+      end
+
+      it "成分名でも一致させる" do
+        create_medicines("アセリオ静注液１０００ｍｇバッグ", yakka_code: "1141400A1", dosage_form: "4")
+
+        expect(names_for("あせとあみのふぇん")).to eq(["アセリオ静注液１０００ｍｇバッグ"])
+        expect(names_for("アセトアミノフェン500")).to be_empty
+      end
+
+      it "成分が 1 つの薬を、複数の成分を持つ薬より先に並べる" do
+        create_medicines("Ａ輸液", yakka_code: "3319501A1", dosage_form: "4")
+        create_medicines("ＫＣＬ注", yakka_code: "3319402A1", dosage_form: "4")
+
+        expect(names_for("塩化カリウム")).to eq(["ＫＣＬ注", "Ａ輸液"])
+      end
+
+      it "上 9 桁の行がある薬は上 7 桁の成分では引かない" do
+        create_medicines("九桁の薬", yakka_code: "4291003F1")
+        create_medicines("七桁の薬", yakka_code: "4291003F2")
+
+        expect(names_for("成分七桁")).to eq(["七桁の薬"])
+        expect(names_for("成分九桁")).to eq(["九桁の薬"])
+      end
+    end
+  end
+
   describe "GET /master/medicines/codes" do
     before do
       Master::Medicine.create!(medicine_code: "620000101", name: "セファゾリン注", yakka_code: "6132400D1")
@@ -414,8 +515,13 @@ RSpec.describe "Master::Medicines", type: :request do
       )
     end
 
-    it "銘柄名では一般名検索にヒットしない" do
-      expect(generic_items(name: "ガスター")).to be_empty
+    it "商品名でも、その銘柄の一般名にヒットする" do
+      expect(generic_items(name: "がすたー").map { |i| i["name"] }).to eq(["【般】ファモチジン散２％", "【般】ファモチジン錠１０ｍｇ"])
+      expect(generic_items(name: "ガスター10").map { |i| i["name"] }).to eq(["【般】ファモチジン錠１０ｍｇ"])
+    end
+
+    it "一般名の記載が無い銘柄の商品名では何も返さない" do
+      expect(generic_items(name: "一般名なし注")).to be_empty
     end
 
     it "一般名処方コードの上4桁で薬効分類を絞り込む" do
