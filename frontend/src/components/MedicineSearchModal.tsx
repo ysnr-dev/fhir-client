@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type MouseEvent } from "react";
+import { useId, useMemo, useState } from "react";
 import { searchMedicines, type FormularyEntry, type Medicine, type PromisedPrescription } from "../api/masterClient";
 import { useMedicineSearch, useMedicineTypeOptions } from "../api/masterQueries";
 import { usePatientMedicines, usePrescriptionCheckSettings } from "../api/queries";
@@ -191,12 +191,11 @@ export function MedicineSearchModal({
     (showsHistory || !isPlaceholderData) &&
     term === name.trim() &&
     yakkoTerm === (yakkoInput ?? initialYakkoCode).trim();
-  const { hasNext, movePage, tableId, tableWrapRef, inputProps, rowProps } = usePickTableKeys({
-    data,
+  const { hasNext, movePage, tableId, tableWrapProps, inputProps, rowProps } = usePickTableKeys({
+    items: data?.items,
     settled,
-    page,
-    setPage,
     onSelect,
+    paging: { page, setPage, per: data?.per ?? 0, total: data?.total ?? 0 },
   });
 
   const initialYakkoType = yakkoOptions.data?.find((type) => type.code === initialYakkoCode);
@@ -219,12 +218,6 @@ export function MedicineSearchModal({
   function handleGenericChange(next: boolean) {
     setGeneric(next);
     movePage(1);
-  }
-
-  // モーダルを開いたボタンのダブルクリックは、2 回目が一覧の行に当たるので選択にしない。
-  function handleRowClick(e: MouseEvent, medicine: Medicine) {
-    if (e.detail > 1) return;
-    onSelect(medicine);
   }
 
   function handleYakkoInputChange(value: string, composing: boolean) {
@@ -293,7 +286,7 @@ export function MedicineSearchModal({
   const showDosageFormSwitch = dosageFormSwitch && (searchesMaster || mode === "formulary");
 
   return (
-    <Modal title={title} onClose={onClose} className="modal--wide modal--medicine-search">
+    <Modal title={title} onClose={onClose} className="modal--wide modal--fixed-height">
       <div className="master-search__mode-row">
         {tabs.length > 1 && <DatasetPickModeTabs mode={mode} onChange={handleModeChange} tabs={tabs} />}
       </div>
@@ -400,12 +393,7 @@ export function MedicineSearchModal({
           </div>
           <ErrorBanner error={error ?? yakkoOptions.error ?? (showsHistory ? history.error : null)} />
           <TruncatedNotice show={showsHistory && history.truncated} />
-          {/* 開いたボタンのダブルクリックの 2 回目で、検索欄からフォーカスを外さない。 */}
-          <div
-            ref={tableWrapRef}
-            className="master-search__table-wrap"
-            onMouseDown={(e) => e.detail > 1 && e.preventDefault()}
-          >
+          <div {...tableWrapProps} className="master-search__table-wrap">
             <table id={tableId} className="master-search__table">
               <thead>
                 <tr>
@@ -419,11 +407,7 @@ export function MedicineSearchModal({
               <tbody>
                 {/* 一般名の行は代表の銘柄の id を持ち、銘柄の行と重なるので、コードをキーにする。 */}
                 {data?.items.map((medicine, index) => (
-                  <tr
-                    key={medicine.medicine_code}
-                    {...rowProps(index)}
-                    onClick={(e) => handleRowClick(e, medicine)}
-                  >
+                  <tr key={medicine.medicine_code} {...rowProps(index)}>
                     <td>
                       {medicine.name}
                       <MedicineCandidateMarks marks={candidateMarks.get(medicine.medicine_code)} />

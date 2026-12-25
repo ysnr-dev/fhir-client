@@ -231,8 +231,6 @@ export async function searchMedicineUsages(params: {
   usage_name?: string;
   basic_usage_category?: string;
   detailed_usage_category?: string;
-  timing_category?: string;
-  dose_count?: string;
   page?: number;
   per?: number;
 }): Promise<MasterSearchResult<MedicineUsage>> {
@@ -242,8 +240,6 @@ export async function searchMedicineUsages(params: {
   if (params.basic_usage_category) search.set("basic_usage_category", params.basic_usage_category);
   if (params.detailed_usage_category)
     search.set("detailed_usage_category", params.detailed_usage_category);
-  if (params.timing_category) search.set("timing_category", params.timing_category);
-  if (params.dose_count) search.set("dose_count", params.dose_count);
   if (params.page) search.set("page", String(params.page));
   if (params.per) search.set("per", String(params.per));
 
@@ -252,17 +248,16 @@ export async function searchMedicineUsages(params: {
   return (await res.json()) as MasterSearchResult<MedicineUsage>;
 }
 
-export interface MedicineUsageCategories {
-  basic_usage_categories: string[];
+/** 投与方法の選択肢。基本用法区分(内服・外用・注射・注入)と、その中の用法詳細区分(経口・舌下など)。 */
+export interface MedicineUsageCategory {
+  basic_usage_category: string;
   detailed_usage_categories: string[];
-  timing_categories: string[];
-  dose_counts: string[];
 }
 
-export async function fetchMedicineUsageCategories(): Promise<MedicineUsageCategories> {
+export async function fetchMedicineUsageCategories(): Promise<MedicineUsageCategory[]> {
   const res = await masterFetch("/master/medicine_usages/categories");
   if (!res.ok) throw await buildError(res);
-  return (await res.json()) as MedicineUsageCategories;
+  return (await res.json()) as MedicineUsageCategory[];
 }
 
 // 検査項目選択モーダルの段階的絞り込み(区分名称 → 大項目 → 材料 → 測定法)。

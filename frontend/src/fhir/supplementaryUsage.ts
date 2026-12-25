@@ -7,7 +7,7 @@
 // FHIR では Dosage.additionalInstruction に 1 コード 1 要素で入れる。用法コメントは
 // coding を持たない要素なので、system で見分ける。
 
-import { isAsNeededUsage, isOralUsage } from "./medicationScheduleHelpers";
+import { hourOfLetter, isAsNeededUsage, isOralUsage } from "./medicationScheduleHelpers";
 import { WEEKDAY_LABELS } from "../lib/dates";
 
 export const SUPPLEMENTARY_USAGE_SYSTEM = "urn:oid:1.2.392.200250.2.2.20.22";
@@ -261,10 +261,6 @@ const MEAL_SLOTS = [
   { offset: 5, label: "夕", hour: 18 },
   { offset: 4, label: "就寝前", hour: 21 },
 ];
-
-function hourOfLetter(letter: string): number | null {
-  return /^[A-X]$/.test(letter) ? letter.charCodeAt(0) - "A".charCodeAt(0) : null;
-}
 
 /**
  * 不均等で量を入れるタイミングの名前(1 日の中の順)。用法が不均等にできないものなら null。

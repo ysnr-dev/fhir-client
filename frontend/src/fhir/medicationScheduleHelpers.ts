@@ -17,8 +17,8 @@ import {
 //   1     基本区分。`1` = 内服
 //   2     詳細区分(`0` 経口 `1` 舌下 `3` 口腔内塗布)。ここでは区別しない
 //   3     タイミング区分。`1` 食事ベース `2` 等間隔 `3` 時刻指定 `4` イベント
-//         `5` 頓用 `7` 回数のみ
-//   4     1 日の回数(`1`〜`9`、`Z` = 不定)
+//         `5` 頓用 `6` 生活リズム(外用) `7` 回数のみ `8` 時間間隔(外用の「2〜3時間毎」)
+//   4     1 日の回数(`1`〜`9`、`Z` = 不定)。時間間隔型だけは間隔の時間
 //   5〜9  **食事ベース型**: 就寝 / 夕 / 昼 / 朝 / 起床 のスロット。`0` は無し、
 //         就寝〜朝は `1` 食前 `2` 食直前 `3` 食直後 `4` 食後 `5` 食後 2 時間 `6` 食事中、
 //         起床だけは `9`(起床に食前・食後は無い)。
@@ -66,19 +66,19 @@ export function isAsNeededUsage(usageCode: string | undefined): boolean {
 
 /**
  * 1 日の服用回数(4 桁目)。`1`〜`9` に続いて `A` = 10 回、`B` = 11 回 … と数える。
- * `Z`(回数不定)などの読めない値は null。
+ * `Z`(回数不定)などの読めない値と、4 桁目が回数でない時間間隔型は null。
  */
 export function timesPerDay(usageCode: string | undefined): number | null {
   const char = usageCode?.[3];
-  if (!char || !/^[1-9A-Y]$/.test(char)) return null;
+  if (!char || !/^[1-9A-Y]$/.test(char) || usageCode?.[2] === "8") return null;
   return parseInt(char, 36);
 }
 
 /** 5〜9 桁目のスロットの位置。 */
-const SLOT_OFFSET = { bedtime: 4, dinner: 5, lunch: 6, breakfast: 7, wake: 8 } as const;
+export const SLOT_OFFSET = { bedtime: 4, dinner: 5, lunch: 6, breakfast: 7, wake: 8 } as const;
 
 /** 時刻指定型の文字 → 時。`A` = 0 時 … `X` = 23 時。 */
-function hourOfLetter(letter: string): number | null {
+export function hourOfLetter(letter: string): number | null {
   if (!/^[A-X]$/.test(letter)) return null;
   return letter.charCodeAt(0) - "A".charCodeAt(0);
 }

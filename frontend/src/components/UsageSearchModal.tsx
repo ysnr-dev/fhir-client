@@ -1,163 +1,186 @@
-import { useState } from "react";
-import type { MedicineUsage } from "../api/masterClient";
+import { useMemo, useState } from "react";
+import type { Medicine, MedicineUsage } from "../api/masterClient";
+import { useMedicineUsageCategories, useMedicineUsages, type MedicineUsageFilters } from "../api/masterQueries";
+import { usePatientUsages, type PatientOrderConditions } from "../api/queries";
+import type { PatientUsage } from "../fhir/patientMedicineHelpers";
+import type { MedicineLineValues } from "../fhir/prescriptionHelpers";
 import {
-  useMedicineUsageCategories,
-  useMedicineUsageSearch,
-  type MedicineUsageFilters,
-} from "../api/masterQueries";
+  patientUsagesFirst,
+  USAGE_COUNT_OPTIONS,
+  USAGE_SLOTS,
+  usageCandidates,
+  usageMatcher,
+  type UsageCandidate,
+} from "../fhir/usagePickHelpers";
 import { usePickTableKeys } from "../hooks/usePickTableKeys";
 import { ErrorBanner } from "./ErrorBanner";
 import { Modal } from "./Modal";
+import { TruncatedNotice } from "./TruncatedNotice";
+
+const NO_USAGES: MedicineUsage[] = [];
+const NO_MEDICINES: Medicine[] = [];
+const NO_PATIENT: PatientOrderConditions = { patientId: "", startDate: "" };
+
+/** 処方オーダーから開いたときの、用法を選ぶ RP の薬と患者。 */
+interface UsagePickOrder {
+  medicines: MedicineLineValues[];
+  /** 患者が決まらない入力(オーダーセットの内容)では patientId を空にする。 */
+  patient: PatientOrderConditions;
+}
 
 interface UsageSearchModalProps {
   onSelect: (usage: MedicineUsage) => void;
   onClose: () => void;
+  /** 投与方法の初期値(選んだ薬の剤形から決まるもの)。利用者は切り替えられる。 */
   initialFilters?: MedicineUsageFilters;
+  /** 渡すと、この患者の用法を先頭に並べる。 */
+  order?: UsagePickOrder;
 }
 
-// 服用回数は usage_code の 4 桁目。1-9 は「1日N回」、0 は回数指定なし、
-// A などのそれ以外は生の値をそのまま補足表示する。
-function doseCountLabel(code: string): string {
-  if (code === "0") return "回数指定なし";
-  if (/^[1-9]$/.test(code)) return `1日${code}回`;
-  return `その他 (${code})`;
+function routeLabel({ basicUsageCategory, detailedUsageCategory }: MedicineUsageFilters): string {
+  return [basicUsageCategory, detailedUsageCategory].filter(Boolean).join("・") || "すべて";
 }
 
-export function UsageSearchModal({ onSelect, onClose, initialFilters }: UsageSearchModalProps) {
-  const [usageName, setUsageName] = useState("");
-  const [basicUsageCategory, setBasicUsageCategory] = useState(initialFilters?.basicUsageCategory ?? "");
-  const [detailedUsageCategory, setDetailedUsageCategory] = useState(
-    initialFilters?.detailedUsageCategory ?? "",
+export function UsageSearchModal({ onSelect, onClose, initialFilters = {}, order }: UsageSearchModalProps) {
+  const [name, setName] = useState("");
+  // 絞り込みに使う用法名。変換中の読みは用法名に当たらないので、確定した文字だけを使う。
+  const [term, setTerm] = useState("");
+  const [count, setCount] = useState(USAGE_COUNT_OPTIONS[0]);
+  const [route, setRoute] = useState(initialFilters);
+  const categories = useMedicineUsageCategories();
+  const usages = useMedicineUsages(route);
+
+  const lines = order?.medicines;
+  const medicines = useMemo(
+    () => lines?.flatMap(({ medicine, promised }) => (medicine && !promised ? [medicine] : [])) ?? NO_MEDICINES,
+    [lines],
   );
-  const [timingCategory, setTimingCategory] = useState(initialFilters?.timingCategory ?? "");
-  const [doseCount, setDoseCount] = useState(initialFilters?.doseCount ?? "");
-  const [page, setPage] = useState(1);
-  const isPreset = Boolean(
-    initialFilters?.basicUsageCategory ||
-      initialFilters?.detailedUsageCategory ||
-      initialFilters?.timingCategory ||
-      initialFilters?.doseCount,
+  const history = usePatientUsages(order?.patient ?? NO_PATIENT, medicines);
+  const patientUsageOf = useMemo(
+    () => new Map(history.usages.map((usage) => [usage.usageCode, usage])),
+    [history.usages],
   );
 
-  const filters = { basicUsageCategory, detailedUsageCategory, timingCategory, doseCount };
-  const { data, error, isFetching, isPlaceholderData } = useMedicineUsageSearch(usageName, filters, page, true);
-  const categories = useMedicineUsageCategories(true);
-  const { hasNext, movePage, tableId, tableWrapRef, inputProps, rowProps } = usePickTableKeys({
-    data,
-    settled: Boolean(data) && !isPlaceholderData,
-    page,
-    setPage,
-    onSelect,
+  // 患者の用法がそろうまで一覧を出さない(選ぼうとした行が、後から並び替わって動かないように)。
+  const ready = Boolean(usages.data) && !history.isLoading;
+  const candidates = useMemo(
+    () => patientUsagesFirst(usageCandidates(usages.data ?? NO_USAGES), history.usages),
+    [usages.data, history.usages],
+  );
+  const matched = useMemo(() => {
+    const matches = usageMatcher(term);
+    return candidates.filter((candidate) => count.test(candidate) && matches(candidate));
+  }, [candidates, count, term]);
+  // 時点の列は、並べた投与方法に時点を持つ用法があるときだけ置く(絞り込みでは変えない)。
+  const showsSlots = useMemo(() => candidates.some((candidate) => candidate.slots), [candidates]);
+  const { clearActive, tableId, tableWrapProps, inputProps, rowProps } = usePickTableKeys({
+    items: ready ? matched : undefined,
+    settled: ready,
+    onSelect: ({ usage }) => onSelect(usage),
   });
 
-  function handleNameChange(value: string) {
-    setUsageName(value);
-    movePage(1);
+  const routes: MedicineUsageFilters[] = categories.data
+    ? [
+        {},
+        ...categories.data.flatMap(({ basic_usage_category, detailed_usage_categories }) => [
+          { basicUsageCategory: basic_usage_category },
+          ...detailed_usage_categories.map((detailed) => ({
+            basicUsageCategory: basic_usage_category,
+            detailedUsageCategory: detailed,
+          })),
+        ]),
+      ]
+    : [route];
+
+  function applyTerm(value: string) {
+    setTerm(value);
+    clearActive();
   }
 
-  function handleFilterChange(setter: (value: string) => void, value: string) {
-    setter(value);
-    movePage(1);
+  function handleNameChange(value: string, composing: boolean) {
+    setName(value);
+    if (!composing) applyTerm(value);
+  }
+
+  function handleRouteChange(label: string) {
+    setRoute(routes.find((option) => routeLabel(option) === label) ?? {});
+    clearActive();
   }
 
   return (
-    <Modal title="用法を選択" onClose={onClose}>
-      <div className="master-search__form">
+    <Modal title="用法を選択" onClose={onClose} className="modal--usage-search modal--fixed-height">
+      <div className="master-search__mode">
+        <span className="master-search__mode-legend">回数</span>
+        <div className="master-search__mode-options">
+          {USAGE_COUNT_OPTIONS.map((option) => (
+            <label key={option.label} className="master-search__mode-option">
+              <input
+                type="radio"
+                name="usage-count"
+                checked={count === option}
+                onChange={() => {
+                  setCount(option);
+                  clearActive();
+                }}
+              />
+              {option.label}
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="master-search__form usage-search__form">
         <label>
           用法名
           <input
             {...inputProps}
             type="text"
-            value={usageName}
-            onChange={(e) => handleNameChange(e.target.value)}
-            placeholder="部分一致で検索(かな・全半角の違いは無視)"
+            value={name}
+            onChange={(e) => handleNameChange(e.target.value, (e.nativeEvent as InputEvent).isComposing)}
+            onCompositionEnd={(e) => applyTerm(e.currentTarget.value)}
           />
         </label>
-        {isPreset && (
-          <p className="master-search__preset-hint">
-            選択した医薬品の剤形から区分を自動設定しました（変更・解除できます）
-          </p>
-        )}
-        <div className="master-search__filters">
-          <label>
-            基本用法区分
-            <select
-              value={basicUsageCategory}
-              onChange={(e) => handleFilterChange(setBasicUsageCategory, e.target.value)}
-            >
-              <option value="">すべて</option>
-              {categories.data?.basic_usage_categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            用法詳細区分
-            <select
-              value={detailedUsageCategory}
-              onChange={(e) => handleFilterChange(setDetailedUsageCategory, e.target.value)}
-            >
-              <option value="">すべて</option>
-              {categories.data?.detailed_usage_categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            タイミング指定区分
-            <select
-              value={timingCategory}
-              onChange={(e) => handleFilterChange(setTimingCategory, e.target.value)}
-            >
-              <option value="">すべて</option>
-              {categories.data?.timing_categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            1日の服用回数
-            <select
-              value={doseCount}
-              onChange={(e) => handleFilterChange(setDoseCount, e.target.value)}
-            >
-              <option value="">すべて</option>
-              {categories.data?.dose_counts.map((c) => (
-                <option key={c} value={c}>
-                  {doseCountLabel(c)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <label>
+          投与方法
+          <select value={routeLabel(route)} onChange={(e) => handleRouteChange(e.target.value)}>
+            {routes.map((option) => (
+              <option key={routeLabel(option)}>{routeLabel(option)}</option>
+            ))}
+          </select>
+        </label>
       </div>
-      <ErrorBanner error={error ?? categories.error} />
-      <div ref={tableWrapRef} className="master-search__table-wrap">
-        <table id={tableId} className="master-search__table">
+      <ErrorBanner error={usages.error ?? categories.error ?? history.error} />
+      <TruncatedNotice show={history.truncated}>
+        処方が多いため、古い処方の用法は印に入っていません。
+      </TruncatedNotice>
+      <div {...tableWrapProps} className="master-search__table-wrap">
+        <table id={tableId} className="master-search__table usage-search__table">
           <thead>
             <tr>
-              <th>用法コード</th>
               <th>用法名</th>
-              <th>大分類</th>
+              {showsSlots &&
+                USAGE_SLOTS.map(({ label }) => (
+                  <th key={label} className="usage-search__slot">
+                    {label}
+                  </th>
+                ))}
             </tr>
           </thead>
           <tbody>
-            {data?.items.map((usage, index) => (
-              <tr key={usage.id} {...rowProps(index)} onClick={() => onSelect(usage)}>
-                <td>{usage.usage_code}</td>
-                <td>{usage.usage_name}</td>
-                <td>{usage.basic_usage_category}</td>
-              </tr>
-            ))}
-            {data && data.items.length === 0 && (
+            {ready &&
+              matched.map((candidate, index) => (
+                <tr key={candidate.usage.usage_code} {...rowProps(index)}>
+                  <td>
+                    <div className="usage-search__name">
+                      <UsageName name={candidate.usage.usage_name} />
+                      <PatientUsageMarks usage={patientUsageOf.get(candidate.usage.usage_code)} />
+                    </div>
+                  </td>
+                  {showsSlots && <SlotCells candidate={candidate} />}
+                </tr>
+              ))}
+            {ready && matched.length === 0 && (
               <tr>
-                <td colSpan={3} className="master-search__empty">
+                <td colSpan={1 + (showsSlots ? USAGE_SLOTS.length : 0)} className="master-search__empty">
                   該当する用法がありません
                 </td>
               </tr>
@@ -165,15 +188,51 @@ export function UsageSearchModal({ onSelect, onClose, initialFilters }: UsageSea
           </tbody>
         </table>
       </div>
-      <div className="master-search__pager">
-        <button type="button" onClick={() => movePage(page - 1)} disabled={page <= 1 || isFetching}>
-          前へ
-        </button>
-        <span>{page} ページ目 (全 {data?.total ?? 0} 件)</span>
-        <button type="button" onClick={() => movePage(page + 1)} disabled={!hasNext || isFetching}>
-          次へ
-        </button>
-      </div>
     </Modal>
   );
+}
+
+/** 注射の用法名は末尾の「／場所・投与者」だけが違うものが並ぶので、収まらないときはその手前を省略する。 */
+function UsageName({ name }: { name: string }) {
+  const at = name.lastIndexOf("／");
+  return (
+    <span className="usage-search__name-text" title={name}>
+      <span className="usage-search__name-head">{at < 0 ? name : name.slice(0, at)}</span>
+      {at >= 0 && <span className="usage-search__name-tail">{name.slice(at)}</span>}
+    </span>
+  );
+}
+
+function PatientUsageMarks({ usage }: { usage: PatientUsage | undefined }) {
+  if (!usage) return null;
+  const { previousDate, activeMedicines } = usage;
+  return (
+    <>
+      {previousDate && (
+        <span className="medicine-caution usage-mark" title={`この薬の前回の処方: ${previousDate}`}>
+          前回の用法
+        </span>
+      )}
+      {activeMedicines.length > 0 && (
+        <span className="medicine-caution usage-mark" title={activeMedicines.join("\n")}>
+          投与中 {activeMedicines.length}剤
+        </span>
+      )}
+    </>
+  );
+}
+
+function SlotCells({ candidate: { slots, timing } }: { candidate: UsageCandidate }) {
+  if (!slots) {
+    return (
+      <td colSpan={USAGE_SLOTS.length} className="usage-search__slot">
+        {timing}
+      </td>
+    );
+  }
+  return USAGE_SLOTS.map(({ label }) => (
+    <td key={label} className="usage-search__slot">
+      {slots[label] && <span className="usage-search__slot-mark">{slots[label]}</span>}
+    </td>
+  ));
 }

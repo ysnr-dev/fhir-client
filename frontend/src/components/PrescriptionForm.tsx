@@ -1332,6 +1332,7 @@ export function PrescriptionForm({
           initialFilters={presetUsageFilters(
             values.rps[modal.rpIndex].medicines.find((m) => m.medicine)?.medicine,
           )}
+          order={{ medicines: values.rps[modal.rpIndex].medicines, patient: medicationCheck }}
         />
       )}
       {modal?.kind === "medicine" && (

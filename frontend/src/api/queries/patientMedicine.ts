@@ -3,7 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { INJECTION_ORDER_TYPE } from "../../fhir/injectionHelpers";
 import { injectionTaskStatus, injectionTasksByOrderId } from "../../fhir/injectionTaskHelpers";
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
-import { patientMedicineLines, patientMedicines } from "../../fhir/patientMedicineHelpers";
+import {
+  patientMedicineLines,
+  patientMedicines,
+  patientUsages,
+  type PatientMedicineLine,
+} from "../../fhir/patientMedicineHelpers";
 import { PRESCRIPTION_ORDER_TYPE } from "../../fhir/prescriptionHelpers";
 import { rxTasksByOrderId, rxTaskStatus } from "../../fhir/rxTaskHelpers";
 import { addDays, today } from "../../lib/dates";
@@ -16,8 +21,9 @@ const LOOKBACK_DAYS = 365;
 const MEDICINE_LIMIT = 100;
 
 const NO_CODES: string[] = [];
+const NO_LINES: PatientMedicineLine[] = [];
 
-export interface PatientMedicineConditions {
+export interface PatientOrderConditions {
   patientId: string;
   orderKind?: "prescription" | "injection";
   /** オーダーの投与開始日。空なら今日。 */
@@ -25,18 +31,20 @@ export interface PatientMedicineConditions {
   /** 編集中のオーダーと、その連日の束ね。 */
   excludeOrderId?: string;
   excludeSeriesId?: string;
+}
+
+export interface PatientMedicineConditions extends PatientOrderConditions {
   /** 剤形区分("4"=注射薬 など)。 */
   dosageForm?: string;
   /** 一般名(【般】〜)で出した薬も含める。 */
   generic?: boolean;
 }
 
-/** 患者にこの 1 年に出した処方(orderKind が injection なら注射)の薬を、医薬品マスタの行で返す。 */
-export function usePatientMedicines(conditions: PatientMedicineConditions, enabled: boolean) {
-  const { patientId, orderKind = "prescription", excludeOrderId, excludeSeriesId, dosageForm, generic } = conditions;
+/** 患者にこの 1 年に出した処方(orderKind が injection なら注射)の薬。編集中のオーダーは除く。 */
+function usePatientMedicineLines(conditions: PatientOrderConditions, enabled: boolean) {
+  const { patientId, orderKind = "prescription", excludeOrderId, excludeSeriesId } = conditions;
   const onDate = conditions.startDate || today();
-
-  const orders = useQuery({
+  const { data, error, isLoading } = useQuery({
     queryKey: ["ServiceRequest", "search", "patient-medicines", patientId, orderKind, onDate],
     queryFn: async () => {
       const injection = orderKind === "injection";
@@ -69,13 +77,25 @@ export function usePatientMedicines(conditions: PatientMedicineConditions, enabl
     enabled: enabled && Boolean(patientId),
     staleTime: 30 * 1000,
   });
+  const lines = useMemo(
+    () =>
+      (data?.lines ?? NO_LINES).filter(
+        (line) => line.orderId !== excludeOrderId && (!excludeSeriesId || line.seriesId !== excludeSeriesId),
+      ),
+    [data, excludeOrderId, excludeSeriesId],
+  );
+  return { lines, onDate, truncated: Boolean(data?.truncated), error, isLoading };
+}
 
-  const listed = useMemo(() => {
-    const lines = (orders.data?.lines ?? []).filter(
-      (line) => line.orderId !== excludeOrderId && (!excludeSeriesId || line.seriesId !== excludeSeriesId),
-    );
-    return patientMedicines(lines, onDate).filter((medicine) => generic || !medicine.generic);
-  }, [orders.data, excludeOrderId, excludeSeriesId, onDate, generic]);
+/** 患者にこの 1 年に出した薬を、医薬品マスタの行で返す。 */
+export function usePatientMedicines(conditions: PatientMedicineConditions, enabled: boolean) {
+  const { dosageForm, generic } = conditions;
+  const { lines, onDate, ...orders } = usePatientMedicineLines(conditions, enabled);
+
+  const listed = useMemo(
+    () => patientMedicines(lines, onDate).filter((medicine) => generic || !medicine.generic),
+    [lines, onDate, generic],
+  );
   const shown = useMemo(() => listed.slice(0, MEDICINE_LIMIT), [listed]);
   const codes = useMemo(() => (enabled ? shown.map((medicine) => medicine.code) : NO_CODES), [enabled, shown]);
 
@@ -111,6 +131,13 @@ export function usePatientMedicines(conditions: PatientMedicineConditions, enabl
   return {
     items,
     error: orders.error ?? medicines.error,
-    truncated: Boolean(orders.data?.truncated) || listed.length > shown.length,
+    truncated: orders.truncated || listed.length > shown.length,
   };
+}
+
+/** 患者がこの 1 年に使った用法のうち、medicines を前回出した用法と、投与中の薬の用法。 */
+export function usePatientUsages(conditions: PatientOrderConditions, medicines: Medicine[]) {
+  const { lines, onDate, ...orders } = usePatientMedicineLines(conditions, true);
+  const usages = useMemo(() => patientUsages(lines, medicines, onDate), [lines, medicines, onDate]);
+  return { usages, ...orders };
 }

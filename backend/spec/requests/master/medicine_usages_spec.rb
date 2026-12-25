@@ -77,14 +77,12 @@ RSpec.describe "Master::MedicineUsages", type: :request do
       Master::MedicineUsage.create!(
         usage_code: "1011000000000000", usage_name: "内服A",
         basic_usage_category_code: "1", basic_usage_category: "内服",
-        detailed_usage_category_code: "A", detailed_usage_category: "経口",
-        timing_category_code: "1", timing_category: "食事ベース型"
+        detailed_usage_category_code: "A", detailed_usage_category: "経口"
       )
       Master::MedicineUsage.create!(
         usage_code: "2A05000000000000", usage_name: "外用B",
         basic_usage_category_code: "2", basic_usage_category: "外用",
-        detailed_usage_category_code: "H", detailed_usage_category: "点眼",
-        timing_category_code: "5", timing_category: "頓用指示型"
+        detailed_usage_category_code: "H", detailed_usage_category: "点眼"
       )
     end
 
@@ -96,38 +94,49 @@ RSpec.describe "Master::MedicineUsages", type: :request do
 
       get "/master/medicine_usages", params: { detailed_usage_category: "点眼" }
       expect(JSON.parse(response.body)["items"].map { |i| i["usage_name"] }).to eq(["外用B"])
-
-      get "/master/medicine_usages", params: { timing_category: "食事ベース型" }
-      expect(JSON.parse(response.body)["items"].map { |i| i["usage_name"] }).to eq(["内服A"])
     end
+  end
 
-    it "filters by dose_count (usage_code の 4 桁目)" do
-      get "/master/medicine_usages", params: { dose_count: "1" }
-      expect(JSON.parse(response.body)["items"].map { |i| i["usage_name"] }).to eq(["内服A"])
+  describe "GET /master/medicine_usages (件数)" do
+    it "投与方法の用法を 1 ページで全件返せる" do
+      now = Time.current
+      Master::MedicineUsage.insert_all!(
+        Array.new(120) { |i| { usage_code: format("%016d", i), usage_name: "用法#{i}", created_at: now, updated_at: now } }
+      )
 
-      get "/master/medicine_usages", params: { dose_count: "5" }
-      expect(JSON.parse(response.body)["items"].map { |i| i["usage_name"] }).to eq(["外用B"])
+      get "/master/medicine_usages", params: { per: 2000 }
+
+      body = JSON.parse(response.body)
+      expect(body["total"]).to eq(120)
+      expect(body["items"].size).to eq(120)
     end
   end
 
   describe "GET /master/medicine_usages/categories" do
-    it "returns distinct category names ordered by category code" do
+    def create_usage(code, basic_code, basic, detailed_code = nil, detailed = nil)
       Master::MedicineUsage.create!(
-        usage_code: "1013000000000000", usage_name: "内服A",
-        basic_usage_category_code: "2", basic_usage_category: "外用"
+        usage_code: code, usage_name: "用法#{code}",
+        basic_usage_category_code: basic_code, basic_usage_category: basic,
+        detailed_usage_category_code: detailed_code, detailed_usage_category: detailed
       )
-      Master::MedicineUsage.create!(
-        usage_code: "1011000000000000", usage_name: "内服B",
-        basic_usage_category_code: "1", basic_usage_category: "内服"
-      )
+    end
+
+    it "基本用法区分ごとに詳細区分を区分コード順で返す" do
+      create_usage("2A00000000000000", "2", "外用", "A", "貼付")
+      create_usage("1100000000000000", "1", "内服", "1", "舌下")
+      create_usage("1000000000000000", "1", "内服", "0", "経口")
+      create_usage("1010000000000000", "1", "内服", "0", "経口")
+      create_usage("4000000000000000", "4", "注入")
+      Master::MedicineUsage.create!(usage_code: "9000000000000000", usage_name: "区分の無い用法")
 
       get "/master/medicine_usages/categories"
 
       expect(response).to have_http_status(:ok)
-      body = JSON.parse(response.body)
-      expect(body["basic_usage_categories"]).to eq(%w[内服 外用])
-      expect(body["detailed_usage_categories"]).to eq([])
-      expect(body["dose_counts"]).to eq(%w[1 3])
+      expect(JSON.parse(response.body)).to eq([
+        { "basic_usage_category" => "内服", "detailed_usage_categories" => %w[経口 舌下] },
+        { "basic_usage_category" => "外用", "detailed_usage_categories" => %w[貼付] },
+        { "basic_usage_category" => "注入", "detailed_usage_categories" => [] }
+      ])
     end
   end
 end

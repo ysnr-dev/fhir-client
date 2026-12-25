@@ -19,14 +19,13 @@ import {
   searchMedicineUsages,
   searchUnmappedMedicines,
   updateMedicineDoseConversion,
-  type Medicine,
+  type MasterSearchResult,
 } from "../masterClient";
 
+/** 用法の投与方法。基本用法区分(内服など)と用法詳細区分(経口など)で、空なら絞らない。 */
 export interface MedicineUsageFilters {
   basicUsageCategory?: string;
   detailedUsageCategory?: string;
-  timingCategory?: string;
-  doseCount?: string;
 }
 
 export interface MedicineDoseConversionFilters {
@@ -44,6 +43,19 @@ const ADOPTED_MEDICINE_PER = 50;
 const DOSE_CONVERSION_PER = 20;
 // 換算行と未紐付け一覧はどちらも generate / CRUD で同時に変わるのでまとめて破棄する。
 const DOSE_CONVERSIONS_KEY = ["master", "medicine_dose_conversions"];
+
+/** ページ送りの検索を最後のページまで読む。per は API が 1 ページに返す上限までにする。 */
+async function readAllPages<T>(
+  per: number,
+  search: (page: { page: number; per: number }) => Promise<MasterSearchResult<T>>,
+): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; ; page++) {
+    const result = await search({ page, per });
+    items.push(...result.items);
+    if (items.length >= result.total || result.items.length < per) return items;
+  }
+}
 
 export interface MedicineSearchConditions {
   name: string;
@@ -122,35 +134,27 @@ export function useMedicineTypeOptions(enabled: boolean) {
   });
 }
 
-export function useMedicineUsageSearch(
-  usageName: string,
-  filters: MedicineUsageFilters,
-  page: number,
-  enabled: boolean,
-) {
+/** 投与方法に当てはまる用法の全件。並び順・回数の絞り込み・検索は `fhir/usagePickHelpers` で行う。 */
+export function useMedicineUsages({ basicUsageCategory = "", detailedUsageCategory = "" }: MedicineUsageFilters) {
   return useQuery({
-    queryKey: ["master", "medicine_usages", usageName, filters, page],
+    queryKey: ["master", "medicine_usages", "all", basicUsageCategory, detailedUsageCategory],
     queryFn: () =>
-      searchMedicineUsages({
-        usage_name: usageName || undefined,
-        basic_usage_category: filters.basicUsageCategory || undefined,
-        detailed_usage_category: filters.detailedUsageCategory || undefined,
-        timing_category: filters.timingCategory || undefined,
-        dose_count: filters.doseCount || undefined,
-        page,
-        per: MASTER_SEARCH_PER,
-      }),
-    placeholderData: keepPreviousData,
-    enabled,
+      readAllPages(2000, (page) =>
+        searchMedicineUsages({
+          basic_usage_category: basicUsageCategory || undefined,
+          detailed_usage_category: detailedUsageCategory || undefined,
+          ...page,
+        }),
+      ),
+    staleTime: Infinity,
   });
 }
 
-export function useMedicineUsageCategories(enabled: boolean) {
+export function useMedicineUsageCategories() {
   return useQuery({
     queryKey: ["master", "medicine_usages", "categories"],
     queryFn: fetchMedicineUsageCategories,
     staleTime: Infinity,
-    enabled,
   });
 }
 
@@ -263,31 +267,15 @@ export function useYakkaCodes(medicineCodes: string[]) {
 export function useContrastMedicines(enabled: boolean) {
   return useQuery({
     queryKey: ["master", "medicines", "contrast-all"],
-    queryFn: async () => {
-      const per = 100;
-      const items: Medicine[] = [];
-      for (let page = 1; ; page++) {
-        const result = await searchMedicines({ contrast_medium: true, page, per });
-        items.push(...result.items);
-        if (items.length >= result.total || result.items.length < per) break;
-      }
-      return items;
-    },
+    queryFn: () => readAllPages(100, (page) => searchMedicines({ contrast_medium: true, ...page })),
     staleTime: Infinity,
     enabled,
   });
 }
 
 /** 医薬品の換算行を全件読む(1 薬に力価・容量・包装単位の行があり、薬の数より多い)。 */
-async function fetchDoseConversions(codes: string[]): Promise<MedicineDoseConversion[]> {
-  const per = 100;
-  const items: MedicineDoseConversion[] = [];
-  for (let page = 1; ; page++) {
-    const result = await searchMedicineDoseConversions({ medicine_code: codes.join(","), page, per });
-    items.push(...result.items);
-    if (items.length >= result.total || result.items.length < per) break;
-  }
-  return items;
+function fetchDoseConversions(codes: string[]): Promise<MedicineDoseConversion[]> {
+  return readAllPages(100, (page) => searchMedicineDoseConversions({ medicine_code: codes.join(","), ...page }));
 }
 
 /**

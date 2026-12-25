@@ -2827,12 +2827,6 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   margin-top: 12px;
 }
 
-.master-search__preset-hint {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: var(--accent);
-}
-
 .master-search__filters label {
   flex: 1;
   min-width: 140px;
@@ -3158,20 +3152,20 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   overflow-y: auto;
 }
 
-/* 医薬品の選択。候補を切り替えると入力欄やページ送りの数が変わるので、モーダルの高さを決め、
-   残りの高さを一覧に使う。 */
-.modal--medicine-search {
+/* 医薬品・用法の選択。候補の切り替えや絞り込みで入力欄・行の数が変わっても動かないようモーダルの
+   高さを決め、残りの高さを一覧に使う。 */
+.modal--fixed-height {
   display: flex;
   flex-direction: column;
   height: min(660px, 85vh);
 }
 
-.modal--medicine-search > * {
+.modal--fixed-height > * {
   flex: none;
 }
 
-.modal--medicine-search > .master-search__table-wrap,
-.modal--medicine-search > .lab-order-item__table-wrap {
+.modal--fixed-height > .master-search__table-wrap,
+.modal--fixed-height > .lab-order-item__table-wrap {
   flex: 1 1 0;
   height: auto;
   min-height: 160px;
@@ -3260,6 +3254,71 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   text-align: center;
   color: var(--text);
   padding: 16px;
+}
+
+/* 用法の選択。 */
+.modal--usage-search {
+  width: min(720px, 92vw);
+}
+
+.usage-search__form {
+  display: grid;
+  grid-template-columns: 1fr 180px;
+  gap: 12px;
+}
+
+/* 絞り込みで列の幅が動かないよう幅を固定し、残りを用法名に使う。 */
+.usage-search__table {
+  table-layout: fixed;
+}
+
+/* 長い用法名は省略し、印は残す(行を高くしない)。 */
+.usage-search__name {
+  display: flex;
+  align-items: center;
+}
+
+.usage-search__name-text {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.usage-search__name-head {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.usage-search__name-tail,
+.usage-search__name > .medicine-caution {
+  flex: none;
+}
+
+.usage-search__table .usage-search__slot {
+  width: 40px;
+  padding-inline: 0;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* 時点の列を縦線で区切る。見出しは sticky で border がずれるので box-shadow で描く。 */
+.usage-search__table td.usage-search__slot {
+  border-left: 1px solid var(--border);
+}
+
+.usage-search__table th.usage-search__slot {
+  box-shadow:
+    inset 0 -1px 0 var(--border),
+    inset 1px 0 0 var(--border);
+}
+
+/* 服用する時点。空の時点と見分けられるよう塗る。 */
+.usage-search__slot-mark {
+  display: inline-block;
+  min-width: 32px;
+  border-radius: 4px;
+  background: var(--accent-bg);
+  color: var(--text-h);
 }
 
 /* 名称で絞り込んで親が結果から外れた分類に「どこの下か」を添える注記
@@ -25383,8 +25442,9 @@ button.chemo-calendar__cell[draggable="true"] {
   color: var(--warning);
 }
 
-/* 院内フォーミュラリの推奨順位の印(docs/formulary-design.md)。 */
-.medicine-caution.formulary-mark {
+/* 院内フォーミュラリの推奨順位の印(docs/formulary-design.md)と、用法の候補の患者の印。 */
+.medicine-caution.formulary-mark,
+.medicine-caution.usage-mark {
   border-color: var(--accent-border);
   color: var(--accent);
 }
