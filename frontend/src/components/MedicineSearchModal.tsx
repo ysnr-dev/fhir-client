@@ -1,9 +1,10 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useId, useMemo, useState, type MouseEvent } from "react";
 import { searchMedicines, type FormularyEntry, type Medicine, type PromisedPrescription } from "../api/masterClient";
 import { useMedicineSearch, useMedicineTypeOptions } from "../api/masterQueries";
 import { usePatientMedicines, usePrescriptionCheckSettings } from "../api/queries";
 import { dosageFormLabel } from "../fhir/medicineHelpers";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { usePickTableKeys } from "../hooks/usePickTableKeys";
 import {
   DatasetPickModeTabs,
   DatasetPickTable,
@@ -184,37 +185,23 @@ export function MedicineSearchModal({
   }, [history.items, generic]);
   const data = showsHistory ? historyPage : found;
   const candidateMarks = useMedicineCandidateMarks(data?.items ?? NO_ITEMS, candidateCheck);
-  // 一覧が今の入力の結果になっているか。検索を待つ間は前の結果が残っているので、キーボードで選ばせない。
+  // 一覧が今の入力の結果になっているか。
   const settled =
     Boolean(data) &&
     (showsHistory || !isPlaceholderData) &&
     term === name.trim() &&
     yakkoTerm === (yakkoInput ?? initialYakkoCode).trim();
-  // ↑↓ で選んでいる行(-1 は無し)。
-  const [activeIndex, setActiveIndex] = useState(-1);
-  const isActive = (index: number) => settled && index === activeIndex;
-  const tableId = useId();
-  const nameRef = useRef<HTMLInputElement>(null);
-  const activeRowRef = useRef<HTMLTableRowElement>(null);
-  const tableWrapRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    nameRef.current?.focus();
-  }, []);
-  // scrollIntoView は Promise を返すブラウザがあるので、effect の戻り値(後始末)にしない。
-  useEffect(() => {
-    if (activeIndex >= 0) void activeRowRef.current?.scrollIntoView({ block: "nearest" });
-    // ページや条件が変わったら一覧の先頭から見せる。
-    else if (tableWrapRef.current) tableWrapRef.current.scrollTop = 0;
-  }, [activeIndex, data]);
+  const { hasNext, movePage, tableId, tableWrapRef, inputProps, rowProps } = usePickTableKeys({
+    data,
+    settled,
+    page,
+    setPage,
+    onSelect,
+  });
 
   const initialYakkoType = yakkoOptions.data?.find((type) => type.code === initialYakkoCode);
   const yakkoInputValue =
     yakkoInput ?? (initialYakkoType ? `${initialYakkoType.code} ${initialYakkoType.name ?? ""}` : initialYakkoCode);
-
-  function movePage(next: number, active = -1) {
-    setPage(next);
-    setActiveIndex(active);
-  }
 
   function handleNameChange(value: string, composing: boolean) {
     setName(value);
@@ -234,25 +221,6 @@ export function MedicineSearchModal({
     movePage(1);
   }
 
-  // ↑↓ で行を選び、Enter で決める。端の行からは前後のページへ続ける。
-  function handleNameKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.nativeEvent.isComposing || !["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
-    // Enter で外側のフォームを送信させない。
-    e.preventDefault();
-    if (!settled || !data) return;
-    if (e.key === "Enter") {
-      const medicine = data.items[activeIndex];
-      if (medicine) onSelect(medicine);
-    } else if (e.key === "ArrowDown") {
-      if (activeIndex < data.items.length - 1) setActiveIndex(activeIndex + 1);
-      else if (hasNext) movePage(page + 1, 0);
-    } else if (activeIndex > 0) {
-      setActiveIndex(activeIndex - 1);
-    } else if (page > 1) {
-      movePage(page - 1, data.per - 1);
-    }
-  }
-
   // モーダルを開いたボタンのダブルクリックは、2 回目が一覧の行に当たるので選択にしない。
   function handleRowClick(e: MouseEvent, medicine: Medicine) {
     if (e.detail > 1) return;
@@ -269,8 +237,6 @@ export function MedicineSearchModal({
     setMedicineForm(next);
     movePage(1);
   }
-
-  const hasNext = data ? page * data.per < data.total : false;
 
   // フォーミュラリの行はコードと名称しか持たないので、選んだら医薬品マスタの行
   // (剤形・規制区分・印など、呼び出し側が使う列ぞろい)を引いてから返す。
@@ -407,15 +373,11 @@ export function MedicineSearchModal({
             <label>
               医薬品名
               <input
-                ref={nameRef}
+                {...inputProps}
                 type="text"
                 value={name}
                 onChange={(e) => handleNameChange(e.target.value, (e.nativeEvent as InputEvent).isComposing)}
                 onCompositionEnd={(e) => setTypedTerm(e.currentTarget.value.trim())}
-                onKeyDown={handleNameKeyDown}
-                autoComplete="off"
-                aria-controls={tableId}
-                aria-activedescendant={settled && data?.items[activeIndex] ? `${tableId}-${activeIndex}` : undefined}
                 placeholder="部分一致で検索(かな・全半角の違いは無視)"
               />
             </label>
@@ -459,10 +421,7 @@ export function MedicineSearchModal({
                 {data?.items.map((medicine, index) => (
                   <tr
                     key={medicine.medicine_code}
-                    id={`${tableId}-${index}`}
-                    ref={isActive(index) ? activeRowRef : undefined}
-                    className={`master-search__row${isActive(index) ? " master-search__row--active" : ""}`}
-                    aria-selected={isActive(index)}
+                    {...rowProps(index)}
                     onClick={(e) => handleRowClick(e, medicine)}
                   >
                     <td>

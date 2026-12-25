@@ -54,7 +54,7 @@ import { substitutedFromLabel } from "../fhir/medicineSubstitutionHelpers";
 import { useSubstituteOnOpen } from "../hooks/useSubstituteOnOpen";
 import { switchDoseUnit } from "../fhir/doseConversionHelpers";
 import { useBulkStartDate } from "../hooks/useBulkStartDate";
-import { useFocusAfterRender } from "../hooks/useFocusAfterRender";
+import { focusField, useFocusAfterRender } from "../hooks/useFocusAfterRender";
 import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
 import type { ValidationFailure } from "../lib/validation";
@@ -329,9 +329,11 @@ export function InjectionForm({
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<InjectionField>();
   const [modal, setModal] = useState<ModalState>(null);
-  // 医薬品を選んだら、その行の投与量の欄に移る。
+  // キーボードだけで続けて入力できるよう、モーダルを閉じたら次に触る欄へ移す。
   const formId = useId();
   const doseInputId = (rpIndex: number, medIndex: number) => `${formId}-dose-${rpIndex}-${medIndex}`;
+  const medicineButtonId = (rpIndex: number, medIndex: number) => `${formId}-medicine-${rpIndex}-${medIndex}`;
+  const usageTypeSelectId = (rpIndex: number) => `${formId}-usage-type-${rpIndex}`;
   const focusAfterRender = useFocusAfterRender();
   const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
   const [usageCommentOpen, setUsageCommentOpen] = useState<boolean[]>(() =>
@@ -556,6 +558,7 @@ export function InjectionForm({
     }));
     setUsageCommentOpen((open) => [...open, false]);
     setUsageTypeTouched((touched) => [...touched, false]);
+    setModal({ kind: "medicine", rpIndex: values.rps.length, medIndex: 0 });
   }
 
   function removeRp(rpIndex: number) {
@@ -587,9 +590,26 @@ export function InjectionForm({
     setModal({ kind: "medicine", rpIndex, medIndex: newMedIndex, added: true });
   }
 
-  // 薬を選ばずに閉じたら、選ぶために足した行を残さない。
+  // 投与量欄の Enter で、次の医薬品の投与量欄へ移る。最後の医薬品なら医薬品を追加する。投与量が空のときと、
+  // 医薬品を選んだ Enter の押しっぱなしでは進まない。
+  function handleDoseKeyDown(e: KeyboardEvent<HTMLInputElement>, rpIndex: number, medIndex: number) {
+    if (e.key !== "Enter" || e.repeat || e.nativeEvent.isComposing || !e.currentTarget.value) return;
+    const { medicines } = values.rps[rpIndex];
+    if (!medicines[medIndex].medicine) return;
+    const next = medIndex + 1;
+    if (next < medicines.length) focusField(doseInputId(rpIndex, next));
+    else addMedicine(rpIndex);
+  }
+
+  // 薬を選ばずに閉じたら、選ぶために足した行を残さず、続きの用法種別へ移る。
   function closeMedicineModal() {
-    if (modal?.kind === "medicine" && modal.added) removeMedicine(modal.rpIndex, modal.medIndex);
+    if (modal?.kind !== "medicine") return;
+    if (modal.added) {
+      removeMedicine(modal.rpIndex, modal.medIndex);
+      focusAfterRender(usageTypeSelectId(modal.rpIndex));
+    } else {
+      focusAfterRender(medicineButtonId(modal.rpIndex, modal.medIndex));
+    }
     setModal(null);
   }
 
@@ -909,6 +929,7 @@ export function InjectionForm({
                           className="rp-card__icon-button"
                           title={med.medicine ? "医薬品を変更" : "医薬品を選択"}
                           aria-label={med.medicine ? "医薬品を変更" : "医薬品を選択"}
+                          id={medicineButtonId(rpIndex, medIndex)}
                           onClick={() => setModal({ kind: "medicine", rpIndex, medIndex })}
                         >
                           <PillIcon />
@@ -976,6 +997,7 @@ export function InjectionForm({
                         className="rp-card__dose-input"
                         value={med.dose}
                         onChange={(e) => updateMedicine(rpIndex, medIndex, { dose: e.target.value })}
+                        onKeyDown={(e) => handleDoseKeyDown(e, rpIndex, medIndex)}
                       />
                     </td>
                     <td className="rp-card__medicine-unit">
@@ -1066,6 +1088,7 @@ export function InjectionForm({
             <label className={fieldAlert.className(`usageType:${rpIndex}`)}>
               {fieldAlert.label(`usageType:${rpIndex}`, "用法種別")}
               <select
+                id={usageTypeSelectId(rpIndex)}
                 value={rp.usageType}
                 onChange={(e) => {
                   setUsageTypeTouched((prev) => prev.map((t, i) => (i === rpIndex ? true : t)));

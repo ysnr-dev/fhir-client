@@ -51,7 +51,7 @@ import {
 import { presetUsageFilters } from "../fhir/usageMapping";
 import { usePrescriptionCategoryDefaults } from "../api/queries";
 import { useBulkStartDate } from "../hooks/useBulkStartDate";
-import { useFocusAfterRender } from "../hooks/useFocusAfterRender";
+import { focusField, useFocusAfterRender } from "../hooks/useFocusAfterRender";
 import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
 import type { ValidationFailure } from "../lib/validation";
@@ -309,9 +309,13 @@ export function PrescriptionForm({
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<PrescriptionField>();
   const [modal, setModal] = useState<ModalState>(null);
-  // 医薬品を選んだら、その行の用量欄に移る。
+  // キーボードだけで続けて入力できるよう、モーダルを閉じたら次に触る欄へ移す。
   const formId = useId();
   const doseInputId = (rpIndex: number, medIndex: number) => `${formId}-dose-${rpIndex}-${medIndex}`;
+  const medicineButtonId = (rpIndex: number, medIndex: number) => `${formId}-medicine-${rpIndex}-${medIndex}`;
+  const usageButtonId = (rpIndex: number) => `${formId}-usage-${rpIndex}`;
+  const doseDaysInputId = (rpIndex: number) => `${formId}-dose-days-${rpIndex}`;
+  const doseCountInputId = (rpIndex: number) => `${formId}-dose-count-${rpIndex}`;
   const focusAfterRender = useFocusAfterRender();
   // コメント欄は常に入力する訳ではないため、既に値がある場合のみ初期表示し、
   // それ以外はボタン操作で表示する。
@@ -430,6 +434,7 @@ export function PrescriptionForm({
       ...v,
       rps: [...v.rps, { ...emptyRp, medicines: [{ ...emptyMedicineLine }] }],
     }));
+    setModal({ kind: "medicine", rpIndex: values.rps.length, medIndex: 0 });
   }
 
   function removeRp(rpIndex: number) {
@@ -499,9 +504,26 @@ export function PrescriptionForm({
     setModal({ kind: "medicine", rpIndex, medIndex: newMedIndex, added: true });
   }
 
-  // 薬を選ばずに閉じたら、選ぶために足した行を残さない。
+  // 用量欄の Enter で、次の医薬品の用量欄へ移る。最後の医薬品なら医薬品を追加する。用量が空のときと、
+  // 医薬品を選んだ Enter の押しっぱなしでは進まない。
+  function handleDoseKeyDown(e: KeyboardEvent<HTMLInputElement>, rpIndex: number, medIndex: number) {
+    if (e.key !== "Enter" || e.repeat || e.nativeEvent.isComposing || !e.currentTarget.value) return;
+    const { medicines } = values.rps[rpIndex];
+    if (!medicines[medIndex].medicine) return;
+    const next = medIndex + promisedSpan(medicines, medIndex);
+    if (next < medicines.length) focusField(doseInputId(rpIndex, next));
+    else addMedicine(rpIndex);
+  }
+
+  // 薬を選ばずに閉じたら、選ぶために足した行を残さず、続きの用法へ移る。
   function closeMedicineModal() {
-    if (modal?.kind === "medicine" && modal.added) removeMedicine(modal.rpIndex, modal.medIndex);
+    if (modal?.kind !== "medicine") return;
+    if (modal.added) {
+      removeMedicine(modal.rpIndex, modal.medIndex);
+      focusAfterRender(usageButtonId(modal.rpIndex));
+    } else {
+      focusAfterRender(medicineButtonId(modal.rpIndex, modal.medIndex));
+    }
     setModal(null);
   }
 
@@ -552,6 +574,17 @@ export function PrescriptionForm({
         return { ...med, unevenDoses, dose: unevenDailyDose(unevenDoses) };
       }),
     });
+    const nextFieldId = hasDoseDays(usage.usage_code, usage.basic_usage_category)
+      ? doseDaysInputId
+      : hasDoseCount(usage.usage_code, usage.basic_usage_category)
+        ? doseCountInputId
+        : usageButtonId;
+    focusAfterRender(nextFieldId(modal.rpIndex));
+    setModal(null);
+  }
+
+  function closeUsageModal() {
+    if (modal?.kind === "usage") focusAfterRender(usageButtonId(modal.rpIndex));
     setModal(null);
   }
 
@@ -890,6 +923,7 @@ export function PrescriptionForm({
                               className="rp-card__icon-button"
                               title="医薬品を変更"
                               aria-label="医薬品を変更"
+                              id={medicineButtonId(rpIndex, medIndex)}
                               onClick={() => setModal({ kind: "medicine", rpIndex, medIndex })}
                             >
                               <PillIcon />
@@ -910,6 +944,7 @@ export function PrescriptionForm({
                             aria-label={`${promised.name}の量`}
                             value={promised.amount}
                             onChange={(e) => updatePromisedAmount(rpIndex, promised.group, e.target.value)}
+                            onKeyDown={(e) => handleDoseKeyDown(e, rpIndex, medIndex)}
                           />
                         </td>
                         <td className="rp-card__medicine-unit">{promised.unit}</td>
@@ -954,6 +989,7 @@ export function PrescriptionForm({
                           className="rp-card__icon-button"
                           title={med.medicine ? "医薬品を変更" : "医薬品を選択"}
                           aria-label={med.medicine ? "医薬品を変更" : "医薬品を選択"}
+                          id={medicineButtonId(rpIndex, medIndex)}
                           onClick={() => setModal({ kind: "medicine", rpIndex, medIndex })}
                         >
                           <PillIcon />
@@ -1041,6 +1077,7 @@ export function PrescriptionForm({
                         value={med.dose}
                         readOnly={Boolean(med.unevenDoses)}
                         onChange={(e) => updateMedicine(rpIndex, medIndex, { dose: e.target.value })}
+                        onKeyDown={(e) => handleDoseKeyDown(e, rpIndex, medIndex)}
                       />
                     </td>
                     <td className="rp-card__medicine-unit">
@@ -1123,6 +1160,7 @@ export function PrescriptionForm({
                 className="rp-card__icon-button"
                 title={rp.usage ? "用法を変更" : "用法を選択"}
                 aria-label={rp.usage ? "用法を変更" : "用法を選択"}
+                id={usageButtonId(rpIndex)}
                 onClick={() => setModal({ kind: "usage", rpIndex })}
               >
                 <ClockIcon />
@@ -1142,6 +1180,7 @@ export function PrescriptionForm({
                     type="number"
                     min="1"
                     className="rp-card__dose-count-input"
+                    id={doseDaysInputId(rpIndex)}
                     value={rp.doseDays}
                     onChange={(e) => updateRp(rpIndex, { doseDays: e.target.value })}
                   />
@@ -1158,6 +1197,7 @@ export function PrescriptionForm({
                     type="number"
                     min="1"
                     className="rp-card__dose-count-input"
+                    id={doseCountInputId(rpIndex)}
                     value={rp.doseCount}
                     onChange={(e) => updateRp(rpIndex, { doseCount: e.target.value })}
                   />
@@ -1288,7 +1328,7 @@ export function PrescriptionForm({
       {modal?.kind === "usage" && (
         <UsageSearchModal
           onSelect={handleUsageSelect}
-          onClose={() => setModal(null)}
+          onClose={closeUsageModal}
           initialFilters={presetUsageFilters(
             values.rps[modal.rpIndex].medicines.find((m) => m.medicine)?.medicine,
           )}

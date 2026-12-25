@@ -5,6 +5,7 @@ import {
   useMedicineUsageSearch,
   type MedicineUsageFilters,
 } from "../api/masterQueries";
+import { usePickTableKeys } from "../hooks/usePickTableKeys";
 import { ErrorBanner } from "./ErrorBanner";
 import { Modal } from "./Modal";
 
@@ -39,20 +40,25 @@ export function UsageSearchModal({ onSelect, onClose, initialFilters }: UsageSea
   );
 
   const filters = { basicUsageCategory, detailedUsageCategory, timingCategory, doseCount };
-  const { data, error, isFetching } = useMedicineUsageSearch(usageName, filters, page, true);
+  const { data, error, isFetching, isPlaceholderData } = useMedicineUsageSearch(usageName, filters, page, true);
   const categories = useMedicineUsageCategories(true);
+  const { hasNext, movePage, tableId, tableWrapRef, inputProps, rowProps } = usePickTableKeys({
+    data,
+    settled: Boolean(data) && !isPlaceholderData,
+    page,
+    setPage,
+    onSelect,
+  });
 
   function handleNameChange(value: string) {
     setUsageName(value);
-    setPage(1);
+    movePage(1);
   }
 
   function handleFilterChange(setter: (value: string) => void, value: string) {
     setter(value);
-    setPage(1);
+    movePage(1);
   }
-
-  const hasNext = data ? page * data.per < data.total : false;
 
   return (
     <Modal title="用法を選択" onClose={onClose}>
@@ -60,6 +66,7 @@ export function UsageSearchModal({ onSelect, onClose, initialFilters }: UsageSea
         <label>
           用法名
           <input
+            {...inputProps}
             type="text"
             value={usageName}
             onChange={(e) => handleNameChange(e.target.value)}
@@ -131,8 +138,8 @@ export function UsageSearchModal({ onSelect, onClose, initialFilters }: UsageSea
         </div>
       </div>
       <ErrorBanner error={error ?? categories.error} />
-      <div className="master-search__table-wrap">
-        <table className="master-search__table">
+      <div ref={tableWrapRef} className="master-search__table-wrap">
+        <table id={tableId} className="master-search__table">
           <thead>
             <tr>
               <th>用法コード</th>
@@ -141,8 +148,8 @@ export function UsageSearchModal({ onSelect, onClose, initialFilters }: UsageSea
             </tr>
           </thead>
           <tbody>
-            {data?.items.map((usage) => (
-              <tr key={usage.id} className="master-search__row" onClick={() => onSelect(usage)}>
+            {data?.items.map((usage, index) => (
+              <tr key={usage.id} {...rowProps(index)} onClick={() => onSelect(usage)}>
                 <td>{usage.usage_code}</td>
                 <td>{usage.usage_name}</td>
                 <td>{usage.basic_usage_category}</td>
@@ -159,11 +166,11 @@ export function UsageSearchModal({ onSelect, onClose, initialFilters }: UsageSea
         </table>
       </div>
       <div className="master-search__pager">
-        <button type="button" onClick={() => setPage((p) => p - 1)} disabled={page <= 1 || isFetching}>
+        <button type="button" onClick={() => movePage(page - 1)} disabled={page <= 1 || isFetching}>
           前へ
         </button>
         <span>{page} ページ目 (全 {data?.total ?? 0} 件)</span>
-        <button type="button" onClick={() => setPage((p) => p + 1)} disabled={!hasNext || isFetching}>
+        <button type="button" onClick={() => movePage(page + 1)} disabled={!hasNext || isFetching}>
           次へ
         </button>
       </div>
