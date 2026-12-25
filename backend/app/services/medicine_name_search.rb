@@ -54,7 +54,27 @@ class MedicineNameSearch
     scope.order(*clauses.map { |sql| Arel.sql(sql) })
   end
 
+  # 並び順(同じ成分の薬の一覧)。text(検索用に正規化した名称)の規格違い → 同じ名前の薬 → 残り。その中は order と同じ。
+  def order_similar(scope, text)
+    column = @generic ? GENERIC_TEXT_SQL : BRAND_TEXT_SQL
+    reference = quote(text.to_s.sub(/\A(注射用|【般】)/, ""))
+    same_name = "#{base_sql(column)} = #{base_sql(reference)}"
+    same_maker = "#{maker_sql(column)} IS NOT DISTINCT FROM #{maker_sql(reference)}"
+    rank = "CASE WHEN #{same_name} AND #{same_maker} THEN 0 WHEN #{same_name} THEN 1 ELSE 2 END"
+    order(scope.order(Arel.sql(rank)))
+  end
+
   private
+
+  # 名称のうち、剤形や規格より前の薬の名前。
+  def base_sql(text)
+    "regexp_replace(#{text}, '(#{FORM_WORDS}|[0-9]).*$', '')"
+  end
+
+  # 名称に付く屋号(「サワイ」など)。無ければ NULL。
+  def maker_sql(text)
+    "substring(#{text} from '「[^」]*」')"
+  end
 
   def matching(scope)
     @tokens.reduce(scope) { |narrowed, token| narrowed.where(token_sql(token)) }
@@ -112,7 +132,7 @@ class MedicineNameSearch
 
   def natural_order_sql
     text = @generic ? GENERIC_TEXT_SQL : BRAND_TEXT_SQL
-    base = "regexp_replace(#{text}, '(#{FORM_WORDS}|[0-9]).*$', '')"
+    base = base_sql(text)
     form = "substring(substr(#{text}, length(#{base}) + 1) from '^[^0-9]*')"
     strength = "regexp_match(#{text}, '([0-9]+(?:\\.[0-9]+)?)(mg|μg|mcg|g|%)')"
     dose = "(#{strength})[1]::numeric * CASE (#{strength})[2] WHEN 'g' THEN 1000 " \

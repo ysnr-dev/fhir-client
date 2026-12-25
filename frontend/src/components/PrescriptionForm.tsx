@@ -548,6 +548,8 @@ export function PrescriptionForm({
     setModal(null);
   }
 
+  const pickedLine = modal?.kind === "medicine" ? values.rps[modal.rpIndex]?.medicines[modal.medIndex] : undefined;
+
   function handleMedicineSelect(medicine: Medicine) {
     if (modal?.kind !== "medicine") return;
     const { rpIndex, medIndex } = modal;
@@ -1295,6 +1297,7 @@ export function PrescriptionForm({
           promisedPick={{ onSelect: handlePromisedSelect }}
           availableOn={values.startDate || today()}
           candidateCheck={medicationCheck}
+          currentMedicine={pickedLine?.promised ? null : pickedLine?.medicine}
         />
       )}
       {confirm && (

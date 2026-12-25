@@ -55,12 +55,15 @@ export interface MedicineSearchConditions {
   generic?: boolean;
   /** 院内採用薬だけを探す。 */
   adopted?: boolean;
+  /** この薬と同じ成分・投与経路の薬を、規格違いから並べる。 */
+  similarTo?: string;
   /** この日(YYYY-MM-DD)に使える薬だけを探す。 */
   availableOn?: string;
 }
 
 export function useMedicineSearch(conditions: MedicineSearchConditions, enabled: boolean) {
-  const { name, yakkoCode, page, dosageForm, contrastMedium, generic, adopted, availableOn } = conditions;
+  const { name, yakkoCode, page, dosageForm, contrastMedium, generic, adopted, similarTo, availableOn } =
+    conditions;
   return useQuery({
     queryKey: [
       "master",
@@ -71,6 +74,7 @@ export function useMedicineSearch(conditions: MedicineSearchConditions, enabled:
       contrastMedium ? "contrast" : "",
       generic ? "generic" : "",
       adopted ? "adopted" : "",
+      similarTo ?? "",
       availableOn ?? "",
       page,
     ],
@@ -82,6 +86,7 @@ export function useMedicineSearch(conditions: MedicineSearchConditions, enabled:
         contrast_medium: contrastMedium || undefined,
         generic: generic || undefined,
         adopted: adopted || undefined,
+        similar_to: similarTo || undefined,
         available_on: availableOn || undefined,
         page,
         per: MASTER_SEARCH_PER,

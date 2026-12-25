@@ -1322,6 +1322,7 @@ export function InjectionForm({
           adoptedPick
           availableOn={values.startDate || today()}
           candidateCheck={medicationCheck}
+          currentMedicine={values.rps[modal.rpIndex]?.medicines[modal.medIndex]?.medicine}
         />
       )}
     </form>

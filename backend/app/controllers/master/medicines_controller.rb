@@ -10,6 +10,8 @@ module Master
         # 名称は一般名のほか、その一般名の銘柄の販売名でも引ける。
         search = MedicineNameSearch.new(params[:name], generic: true)
         scope = search.filter(generic_medicines, brands: generic_brands)
+        scope = scope.where(generic_name_code: params[:medicine_code].split(",")) if params[:medicine_code].present?
+        scope = filter_by_similarity(scope, "generic_name_code")
         scope = scope.where("LEFT(master_medicines.generic_name_code, 4) = ?", params[:yakko_code]) if params[:yakko_code].present?
         scope = filter_by_yakko_name(scope, params[:yakko_name], code_column: "generic_name_code") if params[:yakko_name].present?
         scope = filter_by_adoption(scope, GENERIC_ADOPTED_SQL)
@@ -32,7 +34,7 @@ module Master
       # 放射線検査の造影剤選択で使う。剤形では絞れない(経口造影剤は内用薬のため)。
       scope = scope.where.not(contrast_medium_category: [nil, "", "0"]) if params[:contrast_medium] == "true"
       search = MedicineNameSearch.new(params[:name])
-      scope = search.filter(scope)
+      scope = filter_by_similarity(search.filter(scope), "yakka_code")
       # 薬効分類は YJコード(yakka_code)の上4桁。code 完全一致 / 名称検索の2通りで絞り込む。
       scope = scope.where("LEFT(master_medicines.yakka_code, 4) = ?", params[:yakko_code]) if params[:yakko_code].present?
       scope = filter_by_yakko_name(scope, params[:yakko_name]) if params[:yakko_name].present?
@@ -85,8 +87,32 @@ module Master
       @on_date = FacilityClock.today
     end
 
+    # similar_to(レセプト電算コードか一般名処方コード)の薬。オーダーの薬の「変更」で、同じ成分の薬を先に出すのに使う。
+    def similar_medicine
+      return if params[:similar_to].blank?
+
+      @similar_medicine ||= Master::Medicine.resolved_on(on_date, codes: [params[:similar_to]]).first ||
+                            Master::Medicine.on(on_date).find_by(generic_name_code: params[:similar_to])
+    end
+
+    # similar_to の薬と、成分・投与経路(YJ コード体系の上 7 桁)が同じ薬に絞る。その薬自身は出さない。
+    def filter_by_similarity(scope, code_column)
+      return scope if params[:similar_to].blank?
+
+      code = similar_medicine&.yakka_code.presence || similar_medicine&.generic_name_code
+      return scope.none if code.to_s.length < 7
+
+      own_column = code_column == "generic_name_code" ? "generic_name_code" : "medicine_code"
+      scope.where("LEFT(master_medicines.#{code_column}, 7) = ?", code.first(7))
+           .where.not(own_column => params[:similar_to])
+    end
+
     # 名称か薬効分類で探したときは、似た名称・規格を見分けやすい順に並べる。
     def sort_searched(scope, search)
+      if similar_medicine
+        text = params[:generic] == "true" ? similar_medicine.search_generic : similar_medicine.search_name
+        return search.order_similar(scope, text)
+      end
       return scope if [params[:name], params[:yakko_code], params[:yakko_name]].all?(&:blank?)
 
       search.order(scope)

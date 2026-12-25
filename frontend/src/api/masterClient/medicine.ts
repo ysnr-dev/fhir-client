@@ -117,7 +117,7 @@ export interface MedicineUsage {
 
 export async function searchMedicines(params: {
   name?: string;
-  /** レセプト電算コードの完全一致。カンマ区切りで複数指定できる。 */
+  /** レセプト電算コード(generic なら一般名処方コード)の完全一致。カンマ区切りで複数指定できる。 */
   medicine_code?: string;
   yakko_code?: string;
   yakko_name?: string;
@@ -128,6 +128,8 @@ export async function searchMedicines(params: {
   generic?: boolean;
   /** 院内採用薬(薬剤付加情報)だけに絞る。 */
   adopted?: boolean;
+  /** この薬(レセプト電算コードか一般名処方コード)と同じ成分・投与経路の薬に絞り、規格違いから並べる。 */
+  similar_to?: string;
   /** この日(YYYY-MM-DD)にもう使えない薬(廃止・経過措置の期限切れ)を外す。オーダーの投与開始日を渡す。 */
   available_on?: string;
   page?: number;
@@ -142,6 +144,7 @@ export async function searchMedicines(params: {
   if (params.contrast_medium) search.set("contrast_medium", "true");
   if (params.generic) search.set("generic", "true");
   if (params.adopted) search.set("adopted", "true");
+  if (params.similar_to) search.set("similar_to", params.similar_to);
   if (params.available_on) search.set("available_on", params.available_on);
   if (params.page) search.set("page", String(params.page));
   if (params.per) search.set("per", String(params.per));

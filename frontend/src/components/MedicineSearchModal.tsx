@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { searchMedicines, type FormularyEntry, type Medicine, type PromisedPrescription } from "../api/masterClient";
 import { useMedicineSearch, useMedicineTypeOptions } from "../api/masterQueries";
-import { usePrescriptionCheckSettings } from "../api/queries";
+import { usePatientMedicines, usePrescriptionCheckSettings } from "../api/queries";
 import { dosageFormLabel } from "../fhir/medicineHelpers";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import {
@@ -17,8 +17,10 @@ import { MedicineCandidateMarks, useMedicineCandidateMarks, type MedicineCandida
 import { FormularyMark, MedicineCautionMarks } from "./MedicineWarnings";
 import { Modal } from "./Modal";
 import { PromisedPrescriptionPickTable } from "./PromisedPrescriptionPickTable";
+import { TruncatedNotice } from "./TruncatedNotice";
 
 const NO_ITEMS: Medicine[] = [];
+const NO_PATIENT: MedicineCandidateCheck = { patientId: "", startDate: "" };
 
 /** 打ち終わりとみなすまでの時間。 */
 const SEARCH_DELAY_MS = 250;
@@ -67,8 +69,13 @@ interface MedicineSearchModalProps {
    * 検索結果に出さない。過去の薬も探す用途(アレルギー・持参薬・抽出条件など)では渡さない。
    */
   availableOn?: string;
-  /** 候補の行に、患者のアレルギー・投与中の薬・採用中止・使える期限の印を出す(処方・注射オーダー)。 */
+  /**
+   * 処方・注射オーダーの患者と条件。候補の行に、患者のアレルギー・投与中の薬・採用中止・使える期限の印を出し、
+   * 検索の前は患者の薬を並べる。
+   */
   candidateCheck?: MedicineCandidateCheck;
+  /** 「変更」で開いた行の今の薬。検索の前は、同じ成分の薬を規格違いから並べる。 */
+  currentMedicine?: Medicine | null;
 }
 
 export function MedicineSearchModal({
@@ -85,6 +92,7 @@ export function MedicineSearchModal({
   promisedPick,
   availableOn,
   candidateCheck,
+  currentMedicine,
 }: MedicineSearchModalProps) {
   // 採用外の警告を使っていない施設は採用薬を登録していないことがあるので、空の一覧から始めない。
   const { check_adoption: checkAdoption } = usePrescriptionCheckSettings();
@@ -95,29 +103,43 @@ export function MedicineSearchModal({
   const [yakkoInput, setYakkoInput] = useState<string | null>(initialYakkoCode ? null : "");
   const [yakkoCode, setYakkoCode] = useState(initialYakkoCode);
   const [page, setPage] = useState(1);
-  // 銘柄 / 一般名の切り替え。一般名は院外処方だけなので既定は銘柄。
-  const [generic, setGeneric] = useState(false);
+  // 銘柄 / 一般名の切り替え。一般名は院外処方だけなので既定は銘柄(一般名の行の変更は一般名)。
+  const [generic, setGeneric] = useState(allowGeneric && Boolean(currentMedicine?.generic));
   // フォーミュラリの行から選んだあと、医薬品マスタの行を引き直している間。
   const [selecting, setSelecting] = useState(false);
   const [selectError, setSelectError] = useState<Error | null>(null);
   // 検索に使う名称。入力欄の文字(name)から、変換途中のローマ字(「ろｋ」など)と打っている途中を除いたもの。
   const [typedTerm, setTypedTerm] = useState("");
   const term = useDebouncedValue(typedTerm, SEARCH_DELAY_MS);
-  // 条件を入れるまでは一覧を出さない(開いた直後の一覧から違う薬を選ばせない)。用途で候補が絞られていれば初めから出す。
+  // 条件を入れるまでは医薬品マスタの一覧を出さない(開いた直後の一覧から違う薬を選ばせない)。
+  // 用途で候補が絞られていれば初めから出す。
   const searching = Boolean(term || yakkoCode || contrastMedium);
+  // 検索の前に並べる薬。「変更」なら今の薬と同じ成分の薬、無ければ患者の薬。
+  const similarTo = searching ? "" : (currentMedicine?.medicine_code ?? "");
+  const adopted = mode === "adopted";
   const {
     data: found,
     error,
     isFetching,
     isPlaceholderData,
   } = useMedicineSearch(
-    { name: term, yakkoCode, page, dosageForm, contrastMedium, generic, adopted: mode === "adopted", availableOn },
-    searching,
+    { name: term, yakkoCode, page, dosageForm, contrastMedium, generic, adopted, similarTo, availableOn },
+    searching || Boolean(similarTo),
   );
-  const data = searching ? found : undefined;
+  const noSimilar = found?.total === 0 && !isPlaceholderData;
+  const showsHistory = !searching && (!similarTo || noSimilar);
+  const history = usePatientMedicines(
+    { ...(candidateCheck ?? NO_PATIENT), dosageForm, adopted, generic: allowGeneric },
+    showsHistory && (mode === "all" || adopted),
+  );
+  const historyPage = useMemo(() => {
+    const items = history.items.filter((medicine) => !generic || medicine.generic);
+    return items.length > 0 ? { items, total: items.length, page: 1, per: items.length } : undefined;
+  }, [history.items, generic]);
+  const data = showsHistory ? historyPage : found;
   const candidateMarks = useMedicineCandidateMarks(data?.items ?? NO_ITEMS, candidateCheck);
   // 一覧が今の入力の結果になっているか。検索を待つ間は前の結果が残っているので、キーボードで選ばせない。
-  const settled = Boolean(data) && !isPlaceholderData && term === name.trim();
+  const settled = Boolean(data) && (showsHistory || !isPlaceholderData) && term === name.trim();
   // ↑↓ で選んでいる行(-1 は無し)。
   const [activeIndex, setActiveIndex] = useState(-1);
   const isActive = (index: number) => settled && index === activeIndex;
@@ -346,7 +368,8 @@ export function MedicineSearchModal({
               </datalist>
             </label>
           </div>
-          <ErrorBanner error={error ?? yakkoOptions.error} />
+          <ErrorBanner error={error ?? yakkoOptions.error ?? (showsHistory ? history.error : null)} />
+          <TruncatedNotice show={showsHistory && history.truncated} />
           {/* 開いたボタンのダブルクリックの 2 回目で、検索欄からフォーカスを外さない。 */}
           <div className="master-search__table-wrap" onMouseDown={(e) => e.detail > 1 && e.preventDefault()}>
             <table id={tableId} className="master-search__table">

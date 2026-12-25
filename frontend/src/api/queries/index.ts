@@ -14,6 +14,7 @@ export * from "./rad";
 export * from "./examReport";
 export * from "./lab";
 export * from "./prescription";
+export * from "./patientMedicine";
 export * from "./injection";
 export * from "./rxInquiry";
 export * from "./rxVerification";

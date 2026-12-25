@@ -350,6 +350,46 @@ RSpec.describe "Master::Medicines", type: :request do
     end
   end
 
+  describe "GET /master/medicines (同じ成分の薬)" do
+    before do
+      ["アムロジピン錠５ｍｇ「Ａ」", "アムロジピン錠１０ｍｇ「Ａ」", "アムロジピン錠２．５ｍｇ「Ａ」", "アムロジピン錠５ｍｇ「Ｂ」",
+       "ノルバスク錠５ｍｇ"].each_with_index do |name, index|
+        generic = name.include?("５ｍｇ") && !name.include?("．")
+        Master::Medicine.create!(medicine_code: (610_000_050 + index).to_s, name: name, dosage_form: "1",
+                                 yakka_code: "2171022F#{index}010",
+                                 generic_name_code: generic ? "2171022F2ZZZ" : "2171022F1ZZZ",
+                                 generic_name_description: "【般】アムロジピン錠#{generic ? '５ｍｇ' : '２．５ｍｇ'}")
+      end
+      Master::Medicine.create!(medicine_code: "610000060", name: "ワーファリン錠５ｍｇ", yakka_code: "3332001F2012")
+      Master::Medicine.create!(medicine_code: "610000061", name: "コードの無い薬")
+    end
+
+    def names_for(params)
+      get "/master/medicines", params: params
+      JSON.parse(response.body)["items"].map { |i| i["name"] }
+    end
+
+    it "その薬の規格違い、同じ名前の薬、残りの順に返し、その薬自身は出さない" do
+      expect(names_for(similar_to: "610000050")).to eq(
+        ["アムロジピン錠２．５ｍｇ「Ａ」", "アムロジピン錠１０ｍｇ「Ａ」", "アムロジピン錠５ｍｇ「Ｂ」", "ノルバスク錠５ｍｇ"]
+      )
+    end
+
+    it "一般名処方コードでも引ける" do
+      expect(names_for(similar_to: "2171022F2ZZZ", generic: "true")).to eq(["【般】アムロジピン錠２．５ｍｇ"])
+      expect(names_for(similar_to: "2171022F2ZZZ")).to include("ノルバスク錠５ｍｇ")
+    end
+
+    it "成分の分からない薬・マスタに無いコードは何も返さない" do
+      expect(names_for(similar_to: "610000061")).to eq([])
+      expect(names_for(similar_to: "999999999")).to eq([])
+    end
+
+    it "一般名の行をコードで引ける" do
+      expect(names_for(generic: "true", medicine_code: "2171022F2ZZZ")).to eq(["【般】アムロジピン錠５ｍｇ"])
+    end
+  end
+
   describe "GET /master/medicines (採用薬)" do
     before do
       generic = { generic_name_code: "2325003B2ZZZ", generic_name_description: "【般】ファモチジン散２％" }
