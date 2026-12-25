@@ -40,7 +40,7 @@ import {
   type RpValues,
   type SubstitutionBlock,
 } from "../fhir/prescriptionHelpers";
-import { isAsNeededUsage, timesPerDay } from "../fhir/medicationScheduleHelpers";
+import { isAsNeededUsage, timesPerDay, usageCommentSubject } from "../fhir/medicationScheduleHelpers";
 import {
   emptySupplement,
   isValidUnevenDose,
@@ -316,6 +316,7 @@ export function PrescriptionForm({
   const usageButtonId = (rpIndex: number) => `${formId}-usage-${rpIndex}`;
   const doseDaysInputId = (rpIndex: number) => `${formId}-dose-days-${rpIndex}`;
   const doseCountInputId = (rpIndex: number) => `${formId}-dose-count-${rpIndex}`;
+  const usageCommentInputId = (rpIndex: number) => `${formId}-usage-comment-${rpIndex}`;
   const focusAfterRender = useFocusAfterRender();
   // コメント欄は常に入力する訳ではないため、既に値がある場合のみ初期表示し、
   // それ以外はボタン操作で表示する。
@@ -545,11 +546,15 @@ export function PrescriptionForm({
     // 投与日数・投与回数は、選んだ用法でも使うものだけ残す。
     const byDays = hasDoseDays(usage.usage_code, usage.basic_usage_category);
     const byCount = hasDoseCount(usage.usage_code, usage.basic_usage_category);
+    // 補足の要る用法では用法コメントの欄を開く。要らない用法に替えたら、そのために開いた空の欄は閉じる。
+    const needsComment = usageCommentSubject(usage.usage_code) !== null;
+    const openedForUsage = usageCommentSubject(rp.usage?.usage_code) !== null && !rp.usageComment;
     updateRp(modal.rpIndex, {
       usage,
       doseDays: byDays ? rp.doseDays : "",
       doseCount: byCount ? rp.doseCount : "",
       supplement: isAsNeededUsage(usage.usage_code) ? null : rp.supplement,
+      showUsageComment: needsComment || (rp.showUsageComment && !openedForUsage),
       medicines: rp.medicines.map((med) => {
         if (med.promised) {
           return convertPromisedLine(med, { rp, basis: values.doseBasis }, { rp: { usage }, basis: values.doseBasis });
@@ -577,7 +582,13 @@ export function PrescriptionForm({
         return { ...med, unevenDoses, dose: unevenDailyDose(unevenDoses) };
       }),
     });
-    const nextFieldId = byDays ? doseDaysInputId : byCount ? doseCountInputId : usageButtonId;
+    const nextFieldId = byDays
+      ? doseDaysInputId
+      : byCount
+        ? doseCountInputId
+        : needsComment
+          ? usageCommentInputId
+          : usageButtonId;
     focusAfterRender(nextFieldId(modal.rpIndex));
     setModal(null);
   }
@@ -649,6 +660,8 @@ export function PrescriptionForm({
             ? {
                 ...r,
                 usage,
+                showUsageComment:
+                  r.showUsageComment || (!r.usage && usageCommentSubject(usage?.usage_code) !== null),
                 medicines: r.medicines.map((m, j) => {
                   if (j === medIndex) return { ...m, defaultDose, ...(dose ? { dose } : {}) };
                   // 用法の初期値で用法が決まったら、用法を待っていたほかの行にも用量の初期値を入れる。
@@ -1258,6 +1271,7 @@ export function PrescriptionForm({
                 用法コメント
                 <input
                   type="text"
+                  id={usageCommentInputId(rpIndex)}
                   value={rp.usageComment}
                   onChange={(e) => updateRp(rpIndex, { usageComment: e.target.value })}
                 />

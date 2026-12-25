@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { Medicine, MedicineUsage } from "../api/masterClient";
 import { useMedicineUsageCategories, useMedicineUsages, type MedicineUsageFilters } from "../api/masterQueries";
 import { usePatientUsages, type PatientOrderConditions } from "../api/queries";
+import { usageCommentSubject } from "../fhir/medicationScheduleHelpers";
 import type { PatientUsage } from "../fhir/patientMedicineHelpers";
 import type { MedicineLineValues } from "../fhir/prescriptionHelpers";
 import {
@@ -172,6 +173,7 @@ export function UsageSearchModal({ onSelect, onClose, initialFilters = {}, order
                   <td>
                     <div className="usage-search__name">
                       <UsageName name={candidate.usage.usage_name} />
+                      <CommentMark usageCode={candidate.usage.usage_code} />
                       <PatientUsageMarks usage={patientUsageOf.get(candidate.usage.usage_code)} />
                     </div>
                   </td>
@@ -199,6 +201,16 @@ function UsageName({ name }: { name: string }) {
     <span className="usage-search__name-text" title={name}>
       <span className="usage-search__name-head">{at < 0 ? name : name.slice(0, at)}</span>
       {at >= 0 && <span className="usage-search__name-tail">{name.slice(at)}</span>}
+    </span>
+  );
+}
+
+function CommentMark({ usageCode }: { usageCode: string }) {
+  const subject = usageCommentSubject(usageCode);
+  if (!subject) return null;
+  return (
+    <span className="medicine-caution medicine-caution--notice" title={`${subject}の補足が必要`}>
+      要補足
     </span>
   );
 }

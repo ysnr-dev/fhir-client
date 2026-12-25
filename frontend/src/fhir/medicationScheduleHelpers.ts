@@ -65,6 +65,16 @@ export function isAsNeededUsage(usageCode: string | undefined): boolean {
 }
 
 /**
+ * 用法コメントで補わないと指示が決まらない用法の、補う内容(「決まった時刻に」は時刻、「(特定の条件の場合)」は条件、
+ * 「1日○回」は回数)。4〜7 桁目の `Z` が、マスタでは決まらない部分を表す。補わなくてよい用法は null。
+ */
+export function usageCommentSubject(usageCode: string | undefined): "時刻" | "条件" | "回数" | null {
+  if (!usageCode?.slice(3, 7).includes("Z")) return null;
+  if (isAsNeededUsage(usageCode)) return "条件";
+  return usageCode[3] === "Z" ? "回数" : "時刻";
+}
+
+/**
  * 1 日の服用回数(4 桁目)。`1`〜`9` に続いて `A` = 10 回、`B` = 11 回 … と数える。
  * `Z`(回数不定)などの読めない値と、4 桁目が回数でない時間間隔型は null。
  */

@@ -1,6 +1,6 @@
 import type { MedicineUsage } from "../api/masterClient";
 import { foldText } from "../lib/medicineNameMatch";
-import { hourOfLetter, SLOT_OFFSET, timesPerDay } from "./medicationScheduleHelpers";
+import { hourOfLetter, SLOT_OFFSET, timesPerDay, usageCommentSubject } from "./medicationScheduleHelpers";
 import type { PatientUsage } from "./patientMedicineHelpers";
 
 // 用法を選ぶモーダルの一覧。用法マスタは用法名と 16 桁の用法コードしか持たないので、服用時点と 1 日の回数を
@@ -102,14 +102,13 @@ const LATER_KINDS: Partial<Record<TimingKind, number>> = { interval: 6, clock: 7
 const LAST = 99;
 
 /**
- * 並べ替えの鍵。投与方法ごとに、定時の用法、具体的な内容を補って指示する用法(「決まった時刻に」「○回」「特定の条件の場合」。
- * 用法コードの 4〜7 桁目に Z を持つ)、頓用の順。定時の用法は、内服と注射は食後・食前などのまとまりごとに回数の少ない順、
+ * 並べ替えの鍵。投与方法ごとに、定時の用法、用法コメントで補う用法、頓用の順。定時の用法は、内服と注射は食後・食前などのまとまりごとに回数の少ない順、
  * 外用は回数の少ない順(「1〜2回」「3回程度」は後ろ)。
  */
 function sortKey({ usage, kind, slots, times, name }: UsageCandidate): number[] {
   const code = usage.usage_code;
   const route = parseInt(code.slice(0, 2), 36);
-  const incomplete = code.slice(3, 7).includes("Z") ? 1 : 0;
+  const incomplete = usageCommentSubject(code) ? 1 : 0;
   if (kind === "asNeeded") {
     const symptom = COMMON_SYMPTOMS.findIndex((word) => name.startsWith(word));
     return [route, 2 + incomplete, symptom < 0 ? LAST : symptom, usage.id];
@@ -228,7 +227,8 @@ export function usageMatcher(query: string): UsageTest {
       return " ";
     });
   }
-  const words = rest.split(/[\s\p{P}\p{S}と]+/u).filter(Boolean);
+  // 「1日○回」の丸は用法名の一部なので、区切りの記号にしない。
+  const words = rest.replace(/[〇◯]/g, "○").split(/(?:(?!○)[\s\p{P}\p{S}と])+/u).filter(Boolean);
   tests.push(...words.map(named));
   return (candidate) => tests.every((test) => test(candidate));
 }
