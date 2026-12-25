@@ -183,6 +183,8 @@ export function MedicineSearchModal({
 
   function handleModeChange(next: DatasetPickMode) {
     setMode(next);
+    // ほかの候補で入れた語でも検索する。
+    setTypedTerm(name.trim());
     movePage(1);
   }
 
@@ -325,6 +327,8 @@ export function MedicineSearchModal({
           <FormularyPickTable
             dosageForm={formularyPick.dosageForm}
             candidateCheck={candidateCheck}
+            query={name}
+            onQueryChange={setName}
             onSelect={handleFormularySelect}
             selecting={selecting}
           />
@@ -332,7 +336,12 @@ export function MedicineSearchModal({
       ) : promisedPick && mode === "promised" ? (
         <>
           <ErrorBanner error={selectError} />
-          <PromisedPrescriptionPickTable onSelect={handlePromisedSelect} selecting={selecting} />
+          <PromisedPrescriptionPickTable
+            name={name}
+            onNameChange={setName}
+            onSelect={handlePromisedSelect}
+            selecting={selecting}
+          />
         </>
       ) : (
         <>

@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { FormularyEntry, FormularyGroup, Medicine } from "../api/masterClient";
 import { useFormularyGroups } from "../api/masterQueries";
 import { dosageFormLabel } from "../fhir/medicineHelpers";
+import { medicineNameMatcher } from "../lib/medicineNameMatch";
 import { ErrorBanner } from "./ErrorBanner";
 import {
   MedicineCandidateMarks,
@@ -19,17 +20,12 @@ export interface FormularyPickProps {
   dosageForm?: string;
 }
 
-/** 群名・薬剤名・一般名のどれかにクエリが含まれる群だけ残す(群が当たれば薬剤は全部出す)。 */
+/** 群名・薬剤名・一般名のどれかにクエリが当たる群だけ残す(群が当たれば薬剤は全部出す)。 */
 function filterGroups(groups: FormularyGroup[], query: string): FormularyGroup[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return groups;
+  const matches = medicineNameMatcher(query);
   return groups.flatMap((group) => {
-    if (group.name.toLowerCase().includes(q) || group.code.toLowerCase().includes(q)) return [group];
-    const entries = group.entries.filter(
-      (e) =>
-        (e.medicine_name ?? "").toLowerCase().includes(q) ||
-        (e.generic_name ?? "").toLowerCase().includes(q),
-    );
+    if (matches([group.name, group.code])) return [group];
+    const entries = group.entries.filter((e) => matches([e.medicine_name, e.generic_name]));
     return entries.length > 0 ? [{ ...group, entries }] : [];
   });
 }
@@ -58,9 +54,14 @@ function entryMedicine(entry: FormularyEntry): Medicine {
 export function FormularyPickTable({
   dosageForm,
   candidateCheck,
+  query,
+  onQueryChange,
   onSelect,
   selecting,
 }: FormularyPickProps & {
+  /** 絞り込みの語。候補を切り替えても残るよう、モーダルが持つ。 */
+  query: string;
+  onQueryChange: (query: string) => void;
   onSelect: (entry: FormularyEntry) => void;
   /** 選択後に医薬品マスタを引いている間。二重に選ばせない。 */
   selecting?: boolean;
@@ -73,7 +74,6 @@ export function FormularyPickTable({
     [groups.data],
   );
   const marks = useMedicineCandidateMarks(medicines, candidateCheck);
-  const [query, setQuery] = useState("");
   const visible = useMemo(() => filterGroups(groups.data ?? [], query), [groups.data, query]);
 
   return (
@@ -84,8 +84,8 @@ export function FormularyPickTable({
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="群名・薬剤名で絞り込み"
+            onChange={(e) => onQueryChange(e.target.value)}
+            placeholder="群名・薬剤名で絞り込み(かな・全半角の違いは無視)"
           />
         </label>
       </div>

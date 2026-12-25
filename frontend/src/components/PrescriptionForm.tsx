@@ -121,7 +121,8 @@ interface PrescriptionFormProps {
 
 type ModalState =
   | { kind: "usage"; rpIndex: number }
-  | { kind: "medicine"; rpIndex: number; medIndex: number }
+  // added は「医薬品追加」で足した行を選んでいるとき。
+  | { kind: "medicine"; rpIndex: number; medIndex: number; added?: boolean }
   | null;
 
 /**
@@ -495,7 +496,13 @@ export function PrescriptionForm({
         i === rpIndex ? { ...r, medicines: [...r.medicines, { ...emptyMedicineLine }] } : r,
       ),
     }));
-    setModal({ kind: "medicine", rpIndex, medIndex: newMedIndex });
+    setModal({ kind: "medicine", rpIndex, medIndex: newMedIndex, added: true });
+  }
+
+  // 薬を選ばずに閉じたら、選ぶために足した行を残さない。
+  function closeMedicineModal() {
+    if (modal?.kind === "medicine" && modal.added) removeMedicine(modal.rpIndex, modal.medIndex);
+    setModal(null);
   }
 
   function removeMedicine(rpIndex: number, medIndex: number) {
@@ -1290,7 +1297,7 @@ export function PrescriptionForm({
       {modal?.kind === "medicine" && (
         <MedicineSearchModal
           onSelect={handleMedicineSelect}
-          onClose={() => setModal(null)}
+          onClose={closeMedicineModal}
           allowGeneric={allowGeneric}
           formularyPick={{}}
           adoptedPick={prescriptionDispensing(values.setting, values.category) === "internal"}

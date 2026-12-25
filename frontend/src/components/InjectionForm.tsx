@@ -112,7 +112,8 @@ interface InjectionFormProps {
   substituteUnavailable?: boolean;
 }
 
-type ModalState = { kind: "medicine"; rpIndex: number; medIndex: number } | null;
+// added は「医薬品追加」で足した行を選んでいるとき。
+type ModalState = { kind: "medicine"; rpIndex: number; medIndex: number; added?: boolean } | null;
 
 // 期間とパターンから展開されるオーダー数。injectionDates は上限で打ち切るので、
 // 「上限を超えている」と伝えるために打ち切らずに数え直す(上限 + 1 で止める)。
@@ -583,7 +584,13 @@ export function InjectionForm({
         i === rpIndex ? { ...r, medicines: [...r.medicines, { ...emptyMedicineLine }] } : r,
       ),
     }));
-    setModal({ kind: "medicine", rpIndex, medIndex: newMedIndex });
+    setModal({ kind: "medicine", rpIndex, medIndex: newMedIndex, added: true });
+  }
+
+  // 薬を選ばずに閉じたら、選ぶために足した行を残さない。
+  function closeMedicineModal() {
+    if (modal?.kind === "medicine" && modal.added) removeMedicine(modal.rpIndex, modal.medIndex);
+    setModal(null);
   }
 
   function removeMedicine(rpIndex: number, medIndex: number) {
@@ -1317,7 +1324,7 @@ export function InjectionForm({
           // 注射オーダーなので注射薬(剤形区分4)を初期絞り込みにする。
           dosageForm="4"
           onSelect={handleMedicineSelect}
-          onClose={() => setModal(null)}
+          onClose={closeMedicineModal}
           formularyPick={{ dosageForm: "4" }}
           adoptedPick
           availableOn={values.startDate || today()}
