@@ -3188,7 +3188,7 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
 }
 
 /* DIリンクの有無で「選択」ボタンの位置がズレないよう右揃えで固定する。
-   td を flex 化すると行が高い(薬効分類が2行など)ときに縦位置が崩れるため、
+   td を flex 化すると行が高い(名称が2行など)ときに縦位置が崩れるため、
    通常のセル挙動のまま text-align で右揃えにする。
    .master-search__table td より詳細度を上げて text-align: left を確実に上書きする。 */
 .master-search__table td.master-search__actions {
@@ -3213,12 +3213,26 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   border-color: var(--accent);
 }
 
-/* 薬効分類名は長いため小さめフォント＋列内で折り返す。
+/* 一覧の行の高さは文字の行で決め、DI リンクで高くしない。 */
+.master-search__table .master-search__medley-link {
+  padding: 1px 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* 薬効分類名は長いため小さめフォントにし、収まらない分は省略する(行を高くしない)。
    .master-search__table td より詳細度を上げて font-size を確実に上書きする。 */
 .master-search__table td.master-search__yakko {
   font-size: 10px;
   color: var(--text);
-  max-width: 100px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.master-search__table td.master-search__short {
+  white-space: nowrap;
 }
 
 .master-search__empty {

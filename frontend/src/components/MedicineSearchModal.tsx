@@ -398,9 +398,9 @@ export function MedicineSearchModal({
                       <MedicineCautionMarks medicine={medicine} />
                       <FormularyMark medicine={medicine} />
                     </td>
-                    <td>{medicine.unit_name}</td>
-                    <td>{dosageFormLabel(medicine.dosage_form)}</td>
-                    <td className="master-search__yakko">
+                    <td className="master-search__short">{medicine.unit_name}</td>
+                    <td className="master-search__short">{dosageFormLabel(medicine.dosage_form)}</td>
+                    <td className="master-search__yakko" title={medicine.yakko_name ?? undefined}>
                       {medicine.yakko_name ?? medicine.yakko_code ?? ""}
                     </td>
                     <td className="master-search__actions">
