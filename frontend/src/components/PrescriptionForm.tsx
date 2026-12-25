@@ -542,10 +542,13 @@ export function PrescriptionForm({
     // 用法に変えたら外す(1 日量はそのまま残す)。
     const labels = unevenTimingLabels(usage.usage_code);
     const rp = values.rps[modal.rpIndex];
+    // 投与日数・投与回数は、選んだ用法でも使うものだけ残す。
+    const byDays = hasDoseDays(usage.usage_code, usage.basic_usage_category);
+    const byCount = hasDoseCount(usage.usage_code, usage.basic_usage_category);
     updateRp(modal.rpIndex, {
       usage,
-      doseDays: "",
-      doseCount: "",
+      doseDays: byDays ? rp.doseDays : "",
+      doseCount: byCount ? rp.doseCount : "",
       supplement: isAsNeededUsage(usage.usage_code) ? null : rp.supplement,
       medicines: rp.medicines.map((med) => {
         if (med.promised) {
@@ -574,11 +577,7 @@ export function PrescriptionForm({
         return { ...med, unevenDoses, dose: unevenDailyDose(unevenDoses) };
       }),
     });
-    const nextFieldId = hasDoseDays(usage.usage_code, usage.basic_usage_category)
-      ? doseDaysInputId
-      : hasDoseCount(usage.usage_code, usage.basic_usage_category)
-        ? doseCountInputId
-        : usageButtonId;
+    const nextFieldId = byDays ? doseDaysInputId : byCount ? doseCountInputId : usageButtonId;
     focusAfterRender(nextFieldId(modal.rpIndex));
     setModal(null);
   }
