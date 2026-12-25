@@ -3158,6 +3158,27 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   overflow-y: auto;
 }
 
+/* 医薬品の選択。候補を切り替えると入力欄やページ送りの数が変わるので、モーダルの高さを決め、
+   残りの高さを一覧に使う。 */
+.modal--medicine-search {
+  display: flex;
+  flex-direction: column;
+  height: min(660px, 85vh);
+}
+
+.modal--medicine-search > * {
+  flex: none;
+}
+
+.modal--medicine-search > .master-search__table-wrap,
+.modal--medicine-search > .lab-order-item__table-wrap {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 160px;
+  max-height: none;
+  overflow-y: auto;
+}
+
 .master-search__table {
   width: 100%;
   border-collapse: collapse;

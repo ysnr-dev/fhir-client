@@ -324,7 +324,7 @@ export function MedicineSearchModal({
   const showDosageFormSwitch = dosageFormSwitch && (searchesMaster || mode === "formulary");
 
   return (
-    <Modal title={title} onClose={onClose} className="modal--wide">
+    <Modal title={title} onClose={onClose} className="modal--wide modal--medicine-search">
       <div className="master-search__mode-row">
         {tabs.length > 1 && <DatasetPickModeTabs mode={mode} onChange={handleModeChange} tabs={tabs} />}
       </div>
