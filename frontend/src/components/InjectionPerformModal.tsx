@@ -10,14 +10,16 @@ import {
 import { useLotRequiredCodes } from "../api/masterQueries";
 import {
   groupInjectionByRp,
-  injectionTimeLabel,
+  injectionDayOf,
   injectionUsageSummary,
 } from "../fhir/injectionHelpers";
 import {
   OUTCOME_OPTIONS,
   buildInjectionPerformBundle,
   emptyInjectionPerformForm,
-  scheduledPerformCount,
+  performTimeWarnings,
+  withMedicineGiven,
+  withSlotChoices,
   type InjectionPerformDisplay,
   type InjectionPerformFormValues,
   type InjectionPerformMedicineLine,
@@ -26,6 +28,13 @@ import {
   type InsulinPerformContext,
   latestScaleMeasurement,
 } from "../fhir/injectionPerformHelpers";
+import {
+  assignInjectionSlots,
+  defaultSlotChoice,
+  defaultSlotChoices,
+  isSlotFilled,
+  type InjectionSlotChoice,
+} from "../fhir/injectionSlotHelpers";
 import {
   filledInsulinScaleRows,
   guideInsulinDose,
@@ -36,7 +45,7 @@ import {
   type MeasuredInsulinScaleKind,
 } from "../fhir/insulinScaleHelpers";
 import { isNursingOrderRunningOn } from "../fhir/nursingOrderHelpers";
-import { clockTime, nowFhirDateTime } from "../lib/dates";
+import { clockTime, nowDateTimeInput, nowFhirDateTime } from "../lib/dates";
 import { referenceIdOfType } from "../fhir/shared";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { duplicateLotIndexes } from "../fhir/lotNumberHelpers";
@@ -52,6 +61,12 @@ import { RemoveRowButton } from "./RemoveRowButton";
 // Task の実施済を 1 つの transaction で登録する。
 //
 // 施用するのは病棟なので、カルテのカードから開く(注射ワークリストは別タスク)。
+// 1 回の実施は RP ごとに「どの予定の枠の分か」を持つ(injectionSlotHelpers)。開いたときは
+// 開始時刻にいちばん近い枠の RP だけを施用にし、枠を選び直すまでは開始時刻の変更に合わせて動く。
+//
+// オーダーと実施記録は開いた時点のものを持ち続け、登録の直前に読み直した内容と比べる
+// (useRegisterInjectionPerform)。
+//
 // 初期表示はオーダーの薬剤をそのまま行にしたもの。実際に入れた量が違えば直し、
 // 混注のうち一部を入れなかったなら「施用」を外す。オーダーに無い薬剤は RP ごとの
 // 「医薬品追加」から足せる(注射は依頼時と実施時で内容が変わることが多い)。
@@ -64,29 +79,37 @@ import { RemoveRowButton } from "./RemoveRowButton";
 interface Props {
   order: fhir4.ServiceRequest;
   medicationRequests: fhir4.MedicationRequest[];
-  task: fhir4.Task | undefined;
-  /** 既にあるこのオーダーの実施記録。予定回数に達したかの判定に使う。 */
+  /** 既にあるこのオーダーの実施記録。空いている枠の判定に使う。 */
   performs: InjectionPerformDisplay[];
+  /** 一覧で押した行の開始時刻(時刻の無い行は空)。渡すとその枠を選んで開く。 */
+  plannedTime?: string;
   /** 開く前に読んだ患者番号・RP バーコードの照合。渡すと照合を必須にする。 */
   initialScan?: InjectionScanState;
   onClose: () => void;
 }
 
 export function InjectionPerformModal({
-  order,
-  medicationRequests,
-  task,
-  performs,
+  order: currentOrder,
+  medicationRequests: currentMedicationRequests,
+  performs: currentPerforms,
+  plannedTime,
   initialScan,
   onClose,
 }: Props) {
+  const [{ order, medicationRequests, performs }] = useState({
+    order: currentOrder,
+    medicationRequests: currentMedicationRequests,
+    performs: currentPerforms,
+  });
   const register = useRegisterInjectionPerform();
   const { practitionerId, practitioner } = useCurrentPractitioner();
   const rps = groupInjectionByRp(medicationRequests);
 
   const [values, setValues] = useState<InjectionPerformFormValues>(() =>
-    emptyInjectionPerformForm(medicationRequests),
+    emptyInjectionPerformForm(order, medicationRequests, performs, { plannedTime }),
   );
+  // 枠や薬剤の施用を選び直したか。選び直していなければ、枠は開始時刻に合わせて動かす。
+  const [slotsTouched, setSlotsTouched] = useState(plannedTime !== undefined);
   const [validationError, setValidationError] = useState<string | null>(null);
   // 医薬品検索を開いている RP。追加した行はその RP に属する。
   const [addingRp, setAddingRp] = useState<number | null>(null);
@@ -103,8 +126,8 @@ export function InjectionPerformModal({
   const showLot = values.medicines.some((m) => lotCodes.has(m.code) || m.lotNumber);
   const duplicateLots = duplicateLotIndexes(values.medicines.map((m) => (m.skipped ? { code: "" } : m)));
 
-  const scheduled = scheduledPerformCount(medicationRequests);
-  const done = performs.filter((p) => p.counted).length;
+  const orderDay = injectionDayOf(order);
+  const assignment = assignInjectionSlots(medicationRequests, performs);
 
   // スケールのインスリン。施用時刻の前後の血糖値・主食の摂取量から実施量を案内する
   // (フリースケールは行を選んでもらう)。
@@ -176,7 +199,34 @@ export function InjectionPerformModal({
     }));
   }
 
+  function updateStartedAt(startedAt: string) {
+    setValues((prev) => {
+      const next = { ...prev, startedAt };
+      return slotsTouched || !startedAt
+        ? next
+        : withSlotChoices(next, defaultSlotChoices(assignment, orderDay, startedAt));
+    });
+  }
+
+  function chooseSlot(rpNumber: number, choice: InjectionSlotChoice) {
+    setSlotsTouched(true);
+    setValues((prev) => withSlotChoices(prev, { [rpNumber]: choice }));
+  }
+
+  function toggleMedicine(index: number, given: boolean) {
+    setSlotsTouched(true);
+    setValues((prev) =>
+      withMedicineGiven(
+        prev,
+        index,
+        given,
+        defaultSlotChoice(assignment, prev.medicines[index].rpNumber, orderDay, prev.startedAt),
+      ),
+    );
+  }
+
   function addMedicine(rpNumber: number, medicine: Medicine) {
+    setSlotsTouched(true);
     setValues((prev) => {
       // 同じ RP の行の後ろに足す(RP ごとに並べて出すため)。
       const lastIndex = prev.medicines.map((m) => m.rpNumber).lastIndexOf(rpNumber);
@@ -195,33 +245,47 @@ export function InjectionPerformModal({
       };
       const medicines = [...prev.medicines];
       medicines.splice(lastIndex + 1, 0, line);
-      return { ...prev, medicines };
+      const choice =
+        prev.slots[rpNumber] === "none"
+          ? defaultSlotChoice(assignment, rpNumber, orderDay, prev.startedAt)
+          : prev.slots[rpNumber];
+      return { ...prev, medicines, slots: { ...prev.slots, [rpNumber]: choice } };
     });
     setAddingRp(null);
   }
 
   function removeMedicine(index: number) {
-    setValues((prev) => ({ ...prev, medicines: prev.medicines.filter((_, i) => i !== index) }));
+    setValues((prev) => {
+      // 足した薬剤だけを施用にしていた RP は、消すと施用が無くなる。
+      const next = withMedicineGiven(prev, index, false, "none");
+      return { ...next, medicines: next.medicines.filter((_, i) => i !== index) };
+    });
   }
 
-  /** 照合を終えて入力へ。読めなかった RP の行は施用を外し、前回外した行で今回読めたものは戻す。 */
+  /**
+   * 照合を終えて入力へ。読めなかった RP は施用しない にし、読めた RP は空いている枠を選ぶ
+   * (前回の照合でも読めていた RP は、そのあとの選び直しを残す)。
+   */
   function completeVerification() {
-    const previous = values.verification?.rpNumbers;
-    setValues((prev) => ({
-      ...prev,
-      verification: {
-        status: "verified",
-        patientMatched: true,
-        performerFromLogin: true,
-        rpNumbers: scan.rpNumbers,
-        at: nowFhirDateTime(),
-      },
-      medicines: prev.medicines.map((m) => {
-        if (!scan.rpNumbers.includes(m.rpNumber)) return { ...m, skipped: true };
-        if (previous && !previous.includes(m.rpNumber)) return { ...m, skipped: false };
-        return m;
-      }),
-    }));
+    const previous = values.verification?.rpNumbers ?? [];
+    setSlotsTouched(true);
+    setValues((prev) => {
+      const choices = rps.flatMap(({ rpNumber }): [number, InjectionSlotChoice][] => {
+        if (!scan.rpNumbers.includes(rpNumber)) return [[rpNumber, "none"]];
+        if (previous.includes(rpNumber) || prev.slots[rpNumber] !== "none") return [];
+        return [[rpNumber, defaultSlotChoice(assignment, rpNumber, orderDay, prev.startedAt)]];
+      });
+      return {
+        ...withSlotChoices(prev, Object.fromEntries(choices)),
+        verification: {
+          status: "verified",
+          patientMatched: true,
+          performerFromLogin: true,
+          rpNumbers: scan.rpNumbers,
+          at: nowFhirDateTime(),
+        },
+      };
+    });
     setStepChoice("input");
   }
 
@@ -258,9 +322,11 @@ export function InjectionPerformModal({
     if (values.endedAt && values.endedAt < values.startedAt) {
       return "終了時刻は開始時刻より後にしてください。";
     }
+    if (Object.values(values.slots).every((choice) => choice === "none")) {
+      return "どの予定の施用かを選んでください。";
+    }
     if (values.outcome !== "not-done") {
       const given = values.medicines.filter((m) => !m.skipped);
-      if (given.length === 0) return "施用した薬剤が 1 つもありません。実施せず を選んでください。";
       if (scaleKinds.has("glucose") && !measurementOf("glucose")) return "血糖値を入れてください。";
       if (scaleKinds.has("meal") && !measurementOf("meal")) return "主食の摂取量を入れてください。";
       for (const m of given) {
@@ -286,6 +352,8 @@ export function InjectionPerformModal({
     const error = validate();
     setValidationError(error);
     if (error) return;
+    const warnings = performTimeWarnings(orderDay, values, nowDateTimeInput());
+    if (warnings.length > 0 && !window.confirm(`${warnings.join("\n")}\nこのまま登録しますか?`)) return;
 
     const submitted: InjectionPerformFormValues = {
       ...values,
@@ -302,7 +370,12 @@ export function InjectionPerformModal({
           }
         : undefined;
     register.mutate(
-      buildInjectionPerformBundle(submitted, order, medicationRequests, task, done, insulin),
+      {
+        order,
+        performs,
+        buildBundle: (task) =>
+          buildInjectionPerformBundle(submitted, order, medicationRequests, task, performs, insulin),
+      },
       { onSuccess: onClose },
     );
   }
@@ -344,18 +417,6 @@ export function InjectionPerformModal({
         )}
         <ErrorBanner error={register.error} />
 
-        {/* 1 日に複数回の施用があるオーダーでは、何回目の記録かを先に見せる。 */}
-        <p className="rad-perform__items">
-          <span className="rad-perform__items-label">施用</span>
-          {scheduled > 1
-            ? `${done + 1} 回目 / 予定 ${scheduled} 回(${rps
-                .flatMap((rp) => rp.times.map(injectionTimeLabel))
-                .join("、")})`
-            : done > 0
-              ? `${done + 1} 回目(予定は 1 回)`
-              : "1 回目"}
-        </p>
-
         {verificationEnabled && (
           <p
             className={`injection-verify__summary${
@@ -381,7 +442,7 @@ export function InjectionPerformModal({
             <input
               type="datetime-local"
               value={values.startedAt}
-              onChange={(e) => update("startedAt", e.target.value)}
+              onChange={(e) => updateStartedAt(e.target.value)}
               required
             />
           </label>
@@ -403,6 +464,34 @@ export function InjectionPerformModal({
             />
           </label>
         </div>
+
+        {/* どの予定の分の施用か。済んだ枠は選べない。 */}
+        <section className="lab-order-item__section">
+          <div className="lab-order-item__section-head">
+            <h3>予定 *</h3>
+          </div>
+          <div className="lab-order-item__fields">
+            {rps.map((rp) => (
+              <label key={rp.rpNumber}>
+                {`RP${rp.rpNumber}`}
+                <select
+                  value={values.slots[rp.rpNumber]}
+                  onChange={(e) => chooseSlot(rp.rpNumber, e.target.value as InjectionSlotChoice)}
+                >
+                  {assignment.slots
+                    .filter((slot) => slot.rpNumber === rp.rpNumber)
+                    .map((slot, index) => (
+                      <option key={index} value={`at:${slot.time}`} disabled={isSlotFilled(slot)}>
+                        {`${slot.time || "時刻なし"}${isSlotFilled(slot) ? "(済)" : ""}`}
+                      </option>
+                    ))}
+                  <option value="extra">予定外</option>
+                  <option value="none">施用しない</option>
+                </select>
+              </label>
+            ))}
+          </div>
+        </section>
 
         <section className="lab-order-item__section">
           <div className="lab-order-item__section-head">
@@ -584,7 +673,7 @@ export function InjectionPerformModal({
                             type="checkbox"
                             checked={!m.skipped}
                             aria-label={`${m.name} を施用した`}
-                            onChange={(e) => updateMedicine(index, { skipped: !e.target.checked })}
+                            onChange={(e) => toggleMedicine(index, e.target.checked)}
                           />
                         </td>
                         <td className="rp-card__medicine-di">

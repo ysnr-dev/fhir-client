@@ -36,7 +36,12 @@ import {
 } from "../fhir/immunizationHelpers";
 import { buildOrganization, emptyOrganizationForm } from "../fhir/organizationHelpers";
 import { buildInjectionBundle, emptyInjectionForm, emptyInjectionRp, methodForRoute } from "../fhir/injectionHelpers";
-import { buildInjectionPerformBundle, emptyInjectionPerformForm } from "../fhir/injectionPerformHelpers";
+import {
+  buildInjectionPerformBundle,
+  emptyInjectionPerformForm,
+  performRecordOfForm,
+} from "../fhir/injectionPerformHelpers";
+import type { InjectionPerformRecord } from "../fhir/injectionSlotHelpers";
 import { withInsulinUnit, type InsulinScaleRow } from "../fhir/insulinScaleHelpers";
 import {
   buildNursingOrderBundle,
@@ -829,9 +834,15 @@ async function createAntibiotic(
     const day = order.occurrenceDateTime?.slice(0, 10) ?? "";
     if (!day || day >= SHOOTING_DATE) continue;
     const own = requests.filter((mr) => mr.basedOn?.some((ref) => ref.reference === `ServiceRequest/${order.id}`));
-    NURSING_ANTIBIOTIC_TIMES.forEach((time, k) => {
-      const perform = { ...emptyInjectionPerformForm(own), startedAt: `${day}T${time}`, performerId: nurse.id, performerName: nurse.name };
-      const bundle = buildInjectionPerformBundle(perform, order, own, undefined, k);
+    const performs: InjectionPerformRecord[] = [];
+    NURSING_ANTIBIOTIC_TIMES.forEach((time) => {
+      const perform = {
+        ...emptyInjectionPerformForm(order, own, performs, { startedAt: `${day}T${time}` }),
+        performerId: nurse.id,
+        performerName: nurse.name,
+      };
+      const bundle = buildInjectionPerformBundle(perform, order, own, undefined, performs);
+      performs.push(performRecordOfForm(perform));
       entries.push(...(stampTasks(bundle, at(day, time)).entry ?? []));
     });
   }

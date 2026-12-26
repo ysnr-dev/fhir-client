@@ -263,8 +263,8 @@ export function InsulinWorklistPage() {
         <InjectionPerformModal
           order={performing.injection.order}
           medicationRequests={performing.injection.medicationRequests}
-          task={performing.injection.task}
           performs={performing.injection.performs}
+          plannedTime={performing.time}
           onClose={() => setPerformingKey(null)}
         />
       )}

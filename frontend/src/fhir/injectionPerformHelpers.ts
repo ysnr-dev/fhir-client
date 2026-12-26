@@ -2,9 +2,21 @@ import { toDateTimeInput, toFhirDateTime } from "./clinicalNoteHelpers";
 import {
   INJECTION_ORDER_TYPE,
   groupInjectionByRp,
+  injectionDayOf,
   type InjectionRpDisplay,
 } from "./injectionHelpers";
-import { buildInjectionTaskUpdate } from "./injectionTaskHelpers";
+import {
+  allSlotsFilled,
+  assignInjectionSlots,
+  defaultSlotChoices,
+  injectionPerformRecordOf,
+  injectionSlotExtensions,
+  slotRefsOfChoices,
+  type InjectionPerformRecord,
+  type InjectionSlotChoice,
+  type InjectionSlotChoices,
+} from "./injectionSlotHelpers";
+import { buildInjectionTaskUpdate, injectionTaskStatus } from "./injectionTaskHelpers";
 import {
   INSULIN_UNIT,
   filledInsulinScaleRows,
@@ -45,7 +57,8 @@ import {
 //         │  status          = completed(完了) / stopped(途中で中止) / not-done(実施せず)
 //         │  statusReason    = 中止・未実施の理由(text)
 //         │  note            = 実施コメント
-//         │  extension       = 3点認証の照合結果(injection-verification。照合を出したときだけ)
+//         │  extension       = どの枠の分か(injection-perform-slot。施用した RP ごとに 1 つ)
+//         │                    3点認証の照合結果(injection-verification。照合を出したときだけ)
 //         └ partOf ← MedicationAdministration (薬剤 1 件ごと)
 //              request = その薬剤の MedicationRequest
 //              dosage  = 実施量・経路・部位・手技(オーダーの用法から写す)
@@ -58,8 +71,8 @@ import {
 // 別の形にすると読み出しの経路が増える。request は FHIR の意味を保つために併記する。
 //
 // **1 日に複数回の施用がある**(RP の開始時刻が 10:00 と 20:30 など)ので、ハブは
-// オーダー 1 件に複数付く。進捗 Task を実施済にするのは、記録した回数がオーダーの
-// 開始時刻の数に達したとき(開始時刻が無ければ 1 回で実施済)。
+// オーダー 1 件に複数付く。進捗 Task を実施済にするのは、その日の枠(RP × 開始時刻)が
+// すべて埋まったとき(injectionSlotHelpers)。
 
 /** JP Core の Procedure プロファイル。上流の登録先。 */
 const PROCEDURE_PROFILE = "http://jpfhir.jp/fhir/core/StructureDefinition/JP_Procedure";
@@ -120,6 +133,8 @@ export interface InjectionPerformFormValues {
   reason: string;
   comment: string;
   medicines: InjectionPerformMedicineLine[];
+  /** RP ごとに、どの予定の枠の分か。施用しない RP は none で、その薬剤はすべて skipped。 */
+  slots: InjectionSlotChoices;
   /** 血糖値(mg/dL)を手で入れた値。null なら直近の記録を使う。 */
   glucose: string | null;
   /** 主食の摂取量(%)を手で入れた値。null なら直近の記録を使う。 */
@@ -177,23 +192,118 @@ export function medicineLinesFromOrder(
  * 実施入力の初期値。開始時刻は「今」。オーダーの開始時刻に合わせないのは、
  * 実施入力は施用した直後にその場で入れる想定で、予定時刻を既定にすると
  * 予定どおりでなかったときに直し忘れて予定時刻が実績になってしまうため。
+ * 施用にするのは、開始時刻にいちばん近い枠(plannedTime があればその枠)の RP だけ。
  */
 export function emptyInjectionPerformForm(
+  order: fhir4.ServiceRequest,
   mrs: fhir4.MedicationRequest[],
+  performs: InjectionPerformRecord[],
+  options: { startedAt?: string; plannedTime?: string } = {},
+): InjectionPerformFormValues {
+  const startedAt = options.startedAt ?? toDateTimeInput(new Date());
+  return withSlotChoices(
+    {
+      startedAt,
+      endedAt: "",
+      performerId: "",
+      performerName: "",
+      outcome: "completed",
+      reason: "",
+      comment: "",
+      medicines: medicineLinesFromOrder(mrs),
+      slots: {},
+      glucose: null,
+      mealPercent: null,
+      verification: null,
+    },
+    defaultSlotChoices(assignInjectionSlots(mrs, performs), injectionDayOf(order), startedAt, options.plannedTime),
+  );
+}
+
+/**
+ * RP ごとの枠を選び直す。施用しない にした RP は薬剤をすべて外し、施用しない から戻した RP は
+ * 薬剤をすべて戻す。枠だけを変えた RP の薬剤(一部だけ外した・足した)はそのまま。
+ */
+export function withSlotChoices(
+  values: InjectionPerformFormValues,
+  choices: InjectionSlotChoices,
 ): InjectionPerformFormValues {
   return {
-    startedAt: toDateTimeInput(new Date()),
-    endedAt: "",
-    performerId: "",
-    performerName: "",
-    outcome: "completed",
-    reason: "",
-    comment: "",
-    medicines: medicineLinesFromOrder(mrs),
-    glucose: null,
-    mealPercent: null,
-    verification: null,
+    ...values,
+    slots: { ...values.slots, ...choices },
+    medicines: values.medicines.map((m) => {
+      const next = choices[m.rpNumber];
+      if (next === undefined) return m;
+      if (next === "none") return { ...m, skipped: true };
+      return values.slots[m.rpNumber] === "none" ? { ...m, skipped: false } : m;
+    }),
   };
+}
+
+/**
+ * 薬剤 1 行の施用を切り替える。RP の薬剤をすべて外したら RP を 施用しない にし、
+ * 施用しない の RP の薬剤を施用にしたら choice の枠にする。
+ */
+export function withMedicineGiven(
+  values: InjectionPerformFormValues,
+  index: number,
+  given: boolean,
+  choice: InjectionSlotChoice,
+): InjectionPerformFormValues {
+  const rpNumber = values.medicines[index].rpNumber;
+  const medicines = values.medicines.map((m, i) => (i === index ? { ...m, skipped: !given } : m));
+  const anyGiven = medicines.some((m) => m.rpNumber === rpNumber && !m.skipped);
+  const current = values.slots[rpNumber] ?? "none";
+  const next = !anyGiven ? "none" : current === "none" ? choice : current;
+  return { ...values, medicines, slots: { ...values.slots, [rpNumber]: next } };
+}
+
+/** フォームの内容を、保存した後の実施記録と同じ形の要点にする。 */
+export function performRecordOfForm(values: InjectionPerformFormValues): InjectionPerformRecord {
+  return {
+    startedAt: values.startedAt,
+    counted: values.outcome !== "not-done",
+    slots: slotRefsOfChoices(values.slots),
+    medicationRequestIds: values.medicines.filter((m) => !m.skipped).map((m) => m.medicationRequestId),
+  };
+}
+
+/** 登録の前に確かめてもらうこと。注射日と違う日の施用と、まだ来ていない時刻。 */
+export function performTimeWarnings(
+  day: string,
+  values: Pick<InjectionPerformFormValues, "startedAt" | "endedAt">,
+  now: string,
+): string[] {
+  const label = (at: string) => at.replace("T", " ");
+  return [
+    day && values.startedAt.slice(0, 10) !== day
+      ? `注射日は ${day} ですが、開始時刻は ${label(values.startedAt)} です。`
+      : "",
+    values.startedAt > now ? `開始時刻 ${label(values.startedAt)} は未来の時刻です。` : "",
+    values.endedAt > now ? `終了時刻 ${label(values.endedAt)} は未来の時刻です。` : "",
+  ].filter(Boolean);
+}
+
+/**
+ * 実施入力を開いたあとにオーダーが動いていれば、登録を止める理由を返す。opened は開いた時点、
+ * latest は登録の直前に読み直した内容(削除されていれば order が無い)。
+ */
+export function injectionPerformConflict(
+  opened: { order: fhir4.ServiceRequest; performIds: string[] },
+  latest: { order: fhir4.ServiceRequest | undefined; task: fhir4.Task | undefined; performIds: string[] },
+): string | null {
+  const reopen = "閉じて内容を確認してから入れ直してください。";
+  if (!latest.order) return "この注射は削除されています。";
+  if (latest.order.status === "revoked" || injectionTaskStatus(latest.task) === "cancelled") {
+    return "この注射は中止されています。";
+  }
+  if (latest.order.meta?.versionId !== opened.order.meta?.versionId) {
+    return `この注射の指示が変更されています。${reopen}`;
+  }
+  if ([...latest.performIds].sort().join() !== [...opened.performIds].sort().join()) {
+    return `この注射の実施記録がほかで登録・取消されています。${reopen}`;
+  }
+  return null;
 }
 
 // ---- FHIR リソースの組み立て ----
@@ -237,6 +347,8 @@ function buildHubProcedure(
     procedure.statusReason = { text: values.reason.trim() };
   }
   if (values.comment.trim()) procedure.note = [{ text: values.comment.trim() }];
+  const slots = slotRefsOfChoices(values.slots);
+  if (slots.length) procedure.extension = injectionSlotExtensions(slots);
 
   return values.verification ? withInjectionVerification(procedure, values.verification) : procedure;
 }
@@ -390,34 +502,27 @@ function performEntries(
   return entries;
 }
 
-/** その日に予定された施用の回数(RP の開始時刻の最大数。無ければ 1)。 */
-export function scheduledPerformCount(mrs: fhir4.MedicationRequest[]): number {
-  const counts = groupInjectionByRp(mrs).map((rp) => rp.times.length);
-  return Math.max(1, ...counts);
-}
-
 /**
  * 実施登録の transaction Bundle。実施記録一式と、必要なら Task の実施済を 1 つに
  * まとめる(実施情報だけ保存されて進捗が止まる状態を作らない)。
  *
- * Task を実施済にするのは、この登録で「実施」または「途中で中止」の記録が予定回数に
- * 達したとき。「実施せず」は回数に数えない(その日の施用が済んだわけではない)。
+ * Task を実施済にするのは、この登録でその日の枠がすべて「実施」または「途中で中止」の記録で
+ * 埋まったとき。「実施せず」は枠を埋めない(その日の施用が済んだわけではない)。
  */
 export function buildInjectionPerformBundle(
   values: InjectionPerformFormValues,
   order: fhir4.ServiceRequest,
   mrs: fhir4.MedicationRequest[],
   task: fhir4.Task | undefined,
-  /** 既にあるこのオーダーの実施記録(実施せず を除いた件数)。 */
-  donePerformCount: number,
+  /** 既にあるこのオーダーの実施記録。 */
+  performs: InjectionPerformRecord[],
   /** スケールのインスリンを含むときの測定値。 */
   insulin?: InsulinPerformContext,
 ): fhir4.Bundle {
   const entries = performEntries(values, order, mrs, insulin);
 
-  const counted = values.outcome !== "not-done";
-  const reached = counted && donePerformCount + 1 >= scheduledPerformCount(mrs);
-  if (reached && task?.status !== "completed") {
+  const filled = allSlotsFilled(assignInjectionSlots(mrs, [...performs, performRecordOfForm(values)]));
+  if (values.outcome !== "not-done" && filled && task?.status !== "completed") {
     entries.push({
       resource: buildInjectionTaskUpdate(task, order, "completed"),
       request: task?.id
@@ -431,9 +536,16 @@ export function buildInjectionPerformBundle(
 
 // ---- カルテ・一覧への表示 ----
 
-export interface InjectionPerformDisplay {
+/** 実施記録のある注射を編集しようとしたときの案内。 */
+export const INJECTION_EDIT_LOCKED_MESSAGE =
+  "実施記録があるため編集できません。実施を取り消してから編集してください。";
+
+export interface InjectionPerformDisplay extends InjectionPerformRecord {
   /** ハブの Procedure id。表示のキー。 */
   id: string;
+  /** ハブの status と施用の時間帯。 */
+  status: fhir4.Procedure["status"];
+  period: fhir4.Period | undefined;
   /** 施用の時間帯 "2026-08-31 10:00〜11:30"。終了が無ければ開始だけ。 */
   performedAt: string;
   performerName: string;
@@ -445,8 +557,6 @@ export interface InjectionPerformDisplay {
   comment: string;
   /** 実施取消で一緒に消す薬剤の記録。 */
   administrationIds: string[];
-  /** 進捗の判定に使う。実施せず は施用の回数に数えない。 */
-  counted: boolean;
   /** 3点認証の結果「照合済」「照合スキップ(緊急・急変)」。照合を出さなかった記録は空。 */
   verification: string;
 }
@@ -501,7 +611,10 @@ export function injectionPerformsByOrderId(
 
     const verification = injectionVerificationOf(hub);
     const display: InjectionPerformDisplay = {
+      ...injectionPerformRecordOf(hub, children),
       id: hubId,
+      status: hub.status,
+      period: hub.performedPeriod,
       performedAt: periodLabel(hub.performedPeriod),
       performerName: hub.performer?.[0]?.actor?.display ?? "",
       medicines: children.map(medicineLabel).filter(Boolean),
@@ -509,7 +622,6 @@ export function injectionPerformsByOrderId(
       reason: hub.statusReason?.text ?? "",
       comment: hub.note?.map((note) => note.text).filter(Boolean).join("\n") ?? "",
       administrationIds: children.map((a) => a.id).filter((id): id is string => Boolean(id)),
-      counted: hub.status !== "not-done",
       verification: injectionVerificationLabel(verification),
     };
 

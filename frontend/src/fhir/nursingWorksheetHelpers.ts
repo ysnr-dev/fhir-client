@@ -1,6 +1,7 @@
 import type { FlowsheetInjectionData } from "./flowsheetInjectionHelpers";
 import { groupInjectionByRp } from "./injectionHelpers";
 import { injectionPerformsByOrderId, type InjectionPerformDisplay } from "./injectionPerformHelpers";
+import { assignInjectionSlots, slotsByTime } from "./injectionSlotHelpers";
 import { injectionTaskStatus, injectionTasksByOrderId } from "./injectionTaskHelpers";
 import type { MealScheduleSettings } from "./mealOrderHelpers";
 import {
@@ -92,7 +93,6 @@ export interface WorksheetItem {
   injection?: {
     order: fhir4.ServiceRequest;
     medicationRequests: fhir4.MedicationRequest[];
-    task: fhir4.Task | undefined;
     performs: InjectionPerformDisplay[];
   };
   oral?: {
@@ -176,7 +176,7 @@ export function nursingWorksheetItems(
   return items;
 }
 
-/** 注射。RP の開始時刻ごとに 1 行。中止した注射は出さない。 */
+/** 注射。開始時刻ごとに 1 行(時刻の無い RP はまとめて時刻なしの 1 行)。中止した注射は出さない。 */
 export function injectionWorksheetItems(data: FlowsheetInjectionData): WorksheetItem[] {
   const tasksByOrderId = injectionTasksByOrderId(data.tasks);
   const performsByOrderId = injectionPerformsByOrderId(data.procedures, data.administrations);
@@ -191,17 +191,11 @@ export function injectionWorksheetItems(data: FlowsheetInjectionData): Worksheet
     const rps = groupInjectionByRp(orderMrs);
     if (rps.length === 0) continue;
     const performs = performsByOrderId.get(id) ?? [];
-    const counted = performs.filter((p) => p.counted).length;
-    const times = [...new Set(rps.flatMap((rp) => rp.times.map((t) => t.start)))].sort();
-    const slots = times.length > 0 ? times : [""];
 
-    slots.forEach((time, index) => {
-      // その時刻に施用する RP の薬剤。時刻を持たない注射はすべての RP。
-      const slotRps = time ? rps.filter((rp) => rp.times.some((t) => t.start === time)) : rps;
-      const medicines = slotRps.flatMap((rp) => rp.medicines);
-      const done = index < counted;
+    for (const { time, rpNumbers, done, partial } of slotsByTime(assignInjectionSlots(orderMrs, performs))) {
+      const medicines = rps.filter((rp) => rpNumbers.includes(rp.rpNumber)).flatMap((rp) => rp.medicines);
       items.push({
-        key: `injection:${id}:${index}`,
+        key: `injection:${id}:${time}`,
         kind: "injection",
         patientId: patientIdOf(order),
         time,
@@ -211,10 +205,10 @@ export function injectionWorksheetItems(data: FlowsheetInjectionData): Worksheet
           .filter(Boolean)
           .join(" / "),
         done,
-        status: done ? "実施済" : "",
-        injection: { order, medicationRequests: orderMrs, task, performs },
+        status: done ? "実施済" : partial ? "一部実施" : "",
+        injection: { order, medicationRequests: orderMrs, performs },
       });
-    });
+    }
   }
   return items;
 }

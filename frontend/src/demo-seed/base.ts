@@ -591,12 +591,11 @@ export async function subcutaneousInjection(
   const mrs = (await createdOf(ids, "MedicationRequest")) as fhir4.MedicationRequest[];
   if (!order) throw new Error("注射オーダーのヘッダが見つかりません");
   const perform = {
-    ...emptyInjectionPerformForm(mrs),
-    startedAt: `${date}T10:40`,
+    ...emptyInjectionPerformForm(order, mrs, [], { startedAt: `${date}T10:40` }),
     performerId: env.practitioner.id,
     performerName: env.practitioner.name,
   };
-  await post(buildInjectionPerformBundle(perform, order, mrs, undefined, 0));
+  await post(buildInjectionPerformBundle(perform, order, mrs, undefined, []));
 }
 
 // ---- 入院 ----

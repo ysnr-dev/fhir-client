@@ -1,6 +1,7 @@
 import type { FlowsheetInjectionData } from "./flowsheetInjectionHelpers";
 import { groupInjectionByRp } from "./injectionHelpers";
 import { injectionPerformsByOrderId, type InjectionPerformDisplay } from "./injectionPerformHelpers";
+import { assignInjectionSlots, slotsByTime } from "./injectionSlotHelpers";
 import { injectionTaskStatus, injectionTasksByOrderId } from "./injectionTaskHelpers";
 import { INSULIN_UCUM, INSULIN_UNIT, insulinScaleOf, insulinScaleSummary } from "./insulinScaleHelpers";
 import { nursingOrderPeriodLabel, summarizeNursingOrder } from "./nursingOrderHelpers";
@@ -18,7 +19,7 @@ import { referenceId } from "./shared";
 // 時刻ごとの行に並べる。インスリンは注射オーダー(薬剤の量が単位、またはスケールを持つもの)の
 // 開始時刻、血糖測定は看護指示「血糖値」の頻度を展開した時刻。
 //
-// 予定の消化は、注射は施用の記録の件数(時刻の早い予定から埋まる。実施せずは数えない)、
+// 予定の消化は、注射は実施記録が埋めた枠(injectionSlotHelpers。実施せずは数えない)、
 // 血糖測定は看護指示の予定と実施の突き合わせ(指示簿と同じ matchPerformsToSchedule)で決める。
 
 export type InsulinWorklistKind = "insulin" | "glucose";
@@ -52,7 +53,6 @@ export interface InsulinWorklistItem {
   injection?: {
     order: fhir4.ServiceRequest;
     medicationRequests: fhir4.MedicationRequest[];
-    task: fhir4.Task | undefined;
     performs: InjectionPerformDisplay[];
   };
   nursingOrder?: fhir4.ServiceRequest;
@@ -87,40 +87,38 @@ function insulinItems(data: FlowsheetInjectionData & { patients: fhir4.Patient[]
     if (insulin.length === 0) continue;
 
     const rps = groupInjectionByRp(insulin);
-    const medicines = rps.flatMap((rp) => rp.medicines);
-    const times = [...new Set(rps.flatMap((rp) => rp.times.map((t) => t.start)))].sort();
     const performs = performsByOrderId.get(id) ?? [];
-    const counted = performs.filter((p) => p.counted).length;
     const requester = orderRequester(order);
     const patientId = patientIdOf(order);
-    const detail = medicines
-      .map((m) =>
-        m.insulinScale
-          ? insulinScaleSummary(m.insulinScale, m.dose)
-          : m.dose != null
-            ? `${m.dose}${m.unit ?? INSULIN_UNIT}`
-            : "",
-      )
-      .filter(Boolean)
-      .join(" / ");
-    const slots = times.length > 0 ? times : [""];
-    slots.forEach((time, index) => {
+    const assignment = assignInjectionSlots(mrs, performs);
+    // 枠はインスリンの RP のものだけ(同じオーダーの点滴などは出さない)。
+    const slots = assignment.slots.filter((slot) => rps.some((rp) => rp.rpNumber === slot.rpNumber));
+    for (const { time, rpNumbers, done } of slotsByTime({ ...assignment, slots })) {
+      const medicines = rps.filter((rp) => rpNumbers.includes(rp.rpNumber)).flatMap((rp) => rp.medicines);
       items.push({
-        key: `insulin:${id}:${index}`,
+        key: `insulin:${id}:${time}`,
         kind: "insulin",
         patientId,
         patient: patientsById.get(patientId),
         time,
         instruction: medicines.map((m) => m.name).join("・"),
-        detail,
+        detail: medicines
+          .map((m) =>
+            m.insulinScale
+              ? insulinScaleSummary(m.insulinScale, m.dose)
+              : m.dose != null
+                ? `${m.dose}${m.unit ?? INSULIN_UNIT}`
+                : "",
+          )
+          .filter(Boolean)
+          .join(" / "),
         period: (order.occurrenceDateTime ?? "").slice(0, 10),
         requesterName: requester.practitionerName ?? "",
         departmentId: requester.departmentId ?? "",
-        // 施用の記録は時刻の早い予定から順に埋める(記録は予定の時刻を持たないため)。
-        done: index < counted,
-        injection: { order, medicationRequests: mrs, task, performs },
+        done,
+        injection: { order, medicationRequests: mrs, performs },
       });
-    });
+    }
   }
   return items;
 }

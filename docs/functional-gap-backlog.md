@@ -691,7 +691,7 @@ athenahealth / eClinicalWorks / NHS England / 北欧の Cambio・DIPS / Alcidion
 
 ### 6.6 機能ではないが併記するもの
 
-- frontend にユニットテストが無い。`fhir/*Helpers.ts` は純粋関数なので vitest で固定し、画面は Playwright のスモーク(ログイン → カルテ → 処方登録)を 1 本。
+- frontend のユニットテスト(Vitest)は注射の一部だけにある。`fhir/*Helpers.ts` は純粋関数なので順に固定し、画面は Playwright のスモーク(ログイン → カルテ → 処方登録)を 1 本。
 
 ## 7. 2026-11-23 の追加候補(§1〜§6 のどこにも無いもの)
 

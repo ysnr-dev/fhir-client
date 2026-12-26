@@ -57,6 +57,7 @@ import {
 import { consultReply } from "../fhir/consultOrderHelpers";
 import { teamRequestLastRound } from "../fhir/teamRequestHelpers";
 import { summarizeRadiotherapyOrder } from "../fhir/radiotherapyOrderHelpers";
+import { INJECTION_EDIT_LOCKED_MESSAGE } from "../fhir/injectionPerformHelpers";
 import {
   canCancelInjection,
   canRestoreInjection,
@@ -432,7 +433,14 @@ const KarteCard = memo(function KarteCard({
           order: item.serviceRequest,
         }
       : null;
-  const radEditLocked = item.kind === "rad-order" && item.status === "completed";
+  // 実施済の放射線検査は、実施記録・線量・読影レポートと食い違うので内容を変えさせない(直すときは
+  // 放射線検査一覧で取消してから)。注射も、実施記録があるあいだは変えさせない(削除と同じ)。
+  const editLockedReason =
+    item.kind === "rad-order" && item.status === "completed"
+      ? "実施済のため編集できません(放射線検査一覧で取消してから直します)"
+      : item.kind === "injection" && item.performs.length > 0
+        ? INJECTION_EDIT_LOCKED_MESSAGE
+        : undefined;
   const hasAnesthesiaPreop = item.kind === "surgery-order" && Boolean(item.anesthesiaPreop);
 
   // 部門の進捗(依頼済・受付済・実施済・中止)。カードだけで分かるよう、メタ行の先頭に添える。
@@ -991,10 +999,8 @@ const KarteCard = memo(function KarteCard({
                 <button
                   type="button"
                   className="row-menu__item"
-                  // 実施済の放射線検査は、実施記録・線量・読影レポートと食い違うので内容を変えさせない
-                  // (直すときは放射線検査一覧で取消してから)。
-                  disabled={radEditLocked}
-                  title={radEditLocked ? "実施済のため編集できません(放射線検査一覧で取消してから直します)" : undefined}
+                  disabled={Boolean(editLockedReason)}
+                  title={editLockedReason}
                   onClick={() => onEdit(item)}
                 >
                   編集
@@ -1044,7 +1050,6 @@ const KarteCard = memo(function KarteCard({
         <InjectionPerformModal
           order={item.serviceRequest}
           medicationRequests={item.medicationRequests}
-          task={item.task}
           performs={item.performs}
           onClose={() => setInjectionPerformOpen(false)}
         />

@@ -107,6 +107,11 @@ export PATH="/usr/local/opt/postgresql@18/bin:$PATH"
 bundle exec rspec
 ```
 
+```bash
+cd frontend
+npm test   # Vitest。純粋関数(src/fhir/*Helpers.ts など)だけが対象
+```
+
 ## 動作確認済み
 
 - `/fhir/metadata`, `/fhir/Patient` の GET/POST/PUT/DELETE、検索(name/gender/birthdate/identifier)、`_count`/`_offset` ページネーション

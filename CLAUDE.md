@@ -54,11 +54,14 @@ docker compose exec frontend npx tsc -b
 # lint
 docker compose exec frontend npm run lint
 
+# frontend のユニットテスト(Vitest)
+docker compose exec frontend npm test
+
 # import 循環の確認
 docker compose exec frontend node scripts/import-cycles.cjs src/api/queries
 ```
 
-- frontend にユニットテストは無い。動作は画面で確認する(ブラウザ自動化可)。
+- frontend のユニットテストは純粋関数(`src/fhir/*Helpers.ts` など)だけを対象に、隣の `*.test.ts` に書く。画面の動作は画面で確認する(ブラウザ自動化可)。
 - コンテナの prettier は使わない(既定 80 桁でリポジトリと合わず大量差分になる)。整形は周囲のコードに合わせる。
 
 ## 上流 FHIR サーバーとの付き合い方

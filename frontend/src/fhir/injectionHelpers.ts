@@ -1095,10 +1095,12 @@ export interface InjectionDayTarget {
   medicationRequests: fhir4.MedicationRequest[];
   /** 進捗の Task。まだ誰も触っていない日には無い。 */
   task?: fhir4.Task;
+  /** 実施記録(実施せず も含む)がある日。編集で薬剤を差し替えると記録の指す先が無くなる。 */
+  performed?: boolean;
 }
 
-// 「この日以降」の一括更新。編集中の日と同じ束ねの後続日すべてに、同じ内容
-// (注射日だけは各日のもの)を書き込む。各日の MedicationRequest は差し替え
+// 「この日以降」の一括更新。targets(編集中の日と、同じ束ねの後続日)に、同じ内容
+// (注射日だけは各日のもの)を書き込む。どの日も読んだ時点の版で楽観ロックをかける。各日の MedicationRequest は差し替え
 // (id を持つ薬剤行は編集中の日のものなので後続日では新規扱いにし、元の行は消す)。
 export function buildInjectionSeriesUpdateBundle(
   values: InjectionFormValues,
@@ -1112,7 +1114,7 @@ export function buildInjectionSeriesUpdateBundle(
     end: values.startDate,
     schedule: DAILY_SCHEDULE,
   };
-  return transactionBundle(
+  const bundle = transactionBundle(
     targets.flatMap((target) => {
       const sr = target.serviceRequest;
       const date = injectionDayOf(sr) || values.startDate;
@@ -1145,6 +1147,7 @@ export function buildInjectionSeriesUpdateBundle(
       );
     }),
   );
+  return withVersionLock(bundle, ...targets.map((target) => target.serviceRequest));
 }
 
 /** 複数日のオーダーをまとめて削除する(処方の削除 Bundle と同じ組み立てを日数ぶん連ねる)。 */

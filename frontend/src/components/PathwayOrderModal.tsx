@@ -23,7 +23,6 @@ import {
 } from "../api/queries";
 import { endoscopyOrderItems } from "../fhir/endoscopyOrderHelpers";
 import { injectionPerformsByOrderId } from "../fhir/injectionPerformHelpers";
-import { injectionTasksByOrderId } from "../fhir/injectionTaskHelpers";
 import { nutritionGuidanceTasksByOrderId } from "../fhir/nutritionGuidanceTaskHelpers";
 import type { OrderProgress } from "../fhir/orderProgressHelpers";
 import { physioOrderItems } from "../fhir/physioOrderHelpers";
@@ -184,7 +183,6 @@ function InjectionPerformLoader({
       medicationRequests={data.medicationRequests.filter(
         (mr) => referenceId(mr.basedOn?.[0]?.reference) === order.id,
       )}
-      task={injectionTasksByOrderId(data.tasks).get(order.id ?? "")}
       performs={injectionPerformsByOrderId(data.procedures, data.administrations).get(order.id ?? "") ?? []}
       onClose={onClose}
     />

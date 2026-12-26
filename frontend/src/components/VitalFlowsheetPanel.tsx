@@ -39,7 +39,6 @@ import {
 import { DEFAULT_NURSING_SCHEDULE } from "../fhir/nursingScheduleHelpers";
 import { useFastingDietCodes, useHolidays, useMedicineDoseFactors } from "../api/masterQueries";
 import { injectionPerformsByOrderId } from "../fhir/injectionPerformHelpers";
-import { injectionTasksByOrderId } from "../fhir/injectionTaskHelpers";
 import { referenceId } from "../fhir/shared";
 import {
   buildExamRows,
@@ -521,7 +520,6 @@ export function VitalFlowsheetPanel({
       medicationRequests: data.medicationRequests.filter(
         (mr) => referenceId(mr.basedOn?.[0]?.reference) === performSrId,
       ),
-      task: injectionTasksByOrderId(data.tasks).get(performSrId),
       performs:
         injectionPerformsByOrderId(data.procedures, data.administrations).get(performSrId) ?? [],
     };
@@ -1170,7 +1168,6 @@ export function VitalFlowsheetPanel({
             <InjectionPerformModal
               order={performTarget.order}
               medicationRequests={performTarget.medicationRequests}
-              task={performTarget.task}
               performs={performTarget.performs}
               onClose={() => setPerformSrId(null)}
             />

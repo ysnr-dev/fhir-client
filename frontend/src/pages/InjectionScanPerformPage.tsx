@@ -13,7 +13,8 @@ import {
   injectionUsageSummary,
   summarizeInjectionServiceRequest,
 } from "../fhir/injectionHelpers";
-import { injectionPerformsByOrderId, scheduledPerformCount } from "../fhir/injectionPerformHelpers";
+import { injectionPerformsByOrderId } from "../fhir/injectionPerformHelpers";
+import { assignInjectionSlots, isSlotFilled } from "../fhir/injectionSlotHelpers";
 import {
   injectionTaskStatus,
   injectionTaskStatusDisplay,
@@ -189,40 +190,41 @@ export function InjectionScanPerformPage() {
                   <tbody>
                     {rows.flatMap((row) => {
                       const summary = summarizeInjectionServiceRequest(row.order);
-                      const done = row.performs.filter((p) => p.counted).length;
-                      return row.rps.map((rp, index) => (
-                        <tr
-                          key={`${row.order.id}-${rp.rpNumber}`}
-                          className={index === 0 ? "injection-scan__order-start" : undefined}
-                        >
-                          {index === 0 && (
-                            <td className="lab-worklist__compact" rowSpan={row.rps.length}>
-                              {[summary.settingDisplay, summary.categoryDisplay].filter(Boolean).join(" ")}
-                            </td>
-                          )}
-                          <td className="lab-worklist__compact">{`RP${rp.rpNumber}`}</td>
-                          <td>
-                            {rp.medicines.map((m, i) => (
-                              <div key={i}>{m.name}</div>
-                            ))}
-                          </td>
-                          <td>
-                            {[injectionUsageSummary(rp), injectionTimesLabel(rp.times)].filter(Boolean).join(" ")}
-                          </td>
-                          {index === 0 && (
-                            <>
+                      const { slots } = assignInjectionSlots(row.medicationRequests, row.performs);
+                      return row.rps.map((rp, index) => {
+                        const rpSlots = slots.filter((slot) => slot.rpNumber === rp.rpNumber);
+                        return (
+                          <tr
+                            key={`${row.order.id}-${rp.rpNumber}`}
+                            className={index === 0 ? "injection-scan__order-start" : undefined}
+                          >
+                            {index === 0 && (
                               <td className="lab-worklist__compact" rowSpan={row.rps.length}>
-                                {`${done}/${scheduledPerformCount(row.medicationRequests)}`}
+                                {[summary.settingDisplay, summary.categoryDisplay].filter(Boolean).join(" ")}
                               </td>
+                            )}
+                            <td className="lab-worklist__compact">{`RP${rp.rpNumber}`}</td>
+                            <td>
+                              {rp.medicines.map((m, i) => (
+                                <div key={i}>{m.name}</div>
+                              ))}
+                            </td>
+                            <td>
+                              {[injectionUsageSummary(rp), injectionTimesLabel(rp.times)].filter(Boolean).join(" ")}
+                            </td>
+                            <td className="lab-worklist__compact">
+                              {`${rpSlots.filter(isSlotFilled).length}/${rpSlots.length}`}
+                            </td>
+                            {index === 0 && (
                               <td className="lab-worklist__compact" rowSpan={row.rps.length}>
                                 <span className={`lab-worklist__status lab-worklist__status--${row.status}`}>
                                   {injectionTaskStatusDisplay(row.status)}
                                 </span>
                               </td>
-                            </>
-                          )}
-                        </tr>
-                      ));
+                            )}
+                          </tr>
+                        );
+                      });
                     })}
                     {rows.length === 0 && (
                       <tr>
@@ -243,7 +245,6 @@ export function InjectionScanPerformPage() {
         <InjectionPerformModal
           order={performingRow.order}
           medicationRequests={performingRow.medicationRequests}
-          task={performingRow.task}
           performs={performingRow.performs}
           initialScan={performing.scan}
           onClose={() => {

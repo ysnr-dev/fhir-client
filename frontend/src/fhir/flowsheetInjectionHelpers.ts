@@ -14,6 +14,7 @@ import {
 } from "./injectionHelpers";
 import { injectionTaskStatus, injectionTasksByOrderId } from "./injectionTaskHelpers";
 import { isInjectionProcedure } from "./injectionPerformHelpers";
+import { injectionPerformRecordOf, performedRpNumbers } from "./injectionSlotHelpers";
 import { cycleDayLabel, regimenOrderOf } from "./regimenOrderHelpers";
 import { referenceId } from "./shared";
 
@@ -86,10 +87,8 @@ function markEvent(
 /**
  * 「薬剤の組 × 時系列」の行を組み立てる。
  *
- * 予定は RP の開始〜終了(無ければその日)、実施はハブ Procedure の期間。実施は
- * 1 オーダー(その日)の記録なので、そのオーダーのすべての RP 行に付ける
- * (どの薬剤をいつ落としたかまでは MedicationAdministration にしか無く、
- * 経過表の粒度では RP 行に付ければ足りる)。
+ * 予定は RP の開始〜終了(無ければその日)、実施はハブ Procedure の期間で、その実施が
+ * 対象にした RP の行に付ける(RP の中のどの薬剤を入れたかまでは経過表では分けない)。
  */
 export function buildInjectionRows(data: FlowsheetInjectionData): FlowsheetMarkRow[] {
   const orders = data.orders.filter(isInjectionServiceRequest);
@@ -131,7 +130,11 @@ export function buildInjectionRows(data: FlowsheetInjectionData): FlowsheetMarkR
     const regimen = regimenOrderOf(order);
     const regimenLabel = regimen ? `${regimen.name} ${cycleDayLabel(regimen)}` : "";
 
-    for (const rp of groupInjectionByRp(mrsByOrderId.get(srId) ?? [])) {
+    const mrs = mrsByOrderId.get(srId) ?? [];
+    const performedRps = performs.map(
+      (procedure) => performedRpNumbers(injectionPerformRecordOf(procedure, data.administrations), mrs),
+    );
+    for (const rp of groupInjectionByRp(mrs)) {
       const key = injectionRowKeyOf(rp);
       const label = injectionMedicineLabel(rp);
       if (!label) continue;
@@ -177,7 +180,8 @@ export function buildInjectionRows(data: FlowsheetInjectionData): FlowsheetMarkR
       }
 
       // 実施。終了が記録されていればバーになる。
-      for (const procedure of performs) {
+      for (const [index, procedure] of performs.entries()) {
+        if (!performedRps[index].includes(rp.rpNumber)) continue;
         const start = procedure.performedPeriod?.start ?? procedure.performedDateTime;
         if (!start) continue;
         const kind = markKindOfProcedure(procedure.status);

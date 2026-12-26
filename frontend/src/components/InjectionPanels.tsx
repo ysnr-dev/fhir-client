@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import {
   useCreatePrescription,
+  useInjectionDayOrders,
   useInjectionSeriesLater,
   useOrderInquiryTasks,
-  useUpdatePrescription,
+  useUpdateInjection,
 } from "../api/queries";
 import { ErrorBanner } from "./ErrorBanner";
 import { InjectionForm } from "./InjectionForm";
@@ -15,19 +16,22 @@ import {
   buildInjectionUpdateBundle,
   injectionDayOf,
   injectionSeriesLabel,
+  type InjectionDayTarget,
   emptyInjectionForm,
   type InjectionFormValues,
 } from "../fhir/injectionHelpers";
+import { INJECTION_EDIT_LOCKED_MESSAGE, isInjectionProcedure } from "../fhir/injectionPerformHelpers";
 import { orderRequester, withOrderWard } from "../fhir/orderHeader";
 import { preserveRegimenStamp } from "../fhir/regimenOrderHelpers";
 import { progressBuilderOf, progressOf, rxOrderChangeReleaseEntries } from "../fhir/rxInquiryHelpers";
+import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { useInjectionInitialValues } from "../hooks/useInjectionInitialValues";
 import { useDefaultOrderSetting } from "../hooks/useDefaultOrderSetting";
 
 // 注射オーダーの登録・編集 UI。カルテ画面の右ペインから使う。
-// 送信は処方と同じ transaction Bundle の POST なので mutation(useCreatePrescription /
-// useUpdatePrescription)を共用する(無効化キーも ServiceRequest 検索で共通)。
+// 登録は処方と同じ transaction Bundle の POST なので mutation(useCreatePrescription)を共用する
+// (無効化キーも ServiceRequest 検索で共通)。実施記録のある日は編集させない(削除と同じ)。
 
 interface InjectionCreatePanelProps {
   patientId: string;
@@ -101,7 +105,7 @@ interface InjectionEditPanelProps {
 }
 
 export function InjectionEditPanel({ patientId, srId, onSaved }: InjectionEditPanelProps) {
-  const updateInjection = useUpdatePrescription();
+  const updateInjection = useUpdateInjection();
   // 反映範囲。連日オーダーで後続日があるときだけ「この日以降」を選べる。
   const [scope, setScope] = useState<"one" | "following">("one");
 
@@ -113,24 +117,29 @@ export function InjectionEditPanel({ patientId, srId, onSaved }: InjectionEditPa
     patientMismatch,
     error,
   } = useInjectionInitialValues(srId, patientId);
-  const later = useInjectionSeriesLater(patientMismatch ? undefined : sr);
+  // 後続日も、開いた時点の版に固定する(読み直した版で上書きしないため)。
+  const later = useEditSnapshot(useInjectionSeriesLater(patientMismatch ? undefined : sr), sr?.id);
+  const own = useEditSnapshot(useInjectionDayOrders([srId]), srId);
+  const performed = (own.data?.procedures ?? []).some(
+    (p) => isInjectionProcedure(p) && p.status !== "entered-in-error",
+  );
   // 疑義照会に「処方を変更する」と回答したオーダーは、編集の保存で処方変更待ちを解く。
   const orderTasks = useOrderInquiryTasks(srId);
-  const laterTargets = later.data ?? [];
+  const laterTargets = (later.data ?? []).filter((target) => !target.performed);
+  const performedLaterCount = (later.data ?? []).length - laterTargets.length;
 
   function handleSubmit(values: InjectionFormValues) {
     // 別患者の注射を更新すると subject が URL の患者に書き換わってしまうので防ぐ。
     if (!sr || patientMismatch) return;
     // 依頼科・依頼医師は登録時のものを引き継ぐ(処方の編集と同じ考え方)。
     const requester = orderRequester(sr);
+    const targets: InjectionDayTarget[] = [
+      { serviceRequest: sr, medicationRequests: mrs },
+      ...(scope === "following" ? laterTargets : []),
+    ];
     const bundle =
-      scope === "following" && laterTargets.length
-        ? buildInjectionSeriesUpdateBundle(
-            values,
-            patientId,
-            [{ serviceRequest: sr, medicationRequests: mrs }, ...laterTargets],
-            requester,
-          )
+      targets.length > 1
+        ? buildInjectionSeriesUpdateBundle(values, patientId, targets, requester)
         : buildInjectionUpdateBundle(
             values,
             patientId,
@@ -142,15 +151,18 @@ export function InjectionEditPanel({ patientId, srId, onSaved }: InjectionEditPa
     // 元のオーダーから写す。写さないと編集しただけで化学療法の暦から消える。
     updateInjection.mutate(
       {
-        ...bundle,
-        entry: [
-          ...preserveRegimenStamp(bundle.entry ?? [], sr, mrs),
-          ...rxOrderChangeReleaseEntries(
-            sr,
-            progressOf("injection", orderTasks.tasks),
-            progressBuilderOf("injection"),
-          ),
-        ],
+        bundle: {
+          ...bundle,
+          entry: [
+            ...preserveRegimenStamp(bundle.entry ?? [], sr, mrs),
+            ...rxOrderChangeReleaseEntries(
+              sr,
+              progressOf("injection", orderTasks.tasks),
+              progressBuilderOf("injection"),
+            ),
+          ],
+        },
+        srIds: targets.map((target) => target.serviceRequest.id).filter((id): id is string => Boolean(id)),
       },
       { onSuccess: onSaved },
     );
@@ -160,10 +172,12 @@ export function InjectionEditPanel({ patientId, srId, onSaved }: InjectionEditPa
 
   return (
     <>
-      <ErrorBanner error={error ?? later.error} />
+      <ErrorBanner error={error ?? later.error ?? own.error} />
 
-      {!ready ? (
+      {!ready || later.isLoading || own.isLoading ? (
         <p>読み込み中...</p>
+      ) : performed ? (
+        <p className="patient-table__empty">{INJECTION_EDIT_LOCKED_MESSAGE}</p>
       ) : (
         sr &&
         initialValues && (
@@ -176,6 +190,7 @@ export function InjectionEditPanel({ patientId, srId, onSaved }: InjectionEditPa
                   {`。この後に ${laterTargets.length} 日分(〜${
                     injectionDayOf(laterTargets[laterTargets.length - 1].serviceRequest)
                   })があります。`}
+                  {performedLaterCount > 0 && `実施記録のある ${performedLaterCount} 日分は対象外です。`}
                 </p>
                 <label className="injection-scope__option">
                   <input

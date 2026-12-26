@@ -9,7 +9,7 @@ import {
   injectionSeriesLabel,
   summarizeInjectionServiceRequest,
 } from "../fhir/injectionHelpers";
-import { injectionPerformsByOrderId } from "../fhir/injectionPerformHelpers";
+import { INJECTION_EDIT_LOCKED_MESSAGE, injectionPerformsByOrderId } from "../fhir/injectionPerformHelpers";
 import {
   canCancelInjection,
   canRestoreInjection,
@@ -104,7 +104,6 @@ export function InjectionDayModal({
       <InjectionPerformModal
         order={order}
         medicationRequests={mrs}
-        task={task}
         performs={performs}
         onClose={() => setPerformOpen(false)}
       />
@@ -166,7 +165,7 @@ export function InjectionDayModal({
               <tr>
                 <th>薬剤</th>
                 <th>指示</th>
-                {comparison.performs.map((label, i) => (
+                {rp.performs.map(({ label }, i) => (
                   <th key={i}>{label}</th>
                 ))}
               </tr>
@@ -180,7 +179,7 @@ export function InjectionDayModal({
                     <td
                       key={j}
                       className={
-                        comparison.performKinds[j] === "completed" && amount !== line.ordered
+                        rp.performs[j]?.kind === "completed" && amount !== line.ordered
                           ? "injection-day__amount--differs"
                           : undefined
                       }
@@ -215,7 +214,13 @@ export function InjectionDayModal({
         )}
         {!regimen && (
           <>
-            <button type="button" onClick={() => onEdit(srId)}>
+            {/* 実施記録と食い違うので、実施を取り消すまで内容を変えさせない(削除と同じ)。 */}
+            <button
+              type="button"
+              disabled={performs.length > 0}
+              title={performs.length > 0 ? INJECTION_EDIT_LOCKED_MESSAGE : undefined}
+              onClick={() => onEdit(srId)}
+            >
               変更
             </button>
             <button type="button" onClick={() => onCopy(srId, addDays(date, 1))}>

@@ -37,7 +37,12 @@ import type { OrderContext } from "../orderContext";
 import type { ProblemRef } from "../fhir/conditionHelpers";
 import type { PrescriptionSetting } from "../fhir/prescriptionHelpers";
 import { buildInjectionBundle, emptyInjectionForm, emptyInjectionRp } from "../fhir/injectionHelpers";
-import { buildInjectionPerformBundle, emptyInjectionPerformForm } from "../fhir/injectionPerformHelpers";
+import {
+  buildInjectionPerformBundle,
+  emptyInjectionPerformForm,
+  performRecordOfForm,
+} from "../fhir/injectionPerformHelpers";
+import type { InjectionPerformRecord } from "../fhir/injectionSlotHelpers";
 import { buildEndoscopyOrderBundle, emptyEndoscopyOrderForm } from "../fhir/endoscopyOrderHelpers";
 import { buildEndoscopyPerformBundle } from "../fhir/endoscopyResultHelpers";
 import { buildRadOrderBundle, emptyRadOrderForm } from "../fhir/radOrderHelpers";
@@ -169,14 +174,15 @@ async function antibiotic(
     const day = order.occurrenceDateTime?.slice(0, 10) ?? "";
     if (!day || day > now) continue;
     const own = mrs.filter((mr) => mr.basedOn?.some((ref) => ref.reference === `ServiceRequest/${order.id}`));
-    times.forEach((time, k) => {
+    const performs: InjectionPerformRecord[] = [];
+    times.forEach((time) => {
       const perform = {
-        ...emptyInjectionPerformForm(own),
-        startedAt: `${day}T${time}`,
+        ...emptyInjectionPerformForm(order, own, performs, { startedAt: `${day}T${time}` }),
         performerId: c.env.practitioner.id,
         performerName: c.env.practitioner.name,
       };
-      entries.push(...(buildInjectionPerformBundle(perform, order, own, undefined, k).entry ?? []));
+      entries.push(...(buildInjectionPerformBundle(perform, order, own, undefined, performs).entry ?? []));
+      performs.push(performRecordOfForm(perform));
     });
   }
   if (entries.length) await post({ resourceType: "Bundle", type: "transaction", entry: entries });

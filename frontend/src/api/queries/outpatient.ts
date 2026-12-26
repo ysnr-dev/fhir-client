@@ -9,7 +9,14 @@ import {
   type InjectionTaskStatus,
 } from "../../fhir/injectionTaskHelpers";
 import { rxOrderCancelEntries } from "../../fhir/rxTaskHelpers";
-import { buildInjectionPerformDeleteEntries, type InjectionPerformDisplay } from "../../fhir/injectionPerformHelpers";
+import {
+  buildInjectionPerformDeleteEntries,
+  INJECTION_EDIT_LOCKED_MESSAGE,
+  injectionPerformConflict,
+  injectionPerformsByOrderId,
+  isInjectionProcedure,
+  type InjectionPerformDisplay,
+} from "../../fhir/injectionPerformHelpers";
 import {
   buildInjectionSeriesDeleteBundle,
   INJECTION_ORDER_TYPE,
@@ -53,6 +60,8 @@ import { makePerformDetailHook, taskBundleEntry } from "./worklist";
 import { invalidateOrderDependents, postOrderDeleteBundle } from "./orderDelete";
 import { invalidateProvenance } from "./provenance";
 import { useRegimenDayStopEntries } from "./regimen";
+import { fetchOrdersWithPerforms } from "./encounter";
+import { useUpdatePrescription } from "./labResult";
 
 // ---- 外来一覧(受付ワークリスト) ----
 //
@@ -495,6 +504,8 @@ export function useInjectionSeriesLater(sr: fhir4.ServiceRequest | undefined) {
   // 中止を「この日以降」まとめて書くとき、後続日に既にある Task が要る
   // (status だけだと Task を二重に作ってしまう)。
   params.append("_revinclude", "Task:focus");
+  // 「この日以降」の編集は実施記録のある日を除く。
+  params.append("_revinclude", "Procedure:based-on");
   params.set("_count", "100");
 
   return useQuery({
@@ -513,6 +524,9 @@ export function useInjectionSeriesLater(sr: fhir4.ServiceRequest | undefined) {
       const taskBySr = injectionTasksByOrderId(
         resources.filter((r): r is fhir4.Task => r?.resourceType === "Task"),
       );
+      const performedIds = performedInjectionIds(
+        resources.filter((r): r is fhir4.Procedure => r?.resourceType === "Procedure"),
+      );
       return resources
         .filter((r): r is fhir4.ServiceRequest => r?.resourceType === "ServiceRequest")
         .filter((s) => s.id !== sr?.id)
@@ -520,9 +534,45 @@ export function useInjectionSeriesLater(sr: fhir4.ServiceRequest | undefined) {
           serviceRequest: s,
           medicationRequests: mrsBySr.get(s.id ?? "") ?? [],
           task: taskBySr.get(s.id ?? ""),
+          performed: performedIds.has(s.id ?? ""),
         }));
     },
     enabled: Boolean(sr && series && patientId && date),
+  });
+}
+
+/** 実施記録(実施せず も含む)のある注射オーダーの id。 */
+function performedInjectionIds(procedures: fhir4.Procedure[]): Set<string> {
+  return new Set(
+    procedures
+      .filter((p) => isInjectionProcedure(p) && p.status !== "entered-in-error")
+      .flatMap((p) => (p.basedOn ?? []).map((ref) => referenceId(ref.reference)))
+      .filter((id): id is string => Boolean(id)),
+  );
+}
+
+/**
+ * 注射の編集の保存。実施登録はオーダーの版を進めないので楽観ロックでは分からない。保存の直前に
+ * 実施記録を引き直し、書き換える日のどれかに付いていれば止める。
+ */
+export function useUpdateInjection() {
+  const queryClient = useQueryClient();
+  const update = useUpdatePrescription();
+  return useMutation({
+    mutationFn: async ({ bundle, srIds }: { bundle: fhir4.Bundle; srIds: string[] }) => {
+      const params = new URLSearchParams({ _id: srIds.join(","), _count: String(srIds.length) });
+      params.append("_revinclude", "Procedure:based-on");
+      const { data } = await searchResource<fhir4.Resource>("ServiceRequest", params);
+      if (performedInjectionIds(resourcesOfType<fhir4.Procedure>(data, "Procedure")).size > 0) {
+        throw new Error(INJECTION_EDIT_LOCKED_MESSAGE);
+      }
+      return update.mutateAsync(bundle);
+    },
+    // 止めたときは読み直す(開き直したときに、新しい版と実施済の日の除外で始めるため)。
+    onError: () => {
+      queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] });
+      queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "detail"] });
+    },
   });
 }
 
@@ -588,14 +638,39 @@ function isInjectionRegimenStop(target: InjectionStatusTarget, status: Injection
 }
 
 /**
- * 注射の実施登録。実施記録一式と(予定回数に達したら)Task の実施済を 1 つの
+ * 注射の実施登録。実施記録一式と(その日の枠が埋まったら)Task の実施済を 1 つの
  * transaction で書き込む。Bundle の組み立ては injectionPerformHelpers を参照。
+ *
+ * 実施記録は新しいリソースなので、オーダーが動いていても楽観ロックでは止まらない。登録の直前に
+ * オーダーを読み直し、入力を開いたあとに中止・変更・ほかの実施登録があれば書かずに止める。
+ * Task は読み直したものを使う(受付・払出が進んだだけなら止めない)。
  */
 export function useRegisterInjectionPerform() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (bundle: fhir4.Bundle) => postBundle(bundle),
-    onSuccess: () => {
+    mutationFn: async ({
+      order,
+      performs,
+      buildBundle,
+    }: {
+      /** 入力を開いた時点のオーダーと実施記録。 */
+      order: fhir4.ServiceRequest;
+      performs: InjectionPerformDisplay[];
+      buildBundle: (task: fhir4.Task | undefined) => fhir4.Bundle;
+    }) => {
+      const id = order.id ?? "";
+      const latest = await fetchOrdersWithPerforms(new URLSearchParams({ _id: id }));
+      const task = injectionTasksByOrderId(latest.tasks).get(id);
+      const latestPerforms = injectionPerformsByOrderId(latest.procedures, latest.administrations).get(id) ?? [];
+      const conflict = injectionPerformConflict(
+        { order, performIds: performs.map((p) => p.id) },
+        { order: latest.orders.find((sr) => sr.id === id), task, performIds: latestPerforms.map((p) => p.id) },
+      );
+      if (conflict) throw new Error(conflict);
+      return postBundle(buildBundle(task));
+    },
+    // 止めたときも読み直す(入れ直すときに新しい内容で開くため)。
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "detail"] });
       // インスリンの実施入力では血糖値の Observation も書く(経過表・直近値の読み直し)。

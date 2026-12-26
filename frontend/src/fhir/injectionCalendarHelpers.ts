@@ -15,7 +15,18 @@ import {
   type InjectionRpDisplay,
   type InjectionTimeValues,
 } from "./injectionHelpers";
-import { isInjectionProcedure, scheduledPerformCount } from "./injectionPerformHelpers";
+import {
+  injectionPerformsByOrderId,
+  isInjectionProcedure,
+  type InjectionPerformDisplay,
+} from "./injectionPerformHelpers";
+import {
+  allSlotsFilled,
+  assignInjectionSlots,
+  injectionPerformRecordOf,
+  performedRpNumbers,
+  type InjectionSlotAssignment,
+} from "./injectionSlotHelpers";
 import { insulinScaleOf, insulinScaleSummary } from "./insulinScaleHelpers";
 import {
   ORDER_IN_RP_SYSTEM,
@@ -81,7 +92,7 @@ export interface InjectionCalendarSlot {
   performedStart: string;
   /** 実施の時間帯(「10:05〜11:30」)。title に出す。 */
   performed: string;
-  /** 予定の回数を超えて実施した回。 */
+  /** どの予定の枠にも当たらない施用。 */
   extra: boolean;
 }
 
@@ -173,17 +184,16 @@ function seriesNote(sr: fhir4.ServiceRequest): string {
 
 /**
  * 実施量が指示と違うか(RP ごと)。完了した実施記録だけを見る(途中で中止した施用は
- * 量が違うのが当然なので数えない)。オーダーに無く足した薬剤はどの RP か分からない
- * ので、そのオーダーのすべての RP に付ける。
+ * 量が違うのが当然なので数えない)。見るのはその実施が対象にした RP だけ。オーダーに無く
+ * 足した薬剤はどの RP か分からないので、対象にした RP すべてに付ける。
  */
 function doseDiffersByRp(
   mrs: fhir4.MedicationRequest[],
-  hubs: fhir4.Procedure[],
+  performs: InjectionPerformDisplay[],
   administrations: fhir4.MedicationAdministration[],
-  rpNumbers: number[],
 ): Set<number> {
   const result = new Set<number>();
-  const completed = hubs.filter((hub) => hub.status === "completed");
+  const completed = performs.filter((perform) => perform.status === "completed");
   if (completed.length === 0) return result;
 
   const rpOfMr = new Map<string, number>();
@@ -191,14 +201,13 @@ function doseDiffersByRp(
     if (mr.id) rpOfMr.set(mr.id, Number(identifierValue(mr, RP_NUMBER_SYSTEM) ?? "0"));
   }
 
-  for (const hub of completed) {
-    const children = administrations.filter((a) =>
-      (a.partOf ?? []).some((r) => referenceId(r.reference) === hub.id),
-    );
+  for (const perform of completed) {
+    const rpNumbers = performedRpNumbers(perform, mrs);
+    const children = administrations.filter((a) => a.id && perform.administrationIds.includes(a.id));
     if (children.some((a) => !a.request)) rpNumbers.forEach((n) => result.add(n));
     for (const mr of mrs) {
       const rpNumber = mr.id ? rpOfMr.get(mr.id) : undefined;
-      if (rpNumber === undefined) continue;
+      if (rpNumber === undefined || !rpNumbers.includes(rpNumber)) continue;
       const given = children.find((a) => referenceId(a.request?.reference) === mr.id);
       // スケールのインスリンは施用ごとに量が変わるのが指示どおりなので、量の違いでは印を付けない。
       if (given && insulinScaleOf(mr.dosageInstruction?.[0])) continue;
@@ -210,24 +219,18 @@ function doseDiffersByRp(
 }
 
 /** 実施記録 1 件ぶんの施用。time は当てた予定の時刻。 */
-function performedSlot(time: string, hub: fhir4.Procedure, extra: boolean): InjectionCalendarSlot {
+function performedSlot(time: string, perform: InjectionPerformDisplay, extra: boolean): InjectionCalendarSlot {
   const status: InjectionSlotStatus =
-    hub.status === "stopped" ? "stopped" : hub.status === "not-done" ? "not-done" : "completed";
-  const done = hub.status !== "not-done";
+    perform.status === "stopped" ? "stopped" : perform.status === "not-done" ? "not-done" : "completed";
   return {
     time,
     status,
-    performedStart: done ? dateTimeLabel(hub.performedPeriod?.start).slice(11) : "",
-    performed: done ? performedTimeLabel(hub.performedPeriod) : "",
+    performedStart: perform.counted ? dateTimeLabel(perform.period?.start).slice(11) : "",
+    performed: perform.counted ? performedTimeLabel(perform.period) : "",
     extra,
   };
 }
 
-/**
- * 予定時刻ごとの状態。実施記録は施用の順に予定時刻へ割り当てる(実施記録はどの予定の
- * 回かを持たないので、1 回目の記録を 1 回目の予定に当てる)。記録の無い回はオーダーの進捗。
- * 予定の回数より多い実施記録は、予定を超えた回として後ろに足す(中止した日でも記録は残す)。
- */
 /**
  * カレンダーに出す進捗。照会中(疑義照会の回答待ち)は薬剤部が受け取った後の状態なので、
  * 病棟から見た記号は受付済と同じにする。
@@ -237,35 +240,45 @@ function calendarTaskStatus(task: fhir4.Task | undefined) {
   return status === "on-hold" ? "accepted" : status;
 }
 
+/**
+ * その RP の予定時刻ごとの状態。記録の無い枠はオーダーの進捗を出す。実施記録があるのに空いている枠は
+ * 打ち残しなので、オーダーが実施済でも依頼の記号にする。枠に当たらない施用は後ろに足す
+ * (中止した日でも記録は残す)。
+ */
 function entrySlots(
-  times: InjectionTimeValues[],
+  rpNumber: number,
   task: fhir4.Task | undefined,
-  hubs: fhir4.Procedure[],
+  assignment: InjectionSlotAssignment<InjectionPerformDisplay>,
+  performed: boolean,
 ): InjectionCalendarSlot[] {
   const taskStatus = calendarTaskStatus(task);
-  const starts = times.length > 0 ? times.map((time) => time.start) : [""];
-  const scheduled = starts.map((time, index): InjectionCalendarSlot => {
-    const hub = hubs[index];
-    if (hub) return performedSlot(time, hub, false);
-    return { time, status: taskStatus, performedStart: "", performed: "", extra: false };
-  });
-  const extras = hubs.slice(starts.length).map((hub) => performedSlot("", hub, true));
+  const openStatus = taskStatus === "completed" && performed ? "requested" : taskStatus;
+  const scheduled = assignment.slots
+    .filter((slot) => slot.rpNumber === rpNumber)
+    .map(({ time, perform }): InjectionCalendarSlot =>
+      perform
+        ? performedSlot(time, perform, false)
+        : { time, status: openStatus, performedStart: "", performed: "", extra: false },
+    );
+  const extras = assignment.extras
+    .filter((extra) => extra.rpNumber === rpNumber)
+    .map(({ perform }) => performedSlot("", perform, true));
   return [...scheduled, ...extras];
 }
 
 function entryStatus(
   task: fhir4.Task | undefined,
-  hubs: fhir4.Procedure[],
-  scheduled: number,
+  performs: InjectionPerformDisplay[],
+  filled: boolean,
 ): InjectionCalendarStatus {
   const taskStatus = calendarTaskStatus(task);
   if (taskStatus === "cancelled") return "cancelled";
-  const counted = hubs.filter((hub) => hub.status !== "not-done");
-  if (taskStatus === "completed" || counted.length >= scheduled) {
-    return counted.some((hub) => hub.status === "stopped") ? "stopped" : "completed";
+  const counted = performs.filter((perform) => perform.counted);
+  if (filled || (taskStatus === "completed" && counted.length === 0)) {
+    return counted.some((perform) => perform.status === "stopped") ? "stopped" : "completed";
   }
   if (counted.length > 0) return "partial";
-  if (hubs.length > 0) return "not-done";
+  if (performs.length > 0) return "not-done";
   return taskStatus;
 }
 
@@ -310,10 +323,7 @@ export function buildInjectionCalendar(
 
   const taskByOrderId = injectionTasksByOrderId(data.tasks);
   const mrsByOrderId = groupBy(data.medicationRequests, (mr) => referenceId(mr.basedOn?.[0]?.reference));
-  const hubsByOrderId = groupBy(
-    data.procedures.filter((p) => isInjectionProcedure(p) && p.status !== "entered-in-error"),
-    (p) => referenceId(p.basedOn?.[0]?.reference),
-  );
+  const performsByOrderId = injectionPerformsByOrderId(data.procedures, data.administrations);
 
   // 同じ束ねの前の日と内容を比べる(レジメンの日オーダーは束ねを持たないので比べない)。
   const rpsByOrderId = new Map(
@@ -340,11 +350,10 @@ export function buildInjectionCalendar(
     const date = injectionDayOf(sr);
     const mrs = mrsByOrderId.get(srId) ?? [];
     const rps = rpsByOrderId.get(srId) ?? [];
-    const hubs = (hubsByOrderId.get(srId) ?? []).sort((a, b) =>
-      (a.performedPeriod?.start ?? "").localeCompare(b.performedPeriod?.start ?? ""),
-    );
-    const status = entryStatus(taskByOrderId.get(srId), hubs, scheduledPerformCount(mrs));
-    const differs = doseDiffersByRp(mrs, hubs, data.administrations, rps.map((rp) => rp.rpNumber));
+    const performs = performsByOrderId.get(srId) ?? [];
+    const assignment = assignInjectionSlots(mrs, performs);
+    const status = entryStatus(taskByOrderId.get(srId), performs, allSlotsFilled(assignment));
+    const differs = doseDiffersByRp(mrs, performs, data.administrations);
     const regimen = regimenOrderOf(sr) !== null;
     const requisition = injectionSeriesOf(sr)?.requisition;
     const compareSrId = compareByOrderId.get(srId);
@@ -379,7 +388,7 @@ export function buildInjectionCalendar(
         seriesOfRow.set(key, set);
       }
 
-      const slots = entrySlots(rp.times, taskByOrderId.get(srId), hubs);
+      const slots = entrySlots(rp.rpNumber, taskByOrderId.get(srId), assignment, performs.length > 0);
       const slotLabel = (status: InjectionSlotStatus) =>
         INJECTION_SLOT_SYMBOLS.find((item) => item.status === status)?.label ?? "";
       const entry: InjectionCalendarEntry = {
@@ -432,15 +441,13 @@ export interface InjectionComparisonRp {
   rpNumber: number;
   usage: string;
   times: string;
+  /** この RP を対象にした実施。kind は Procedure.status(量の食い違いは完了した実施だけで見る)。 */
+  performs: { label: string; kind: string }[];
   lines: InjectionComparisonLine[];
 }
 
 export interface InjectionComparison {
   rps: InjectionComparisonRp[];
-  /** 実施ごとの見出し(「10:05〜11:30」「途中中止 10:05」)。 */
-  performs: string[];
-  /** 実施ごとの結果(Procedure.status)。量の食い違いは完了した実施だけで見る。 */
-  performKinds: string[];
 }
 
 function amountLabel(value: number | undefined, unit: string | undefined): string {
@@ -472,48 +479,58 @@ export function injectionComparison(
         Number(identifierValue(mr, ORDER_IN_RP_SYSTEM) ?? "0") === orderInRp,
     )?.id;
 
-  const comparisonRps: InjectionComparisonRp[] = rps.map((rp) => ({
-    rpNumber: rp.rpNumber,
-    usage: injectionUsageSummary(rp),
-    times: rp.times.map(injectionTimeLabel).join("、"),
-    lines: rp.medicines.map((med) => {
-      const mrId = mrIdOf(rp.rpNumber, med.orderInRp);
-      return {
-        name: med.name,
-        ordered: orderedAmountLabel(med),
-        performed: hubs.map((hub) => {
-          const given = childrenOf(hub).find((a) => mrId && referenceId(a.request?.reference) === mrId);
-          return given ? amountLabel(given.dosage?.dose?.value, given.dosage?.dose?.unit) : "";
-        }),
-      };
-    }),
-  }));
+  const rpNumbersOf = (hub: fhir4.Procedure) =>
+    performedRpNumbers(injectionPerformRecordOf(hub, administrations), mrs);
+  const hubsOf = (rpNumber: number) => hubs.filter((hub) => rpNumbersOf(hub).includes(rpNumber));
+  const performLabel = (hub: fhir4.Procedure) => {
+    const time = performedTimeLabel(hub.performedPeriod);
+    if (hub.status === "stopped") return `途中中止 ${time}`;
+    return hub.status === "not-done" ? "実施せず" : time;
+  };
 
-  // 実施時に足した薬剤(request を持たない)は、最後の RP の下に「追加」として並べる。
-  const added = new Map<string, InjectionComparisonLine>();
-  hubs.forEach((hub, index) => {
+  const comparisonRps = rps.map((rp): InjectionComparisonRp => {
+    const rpHubs = hubsOf(rp.rpNumber);
+    return {
+      rpNumber: rp.rpNumber,
+      usage: injectionUsageSummary(rp),
+      times: rp.times.map(injectionTimeLabel).join("、"),
+      performs: rpHubs.map((hub) => ({ label: performLabel(hub), kind: hub.status })),
+      lines: rp.medicines.map((med) => {
+        const mrId = mrIdOf(rp.rpNumber, med.orderInRp);
+        return {
+          name: med.name,
+          ordered: orderedAmountLabel(med),
+          performed: rpHubs.map((hub) => {
+            const given = childrenOf(hub).find((a) => mrId && referenceId(a.request?.reference) === mrId);
+            return given ? amountLabel(given.dosage?.dose?.value, given.dosage?.dose?.unit) : "";
+          }),
+        };
+      }),
+    };
+  });
+
+  // 実施時に足した薬剤(request を持たない)は、その実施が対象にした最後の RP の下に「追加」として並べる。
+  const addedLines = new Map<string, InjectionComparisonLine>();
+  for (const hub of hubs) {
+    const rpNumber = rpNumbersOf(hub).at(-1);
+    const rp = comparisonRps.find((r) => r.rpNumber === rpNumber);
+    if (!rp) continue;
+    const column = hubsOf(rp.rpNumber).indexOf(hub);
     for (const a of childrenOf(hub)) {
       if (a.request) continue;
       const name = a.medicationCodeableConcept?.coding?.[0]?.display ?? a.medicationCodeableConcept?.text ?? "";
-      const line = added.get(name) ?? { name: `${name}(追加)`, ordered: "", performed: hubs.map(() => "") };
-      line.performed[index] = amountLabel(a.dosage?.dose?.value, a.dosage?.dose?.unit);
-      added.set(name, line);
+      const key = `${rp.rpNumber}/${name}`;
+      let line = addedLines.get(key);
+      if (!line) {
+        line = { name: `${name}(追加)`, ordered: "", performed: rp.performs.map(() => "") };
+        addedLines.set(key, line);
+        rp.lines.push(line);
+      }
+      line.performed[column] = amountLabel(a.dosage?.dose?.value, a.dosage?.dose?.unit);
     }
-  });
-  if (added.size && comparisonRps.length) {
-    comparisonRps[comparisonRps.length - 1].lines.push(...added.values());
   }
 
-  return {
-    rps: comparisonRps,
-    performKinds: hubs.map((hub) => hub.status),
-    performs: hubs.map((hub) => {
-      const time = performedTimeLabel(hub.performedPeriod);
-      if (hub.status === "stopped") return `途中中止 ${time}`;
-      if (hub.status === "not-done") return "実施せず";
-      return time;
-    }),
-  };
+  return { rps: comparisonRps };
 }
 
 /**
