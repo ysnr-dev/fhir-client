@@ -10,7 +10,7 @@ import {
   injectionSeriesLabel,
   summarizeInjectionServiceRequest,
 } from "../fhir/injectionHelpers";
-import { INJECTION_EDIT_LOCKED_MESSAGE, injectionPerformsByOrderId } from "../fhir/injectionPerformHelpers";
+import { hasInfusionCourse, INJECTION_EDIT_LOCKED_MESSAGE, injectionPerformsByOrderId } from "../fhir/injectionPerformHelpers";
 import {
   canCancelInjection,
   canRestoreInjection,
@@ -26,6 +26,7 @@ import { ErrorBanner } from "./ErrorBanner";
 import { InjectionCancelModal } from "./InjectionCancelModal";
 import { InjectionDeleteModal } from "./InjectionDeleteModal";
 import { InjectionDispenseNote } from "./InjectionDispenseNote";
+import { InjectionInfusionModal } from "./InjectionInfusionModal";
 import { InjectionPerformListModal } from "./InjectionPerformListModal";
 import { InjectionPerformModal } from "./InjectionPerformModal";
 import { Modal } from "./Modal";
@@ -63,6 +64,7 @@ export function InjectionDayModal({
   const day = useInjectionDayOrders([srId, compareSrId ?? ""]);
   const [performOpen, setPerformOpen] = useState(false);
   const [recordsOpen, setRecordsOpen] = useState(false);
+  const [infusionOpen, setInfusionOpen] = useState(false);
   const [cancelMode, setCancelMode] = useState<"cancel" | "restore" | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
@@ -121,6 +123,16 @@ export function InjectionDayModal({
         medicationRequests={mrs}
         performs={performs}
         onClose={() => setRecordsOpen(false)}
+      />
+    );
+  }
+  if (infusionOpen) {
+    return (
+      <InjectionInfusionModal
+        order={order}
+        medicationRequests={mrs}
+        performs={performs}
+        onClose={() => setInfusionOpen(false)}
       />
     );
   }
@@ -210,6 +222,11 @@ export function InjectionDayModal({
         {status !== "cancelled" && (
           <button type="button" onClick={() => setPerformOpen(true)}>
             実施
+          </button>
+        )}
+        {hasInfusionCourse(performs, mrs) && (
+          <button type="button" onClick={() => setInfusionOpen(true)}>
+            投与経過
           </button>
         )}
         {performs.length > 0 && (

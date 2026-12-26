@@ -38,7 +38,7 @@ module Integrations
         resources = store.search("Procedure", {
                                    "subject" => "Patient/#{patient_fhir_id}",
                                    "date" => LocalDate.starts_on(date),
-                                   "status" => "completed,stopped,not-done",
+                                   "status" => "completed,in-progress,stopped,not-done",
                                    "_revinclude" => "Procedure:part-of",
                                    "_revinclude:iterate" => "MedicationAdministration:part-of",
                                    "_include" => "Procedure:based-on",

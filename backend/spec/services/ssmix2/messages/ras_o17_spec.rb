@@ -114,6 +114,10 @@ RSpec.describe Ssmix2::Messages::RasO17 do
     expect(segment(deleted, "RXA").split("|")[5]).to start_with("108665201^")
   end
 
+  it "waits for a running infusion to finish" do
+    expect(build(perform_transaction(hub.merge("status" => "in-progress"), [administration.merge("status" => "in-progress")]))).to be_nil
+  end
+
   it "builds OMP-12 for an injection with RXC components, the RP group number and a stopped infusion as PA" do
     injection_header = header.merge("category" => [{ "coding" => [{ "system" => F::ORDER_TYPE_SYSTEM, "code" => "injection" }] },
                                                    CareSetting.category("inpatient")])

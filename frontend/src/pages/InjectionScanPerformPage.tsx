@@ -14,7 +14,7 @@ import {
   summarizeInjectionServiceRequest,
 } from "../fhir/injectionHelpers";
 import { injectionPerformsByOrderId } from "../fhir/injectionPerformHelpers";
-import { assignInjectionSlots, isSlotFilled } from "../fhir/injectionSlotHelpers";
+import { assignInjectionSlots, isSlotFilled, isSlotRunning } from "../fhir/injectionSlotHelpers";
 import {
   injectionTaskStatus,
   injectionTaskStatusDisplay,
@@ -219,6 +219,7 @@ export function InjectionScanPerformPage() {
                             </td>
                             <td className="lab-worklist__compact">
                               {`${rpSlots.filter(isSlotFilled).length}/${rpSlots.length}`}
+                              {rpSlots.some(isSlotRunning) && <div>投与中</div>}
                             </td>
                             {index === 0 && (
                               <td className="lab-worklist__compact" rowSpan={row.rps.length}>

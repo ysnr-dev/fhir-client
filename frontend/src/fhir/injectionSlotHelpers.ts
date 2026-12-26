@@ -6,7 +6,8 @@ import { referenceId, referenceIdOfType } from "./shared";
 //
 // 1 日の注射は「RP × 開始時刻」の枠の集まり。RP1 が 8・12・18 時、RP2 が 21 時なら 4 枠で、
 // 開始時刻の無い RP は 1 枠。実施 1 回(ハブの Procedure)は、施用した RP ごとにどの枠の分かを
-// 拡張で持ち、全部の枠が埋まったらその日は実施済になる。
+// 拡張で持ち、全部の枠が埋まったらその日は実施済になる。投与中の持続点滴は枠を取るが、終わるまでは
+// 埋まったことにしない。
 //
 // 枠の拡張を持たない記録は、投与した薬剤の RP の、時刻の早い空き枠に当てる。
 
@@ -24,8 +25,10 @@ export interface InjectionSlotRef {
 export interface InjectionPerformRecord {
   /** 施用の開始(datetime-local の入力形式か FHIR の dateTime。並べ替えに使う)。 */
   startedAt: string;
-  /** 施用したか。実施せず は枠を埋めない。 */
+  /** 施用したか(投与中を含む)。実施せず は枠を埋めない。 */
   counted: boolean;
+  /** 投与中。 */
+  running: boolean;
   /** どの枠の分か。拡張を持たない記録は null。 */
   slots: InjectionSlotRef[] | null;
   /** 投与した薬剤の MedicationRequest。 */
@@ -81,6 +84,7 @@ export function injectionPerformRecordOf(
   return {
     startedAt: hub.performedPeriod?.start ?? "",
     counted: hub.status !== "not-done",
+    running: hub.status === "in-progress",
     slots: slotRefsOf(hub),
     medicationRequestIds: administrations
       .filter((a) => (a.partOf ?? []).some((r) => referenceIdOfType(r.reference, "Procedure") === hub.id))
@@ -99,9 +103,14 @@ export function performedRpNumbers(record: InjectionPerformRecord, mrs: fhir4.Me
   return [...new Set((given.length > 0 ? given : mrs).map(rpNumberOf))].sort((a, b) => a - b);
 }
 
-/** 施用が済んだ枠か。実施せず の記録だけの枠は済んでいない。 */
+/** 施用した枠か(投与中を含む)。実施せず の記録だけの枠はまだ施用していない。 */
 export function isSlotFilled(slot: InjectionSlot<InjectionPerformRecord>): boolean {
   return Boolean(slot.perform?.counted);
+}
+
+/** 投与中の枠か。 */
+export function isSlotRunning(slot: InjectionSlot<InjectionPerformRecord>): boolean {
+  return Boolean(slot.perform?.running);
 }
 
 /** その日の枠に実施を割り当てる。 */
@@ -137,9 +146,9 @@ export function assignInjectionSlots<P extends InjectionPerformRecord>(
   return { slots, extras };
 }
 
-/** その日の枠がすべて埋まったか。 */
+/** その日の枠がすべて埋まったか。投与中の枠があるあいだは埋まっていない。 */
 export function allSlotsFilled(assignment: InjectionSlotAssignment<InjectionPerformRecord>): boolean {
-  return assignment.slots.length > 0 && assignment.slots.every(isSlotFilled);
+  return assignment.slots.length > 0 && assignment.slots.every((slot) => isSlotFilled(slot) && !isSlotRunning(slot));
 }
 
 /** 同じ時刻の枠をまとめたもの(一覧の 1 行)。 */
@@ -149,21 +158,29 @@ export interface InjectionTimeSlots {
   done: boolean;
   /** 一部の RP だけ施用した。 */
   partial: boolean;
+  /** 投与中の枠をまとめた行。 */
+  running: boolean;
 }
 
-/** 枠を時刻ごとにまとめる。時刻の早い順で、時刻の無い枠は先頭。 */
+/** 枠を時刻ごとにまとめる。時刻の早い順で、時刻の無い枠は先頭。投与中の枠は、同じ時刻のほかの枠と分ける。 */
 export function slotsByTime(assignment: InjectionSlotAssignment<InjectionPerformRecord>): InjectionTimeSlots[] {
   const times = [...new Set(assignment.slots.map((slot) => slot.time))].sort();
-  return times.map((time) => {
-    const own = assignment.slots.filter((slot) => slot.time === time);
-    const filled = own.filter(isSlotFilled).length;
-    return {
-      time,
-      rpNumbers: [...new Set(own.map((slot) => slot.rpNumber))],
-      done: filled === own.length,
-      partial: filled > 0 && filled < own.length,
-    };
-  });
+  return times.flatMap((time) =>
+    [true, false].flatMap((running): InjectionTimeSlots[] => {
+      const own = assignment.slots.filter((slot) => slot.time === time && isSlotRunning(slot) === running);
+      if (own.length === 0) return [];
+      const filled = own.filter(isSlotFilled).length;
+      return [
+        {
+          time,
+          rpNumbers: [...new Set(own.map((slot) => slot.rpNumber))],
+          done: !running && filled === own.length,
+          partial: filled > 0 && filled < own.length,
+          running,
+        },
+      ];
+    }),
+  );
 }
 
 // ---- 実施入力の枠の選択 ----

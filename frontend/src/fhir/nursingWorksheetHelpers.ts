@@ -92,6 +92,8 @@ export interface WorksheetItem {
   /** 頻度・用法・検査項目など。 */
   detail: string;
   done: boolean;
+  /** 投与中の点滴。押すと投与経過を開く。 */
+  running?: boolean;
   /** 状態の表示(「実施済」「ラベル済」「受付済」など)。未実施で特に言うことが無ければ空。 */
   status: string;
   /** 払出コメント(薬剤部から病棟への申し送り)。注射だけ。 */
@@ -186,7 +188,10 @@ export function nursingWorksheetItems(
   return items;
 }
 
-/** 注射。開始時刻ごとに 1 行(時刻の無い RP はまとめて時刻なしの 1 行)。中止した注射は出さない。 */
+/**
+ * 注射。開始時刻ごとに 1 行(時刻の無い RP はまとめて時刻なしの 1 行)で、投与中の点滴は別の行。中止した注射は出さないが、
+ * 投与中のまま中止になった点滴は、終わらせるまで残す。
+ */
 export function injectionWorksheetItems(data: FlowsheetInjectionData): WorksheetItem[] {
   const tasksByOrderId = injectionTasksByOrderId(data.tasks);
   const receiptsByOrderId = injectionReceiptsByOrderId(data.tasks);
@@ -197,18 +202,20 @@ export function injectionWorksheetItems(data: FlowsheetInjectionData): Worksheet
   for (const order of data.orders) {
     const id = order.id ?? "";
     const task = tasksByOrderId.get(id);
-    if (order.status === "revoked" || injectionTaskStatus(task) === "cancelled") continue;
+    const performs = performsByOrderId.get(id) ?? [];
+    const cancelled = order.status === "revoked" || injectionTaskStatus(task) === "cancelled";
+    if (cancelled && !performs.some((perform) => perform.running)) continue;
     const orderMrs = mrs.get(id) ?? [];
     const rps = groupInjectionByRp(orderMrs);
     if (rps.length === 0) continue;
-    const performs = performsByOrderId.get(id) ?? [];
     const receipt = injectionReceiptState(order, receiptsByOrderId.get(id), task);
     const dispenseComments = injectionDispenseComments(task);
 
-    for (const { time, rpNumbers, done, partial } of slotsByTime(assignInjectionSlots(orderMrs, performs))) {
+    for (const { time, rpNumbers, done, partial, running } of slotsByTime(assignInjectionSlots(orderMrs, performs))) {
+      if (cancelled && !running) continue;
       const medicines = rps.filter((rp) => rpNumbers.includes(rp.rpNumber)).flatMap((rp) => rp.medicines);
       items.push({
-        key: `injection:${id}:${time}`,
+        key: `injection:${id}:${time}${running ? ":running" : ""}`,
         kind: "injection",
         patientId: patientIdOf(order),
         time,
@@ -219,8 +226,9 @@ export function injectionWorksheetItems(data: FlowsheetInjectionData): Worksheet
           .join(" / "),
         note: rpNumbers.flatMap((rp) => dispenseComments.get(rp) ?? []).join(" / "),
         done,
-        status: done ? "実施済" : partial ? "一部実施" : "",
-        ...(!done && receipt && needsInjectionReceipt(receipt) ? { receipt: INJECTION_RECEIPT_LABELS[receipt] } : {}),
+        ...(running ? { running } : {}),
+        status: running ? (cancelled ? "投与中(中止)" : "投与中") : done ? "実施済" : partial ? "一部実施" : "",
+        ...(!done && !running && receipt && needsInjectionReceipt(receipt) ? { receipt: INJECTION_RECEIPT_LABELS[receipt] } : {}),
         injection: { order, medicationRequests: orderMrs, performs },
       });
     }
@@ -418,9 +426,9 @@ export function inShift(item: WorksheetItem, shift: ShiftCode | ""): boolean {
   return !shift || !item.time || shiftOf(item.time) === shift;
 }
 
-/** 遅れているか(今日を見ていて、予定の時刻を過ぎて未実施)。 */
+/** 遅れているか(今日を見ていて、予定の時刻を過ぎて未実施)。投与中は始まっているので遅れではない。 */
 export function isLate(item: WorksheetItem, nowMinutes: number | null): boolean {
-  if (nowMinutes === null || item.done || !item.time) return false;
+  if (nowMinutes === null || item.done || item.running || !item.time) return false;
   const [h, m] = item.time.split(":").map(Number);
   return h * 60 + m <= nowMinutes;
 }

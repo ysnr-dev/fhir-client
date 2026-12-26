@@ -49,8 +49,8 @@
   実施が前日に寄る。
 - Procedure と Encounter の日付検索は `date=<日付>`(等価)ではなく **`date=sa<前日>&date=le<日付>`**
   (その日に始まった)。等価は期間の終了が無いリソース(注射の実施は開始だけ、診察中の Encounter)に
-  当たらない。会計の日付判定も開始の日なので意味が揃う。`status=completed,stopped,not-done` で
-  日時を持たない計画中の Procedure を除く。
+  当たらない。会計の日付判定も開始の日なので意味が揃う。`status=completed,in-progress,stopped,not-done` で
+  日時を持たない計画中の Procedure を除く。投与中の点滴(in-progress)は送らず、理由を出す。
 - 同じ内容の剤(同じ処置を 2 回)は 1 剤にまとめて回数にする。処方(日数を持つ)は対象外。
 
 ## 2. 剤の中身と区分

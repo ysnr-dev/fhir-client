@@ -215,8 +215,8 @@ Encounter の転科と退院取消は前の版が要るので `Encounter/{id}/_h
 - RXA(RAS^O17、`MedicationSegments` を RDE と共有): RXA-1 `0`、RXA-2 `1`、RXA-3/4 実施開始・終了
   (MedicationAdministration の effective、無ければハブの performed)、RXA-5 薬剤(RXE-2 と同じ HOT9 / ローカル)、
   RXA-6/7 実施量と単位(MR9P)、RXA-9 コメント(`99IC7`)、RXA-10 実施者、RXA-11 実施場所(LA2。入院は
-  `病棟^病室^ベッド^^^N`、外来は `診療科^^^^^C`)、RXA-12 速度、RXA-15 ロット番号(拡張 `medication-lot-number`)、
-  RXA-18 実施しなかった理由(`99ZRS`)、RXA-20 完了状態(HL70322: completed CP / stopped PA / not-done NA)、
+  `病棟^病室^ベッド^^^N`、外来は `診療科^^^^^C`)、RXA-12 開始の速度、RXA-15 ロット番号(拡張 `medication-lot-number`)、
+  RXA-18 実施しなかった理由(`99ZRS`)、RXA-20 完了状態(HL70322: completed CP / stopped PA / not-done NA。投与中の点滴は終わってから出す)、
   RXA-22 記録日時。ORC-9 は実施の記録日時(仕様書 3.3.7 の「実施情報では実施更新日時」)。
 - ODS / TQ1(OMD^O03): TQ1-3 `TID&１日３回&HL70335`、TQ1-7/8 `YYYYMMDDHH`(08 / 12 / 18)、TQ1-9 `R^ルーチン^HL70485`、
   ODS-1 `T` に食種(`99ZMD`。食止めの食種は `NPO^食止め^SSMIXTF01` にローカルを併記)と ODS-4 に副食形態・塩分、

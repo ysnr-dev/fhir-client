@@ -12,6 +12,7 @@ import { useLotRequiredCodes } from "../api/masterQueries";
 import {
   groupInjectionByRp,
   injectionDayOf,
+  injectionRoutesByRp,
   injectionUsageSummary,
 } from "../fhir/injectionHelpers";
 import {
@@ -34,10 +35,17 @@ import {
   recordedScaleMeasurement,
 } from "../fhir/injectionPerformHelpers";
 import {
+  infusedMilliliters,
+  infusionProblem,
+  infusionSteps,
+  millilitersLabel,
+} from "../fhir/injectionInfusionHelpers";
+import {
   assignInjectionSlots,
   defaultSlotChoice,
   defaultSlotChoices,
   isSlotFilled,
+  isSlotRunning,
   type InjectionSlotChoice,
 } from "../fhir/injectionSlotHelpers";
 import {
@@ -60,6 +68,7 @@ import { InjectionDispenseNote } from "./InjectionDispenseNote";
 import { InjectionConfirmerSelect } from "./InjectionConfirmerSelect";
 import { InjectionVerifyStep } from "./InjectionVerifyStep";
 import { unscopedAdvisories } from "../fhir/advisoryHelpers";
+import { useInfusionRateAdvisories, type InfusionRateRp } from "../hooks/useInfusionRateAdvisories";
 import { useInjectionDoubleCheck } from "../hooks/useInjectionDoubleCheck";
 import { useInjectionMedicineSession } from "../hooks/useInjectionMedicineSession";
 import { AdvisoryConfirmModal } from "./AdvisoryConfirmModal";
@@ -89,6 +98,9 @@ import { RemoveRowButton } from "./RemoveRowButton";
 //
 // target を渡すと、その実施記録の訂正になる。記録の内容から始め、照合は出さず、施用した人は変えない。
 //
+// 点滴は「投与中」で登録でき、終わったら finishing で開いて、終了時刻と入った量を記録する
+// (そのあいだの速度変更・中断・再開は InjectionInfusionModal)。
+//
 // 施設設定でダブルチェックの対象にした薬を施用するときは、実施者とは別の確認者を必須にする。
 //
 // 施設設定で3点認証を有効にしていれば、入力の前に照合(InjectionVerifyStep)を出す。読めた RP だけを
@@ -106,6 +118,8 @@ interface Props {
   initialScan?: InjectionScanState;
   /** 訂正する実施記録(performs のうちの 1 件)。 */
   target?: InjectionPerformDisplay;
+  /** 投与中の target を終わらせる。結果を実施、終了時刻をいまにして開く。 */
+  finishing?: boolean;
   onClose: () => void;
 }
 
@@ -116,6 +130,7 @@ export function InjectionPerformModal({
   plannedTime,
   initialScan,
   target: currentTarget,
+  finishing = false,
   onClose,
 }: Props) {
   const [{ order, medicationRequests, performs, target }] = useState({
@@ -130,9 +145,18 @@ export function InjectionPerformModal({
 
   const [values, setValues] = useState<InjectionPerformFormValues>(() =>
     target
-      ? injectionPerformFormOf(target, medicationRequests, performs)
+      ? {
+          ...injectionPerformFormOf(target, medicationRequests, performs),
+          ...(finishing ? { outcome: "completed" as const, endedAt: nowDateTimeInput() } : {}),
+        }
       : emptyInjectionPerformForm(order, medicationRequests, performs, { plannedTime }),
   );
+  const routes = useMemo(() => injectionRoutesByRp(medicationRequests), [medicationRequests]);
+  const isDrip = (rpNumber: number) => routes.get(rpNumber)?.oneShot === false;
+  // 開いたときの速度。変えた RP だけを投与速度の上限と比べる。
+  const [openedRates] = useState(values.rates);
+  // 終了では、つないでいる RP だけを出す。
+  const [shownRps] = useState(() => (finishing ? rps.filter((rp) => values.slots[rp.rpNumber] !== "none") : rps));
   // 枠や薬剤の施用を選び直したか。選び直していなければ、枠は開始時刻に合わせて動かす。
   const [slotsTouched, setSlotsTouched] = useState(plannedTime !== undefined || target !== undefined);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -249,10 +273,28 @@ export function InjectionPerformModal({
   const confirmerRequired = values.medicines.some(needsConfirmer);
   const recordedConfirmer = target?.confirmerName ?? "";
 
+  const changedRateRps = useMemo(
+    () =>
+      values.outcome === "not-done"
+        ? []
+        : [...routes].flatMap(([rpNumber, route]): InfusionRateRp[] => {
+            const rate = Number(values.rates[rpNumber]);
+            const given = values.medicines.flatMap((m, index) =>
+              m.rpNumber === rpNumber && !m.skipped && Number(m.dose) > 0
+                ? [{ medicine: checkLines[index].medicine, dose: Number(m.dose) }]
+                : [],
+            );
+            const changed = !route.oneShot && rate > 0 && values.rates[rpNumber] !== openedRates[rpNumber];
+            return changed && given.length > 0 ? [{ route, rate, medicines: given }] : [];
+          }),
+    [routes, values.outcome, values.rates, values.medicines, checkLines, openedRates],
+  );
+  const rateAdvisories = useInfusionRateAdvisories(patientId ?? "", changedRateRps);
   const { session, advisoriesOf, candidateCheck } = useInjectionMedicineSession(
     order,
     medicationRequests,
     checkLines,
+    rateAdvisories,
   );
   const [confirming, setConfirming] = useState(false);
 
@@ -377,6 +419,21 @@ export function InjectionPerformModal({
     setStepChoice("input");
   }
 
+  /** 投与経過のある記録の、終了までに入った量(mL)。実施量を決める目安に出す。 */
+  function infusedOf(rpNumber: number): number | null {
+    if (!target || !values.endedAt || values.outcome === "in-progress" || !isDrip(rpNumber)) return null;
+    if (values.slots[rpNumber] === "none" || (!target.running && target.infusionEvents.length === 0)) return null;
+    const period = {
+      startedAt: values.startedAt,
+      endedAt: values.endedAt,
+      startRate: Number(values.rates[rpNumber]) || null,
+      events: target.infusionEvents,
+    };
+    return infusedMilliliters(infusionSteps(period, values.endedAt));
+  }
+
+  const reasonRequired = values.outcome === "stopped" || values.outcome === "not-done";
+
   function validate(): string | null {
     if (verificationEnabled) {
       if (!values.verification) return "照合してください。";
@@ -391,11 +448,30 @@ export function InjectionPerformModal({
       }
     }
     if (!values.startedAt) return "開始時刻を入れてください。";
-    if (values.endedAt && values.endedAt < values.startedAt) {
+    const running = values.outcome === "in-progress";
+    if (!running && values.endedAt && values.endedAt < values.startedAt) {
       return "終了時刻は開始時刻より後にしてください。";
+    }
+    if (target && target.infusionEvents.length > 0) {
+      if (values.outcome === "not-done") return "速度変更などの記録があるため、実施せず にできません。";
+      const problem = infusionProblem({
+        startedAt: values.startedAt,
+        endedAt: running ? "" : values.endedAt,
+        events: target.infusionEvents,
+      });
+      if (problem) return problem;
     }
     if (Object.values(values.slots).every((choice) => choice === "none")) {
       return "どの予定の施用かを選んでください。";
+    }
+    if (running || target?.infusionEvents.length) {
+      const rpNumbers = rps.map((rp) => rp.rpNumber).filter((rpNumber) => values.slots[rpNumber] !== "none");
+      const oneShot = rpNumbers.filter((rpNumber) => !isDrip(rpNumber));
+      if (oneShot.length > 0) {
+        return `${oneShot.map((rp) => `RP${rp}`).join("・")} は点滴ではないため、投与中にできません。`;
+      }
+      if (target && rpNumbers.length > 1) return "投与経過のある記録は、RP を 1 つだけ選んでください。";
+      if (scaleKinds.size > 0) return "スケールのインスリンは、投与中にできません。";
     }
     if (values.outcome !== "not-done") {
       const given = values.medicines.filter((m) => !m.skipped);
@@ -415,7 +491,7 @@ export function InjectionPerformModal({
       if (confirmerRequired && !values.confirmerId) return "確認者を選んでください。";
       if (duplicateLots.size > 0) return "同じ薬に同じロット番号が重なっています。";
     }
-    if (values.outcome !== "completed" && !values.reason.trim()) {
+    if (reasonRequired && !values.reason.trim()) {
       return "途中で中止・実施せず の理由を入れてください。";
     }
     return null;
@@ -479,7 +555,7 @@ export function InjectionPerformModal({
     );
   }
 
-  const title = target ? "注射の実施訂正" : "注射の実施入力";
+  const title = finishing ? "注射の終了" : target ? "注射の実施訂正" : "注射の実施入力";
 
   if (verificationSettings === undefined && initialScan === undefined && !target) {
     return (
@@ -548,14 +624,16 @@ export function InjectionPerformModal({
               required
             />
           </label>
-          <label>
-            終了時刻
-            <input
-              type="datetime-local"
-              value={values.endedAt}
-              onChange={(e) => update("endedAt", e.target.value)}
-            />
-          </label>
+          {values.outcome !== "in-progress" && (
+            <label>
+              終了時刻
+              <input
+                type="datetime-local"
+                value={values.endedAt}
+                onChange={(e) => update("endedAt", e.target.value)}
+              />
+            </label>
+          )}
           <label>
             実施者
             <input
@@ -589,7 +667,7 @@ export function InjectionPerformModal({
             <h3>予定 *</h3>
           </div>
           <div className="lab-order-item__fields">
-            {rps.map((rp) => (
+            {shownRps.map((rp) => (
               <label key={rp.rpNumber}>
                 {`RP${rp.rpNumber}`}
                 <select
@@ -600,7 +678,7 @@ export function InjectionPerformModal({
                     .filter((slot) => slot.rpNumber === rp.rpNumber)
                     .map((slot, index) => (
                       <option key={index} value={`at:${slot.time}`} disabled={isSlotFilled(slot)}>
-                        {`${slot.time || "時刻なし"}${isSlotFilled(slot) ? "(済)" : ""}`}
+                        {`${slot.time || "時刻なし"}${isSlotRunning(slot) ? "(投与中)" : isSlotFilled(slot) ? "(済)" : ""}`}
                       </option>
                     ))}
                   <option value="extra">予定外</option>
@@ -616,7 +694,9 @@ export function InjectionPerformModal({
             <h3>結果 *</h3>
           </div>
           <div className="transfusion-order__chips" role="group" aria-label="実施の結果">
-            {OUTCOME_OPTIONS.map((option) => {
+            {OUTCOME_OPTIONS.filter(
+              ({ code }) => code !== "in-progress" || rps.some((rp) => isDrip(rp.rpNumber)),
+            ).map((option) => {
               const selected = values.outcome === option.code;
               return (
                 <button
@@ -631,7 +711,7 @@ export function InjectionPerformModal({
               );
             })}
           </div>
-          {values.outcome !== "completed" && (
+          {reasonRequired && (
             <label className="transfusion-perform__reaction-note">
               理由 *
               <input
@@ -673,11 +753,27 @@ export function InjectionPerformModal({
         )}
 
         {values.outcome !== "not-done" &&
-          rps.map((rp) => (
+          shownRps.map((rp) => (
             <section className="lab-order-item__section" key={rp.rpNumber}>
               <div className="lab-order-item__section-head">
                 <h3>{`RP${rp.rpNumber}`}</h3>
                 <span className="order-select__muted">{injectionUsageSummary(rp)}</span>
+                {isDrip(rp.rpNumber) && (
+                  <label className="injection-perform__rate">
+                    開始速度(mL/h)
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={values.rates[rp.rpNumber] ?? ""}
+                      disabled={values.slots[rp.rpNumber] === "none"}
+                      onChange={(e) => update("rates", { ...values.rates, [rp.rpNumber]: e.target.value })}
+                    />
+                  </label>
+                )}
+                {infusedOf(rp.rpNumber) !== null && (
+                  <span className="order-select__muted">{`積算 ${millilitersLabel(infusedOf(rp.rpNumber)!)}`}</span>
+                )}
                 <button type="button" onClick={() => setAddingRp(rp.rpNumber)}>
                   医薬品追加
                 </button>
@@ -826,7 +922,7 @@ export function InjectionPerformModal({
 
         <div className="lab-order-item__actions">
           <button type="submit" disabled={register.isPending}>
-            {register.isPending ? "保存中..." : target ? "訂正" : "実施登録"}
+            {register.isPending ? "保存中..." : finishing ? "終了" : target ? "訂正" : "実施登録"}
           </button>
         </div>
       </form>

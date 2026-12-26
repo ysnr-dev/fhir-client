@@ -53,6 +53,7 @@ export type InjectionCalendarStatus =
   | "requested"
   | "accepted"
   | "in-progress"
+  | "running"
   | "partial"
   | "completed"
   | "stopped"
@@ -73,6 +74,7 @@ export const INJECTION_SLOT_SYMBOLS: { status: InjectionSlotStatus; symbol: stri
   { status: "requested", symbol: "○", label: "依頼" },
   { status: "accepted", symbol: "◎", label: "受付" },
   { status: "in-progress", symbol: "◇", label: "払出" },
+  { status: "running", symbol: "▶", label: "投与中" },
   { status: "completed", symbol: "●", label: "実施" },
   { status: "stopped", symbol: "△", label: "途中中止" },
   { status: "not-done", symbol: "×", label: "実施せず" },
@@ -149,10 +151,11 @@ function groupBy<T>(items: T[], keyOf: (item: T) => string | undefined): Map<str
   return map;
 }
 
-/** 実施の時刻。日付は列で分かるので時刻だけ(日をまたぐ終了は日付ごと)。 */
-function performedTimeLabel(period: fhir4.Period | undefined): string {
+/** 実施の時刻。日付は列で分かるので時刻だけ(日をまたぐ終了は日付ごと、投与中は終了を空ける)。 */
+function performedTimeLabel(period: fhir4.Period | undefined, running = false): string {
   const start = dateTimeLabel(period?.start);
   if (!start) return "";
+  if (running) return `${start.slice(11)}〜`;
   const end = dateTimeLabel(period?.end);
   if (!end) return start.slice(11);
   return start.slice(0, 10) === end.slice(0, 10)
@@ -219,13 +222,16 @@ function doseDiffersByRp(
 
 /** 実施記録 1 件ぶんの施用。time は当てた予定の時刻。 */
 function performedSlot(time: string, perform: InjectionPerformDisplay, extra: boolean): InjectionCalendarSlot {
-  const status: InjectionSlotStatus =
-    perform.status === "stopped" ? "stopped" : perform.status === "not-done" ? "not-done" : "completed";
+  const status: InjectionSlotStatus = perform.running
+    ? "running"
+    : perform.status === "stopped" || perform.status === "not-done"
+      ? perform.status
+      : "completed";
   return {
     time,
     status,
     performedStart: perform.counted ? dateTimeLabel(perform.period?.start).slice(11) : "",
-    performed: perform.counted ? performedTimeLabel(perform.period) : "",
+    performed: perform.counted ? performedTimeLabel(perform.period, perform.running) : "",
     extra,
   };
 }
@@ -273,6 +279,7 @@ function entryStatus(
   const taskStatus = calendarTaskStatus(task);
   if (taskStatus === "cancelled") return "cancelled";
   const counted = performs.filter((perform) => perform.counted);
+  if (counted.some((perform) => perform.running)) return "running";
   if (filled || (taskStatus === "completed" && counted.length === 0)) {
     return counted.some((perform) => perform.status === "stopped") ? "stopped" : "completed";
   }
@@ -491,7 +498,8 @@ export function injectionComparison(
     performedRpNumbers(injectionPerformRecordOf(hub, administrations), mrs);
   const hubsOf = (rpNumber: number) => hubs.filter((hub) => rpNumbersOf(hub).includes(rpNumber));
   const performLabel = (hub: fhir4.Procedure) => {
-    const time = performedTimeLabel(hub.performedPeriod);
+    const time = performedTimeLabel(hub.performedPeriod, hub.status === "in-progress");
+    if (hub.status === "in-progress") return `投与中 ${time}`;
     if (hub.status === "stopped") return `途中中止 ${time}`;
     return hub.status === "not-done" ? "実施せず" : time;
   };

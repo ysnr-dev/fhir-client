@@ -1,6 +1,8 @@
 import { toMilliliters, type MedicineDoseConversionMap } from "./doseConversionHelpers";
+import { infusionSteps, spreadInfusion } from "./injectionInfusionHelpers";
+import { infusionPeriodOf, injectionPerformsByOrderId } from "./injectionPerformHelpers";
 import { NURSING_OBSERVATION_CODE_SYSTEM } from "./nursingOrderHelpers";
-import { codingBySystem } from "./shared";
+import { codingBySystem, referenceIdOfType } from "./shared";
 
 // 経過表の水分出納(In/Out)。
 //
@@ -17,6 +19,9 @@ import { codingBySystem } from "./shared";
 // (docs/chemo-regimen-design.md §8.5)ので、単位を見て投与量換算マスタで mL に直す
 // (注射フォームの総投与量と同じ `toMilliliters`)。換算できない薬剤は数えられないので、
 // その件数を返す。
+//
+// 終了時刻を記録した点滴は、入れていたあいだの枠に量を分ける(速度変更・中断の記録があれば、その速度の比)。
+// 投与中の点滴はまだ実施量が決まらないので、速度といままでの時間から出す。
 
 /** In / Out に数える看護観察(MEDIS の管理番号)。 */
 export interface WaterBalanceSettings {
@@ -53,7 +58,7 @@ function add(totals: Map<string, number>, key: string, value: number) {
  * - 看護観察: `Observation.valueQuantity` が mL のものだけ。設定に無い項目は数えない。
  * - 注射: `MedicationAdministration.dosage.dose` を mL に換算して IN に足す。
  *   実施記録(誤登録・実施せずを除く)だけを数える(予定は数えない。実際に入った量が
- *   出納なので)。
+ *   出納なので)。投与中の点滴は now までに入った量を数える。
  */
 export function buildWaterBalance(args: {
   settings: WaterBalanceSettings;
@@ -61,6 +66,9 @@ export function buildWaterBalance(args: {
   observations: fhir4.Observation[];
   /** 注射の実施(薬剤ごと)。 */
   administrations: fhir4.MedicationAdministration[];
+  /** 注射の実施記録(ハブ)。 */
+  procedures: fhir4.Procedure[];
+  now: string;
   /** 投与量換算マスタ(力価・製剤数 → mL)。 */
   conversions: MedicineDoseConversionMap | undefined;
   /** 日時 → 枠のキー。 */
@@ -83,18 +91,44 @@ export function buildWaterBalance(args: {
     else if (outCodes.has(manageNo)) add(outTotals, args.slotKeyOf(at), quantity.value);
   }
 
+  const millilitersOf = (administration: fhir4.MedicationAdministration): number | null => {
+    const dose = administration.dosage?.dose;
+    const code = administration.medicationCodeableConcept?.coding?.[0]?.code ?? "";
+    return dose?.value !== undefined && code ? toMilliliters(dose.value, dose.unit, code, args.conversions) : null;
+  };
+  const performs = [...injectionPerformsByOrderId(args.procedures, args.administrations).values()].flat();
+  const performById = new Map(performs.map((perform) => [perform.id, perform]));
+
   for (const administration of args.administrations) {
     if (administration.status !== "completed" && administration.status !== "stopped") continue;
     const at = administration.effectivePeriod?.start ?? administration.effectiveDateTime;
-    const dose = administration.dosage?.dose;
-    if (!at || dose?.value === undefined) continue;
-    const code = administration.medicationCodeableConcept?.coding?.[0]?.code ?? "";
-    const ml = code ? toMilliliters(dose.value, dose.unit, code, args.conversions) : null;
+    if (!at || administration.dosage?.dose?.value === undefined) continue;
+    const ml = millilitersOf(administration);
     if (ml === null) {
       unconvertible += 1;
       continue;
     }
-    add(inTotals, args.slotKeyOf(at), ml);
+    const perform = performById.get(referenceIdOfType(administration.partOf?.[0]?.reference, "Procedure") ?? "");
+    const infusion = perform && infusionPeriodOf(perform);
+    const chunks = infusion?.endedAt ? spreadInfusion(infusionSteps(infusion, infusion.endedAt), ml) : [{ at, ml }];
+    for (const chunk of chunks) add(inTotals, args.slotKeyOf(chunk.at), chunk.ml);
+  }
+
+  for (const perform of performs) {
+    if (!perform.running) continue;
+    const steps = infusionSteps(infusionPeriodOf(perform), args.now);
+    if (steps.some((step) => step.rate === null)) {
+      unconvertible += perform.administrations.length;
+      continue;
+    }
+    // 入れ終える時刻を過ぎても終了を記録していないあいだ、つないだ量を超えて数えない。
+    const volumes = perform.administrations.map(millilitersOf);
+    let rest = volumes.some((ml) => ml === null) ? Infinity : volumes.reduce<number>((sum, ml) => sum + (ml ?? 0), 0);
+    for (const chunk of spreadInfusion(steps)) {
+      const ml = Math.min(chunk.ml, rest);
+      rest -= ml;
+      if (ml > 0) add(inTotals, args.slotKeyOf(chunk.at), ml);
+    }
   }
 
   const balance = new Map<string, number>();

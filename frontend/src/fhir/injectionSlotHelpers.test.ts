@@ -257,9 +257,9 @@ describe("登録の前の確認", () => {
 
   it("注射日と違う日・未来の時刻を知らせる", () => {
     const now = `${DAY}T12:00`;
-    expect(performTimeWarnings(DAY, { startedAt: `${DAY}T11:50`, endedAt: "" }, now)).toEqual([]);
-    expect(performTimeWarnings("2026-12-22", { startedAt: `${DAY}T11:50`, endedAt: "" }, now)).toHaveLength(1);
-    expect(performTimeWarnings(DAY, { startedAt: `${DAY}T12:01`, endedAt: `${DAY}T13:00` }, now)).toHaveLength(2);
+    expect(performTimeWarnings(DAY, { outcome: "completed", startedAt: `${DAY}T11:50`, endedAt: "" }, now)).toEqual([]);
+    expect(performTimeWarnings("2026-12-22", { outcome: "completed", startedAt: `${DAY}T11:50`, endedAt: "" }, now)).toHaveLength(1);
+    expect(performTimeWarnings(DAY, { outcome: "completed", startedAt: `${DAY}T12:01`, endedAt: `${DAY}T13:00` }, now)).toHaveLength(2);
   });
 
   it("開いたあとに中止・変更・ほかの実施があれば止める", () => {

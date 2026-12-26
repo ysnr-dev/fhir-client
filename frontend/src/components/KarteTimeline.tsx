@@ -56,7 +56,7 @@ import {
 import { consultReply } from "../fhir/consultOrderHelpers";
 import { teamRequestLastRound } from "../fhir/teamRequestHelpers";
 import { summarizeRadiotherapyOrder } from "../fhir/radiotherapyOrderHelpers";
-import { INJECTION_EDIT_LOCKED_MESSAGE } from "../fhir/injectionPerformHelpers";
+import { hasInfusionCourse, INJECTION_EDIT_LOCKED_MESSAGE } from "../fhir/injectionPerformHelpers";
 import {
   canCancelInjection,
   canRestoreInjection,
@@ -86,6 +86,7 @@ import { cardMeta, cardStatus, cardTitle, isKarteDraft } from "./karteCardLabels
 import { KarteCardHistoryModal } from "./KarteCardHistoryModal";
 import { cycleDayLabel, regimenOrderOf } from "../fhir/regimenOrderHelpers";
 import { InjectionCancelModal } from "./InjectionCancelModal";
+import { InjectionInfusionModal } from "./InjectionInfusionModal";
 import { InjectionPerformListModal } from "./InjectionPerformListModal";
 import { InjectionDispenseNote } from "./InjectionDispenseNote";
 import { InjectionPerformModal } from "./InjectionPerformModal";
@@ -411,6 +412,7 @@ const KarteCard = memo(function KarteCard({
   // 注射の中止・中止取消。開いているときだけモーダルを出す。
   const [injectionCancel, setInjectionCancel] = useState<"cancel" | "restore" | null>(null);
   const [injectionPerformOpen, setInjectionPerformOpen] = useState(false);
+  const [injectionInfusionOpen, setInjectionInfusionOpen] = useState(false);
   const [injectionRecordsOpen, setInjectionRecordsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [chartOpen, setChartOpen] = useState(false);
@@ -935,6 +937,15 @@ const KarteCard = memo(function KarteCard({
                 実施入力
               </button>
             )}
+            {item.kind === "injection" && hasInfusionCourse(item.performs, item.medicationRequests) && (
+              <button
+                type="button"
+                className="row-menu__item"
+                onClick={() => setInjectionInfusionOpen(true)}
+              >
+                投与経過
+              </button>
+            )}
             {item.kind === "injection" && item.performs.length > 0 && (
               <button
                 type="button"
@@ -1045,6 +1056,14 @@ const KarteCard = memo(function KarteCard({
           medicationRequests={item.medicationRequests}
           performs={item.performs}
           onClose={() => setInjectionPerformOpen(false)}
+        />
+      )}
+      {injectionInfusionOpen && item.kind === "injection" && (
+        <InjectionInfusionModal
+          order={item.serviceRequest}
+          medicationRequests={item.medicationRequests}
+          performs={item.performs}
+          onClose={() => setInjectionInfusionOpen(false)}
         />
       )}
       {injectionRecordsOpen && item.kind === "injection" && (

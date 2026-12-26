@@ -1,4 +1,4 @@
-import { addDays, localDay } from "../lib/dates";
+import { addDays, localDay, nowDateTimeInput } from "../lib/dates";
 import {
   flowsheetEventAtLabel,
   type FlowsheetMark,
@@ -13,8 +13,9 @@ import {
   type InjectionRpDisplay,
 } from "./injectionHelpers";
 import { injectionTaskStatus, injectionTasksByOrderId } from "./injectionTaskHelpers";
-import { isInjectionProcedure } from "./injectionPerformHelpers";
-import { injectionPerformRecordOf, performedRpNumbers } from "./injectionSlotHelpers";
+import { infusionStepDisplay, infusionSteps, type InfusionStep } from "./injectionInfusionHelpers";
+import { infusionPeriodOf, injectionPerformsByOrderId, type InjectionPerformDisplay } from "./injectionPerformHelpers";
+import { performedRpNumbers } from "./injectionSlotHelpers";
 import { cycleDayLabel, regimenOrderOf } from "./regimenOrderHelpers";
 import { referenceId } from "./shared";
 
@@ -40,6 +41,9 @@ export interface FlowsheetInjectionData {
   procedures: fhir4.Procedure[];
   administrations: fhir4.MedicationAdministration[];
 }
+
+/** 投与中の施用の印の名前。 */
+export const INJECTION_RUNNING_LABEL = "投与中";
 
 const MARK_LABELS: Record<FlowsheetMarkKind, string> = {
   planned: "予定",
@@ -68,7 +72,7 @@ function markKindOfProcedure(status: string | undefined): FlowsheetMarkKind {
 
 /** 印の 1 行(一覧モーダル用)。 */
 function markEvent(
-  kind: FlowsheetMarkKind,
+  name: string,
   at: string,
   end: string | undefined,
   label: string,
@@ -77,20 +81,58 @@ function markEvent(
   return {
     at,
     kind: "injection",
-    label: MARK_LABELS[kind],
-    name: MARK_LABELS[kind],
+    label: name,
+    name,
     detail: [label, end ? `〜${flowsheetTimeLabel(end)}` : ""].filter(Boolean).join(" "),
     target: { kind: "injection", id: srId },
   };
 }
 
+/** 実施 1 回の印。 */
+interface PerformMark {
+  at: string;
+  end: string | undefined;
+  /** 帯を描くか。中断は時刻だけを印にし、帯を切る。 */
+  bar: boolean;
+  /** いまも続いているか。帯は now まで伸ばすが、終わりの時刻は出さない。 */
+  ongoing: boolean;
+  kind: FlowsheetMarkKind;
+  name: string;
+  /** 投与速度・理由。 */
+  note: string;
+}
+
 /**
- * 「薬剤の組 × 時系列」の行を組み立てる。
+ * 実施 1 回の印。速度変更などの記録があれば区間ごとに分け、中断のあいだは帯を切る。投与中の帯は now まで。
+ */
+function performMarks(perform: InjectionPerformDisplay, now: string): PerformMark[] {
+  const kind = markKindOfProcedure(perform.status);
+  const name = perform.running ? INJECTION_RUNNING_LABEL : MARK_LABELS[kind];
+  const start = perform.hub.performedPeriod?.start ?? perform.hub.performedDateTime;
+  if (!start) return [];
+  if (perform.infusionEvents.length === 0) {
+    const end = perform.running ? now : perform.hub.performedPeriod?.end;
+    return [{ at: start, end, bar: true, ongoing: perform.running, kind, name, note: "" }];
+  }
+  const rateLabel = (step: InfusionStep) => (step.kind !== "pause" && step.rate !== null ? `${step.rate}mL/h` : "");
+  return infusionSteps(infusionPeriodOf(perform), now).map((step, index, steps) => ({
+    at: step.at,
+    end: step.end,
+    bar: step.kind !== "pause",
+    ongoing: perform.running && index === steps.length - 1,
+    kind: step.kind === "pause" ? "stopped" : kind,
+    name: step.kind === "start" ? name : infusionStepDisplay(step.kind),
+    note: [rateLabel(step), step.event?.note].filter(Boolean).join(" "),
+  }));
+}
+
+/**
+ * 「薬剤の組 × 時系列」の行を組み立てる。now は投与中の帯を伸ばす時刻。
  *
  * 予定は RP の開始〜終了(無ければその日)、実施はハブ Procedure の期間で、その実施が
  * 対象にした RP の行に付ける(RP の中のどの薬剤を入れたかまでは経過表では分けない)。
  */
-export function buildInjectionRows(data: FlowsheetInjectionData): FlowsheetMarkRow[] {
+export function buildInjectionRows(data: FlowsheetInjectionData, now = nowDateTimeInput()): FlowsheetMarkRow[] {
   const orders = data.orders.filter(isInjectionServiceRequest);
   if (orders.length === 0) return [];
 
@@ -104,16 +146,7 @@ export function buildInjectionRows(data: FlowsheetInjectionData): FlowsheetMarkR
     else mrsByOrderId.set(orderId, [mr]);
   }
 
-  // 実施記録(ハブ)をオーダーごとに。取消済み(誤登録)は出さない。
-  const proceduresByOrderId = new Map<string, fhir4.Procedure[]>();
-  for (const procedure of data.procedures) {
-    if (!isInjectionProcedure(procedure) || procedure.status === "entered-in-error") continue;
-    const orderId = referenceId(procedure.basedOn?.[0]?.reference);
-    if (!orderId) continue;
-    const list = proceduresByOrderId.get(orderId);
-    if (list) list.push(procedure);
-    else proceduresByOrderId.set(orderId, [procedure]);
-  }
+  const performsByOrderId = injectionPerformsByOrderId(data.procedures, data.administrations);
 
   // 古い日から並べる(列と同じ向き)。同じ行キーは初出の順で上から。
   const sorted = [...orders].sort((a, b) => injectionDayOf(a).localeCompare(injectionDayOf(b)));
@@ -125,15 +158,13 @@ export function buildInjectionRows(data: FlowsheetInjectionData): FlowsheetMarkR
     if (!srId || !day) continue;
     const status = injectionTaskStatus(taskByOrderId.get(srId));
     const cancelled = status === "cancelled";
-    const performs = proceduresByOrderId.get(srId) ?? [];
+    const performs = performsByOrderId.get(srId) ?? [];
     // 化学療法の日オーダーは、行にレジメン名、印にクールと Day を添える(chemo-regimen-design.md §7.6 E-10)。
     const regimen = regimenOrderOf(order);
     const regimenLabel = regimen ? `${regimen.name} ${cycleDayLabel(regimen)}` : "";
 
     const mrs = mrsByOrderId.get(srId) ?? [];
-    const performedRps = performs.map(
-      (procedure) => performedRpNumbers(injectionPerformRecordOf(procedure, data.administrations), mrs),
-    );
+    const performedRps = performs.map((perform) => performedRpNumbers(perform, mrs));
     for (const rp of groupInjectionByRp(mrs)) {
       const key = injectionRowKeyOf(rp);
       const label = injectionMedicineLabel(rp);
@@ -175,31 +206,30 @@ export function buildInjectionRows(data: FlowsheetInjectionData): FlowsheetMarkR
           ]
             .filter(Boolean)
             .join(" "),
-          event: markEvent(kind, at, end, [regimenLabel, label].filter(Boolean).join(" "), srId),
+          event: markEvent(MARK_LABELS[kind], at, end, [regimenLabel, label].filter(Boolean).join(" "), srId),
         });
       }
 
-      // 実施。終了が記録されていればバーになる。
-      for (const [index, procedure] of performs.entries()) {
+      // 実施。終了が記録されていれば(投与中ならいままで)バーになる。
+      for (const [index, perform] of performs.entries()) {
         if (!performedRps[index].includes(rp.rpNumber)) continue;
-        const start = procedure.performedPeriod?.start ?? procedure.performedDateTime;
-        if (!start) continue;
-        const kind = markKindOfProcedure(procedure.status);
-        const end = procedure.performedPeriod?.end;
-        row.marks.push({
-          at: start,
-          end,
-          kind,
-          groupId: srId,
-          title: [
-            `${MARK_LABELS[kind]} ${flowsheetTimeLabel(start)}${end ? `〜${flowsheetTimeLabel(end)}` : ""}`,
-            regimenLabel,
-            label,
-          ]
-            .filter(Boolean)
-            .join(" "),
-          event: markEvent(kind, start, end, [regimenLabel, label].filter(Boolean).join(" "), srId),
-        });
+        for (const { at, end, bar, ongoing, kind, name, note } of performMarks(perform, now)) {
+          row.marks.push({
+            at,
+            end: bar ? end : undefined,
+            kind,
+            groupId: srId,
+            title: [
+              `${name} ${flowsheetTimeLabel(at)}${ongoing ? "〜" : end ? `〜${flowsheetTimeLabel(end)}` : ""}`,
+              note,
+              regimenLabel,
+              label,
+            ]
+              .filter(Boolean)
+              .join(" "),
+            event: markEvent(name, at, ongoing ? undefined : end, [note, regimenLabel, label].filter(Boolean).join(" "), srId),
+          });
+        }
       }
     }
   }

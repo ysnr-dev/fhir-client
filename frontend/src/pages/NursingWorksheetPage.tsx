@@ -15,6 +15,8 @@ import {
 } from "../api/queries";
 import { DateStepper } from "../components/DateStepper";
 import { ErrorBanner } from "../components/ErrorBanner";
+import { infusionPerforms } from "../fhir/injectionPerformHelpers";
+import { InjectionInfusionModal } from "../components/InjectionInfusionModal";
 import { InjectionPerformModal } from "../components/InjectionPerformModal";
 import { MicroCollectionModal } from "../components/MicroCollectionModal";
 import { NursingPerformModal } from "../components/NursingPerformModal";
@@ -499,7 +501,20 @@ export function NursingWorksheetPage() {
           onClose={() => setPerformingKey(null)}
         />
       )}
-      {performing?.injection && (
+      {performing?.injection && performing.running && (
+        <InjectionInfusionModal
+          order={performing.injection.order}
+          medicationRequests={performing.injection.medicationRequests}
+          performs={performing.injection.performs}
+          initialId={
+            infusionPerforms(performing.injection.performs, performing.injection.medicationRequests).find(
+              (perform) => perform.running && perform.slots?.some((slot) => slot.time === performing.time),
+            )?.id
+          }
+          onClose={() => setPerformingKey(null)}
+        />
+      )}
+      {performing?.injection && !performing.running && (
         <InjectionPerformModal
           order={performing.injection.order}
           medicationRequests={performing.injection.medicationRequests}
@@ -536,7 +551,7 @@ function patientRowKey(patientId: string): string {
 }
 
 /**
- * 行から実施入力を開けるか(看護指示・注射・内服と、細菌検査の採取の未実施の予定)。そのほかの検体・検査・
+ * 行から実施入力を開けるか(看護指示・注射・内服と、細菌検査の採取の未実施の予定)。投与中の点滴は投与経過を開く。そのほかの検体・検査・
  * 処置は部門の画面で入れ、済みの予定の取消・訂正は経過表(細菌検査の採取はカルテのカード)から行う。
  */
 function canPerform(item: WorksheetItem): boolean {
@@ -560,6 +575,7 @@ function WorksheetMark({
     "nursing-worksheet__mark",
     item.done ? "nursing-worksheet__mark--done" : "",
     late ? "nursing-worksheet__mark--late" : "",
+    item.running ? "nursing-worksheet__mark--running" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -579,6 +595,7 @@ function WorksheetMark({
       {minutes && minutes !== "00" && <span className="nursing-worksheet__minutes">:{minutes}</span>}
       <span className="nursing-worksheet__title">{item.title}</span>
       {item.receipt && <span className="nursing-worksheet__receipt">{item.receipt}</span>}
+      {item.running && <span aria-hidden="true">▶</span>}
       {item.done && <span aria-hidden="true">✓</span>}
     </>
   );

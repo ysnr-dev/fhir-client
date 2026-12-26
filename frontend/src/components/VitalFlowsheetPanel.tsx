@@ -16,6 +16,7 @@ import {
   useVitalFlowsheet,
   useVitalThresholds,
 } from "../api/queries";
+import { toDateTimeInput } from "../fhir/clinicalNoteHelpers";
 import { buildInjectionRows } from "../fhir/flowsheetInjectionHelpers";
 import { buildLineDrainRows } from "../fhir/flowsheetLineDrainHelpers";
 import {
@@ -38,7 +39,7 @@ import {
 } from "../fhir/flowsheetWaterBalanceHelpers";
 import { DEFAULT_NURSING_SCHEDULE } from "../fhir/nursingScheduleHelpers";
 import { useFastingDietCodes, useHolidays, useMedicineDoseFactors } from "../api/masterQueries";
-import { injectionPerformsByOrderId } from "../fhir/injectionPerformHelpers";
+import { hasInfusionCourse, injectionPerformsByOrderId } from "../fhir/injectionPerformHelpers";
 import { referenceId } from "../fhir/shared";
 import {
   buildExamRows,
@@ -65,8 +66,10 @@ import {
   parseFlowsheetView,
   type FlowsheetView,
 } from "../karteUrl";
+import { useNow } from "../hooks/useNow";
 import { addDays, isDateOnly, localDay, toDateTimeInputValue, today } from "../lib/dates";
 import { FlowsheetEventModal } from "./FlowsheetEventModal";
+import { InjectionInfusionModal } from "./InjectionInfusionModal";
 import { InjectionPerformModal } from "./InjectionPerformModal";
 import { MealIntakeModal } from "./MealIntakeModal";
 import { OralPerformModal } from "./OralPerformModal";
@@ -235,6 +238,7 @@ export function VitalFlowsheetPanel({
   } | null>(null);
   // 注射の実施入力を開いているオーダー。一覧モーダルから開く。
   const [performSrId, setPerformSrId] = useState<string | null>(null);
+  const [performView, setPerformView] = useState<"perform" | "infusion">("perform");
   // 看護の実施入力。**押した指示 1 件**を、押した印の日時で開く。指示簿から開く
   // ラウンドの記録(患者 1 人ぶんをまとめて入れる)とは意図が違うので、絞って渡す。
   const [nursingPerform, setNursingPerform] = useState<{ orderId: string; at: string } | null>(null);
@@ -317,9 +321,12 @@ export function VitalFlowsheetPanel({
   const facility = useFacilitySettings();
   const nursingSchedule = facility.data?.nursing_schedule ?? DEFAULT_NURSING_SCHEDULE;
 
+  // 投与中の点滴の帯と、水分出納に数える量はいままでを出す。
+  const injectionRunning = (injections.data?.procedures ?? []).some((hub) => hub.status === "in-progress");
+  const now = toDateTimeInput(useNow(injectionRunning));
   const injectionRows = useMemo(
-    () => (injections.data ? buildInjectionRows(injections.data) : []),
-    [injections.data],
+    () => (injections.data ? buildInjectionRows(injections.data, now) : []),
+    [injections.data, now],
   );
   const insulinRows = useMemo(
     () => buildInsulinRows(injections.data?.administrations ?? []),
@@ -407,6 +414,8 @@ export function VitalFlowsheetPanel({
             settings: balanceSettings,
             observations: nursing.data?.observations ?? [],
             administrations,
+            procedures: injections.data?.procedures ?? [],
+            now,
             conversions: conversions.data,
             slotKeyOf,
           })
@@ -414,7 +423,7 @@ export function VitalFlowsheetPanel({
     // slotKeyOf は毎回作り直されるが、依存に入れないと 24 時間表示に切り替えても
     // 集計の枠が変わらない。dayMode を代わりに見る。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [balanceEnabled, balanceSettings, nursing.data, administrations, conversions.data, dayMode],
+    [balanceEnabled, balanceSettings, nursing.data, administrations, injections.data, now, conversions.data, dayMode],
   );
 
   /** 印の欄。見出しと、選んだ印を突き合わせる行の集合。 */
@@ -429,6 +438,21 @@ export function VitalFlowsheetPanel({
     }),
     [deviceRows, injectionRows, oralRows, examRows, observationRows, actRows],
   );
+
+  /** 投与経過を開ける注射オーダー。 */
+  const infusionOrderIds = useMemo(() => {
+    const { procedures = [], administrations = [], medicationRequests = [] } = injections.data ?? {};
+    return new Set(
+      [...injectionPerformsByOrderId(procedures, administrations)]
+        .filter(([orderId, performs]) =>
+          hasInfusionCourse(
+            performs,
+            medicationRequests.filter((mr) => referenceId(mr.basedOn?.[0]?.reference) === orderId),
+          ),
+        )
+        .map(([orderId]) => orderId),
+    );
+  }, [injections.data]);
 
   const markModal = useMemo(() => {
     if (!selectedMark) return null;
@@ -466,6 +490,8 @@ export function VitalFlowsheetPanel({
       highlightIndex,
       title: `${heading}（${when}）`,
       canPerform,
+      // 投与中の点滴は、オーダーが中止になっていても終わらせられるようにする。
+      hasInfusion: selectedMark.rows === "injection" && infusionOrderIds.has(selectedMark.groupId),
       // 内服は groupId が「処方 + 枠」なので、処方 id だけを取り出して渡す。
       srId:
         selectedMark.rows === "oral"
@@ -476,7 +502,7 @@ export function VitalFlowsheetPanel({
       oralCancel,
       performLabel: selectedMark.rows === "oral" ? "与薬入力" : "実施入力",
     };
-  }, [selectedMark, markSectionRows]);
+  }, [selectedMark, markSectionRows, infusionOrderIds]);
 
   /** 与薬入力に渡す処方 1 件と、その薬剤。 */
   const oralPerformTarget = useMemo(() => {
@@ -1122,6 +1148,7 @@ export function VitalFlowsheetPanel({
                 // (カルテのカードと同じモーダル)。中止した注射には出さない。
                 // 1 日に複数回の施用があるので、実施済になっても押せる。
                 markModal.canPerform ||
+                markModal.hasInfusion ||
                 markModal.nursingAt ||
                 markModal.oralAt ||
                 markModal.oralCancel ? (
@@ -1137,11 +1164,24 @@ export function VitalFlowsheetPanel({
                           } else if (markModal.oralAt) {
                             setOralPerform({ srId: markModal.srId, slotAt: markModal.oralAt });
                           } else {
+                            setPerformView("perform");
                             setPerformSrId(markModal.srId);
                           }
                         }}
                       >
                         {markModal.performLabel}
+                      </button>
+                    )}
+                    {markModal.hasInfusion && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedMark(null);
+                          setPerformView("infusion");
+                          setPerformSrId(markModal.srId);
+                        }}
+                      >
+                        投与経過
                       </button>
                     )}
                     {markModal.oralCancel && (
@@ -1164,7 +1204,16 @@ export function VitalFlowsheetPanel({
             />
           )}
 
-          {performTarget && (
+          {performTarget && performView === "infusion" && (
+            <InjectionInfusionModal
+              order={performTarget.order}
+              medicationRequests={performTarget.medicationRequests}
+              performs={performTarget.performs}
+              onClose={() => setPerformSrId(null)}
+            />
+          )}
+
+          {performTarget && performView === "perform" && (
             <InjectionPerformModal
               order={performTarget.order}
               medicationRequests={performTarget.medicationRequests}

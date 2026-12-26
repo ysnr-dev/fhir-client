@@ -4,8 +4,21 @@ import {
   INJECTION_ORDER_TYPE,
   groupInjectionByRp,
   injectionDayOf,
+  injectionRoutesByRp,
   type InjectionRpDisplay,
 } from "./injectionHelpers";
+import {
+  infusedMilliliters,
+  infusionEventsOf,
+  infusionRateQuantity,
+  infusionStepLabel,
+  infusionSteps,
+  isInfusionPaused,
+  millilitersLabel,
+  withInfusionEvents,
+  type InfusionEvent,
+  type InfusionPeriod,
+} from "./injectionInfusionHelpers";
 import {
   allSlotsFilled,
   assignInjectionSlots,
@@ -57,14 +70,15 @@ import {
 //    └ basedOn ← Procedure (実施 1 回。施用のたびに 1 件)
 //         │  performedPeriod = 施用の開始/終了(ワンショットは開始だけ)
 //         │  performer       = 実施者(performer)と、ダブルチェックの確認者(verifier)
-//         │  status          = completed(完了) / stopped(途中で中止) / not-done(実施せず)
+//         │  status          = completed(完了) / in-progress(投与中) / stopped(途中で中止) / not-done(実施せず)
 //         │  statusReason    = 中止・未実施の理由(text)
 //         │  note            = 実施コメント
 //         │  extension       = どの枠の分か(injection-perform-slot。施用した RP ごとに 1 つ)
 //         │                    3点認証の照合結果(injection-verification。照合を出したときだけ)
+//         │                    速度変更・中断・再開(injection-infusion-event。injectionInfusionHelpers)
 //         └ partOf ← MedicationAdministration (薬剤 1 件ごと)
 //              request = その薬剤の MedicationRequest
-//              dosage  = 実施量・経路・部位・手技(オーダーの用法から写す)
+//              dosage  = 実施量・開始の速度・経路・部位・手技(オーダーの用法から写す)
 //
 // **なぜ MedicationAdministration だけで持たないか。** FHIR としては request →
 // MedicationRequest の MedicationAdministration だけで足りる。それでも Procedure を
@@ -81,10 +95,11 @@ import {
 const PROCEDURE_PROFILE = "http://jpfhir.jp/fhir/core/StructureDefinition/JP_Procedure";
 
 /** 実施の結果。Procedure.status にそのまま写す。 */
-export type InjectionPerformOutcome = "completed" | "stopped" | "not-done";
+export type InjectionPerformOutcome = "completed" | "in-progress" | "stopped" | "not-done";
 
 export const OUTCOME_OPTIONS: { code: InjectionPerformOutcome; display: string }[] = [
   { code: "completed", display: "実施" },
+  { code: "in-progress", display: "投与中" },
   { code: "stopped", display: "途中で中止" },
   { code: "not-done", display: "実施せず" },
 ];
@@ -145,6 +160,8 @@ export interface InjectionPerformFormValues {
   medicines: InjectionPerformMedicineLine[];
   /** RP ごとに、どの予定の枠の分か。施用しない RP は none で、その薬剤はすべて skipped。 */
   slots: InjectionSlotChoices;
+  /** RP ごとの開始の速度(mL/h)。点滴の RP だけ使う。 */
+  rates: Record<number, string>;
   /** 血糖値(mg/dL)を手で入れた値。null なら直近の記録を使う。 */
   glucose: string | null;
   /** 主食の摂取量(%)を手で入れた値。null なら直近の記録を使う。 */
@@ -200,6 +217,11 @@ export function medicineLinesFromOrder(
   );
 }
 
+/** RP ごとの、オーダーの投与速度。 */
+function orderedRates(mrs: fhir4.MedicationRequest[]): Record<number, string> {
+  return Object.fromEntries(groupInjectionByRp(mrs).map((rp) => [rp.rpNumber, rp.rate == null ? "" : String(rp.rate)]));
+}
+
 /**
  * 実施入力の初期値。開始時刻は「今」。オーダーの開始時刻に合わせないのは、
  * 実施入力は施用した直後にその場で入れる想定で、予定時刻を既定にすると
@@ -226,6 +248,7 @@ export function emptyInjectionPerformForm(
       comment: "",
       medicines: medicineLinesFromOrder(mrs),
       slots: {},
+      rates: orderedRates(mrs),
       glucose: null,
       mealPercent: null,
       verification: null,
@@ -277,6 +300,7 @@ export function performRecordOfForm(values: InjectionPerformFormValues): Injecti
   return {
     startedAt: values.startedAt,
     counted: values.outcome !== "not-done",
+    running: values.outcome === "in-progress",
     slots: slotRefsOfChoices(values.slots),
     medicationRequestIds: values.medicines.filter((m) => !m.skipped).map((m) => m.medicationRequestId),
   };
@@ -285,7 +309,7 @@ export function performRecordOfForm(values: InjectionPerformFormValues): Injecti
 /** 登録の前に確かめてもらうこと。注射日と違う日の施用と、まだ来ていない時刻。 */
 export function performTimeWarnings(
   day: string,
-  values: Pick<InjectionPerformFormValues, "startedAt" | "endedAt">,
+  values: Pick<InjectionPerformFormValues, "startedAt" | "endedAt" | "outcome">,
   now: string,
 ): string[] {
   const label = (at: string) => at.replace("T", " ");
@@ -294,7 +318,7 @@ export function performTimeWarnings(
       ? `注射日は ${day} ですが、開始時刻は ${label(values.startedAt)} です。`
       : "",
     values.startedAt > now ? `開始時刻 ${label(values.startedAt)} は未来の時刻です。` : "",
-    values.endedAt > now ? `終了時刻 ${label(values.endedAt)} は未来の時刻です。` : "",
+    values.outcome !== "in-progress" && values.endedAt > now ? `終了時刻 ${label(values.endedAt)} は未来の時刻です。` : "",
   ].filter(Boolean);
 }
 
@@ -324,7 +348,7 @@ export function injectionPerformConflict(
 
 function performedPeriod(values: InjectionPerformFormValues): fhir4.Period {
   const period: fhir4.Period = { start: toFhirDateTime(values.startedAt) };
-  if (values.endedAt) period.end = toFhirDateTime(values.endedAt);
+  if (values.endedAt && values.outcome !== "in-progress") period.end = toFhirDateTime(values.endedAt);
   return period;
 }
 
@@ -379,7 +403,7 @@ function buildHubProcedure(
   if (values.performerId) performer.push(performerEntry(values.performerId, values.performerName, PERFORMER_ROLE));
   if (values.confirmerId) performer.push(performerEntry(values.confirmerId, values.confirmerName, VERIFIER_ROLE));
   if (performer.length) procedure.performer = performer;
-  if (values.outcome !== "completed" && values.reason.trim()) {
+  if ((values.outcome === "stopped" || values.outcome === "not-done") && values.reason.trim()) {
     procedure.statusReason = { text: values.reason.trim() };
   }
   if (values.comment.trim()) procedure.note = [{ text: values.comment.trim() }];
@@ -415,13 +439,13 @@ function buildAdministration(
   if (instruction?.route) dosage.route = instruction.route;
   if (instruction?.site) dosage.site = instruction.site;
   if (instruction?.method) dosage.method = instruction.method;
-  const rate = instruction?.doseAndRate?.[0]?.rateQuantity;
-  if (rate) dosage.rateQuantity = rate;
+  const rate = Number(values.rates[line.rpNumber]);
+  if (rate > 0) dosage.rateQuantity = infusionRateQuantity(rate);
 
   let administration: fhir4.MedicationAdministration = {
     resourceType: "MedicationAdministration",
-    // 途中で中止した施用は、入った量を記録したうえで stopped にする。
-    status: values.outcome === "stopped" ? "stopped" : "completed",
+    // 途中で中止した施用は、入った量を記録したうえで stopped にする。投与中の量は、つないだ量。
+    status: values.outcome === "not-done" ? "completed" : values.outcome,
     medicationCodeableConcept: mr?.medicationCodeableConcept ?? {
       coding: [
         { system: MEDICINE_CODE_SYSTEM, code: line.code, display: line.name },
@@ -467,6 +491,21 @@ function freeScaleChoiceNote(line: InjectionPerformMedicineLine): string {
   if (line.insulinScale?.kind !== "free" || line.scaleRowIndex == null) return "";
   const row = filledInsulinScaleRows(line.insulinScale)[line.scaleRowIndex];
   return row ? `スケール: ${insulinScaleRowLabel(row)}` : "";
+}
+
+/** 投与中は RP ごとに速度と終わる時刻が違うので、RP ごとの実施に分ける。ほかの結果は 1 回の実施のまま。 */
+function splitRunningByRp(values: InjectionPerformFormValues): InjectionPerformFormValues[] {
+  const rpNumbers = slotRefsOfChoices(values.slots).map((slot) => slot.rpNumber);
+  if (values.outcome !== "in-progress" || rpNumbers.length < 2) return [values];
+  return rpNumbers.map((rpNumber) => ({
+    ...values,
+    slots: { [rpNumber]: values.slots[rpNumber] },
+    medicines: values.medicines.filter((m) => m.rpNumber === rpNumber),
+    verification: values.verification && {
+      ...values.verification,
+      rpNumbers: values.verification.rpNumbers.filter((n) => n === rpNumber),
+    },
+  }));
 }
 
 /** 実施記録一式(ハブの Procedure・薬剤)の POST エントリ。 */
@@ -587,7 +626,7 @@ export function buildInjectionPerformBundle(
   /** スケールのインスリンを含むときの測定値。 */
   insulin?: InsulinPerformContext,
 ): fhir4.Bundle {
-  const entries = performEntries(values, order, mrs, insulin);
+  const entries = splitRunningByRp(values).flatMap((own) => performEntries(own, order, mrs, insulin));
 
   const filled = allSlotsFilled(assignInjectionSlots(mrs, [...performs, performRecordOfForm(values)]));
   if (values.outcome !== "not-done" && filled && task?.status !== "completed") {
@@ -717,11 +756,21 @@ export function injectionPerformFormOf(
     performerName: actor?.display ?? "",
     confirmerId: referenceIdOfType(verifier?.reference, "Practitioner") ?? "",
     confirmerName: verifier?.display ?? "",
-    outcome: hub.status === "stopped" || hub.status === "not-done" ? hub.status : "completed",
+    outcome: OUTCOME_OPTIONS.find((o) => o.code === hub.status)?.code ?? "completed",
     reason: perform.reason,
     comment: perform.comment,
     medicines: [...lines, ...added].sort((a, b) => a.rpNumber - b.rpNumber || a.orderInRp - b.orderInRp),
     slots,
+    rates: {
+      ...orderedRates(mrs),
+      ...Object.fromEntries(
+        performedRpNumbers(perform, mrs).map((rpNumber) => {
+          const ids = lines.filter((line) => line.rpNumber === rpNumber).map((line) => line.administrationId);
+          const rate = administrations.find((a) => ids.includes(a.id) && a.dosage?.rateQuantity)?.dosage?.rateQuantity;
+          return [rpNumber, rate?.value == null ? "" : String(rate.value)];
+        }),
+      ),
+    },
     glucose: null,
     mealPercent: mealNote ?? null,
     verification: null,
@@ -889,8 +938,12 @@ export interface InjectionPerformDisplay extends InjectionPerformRecord {
   confirmerName: string;
   /** 施用した薬剤。「生理食塩液 1袋」の形。 */
   medicines: string[];
-  /** 実施の結果。完了は空、途中で中止・実施せず はその表示。 */
+  /** 実施の結果。完了は空、投与中・中断中・途中で中止・実施せず はその表示。 */
   statusNote: string;
+  /** 開始の速度(mL/h)。記録が無ければ null。 */
+  startRate: number | null;
+  /** 投与中の速度変更・中断・再開。 */
+  infusionEvents: InfusionEvent[];
   reason: string;
   comment: string;
   /** ハブと薬剤の記録そのもの。訂正と取消で使う。 */
@@ -909,10 +962,11 @@ export function isInjectionProcedure(procedure: fhir4.Procedure): boolean {
   );
 }
 
-/** 「YYYY-MM-DD HH:mm〜HH:mm」。日をまたぐときは終了側も日付ごと出す。 */
-function periodLabel(period: fhir4.Period | undefined): string {
+/** 「YYYY-MM-DD HH:mm〜HH:mm」。日をまたぐときは終了側も日付ごと、投与中は終了を空けて出す。 */
+function periodLabel(period: fhir4.Period | undefined, running: boolean): string {
   if (!period?.start) return "";
   const start = toDateTimeInput(period.start).replace("T", " ");
+  if (running) return `${start}〜`;
   if (!period.end) return start;
   const end = toDateTimeInput(period.end).replace("T", " ");
   return start.slice(0, 10) === end.slice(0, 10)
@@ -949,16 +1003,25 @@ export function injectionPerformsByOrderId(
     );
 
     const verification = injectionVerificationOf(hub);
+    const running = hub.status === "in-progress";
+    const infusionEvents = infusionEventsOf(hub);
     const display: InjectionPerformDisplay = {
       ...injectionPerformRecordOf(hub, children),
       id: hubId,
       status: hub.status,
       period: hub.performedPeriod,
-      performedAt: periodLabel(hub.performedPeriod),
+      performedAt: periodLabel(hub.performedPeriod, running),
       performerName: performerOf(hub)?.display ?? "",
       confirmerName: verifierOf(hub)?.display ?? "",
       medicines: children.map(medicineLabel).filter(Boolean),
-      statusNote: hub.status === "completed" ? "" : outcomeDisplay(hub.status),
+      statusNote:
+        running && isInfusionPaused(infusionEvents)
+          ? "中断中"
+          : hub.status === "completed"
+            ? ""
+            : outcomeDisplay(hub.status),
+      startRate: children.find((a) => a.dosage?.rateQuantity)?.dosage?.rateQuantity?.value ?? null,
+      infusionEvents,
       reason: hub.statusReason?.text ?? "",
       comment: hub.note?.map((note) => note.text).filter(Boolean).join("\n") ?? "",
       hub,
@@ -979,6 +1042,75 @@ export function injectionPerformsByOrderId(
     list.sort((a, b) => a.performedAt.localeCompare(b.performedAt));
   }
   return byOrderId;
+}
+
+// ---- 持続点滴の経過(injectionInfusionHelpers) ----
+
+/**
+ * 速度変更・中断・再開を記録できる RP。1 つの RP の点滴だけを施用した記録に限る(2 つ以上をまとめた記録では、
+ * どちらの速度かを持てない)。記録できなければ null。
+ */
+export function infusionRpOf(perform: InjectionPerformRecord, mrs: fhir4.MedicationRequest[]): number | null {
+  if (!perform.counted) return null;
+  const rpNumbers = performedRpNumbers(perform, mrs);
+  if (rpNumbers.length !== 1) return null;
+  const route = injectionRoutesByRp(mrs).get(rpNumbers[0]);
+  return route && !route.oneShot ? rpNumbers[0] : null;
+}
+
+/** 投与経過を開ける実施記録。開始の時刻・RP の順。 */
+export function infusionPerforms(
+  performs: InjectionPerformDisplay[],
+  mrs: fhir4.MedicationRequest[],
+): InjectionPerformDisplay[] {
+  return performs
+    .flatMap((perform) => {
+      const rpNumber = infusionRpOf(perform, mrs);
+      return rpNumber === null ? [] : [{ perform, rpNumber }];
+    })
+    .sort((a, b) => a.perform.startedAt.localeCompare(b.perform.startedAt) || a.rpNumber - b.rpNumber)
+    .map(({ perform }) => perform);
+}
+
+/** 投与中か、速度変更などを記録した点滴があるか。カードなどに投与経過の入口を出す条件。 */
+export function hasInfusionCourse(performs: InjectionPerformDisplay[], mrs: fhir4.MedicationRequest[]): boolean {
+  return infusionPerforms(performs, mrs).some((perform) => perform.running || perform.infusionEvents.length > 0);
+}
+
+/** 実施記録の、開始から終了までの経過。 */
+export function infusionPeriodOf(perform: InjectionPerformDisplay): InfusionPeriod {
+  return {
+    startedAt: toDateTimeInput(perform.period?.start),
+    endedAt: perform.running ? "" : toDateTimeInput(perform.period?.end),
+    startRate: perform.startRate,
+    events: perform.infusionEvents,
+  };
+}
+
+/** カード・一覧に出す経過。速度変更などの記録が無く、終わっている施用では空。 */
+export function infusionLabels(perform: InjectionPerformDisplay): string[] {
+  if (!perform.running && perform.infusionEvents.length === 0) return [];
+  const infusion = infusionPeriodOf(perform);
+  const steps = infusionSteps(infusion, infusion.startedAt);
+  const total = infusion.endedAt ? infusedMilliliters(steps) : null;
+  return [
+    ...steps.map((step) => infusionStepLabel(step, infusion.startedAt)),
+    ...(total === null ? [] : [`積算 ${millilitersLabel(total)}`]),
+  ];
+}
+
+/** 経過を書き換える transaction Bundle。版は postBundle が添える。 */
+export function buildInfusionEventsBundle(perform: InjectionPerformDisplay, events: InfusionEvent[]): fhir4.Bundle {
+  return {
+    resourceType: "Bundle",
+    type: "transaction",
+    entry: [
+      {
+        resource: withInfusionEvents(perform.hub, events),
+        request: { method: "PUT", url: `Procedure/${perform.id}` },
+      },
+    ],
+  };
 }
 
 /**

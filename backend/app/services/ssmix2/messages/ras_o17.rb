@@ -5,12 +5,15 @@ module Ssmix2
     # オーダー部分(ORC / RXE / TQ1 / RXR / RXC)は RDE^O11 と同じで、その後ろに薬剤ごとの RXA を置く。
     # 1 ファイル = 実施 1 回なので、ファイルのオーダ No は実施(Procedure)で採番し、ORC-2 はオーダーの番号、
     # ORC-3(実施者オーダ番号)に実施の番号を書く。実施の削除・誤登録は ORC-1 CA の DEL。
+    # 投与中の点滴は量も終了時刻も決まっていないので、終わってから出す。
     class RasO17 < Base
       include MedicationSegments
 
       def build
         hub = written.resource || context.last_version("Procedure", written.id)
         return nil if hub.nil? || hub["partOf"].present?
+        # 終わった記録を投与中に戻してから消すこともあるので、削除は投与中でも通知する。
+        return nil if hub["status"] == "in-progress" && written.method != "DELETE"
 
         kind = Fhir.category_code(hub, Fhir::ORDER_TYPE_SYSTEM)
         return nil unless %w[prescription injection].include?(kind)

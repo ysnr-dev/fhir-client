@@ -23,7 +23,9 @@ import { orderKindDefOf } from "./orderKindRegistry";
 export function cardStatus(item: KarteTimelineItem): { code: string; label: string } | undefined {
   if (item.kind === "injection") {
     // 照会中(on-hold)は、回答待ちか処方の変更待ちかを出し分ける。
-    return { code: item.status, label: item.inquiryBadge || injectionTaskStatusDisplay(item.status) };
+    // 投与中の点滴は、カードを畳んでいても、中止したオーダーでも分かるように添える。
+    const label = item.inquiryBadge || injectionTaskStatusDisplay(item.status);
+    return { code: item.status, label: item.performs.some((perform) => perform.running) ? `${label}・投与中` : label };
   }
   const status = isOrderItem(item) ? orderKindDefOf(item).status?.(item) : undefined;
   // 進捗を出さない種別(処方・食事など)も、中止だけは読み落とせないので出す。

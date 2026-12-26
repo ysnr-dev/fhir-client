@@ -757,6 +757,17 @@ RSpec.describe Integrations::ReceiptComputer::BillingClaimBuilder do
       expect(result.skipped.first.reason).to include("中止")
     end
 
+    it "reports an infusion that is still running and bills nothing for it" do
+      store.add(order_header(order_type: "injection"),
+                procedure_hub(order_type: "injection", code: nil, status: "in-progress"),
+                administration(code: "620007342", dose: 1))
+
+      result = build
+
+      expect(result.items).to be_empty
+      expect(result.skipped.map(&:reason)).to contain_exactly(include("終わっていない"))
+    end
+
     it "reports a 実施記録 marked 実施せず" do
       store.add(order_header(order_type: "injection"), procedure_hub(order_type: "injection", code: nil, status: "not-done"))
 

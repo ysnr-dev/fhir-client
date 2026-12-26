@@ -29,11 +29,13 @@ export interface InjectionMedicineSession {
 /**
  * 注射の実施で足した薬と、払出で替えた銘柄の照合(useChangedMedicineSession)。
  * 投与経路は変えられないので、オーダーの明細から引く。lines は呼び出し側で useMemo する。
+ * extra は同じセッションで確認するほかの警告(投与速度の上限)。
  */
 export function useInjectionMedicineSession(
   order: fhir4.ServiceRequest,
   medicationRequests: fhir4.MedicationRequest[],
   lines: InjectionCheckLine[],
+  extra?: Advisory[],
 ): InjectionMedicineSession {
   const { rps, positions } = useMemo(() => {
     const rpNumbers = [...new Set(lines.map((line) => line.rpNumber))].sort((a, b) => a - b);
@@ -56,7 +58,7 @@ export function useInjectionMedicineSession(
     dispensing: "internal" as const,
     departmentId: orderRequester(order).departmentId,
   };
-  const { session, advisoriesAt } = useChangedMedicineSession(candidateCheck, "injection", rps);
+  const { session, advisoriesAt } = useChangedMedicineSession(candidateCheck, "injection", rps, extra);
 
   return {
     session,

@@ -3798,6 +3798,17 @@ fieldset.rp-card {
   width: 6em;
 }
 
+.injection-perform__rate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.injection-perform__rate input {
+  width: 6em;
+}
+
 /* 実施時に足した薬剤の印。オーダーとの差がひと目で分かるように。 */
 .injection-perform__added {
   margin-left: 6px;
@@ -10755,6 +10766,11 @@ body.karte-wide {
   white-space: nowrap;
 }
 
+.karte-perform__status--running {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .karte-perform__row {
   display: flex;
   gap: 8px;
@@ -16354,6 +16370,7 @@ select.rad-route-select {
 .flowsheet-event-modal__actions {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
   margin-top: 12px;
 }
 
@@ -21695,6 +21712,10 @@ button.nursing-worksheet__mark {
 
 .nursing-worksheet__mark--done {
   opacity: 0.55;
+}
+
+.nursing-worksheet__mark--running {
+  color: var(--accent);
 }
 
 .nursing-worksheet__mark--late {
@@ -29741,7 +29762,8 @@ body.page-home .app__main {
   color: var(--text-h);
 }
 
-.injection-calendar__symbol--completed {
+.injection-calendar__symbol--completed,
+.injection-calendar__symbol--running {
   color: var(--accent);
 }
 
@@ -30070,6 +30092,41 @@ thead .injection-calendar__head {
 }
 
 .injection-day__record-all {
+  margin-top: 8px;
+}
+
+/* 点滴の投与経過。薬剤・いまの状態・経過の表・入力を上から並べる。 */
+.injection-infusion__records {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.injection-infusion__medicines {
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: 14px;
+}
+
+.injection-infusion__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 10px 0;
+}
+
+.injection-infusion__summary dt {
+  font-size: 12px;
+}
+
+.injection-infusion__summary dd {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.injection-infusion__entry {
+  align-items: flex-end;
   margin-top: 8px;
 }
 

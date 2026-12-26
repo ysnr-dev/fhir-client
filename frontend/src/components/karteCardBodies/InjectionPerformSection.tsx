@@ -1,9 +1,10 @@
-import type { InjectionPerformDisplay } from "../../fhir/injectionPerformHelpers";
+import { infusionLabels, type InjectionPerformDisplay } from "../../fhir/injectionPerformHelpers";
 
-// 注射の実施情報(施用 1 回ぶん)。輸血と同じ見た目で、薬剤と結果・理由を出す。
+// 注射の実施情報(施用 1 回ぶん)。輸血と同じ見た目で、薬剤と経過・結果・理由を出す。
 export function InjectionPerformSection({ perform }: { perform: InjectionPerformDisplay }) {
   const rows: { label: string; values: string[] }[] = [
     { label: "薬剤", values: perform.medicines },
+    { label: "経過", values: infusionLabels(perform) },
     { label: "理由", values: perform.reason ? [perform.reason] : [] },
   ];
   return (
@@ -20,8 +21,12 @@ export function InjectionPerformSection({ perform }: { perform: InjectionPerform
         {perform.verification && (
           <span className="karte-perform__meta">{perform.verification}</span>
         )}
-        {/* 施用まで至らなかった記録(途中で中止・実施せず)。 */}
-        {perform.statusNote && <span className="karte-perform__status">{perform.statusNote}</span>}
+        {/* 施用まで至らなかった記録(投与中・途中で中止・実施せず)。 */}
+        {perform.statusNote && (
+          <span className={`karte-perform__status${perform.running ? " karte-perform__status--running" : ""}`}>
+            {perform.statusNote}
+          </span>
+        )}
       </div>
       {rows.map(({ label, values }) =>
         values.length === 0 ? null : (

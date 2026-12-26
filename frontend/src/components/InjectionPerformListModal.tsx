@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useCancelInjectionPerforms } from "../api/queries";
-import { injectionPerformSlotLabel, type InjectionPerformDisplay } from "../fhir/injectionPerformHelpers";
+import { infusionPerforms, injectionPerformSlotLabel, type InjectionPerformDisplay } from "../fhir/injectionPerformHelpers";
 import { ErrorBanner } from "./ErrorBanner";
+import { InjectionInfusionModal } from "./InjectionInfusionModal";
 import { InjectionPerformModal } from "./InjectionPerformModal";
 import { Modal } from "./Modal";
 
-// 注射 1 日分の実施記録の一覧。1 件ずつ訂正・取消する。訂正は実施入力と同じ画面を記録の内容で開く。
+// 注射 1 日分の実施記録の一覧。1 件ずつ訂正・取消し、点滴は投与経過を開く。訂正は実施入力と同じ画面を記録の内容で開く。
 
 interface Props {
   order: fhir4.ServiceRequest;
@@ -18,6 +19,9 @@ interface Props {
 export function InjectionPerformListModal({ order, medicationRequests, performs, onClose }: Props) {
   const cancel = useCancelInjectionPerforms();
   const [target, setTarget] = useState<InjectionPerformDisplay | null>(null);
+
+  const [infusionId, setInfusionId] = useState<string | null>(null);
+  const infusionIds = new Set(infusionPerforms(performs, medicationRequests).map((perform) => perform.id));
 
   function handleCancel(targets: InjectionPerformDisplay[], message: string) {
     if (!window.confirm(message)) return;
@@ -36,6 +40,18 @@ export function InjectionPerformListModal({ order, medicationRequests, performs,
         performs={performs}
         target={target}
         onClose={() => setTarget(null)}
+      />
+    );
+  }
+
+  if (infusionId) {
+    return (
+      <InjectionInfusionModal
+        order={order}
+        medicationRequests={medicationRequests}
+        performs={performs}
+        initialId={infusionId}
+        onClose={() => setInfusionId(null)}
       />
     );
   }
@@ -69,6 +85,16 @@ export function InjectionPerformListModal({ order, medicationRequests, performs,
               <td>{perform.performerName || "-"}</td>
               <td>{perform.confirmerName || "-"}</td>
               <td className="injection-day__record-actions">
+                {infusionIds.has(perform.id) && (
+                  <button
+                    type="button"
+                    className="rp-card__compact-button"
+                    disabled={cancel.isPending}
+                    onClick={() => setInfusionId(perform.id)}
+                  >
+                    経過
+                  </button>
+                )}
                 <button
                   type="button"
                   className="rp-card__compact-button"

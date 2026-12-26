@@ -353,13 +353,14 @@ ServiceRequest(1 日分)
       │  category        = order-type|injection(処置・手術・輸血の Procedure と振り分け)
       │  performedPeriod = 施用の開始/終了(ワンショットは開始だけ)
       │  performer       = 実施者(ログイン中の医療従事者。function = performer)とダブルチェックの確認者(function = verifier。§6.7)
-      │  status          = completed(実施) / stopped(途中で中止) / not-done(実施せず)
+      │  status          = completed(実施) / in-progress(投与中) / stopped(途中で中止) / not-done(実施せず)
       │  statusReason    = 中止・未実施の理由(text)
       │  extension       = injection-verification(3点認証の照合結果。§6.5)
+      │                    injection-infusion-event(速度変更・中断・再開。§6.8)
       └ partOf ← MedicationAdministration (薬剤 1 件ごと。実施せず のときは作らない)
            request = その薬剤の MedicationRequest
-           status  = completed / stopped
-           dosage  = 実施量 + オーダーから写した経路・部位・手技・速度
+           status  = completed / in-progress / stopped
+           dosage  = 実施量(投与中はつないだ量)・開始の速度 + オーダーから写した経路・部位・手技
 ```
 
 ### 6.1 なぜ MedicationAdministration だけで持たないか
@@ -389,6 +390,7 @@ RP ごとに時刻が違うオーダー(毎食前の超速効型と眠前の持�
 
 **Task を実施済にするのは、「実施」または「途中で中止」の記録がすべての枠を埋めたとき**
 (`buildInjectionPerformBundle`)。「実施せず」は枠を埋めない(その日の施用が済んだわけではない)。
+「投与中」は枠を取る(同じ予定をもう一度施用にできない)が、終わるまでは Task を実施済にしない(§6.8)。
 実施記録と Task は 1 transaction で書き、記録だけあって進捗が止まる状態を作らない。
 
 拡張を持たない記録は、投与した薬剤の RP の、空いている早い枠から当てる(RP が分からなければすべての RP)。
@@ -418,7 +420,8 @@ Task が実施済でも枠が空いていれば、カレンダー・ワークシ
   しなかった行を残さないため)。
 - オーダー側は書き換えない。実施時の変更をオーダーに反映すると「何を依頼したか」が
   消えるので、差は実施記録側にだけ残す。
-- 結果(実施 / 途中で中止 / 実施せず)は必ず選ぶ。実施 以外は理由が必須。
+- 結果(実施 / 投与中 / 途中で中止 / 実施せず)は必ず選ぶ。途中で中止・実施せず は理由が必須。投与中は点滴の RP だけ。
+- 点滴の RP には開始の速度(初期値はオーダーの投与速度)を置く。オーダーと違う速度にすると、投与速度の上限(用量規則)と比べる。
 - 実施で足した薬は、払出で替えた銘柄と同じ照合(§5.3「払出」)に掛ける。
 
 ### 6.4 実施記録の訂正と取消
@@ -502,6 +505,45 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 - 訂正では、記録済みの確認者は変えられない。確認者の無い記録に対象の薬を足したときだけ、確認者を選ぶ。
 - **確認者の本人確認はしない**(輸血の確認者と同じ。実施者が選ぶだけ)。
 
+### 6.8 持続点滴の投与経過(速度変更・中断・再開)
+
+昇圧剤などの持続点滴は「投与中」で登録し、「投与経過」(`InjectionInfusionModal`)で速度変更・中断・再開を 1 件ずつ記録して、
+「終了」で終了時刻と実施量を入れる。
+
+**経過はハブの拡張 `injection-infusion-event`(0..*)に持つ。**
+
+| 子拡張 | 値 | 意味 |
+|---|---|---|
+| `type` | valueCode | `rate`(速度変更) / `pause`(中断) / `resume`(再開) |
+| `at` | valueDateTime | 時刻 |
+| `rate` | valueQuantity(mL/h) | 変更後・再開後の速度。中断では付けない |
+| `note` | valueString | コメント |
+| `performer` | valueReference(Practitioner) | 記録した人 |
+
+開始は `performedPeriod.start` と `MedicationAdministration.dosage.rateQuantity`、終了は `performedPeriod.end` で、拡張には書かない。
+
+`MedicationAdministration` を速度の区間ごとに分ける(FHIR の `rate[x]` の注記が勧める形)ことはしない。
+
+- 速度は RP(混注した 1 本)の値で、薬剤ごとの値ではない。3 剤の混注で速度を 5 回変えると 18 件になる。
+- 会計・SS-MIX2・DPC・水分出納・実施記録の表示は「薬剤の記録 1 件 = その施用で入れた総量」として読む。
+
+**扱い**
+
+- 記録できるのは、点滴の RP を 1 つだけ施用した記録(`infusionRpOf`)。2 つ以上の点滴を「投与中」で一度に登録したときは、
+  RP ごとの実施記録に分ける。ワンショットとスケールのインスリンは投与中にできない。
+- 並びの検査(`infusionProblem`): 開始より後・終了より前、同じ時刻は 1 件、速度変更と中断は投与しているあいだ、再開は中断のあとだけ。
+  1 件を消すとき、訂正で開始・終了時刻を変えるときも同じ検査をする。未来の時刻は記録できない。
+- 積算(mL)は 速度 × 時間(中断を除く)。終了予定は、総量の残りをいまの速度で割った時刻。終了の画面にも積算を出すが、
+  **実施量には写さない**(袋の残量と合わせて人が決める)。
+- 速度を入れると投与速度の上限(用量規則の `max_rate`)と比べ、超えていれば理由を選ばせる(`useInfusionRateAdvisories`)。
+  薬・量・濃度は登録時に確認が済んでいるので比べない。
+- 書き込みはハブの PUT(版の照合つき)で、来歴は実施記録の訂正と同じ UPDATE。
+- **オーダーを中止しても、投与中の記録は残る。** つないだままの点滴を終わらせられるよう、投与経過は中止した注射でも開け、
+  看護ワークシートにも「投与中(中止)」で残る。
+- 投与中のあいだは、会計の送信は「まだ終わっていない実施記録」として送らず、SS-MIX2 の実施通知も終わってから出す。
+
+終わった点滴にも、実施記録の一覧の「経過」から後追いで記録できる。体重あたりの量(γ)の計算と、速度変更のダブルチェックは無い。
+
 ## 7. 変更の伝達
 
 ### 7.1 薬剤部への変更連絡
@@ -555,6 +597,7 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 | 実施入力 | `frontend/src/components/InjectionPerformModal.tsx` |
 | 3点認証(照合) | `frontend/src/fhir/injectionVerificationHelpers.ts`、`components/InjectionVerifyStep.tsx`、`components/BarcodeScanField.tsx` |
 | 注射バーコード実施 | `frontend/src/pages/InjectionScanPerformPage.tsx` |
+| 持続点滴の投与経過 | `frontend/src/fhir/injectionInfusionHelpers.ts`、`components/InjectionInfusionModal.tsx`、`hooks/useInfusionRateAdvisories.ts` |
 | ダブルチェック | `frontend/src/fhir/injectionDoubleCheckHelpers.ts`、`hooks/useInjectionDoubleCheck.ts`、`components/InjectionConfirmerSelect.tsx`、`components/InjectionDoubleCheckFields.tsx`(施設設定) |
 | 注射箋の一括発行 | `frontend/src/components/InjectionBatchIssueModal.tsx`、`api/queries/injection.ts`(`useIssueInjections`)、`pages/InjectionPrintPage.tsx` |
 | 実施記録の一覧(訂正・取消) | `frontend/src/components/InjectionPerformListModal.tsx` |
@@ -642,9 +685,7 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
   MedicationDispense は残る)。
 - ~~**実施記録 1 件だけの取消・訂正**~~: 実装済み(2026-12-26。§6.4)。
 - **実施記録の詳細モーダルへの表示**(いまはカードのみ。詳細は SR + MR + Task しか引いていない)。
-- **持続点滴の速度変更・中断/再開の記録**: いまの実施記録は開始〜終了と実施量だけで、
-  昇圧剤・インスリン等の途中の流量変更が残せない。`MedicationAdministration` を区間ごとに
-  追加する形が素直。
+- ~~**持続点滴の速度変更・中断/再開の記録**~~: 実装済み(2026-12-26。§6.8)。体重あたりの量(γ)の計算は無い。
 - ~~**注射箋の一括発行**~~: 実装済み(2026-12-26。§5.4)。
 - ~~**注射ラベルの薬剤欄からあふれる RP**~~: 実装済み(2026-12-26)。続きのラベルに分ける(§5.4)。
 
@@ -684,7 +725,7 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 - 同じ束ね(`requisition`)を持つ行は上下に並べ、後から現れた行を字下げする。
   「月〜金の連日点滴を水曜から変更」が、上の行(月火)と字下げした下の行(水〜金)として読める。
 - マス(その日のその RP)には、予定の開始時刻ごとに施用 1 回の記号を並べる(1 日 2 回なら 2 行)。
-  記号は ○依頼 ◎受付 ◇払出 ●実施 △途中中止 ×実施せず ―中止(`INJECTION_SLOT_SYMBOLS`)で、
+  記号は ○依頼 ◎受付 ◇払出 ▶投与中 ●実施 △途中中止 ×実施せず ―中止(`INJECTION_SLOT_SYMBOLS`)で、
   経過表の注射欄(予定=空丸、実施=塗り丸)と揃える。表の上に凡例を出す。
   - 実施記録は、記録の持つ RP と予定の時刻の回へ当てる(§6.2)。記録の無い回はオーダーの進捗(Task)。
     「一部実施」は ● と ○ が混ざることで読める。
