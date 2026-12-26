@@ -1,4 +1,4 @@
-// つまみを並べた調整のアイコン。入力をまとめて変える操作のメニューを開くボタンに使う。
+// つまみを並べた調整のアイコン。フォーム全体に関わる入力や操作のメニューを開くボタンに使う。
 export function SlidersIcon() {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">

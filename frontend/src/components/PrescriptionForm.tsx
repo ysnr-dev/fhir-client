@@ -315,6 +315,7 @@ export function PrescriptionForm({
   const [modal, setModal] = useState<ModalState>(null);
   // キーボードだけで続けて入力できるよう、モーダルを閉じたら次に触る欄へ移す。
   const formId = useId();
+  const commentInputId = `${formId}-comment`;
   const doseInputId = (rpIndex: number, medIndex: number) => `${formId}-dose-${rpIndex}-${medIndex}`;
   const medicineButtonId = (rpIndex: number, medIndex: number) => `${formId}-medicine-${rpIndex}-${medIndex}`;
   const usageButtonId = (rpIndex: number) => `${formId}-usage-${rpIndex}`;
@@ -323,7 +324,7 @@ export function PrescriptionForm({
   const usageCommentInputId = (rpIndex: number) => `${formId}-usage-comment-${rpIndex}`;
   const focusAfterRender = useFocusAfterRender();
   // コメント欄は常に入力する訳ではないため、既に値がある場合のみ初期表示し、
-  // それ以外はボタン操作で表示する。
+  // それ以外は処方共通のメニューから表示する。
   const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
 
   // 対象プロブレムの候補。POMR では「#1 糖尿病に対する処方」のように、オーダー 1 件を
@@ -857,7 +858,19 @@ export function PrescriptionForm({
           </label>
         )}
         <div className="prescription-form__menu">
-          <RowMenu label="一括操作" icon={<SlidersIcon />} escapesClipping>
+          <RowMenu label="処方共通の操作" icon={<SlidersIcon />} escapesClipping>
+            {!commentOpen && (
+              <button
+                type="button"
+                className="row-menu__item"
+                onClick={() => {
+                  setCommentOpen(true);
+                  focusAfterRender(commentInputId);
+                }}
+              >
+                処方箋コメント
+              </button>
+            )}
             <button
               type="button"
               className="row-menu__item"
@@ -868,12 +881,13 @@ export function PrescriptionForm({
             </button>
           </RowMenu>
         </div>
-        {commentOpen ? (
+        {commentOpen && (
           <div className="prescription-form__comment-field">
             <label>
               処方箋コメント
               <input
                 type="text"
+                id={commentInputId}
                 value={values.comment}
                 onChange={(e) => update("comment", e.target.value)}
               />
@@ -889,12 +903,6 @@ export function PrescriptionForm({
               }}
             >
               <TrashIcon />
-            </button>
-          </div>
-        ) : (
-          <div className="prescription-form__comment-toggle">
-            <button type="button" className="comment-add-button" onClick={() => setCommentOpen(true)}>
-              ＋処方箋コメント
             </button>
           </div>
         )}
