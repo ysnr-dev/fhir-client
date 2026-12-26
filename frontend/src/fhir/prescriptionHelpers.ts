@@ -289,6 +289,14 @@ export function hasDoseDays(
 }
 
 /**
+ * 投与日数の一括変更の対象にする RP か。補足用法(曜日・日数間隔など)のある RP は、飲む日の数が
+ * ほかの RP と揃わない(週 1 回の薬に 28 日分が入る)ので外す。
+ */
+export function acceptsBulkDoseDays(rp: RpValues): boolean {
+  return hasDoseDays(rp.usage?.usage_code, rp.usage?.basic_usage_category) && !rp.supplement;
+}
+
+/**
  * 投与回数で処方する用法か。内服の頓用だけが回数を持ち、用量は 1 回量。
  * 外用・注射・注入の頓用(「疼痛時 貼付」など)は、頓用でないものと同じく全量で処方する。
  */

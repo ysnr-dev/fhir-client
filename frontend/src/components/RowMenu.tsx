@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { useEscapeClose } from "../hooks/useEscapeClose";
+import { ChevronDownIcon } from "./icons/ChevronDownIcon";
 
 // パネルの表示位置。下に開くと見切れる場合だけ上に開く
 // (カルテのタイムラインのようにスクロール領域の中に置かれることがある)。
@@ -39,6 +40,7 @@ export function RowMenu({
   label,
   children,
   escapesClipping = false,
+  icon,
 }: {
   label: string;
   children: ReactNode;
@@ -48,6 +50,8 @@ export function RowMenu({
    * 領域の縁でメニューが切れてしまう。
    */
   escapesClipping?: boolean;
+  /** 行の操作ではないメニューに使うアイコン。「⋮」の代わりに、メニューが開く印の山形を添えて出す。 */
+  icon?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState<Placement>("down");
@@ -114,13 +118,21 @@ export function RowMenu({
     <div className="row-menu" ref={ref}>
       <button
         type="button"
-        className="row-menu__trigger"
+        className={`row-menu__trigger${icon ? " row-menu__trigger--icon" : ""}`}
         aria-label={label}
+        title={icon ? label : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        ⋮
+        {icon ? (
+          <>
+            {icon}
+            <ChevronDownIcon />
+          </>
+        ) : (
+          "⋮"
+        )}
       </button>
       {open && (
         // 項目を押したら閉じる。Link は遷移で消えるが、削除は同じ行に留まるため必要。

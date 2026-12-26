@@ -12,6 +12,7 @@ import { nextPromisedGroup, promisedLinesOf, promisedSpan, rescalePromised } fro
 import { advisoryOrderItemsOf } from "../fhir/advisoryRuleHelpers";
 import { refreshProblemDisplay } from "../fhir/conditionHelpers";
 import {
+  acceptsBulkDoseDays,
   defaultDoseField,
   BROUGHT_CATEGORY,
   canBlockSubstitution,
@@ -79,6 +80,7 @@ import { useAdvisoryRuleAdvisories } from "../hooks/useAdvisoryRuleAdvisories";
 import { useAdvisorySession } from "../hooks/useAdvisorySession";
 import { usePregnancyAdvisory } from "../hooks/usePatientStateAdvisories";
 import { useOrderContext } from "../hooks/useOrderContext";
+import { DoseDaysBulkModal } from "./DoseDaysBulkModal";
 import { MedicineSearchModal } from "./MedicineSearchModal";
 import { ProblemSelect } from "./ProblemSelect";
 import { DoseUnitSelect } from "./DoseUnitSelect";
@@ -87,6 +89,7 @@ import { SupplementaryUsageEditor, UnevenDoseEditor } from "./SupplementaryUsage
 import { UsageSearchModal } from "./UsageSearchModal";
 import { ClockIcon } from "./icons/ClockIcon";
 import { PillIcon } from "./icons/PillIcon";
+import { SlidersIcon } from "./icons/SlidersIcon";
 import { TrashIcon } from "./icons/TrashIcon";
 
 interface PrescriptionFormProps {
@@ -123,6 +126,7 @@ type ModalState =
   | { kind: "usage"; rpIndex: number }
   // added は「医薬品追加」で足した行を選んでいるとき。
   | { kind: "medicine"; rpIndex: number; medIndex: number; added?: boolean }
+  | { kind: "doseDays" }
   | null;
 
 /**
@@ -436,6 +440,18 @@ export function PrescriptionForm({
       rps: [...v.rps, { ...emptyRp, medicines: [{ ...emptyMedicineLine }] }],
     }));
     setModal({ kind: "medicine", rpIndex: values.rps.length, medIndex: 0 });
+  }
+
+  // 投与日数をまとめて変えられる RP。1 つなら RP の欄で足りるので、2 つ以上あるときだけ一括変更を押せる。
+  const bulkDaysRps = values.rps.filter(acceptsBulkDoseDays);
+
+  function applyBulkDoseDays(doseDays: string) {
+    setValues((v) => ({
+      ...v,
+      rps: v.rps.map((rp) => (acceptsBulkDoseDays(rp) ? { ...rp, doseDays } : rp)),
+    }));
+    focusAfterRender(doseDaysInputId(values.rps.findIndex(acceptsBulkDoseDays)));
+    setModal(null);
   }
 
   function removeRp(rpIndex: number) {
@@ -780,7 +796,7 @@ export function PrescriptionForm({
       <AdvisoryNotice advisories={unscopedAdvisories(session.advisories)} />
       {cdsEnabled && <PrescriptionOrderSelectCards patientId={patientId} draftOrders={draftOrders} />}
 
-      <fieldset>
+      <fieldset className="prescription-form__common">
         <legend>処方共通</legend>
         {!setMode && (
           <label>
@@ -840,6 +856,18 @@ export function PrescriptionForm({
             />
           </label>
         )}
+        <div className="prescription-form__menu">
+          <RowMenu label="一括操作" icon={<SlidersIcon />} escapesClipping>
+            <button
+              type="button"
+              className="row-menu__item"
+              disabled={bulkDaysRps.length < 2}
+              onClick={() => setModal({ kind: "doseDays" })}
+            >
+              日数一括変更
+            </button>
+          </RowMenu>
+        </div>
         {commentOpen ? (
           <div className="prescription-form__comment-field">
             <label>
@@ -1360,6 +1388,16 @@ export function PrescriptionForm({
           availableOn={values.startDate || today()}
           candidateCheck={medicationCheck}
           currentMedicine={pickedLine?.promised ? null : pickedLine?.medicine}
+        />
+      )}
+      {modal?.kind === "doseDays" && (
+        <DoseDaysBulkModal
+          // 日数が揃っていればその日数から始める。
+          initialDays={
+            bulkDaysRps.every((rp) => rp.doseDays === bulkDaysRps[0].doseDays) ? bulkDaysRps[0].doseDays : ""
+          }
+          onApply={applyBulkDoseDays}
+          onClose={() => setModal(null)}
         />
       )}
       {confirm && (

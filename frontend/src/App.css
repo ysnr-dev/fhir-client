@@ -2289,6 +2289,11 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   background: transparent;
 }
 
+.row-menu__trigger--icon {
+  gap: 6px;
+  padding: 4px 8px;
+}
+
 .row-menu__trigger:hover,
 .row-menu__trigger[aria-expanded="true"] {
   border-color: var(--accent-border);
@@ -3397,6 +3402,22 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
 .vital-form > .qp-field + .prescription-form__submit,
 .vital-form > .immunization-form__row + .prescription-form__submit {
   margin-top: 16px;
+}
+
+/* 処方共通の操作メニュー。枠の右上の角に置き、欄が折り返しても重ならないよう項目名の高さに収める。 */
+.prescription-form__common {
+  position: relative;
+}
+
+.prescription-form__menu {
+  --control-height: 24px;
+  position: absolute;
+  top: 2px;
+  right: 8px;
+}
+
+.prescription-form__menu .row-menu__trigger {
+  padding: 2px 6px;
 }
 
 /* コメント欄は任意入力なので、未入力時はボタンだけを置き、押されたら入力欄を出す。 */
@@ -34762,6 +34783,14 @@ input.nursing-picker__search {
 
 .karte-delete-form {
   margin-bottom: 12px;
+}
+
+.modal--dose-days-bulk {
+  width: min(320px, 94vw);
+}
+
+.dose-days-bulk__field {
+  margin-bottom: 16px;
 }
 
 .karte-delete-form__reason {
