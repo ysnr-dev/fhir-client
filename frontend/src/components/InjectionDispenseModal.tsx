@@ -10,8 +10,11 @@ import {
 } from "../api/queries";
 import {
   buildInjectionDispenseBundle,
+  dispenseQuantityError,
+  dispenseLineDose,
   dispenseLinesFromOrder,
   injectionTaskQueryNotes,
+  isSubstitutedLine,
   type InjectionDispenseLine,
 } from "../fhir/injectionDispenseHelpers";
 import {
@@ -26,6 +29,10 @@ import { displayName } from "../fhir/patientHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { orderContextSummary, orderRequester } from "../fhir/orderHeader";
 import { cycleDayLabel, regimenOrderOf } from "../fhir/regimenOrderHelpers";
+import { unscopedAdvisories } from "../fhir/advisoryHelpers";
+import { useInjectionMedicineSession } from "../hooks/useInjectionMedicineSession";
+import { AdvisoryConfirmModal } from "./AdvisoryConfirmModal";
+import { AdvisoryInlineMarks, AdvisoryNotice } from "./AdvisoryNotice";
 import { ErrorBanner } from "./ErrorBanner";
 import { MedicineSearchModal } from "./MedicineSearchModal";
 import { Modal } from "./Modal";
@@ -37,7 +44,8 @@ import { OrderRxInquiryNotes } from "./RxInquiryHistory";
 // 処方の調剤登録(RxDispenseModal)と同じ考え方で、変えられるものを絞ってある:
 // - 注射共通(注射日・区分・依頼科)と用法(経路・手技・速度)は医師が決めたものなので出すだけ
 // - RP の構成は変えない
-// - 銘柄(代替)と払出数量は変えられる。数量の既定は「投与量 × その日の施用回数」
+// - 銘柄(代替)と払出数量は変えられる。数量の既定は injectionDispenseHelpers
+// - 替えた銘柄は、オーダーの画面と同じ条件(アレルギーなど)で照合する
 // - 疑義照会はオーダー全体への記録なので末尾に 1 欄
 //
 // 登録すると薬剤ごとに MedicationDispense を作り、進捗を払出済へ進める
@@ -88,6 +96,19 @@ function InjectionDispenseForm({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [changingIndex, setChangingIndex] = useState<number | null>(null);
 
+  const checkLines = useMemo(
+    () =>
+      lines.map((line) => ({
+        rpNumber: line.rpNumber,
+        medicine: line.medicine,
+        dose: dispenseLineDose(line),
+        changed: isSubstitutedLine(line),
+      })),
+    [lines],
+  );
+  const { session, advisoriesOf, candidateCheck } = useInjectionMedicineSession(order, checkLines);
+  const [confirming, setConfirming] = useState(false);
+
   const rps = groupInjectionByRp(row.medicationRequests);
   const summary = summarizeInjectionServiceRequest(order);
   const comment = injectionComment(order);
@@ -115,9 +136,8 @@ function InjectionDispenseForm({
   function validate(): string | null {
     if (lines.length === 0) return "払い出す薬剤がありません。";
     for (const line of lines) {
-      if (!line.quantity || Number(line.quantity) <= 0) {
-        return `${line.medicine.name}: 払出数量を入力してください。`;
-      }
+      const error = dispenseQuantityError(line);
+      if (error) return error;
     }
     return null;
   }
@@ -127,6 +147,15 @@ function InjectionDispenseForm({
     const error = validate();
     setValidationError(error);
     if (error) return;
+    if (session.pending.length > 0) {
+      setConfirming(true);
+      return;
+    }
+    session.confirm([]);
+    save();
+  }
+
+  function save() {
     register.mutate(buildInjectionDispenseBundle(lines, order, row.task, answeredNotices, performer), {
       onSuccess: onClose,
     });
@@ -150,6 +179,8 @@ function InjectionDispenseForm({
           </div>
         )}
         <ErrorBanner error={register.error ?? loadError} />
+
+        <AdvisoryNotice advisories={unscopedAdvisories(session.advisories)} />
 
         <fieldset>
           <legend>注射共通</legend>
@@ -182,7 +213,7 @@ function InjectionDispenseForm({
         {rps.map((rp) => (
           <fieldset className="rp-card" key={rp.rpNumber}>
             <legend>{`RP${rp.rpNumber}`}</legend>
-            <table className="rp-card__medicines rp-card__medicines--form">
+            <table className="rp-card__medicines rp-card__medicines--form injection-dispense__medicines">
               <thead>
                 <tr>
                   <th>医薬品</th>
@@ -201,11 +232,14 @@ function InjectionDispenseForm({
                           <button type="button" onClick={() => setChangingIndex(index)}>
                             変更
                           </button>
-                          <span className="rp-card__medicine-name">{line.medicine.name}</span>
-                          {/* 銘柄を変えた(代替)ことがひと目で分かるよう、元の銘柄を添える。 */}
-                          {line.medicine.medicine_code !== line.ordered.code && (
-                            <span className="order-select__muted">{`(依頼: ${line.ordered.name})`}</span>
-                          )}
+                          <div className="injection-dispense__medicine">
+                            <span className="rp-card__medicine-name">{line.medicine.name}</span>
+                            {/* 銘柄を変えた(代替)ことがひと目で分かるよう、元の銘柄を添える。 */}
+                            {isSubstitutedLine(line) && (
+                              <span className="order-select__muted">{`(依頼: ${line.ordered.name})`}</span>
+                            )}
+                            <AdvisoryInlineMarks advisories={advisoriesOf(index)} />
+                          </div>
                         </div>
                       </td>
                       <td>
@@ -254,10 +288,23 @@ function InjectionDispenseForm({
         </div>
       </form>
 
+      {confirming && (
+        <AdvisoryConfirmModal
+          advisories={session.pending}
+          submitting={register.isPending}
+          onConfirm={(overrides) => {
+            session.confirm(overrides);
+            setConfirming(false);
+            save();
+          }}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
       {changingIndex != null && (
         <MedicineSearchModal
           dosageForm="4"
           title="払い出す銘柄を選択"
+          candidateCheck={candidateCheck}
           onSelect={handleMedicineSelect}
           onClose={() => setChangingIndex(null)}
         />

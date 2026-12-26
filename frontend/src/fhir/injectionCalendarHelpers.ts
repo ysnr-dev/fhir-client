@@ -190,7 +190,6 @@ function seriesNote(sr: fhir4.ServiceRequest): string {
 function doseDiffersByRp(
   mrs: fhir4.MedicationRequest[],
   performs: InjectionPerformDisplay[],
-  administrations: fhir4.MedicationAdministration[],
 ): Set<number> {
   const result = new Set<number>();
   const completed = performs.filter((perform) => perform.status === "completed");
@@ -203,7 +202,7 @@ function doseDiffersByRp(
 
   for (const perform of completed) {
     const rpNumbers = performedRpNumbers(perform, mrs);
-    const children = administrations.filter((a) => a.id && perform.administrationIds.includes(a.id));
+    const children = perform.administrations;
     if (children.some((a) => !a.request)) rpNumbers.forEach((n) => result.add(n));
     for (const mr of mrs) {
       const rpNumber = mr.id ? rpOfMr.get(mr.id) : undefined;
@@ -353,7 +352,7 @@ export function buildInjectionCalendar(
     const performs = performsByOrderId.get(srId) ?? [];
     const assignment = assignInjectionSlots(mrs, performs);
     const status = entryStatus(taskByOrderId.get(srId), performs, allSlotsFilled(assignment));
-    const differs = doseDiffersByRp(mrs, performs, data.administrations);
+    const differs = doseDiffersByRp(mrs, performs);
     const regimen = regimenOrderOf(sr) !== null;
     const requisition = injectionSeriesOf(sr)?.requisition;
     const compareSrId = compareByOrderId.get(srId);

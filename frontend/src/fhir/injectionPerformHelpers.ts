@@ -1,3 +1,4 @@
+import type { Medicine } from "../api/masterClient";
 import { toDateTimeInput, toFhirDateTime } from "./clinicalNoteHelpers";
 import {
   INJECTION_ORDER_TYPE,
@@ -9,8 +10,10 @@ import {
   allSlotsFilled,
   assignInjectionSlots,
   defaultSlotChoices,
+  INJECTION_PERFORM_SLOT_EXT_URL,
   injectionPerformRecordOf,
   injectionSlotExtensions,
+  performedRpNumbers,
   slotRefsOfChoices,
   type InjectionPerformRecord,
   type InjectionSlotChoice,
@@ -38,8 +41,8 @@ import {
   YJ_CODE_SYSTEM,
   identifierValue,
 } from "./prescriptionHelpers";
-import { LOINC_SYSTEM, conceptLabel, referenceIdOfType } from "./shared";
-import { lotNumberLabel, withLotNumber } from "./lotNumberHelpers";
+import { LOINC_SYSTEM, codingBySystem, conceptLabel, referenceIdOfType } from "./shared";
+import { lotNumberLabel, lotNumberOf, withLotNumber } from "./lotNumberHelpers";
 import {
   injectionVerificationLabel,
   injectionVerificationOf,
@@ -72,7 +75,7 @@ import {
 //
 // **1 日に複数回の施用がある**(RP の開始時刻が 10:00 と 20:30 など)ので、ハブは
 // オーダー 1 件に複数付く。進捗 Task を実施済にするのは、その日の枠(RP × 開始時刻)が
-// すべて埋まったとき(injectionSlotHelpers)。
+// すべて埋まったとき(injectionSlotHelpers)。訂正・取消で枠が空けば依頼済に戻す。
 
 /** JP Core の Procedure プロファイル。上流の登録先。 */
 const PROCEDURE_PROFILE = "http://jpfhir.jp/fhir/core/StructureDefinition/JP_Procedure";
@@ -120,6 +123,10 @@ export interface InjectionPerformMedicineLine {
   lotNumber?: string;
   /** フリースケールで選んだ行(記入のある行の並びでの位置)。 */
   scaleRowIndex?: number | null;
+  /** 実施時に選んで足した薬剤のマスタの行。アレルギーなどの照合に使う。 */
+  medicine?: Medicine;
+  /** 訂正で開いたときの、この行の記録(MedicationAdministration)。 */
+  administrationId?: string;
 }
 
 export interface InjectionPerformFormValues {
@@ -147,6 +154,8 @@ export interface InjectionPerformFormValues {
 export interface InsulinMeasurement {
   value: number;
   observationId?: string;
+  /** 訂正する実施入力で書いた血糖値。新しく書かずにこれを書き換える。 */
+  own?: fhir4.Observation;
 }
 
 /** インスリンの実施で使う測定値と、新しく書く血糖値の basedOn にする血糖測定の看護指示。 */
@@ -440,20 +449,32 @@ function performEntries(
   mrs: fhir4.MedicationRequest[],
   insulin: InsulinPerformContext | undefined,
 ): fhir4.BundleEntry[] {
-  const subject = order.subject ?? {};
   const hubReference = `urn:uuid:${crypto.randomUUID()}`;
-  const mrById = new Map(mrs.map((mr) => [mr.id ?? "", mr]));
-
-  const entries: fhir4.BundleEntry[] = [
+  return [
     {
       fullUrl: hubReference,
-      resource: buildHubProcedure(values, subject, `ServiceRequest/${order.id ?? ""}`),
+      resource: buildHubProcedure(values, order.subject ?? {}, `ServiceRequest/${order.id ?? ""}`),
       request: { method: "POST", url: "Procedure" },
     },
+    ...administrationEntries(values, order, mrs, insulin, hubReference),
   ];
+}
+
+/** 施用した薬剤の記録と、スケールに使った血糖値のエントリ。original は訂正する記録の薬剤。 */
+function administrationEntries(
+  values: InjectionPerformFormValues,
+  order: fhir4.ServiceRequest,
+  mrs: fhir4.MedicationRequest[],
+  insulin: InsulinPerformContext | undefined,
+  hubReference: string,
+  original: fhir4.MedicationAdministration[] = [],
+): fhir4.BundleEntry[] {
+  const subject = order.subject ?? {};
+  const mrById = new Map(mrs.map((mr) => [mr.id ?? "", mr]));
+  const entries: fhir4.BundleEntry[] = [];
 
   // 実施せず のときは薬剤の記録を作らない(入れていない薬剤に投与記録があると嘘になる)。
-  if (values.outcome === "not-done") return entries;
+  if (values.outcome === "not-done") return [];
 
   const given = values.medicines.filter((l) => !l.skipped);
   const usesScale = (kind: InsulinScaleKind) => given.some((l) => l.insulinScale?.kind === kind);
@@ -463,7 +484,19 @@ function performEntries(
     ? `Observation/${insulin.glucose.observationId}`
     : null;
   const patientId = referenceIdOfType(subject.reference, "Patient");
-  if (insulin?.glucose && !insulin.glucose.observationId && usesScale("glucose") && patientId) {
+  const own = insulin?.glucose?.own;
+  if (insulin?.glucose && own?.id && usesScale("glucose")) {
+    glucoseReference = `Observation/${own.id}`;
+    const effectiveDateTime = toFhirDateTime(values.startedAt);
+    if (own.valueQuantity?.value !== insulin.glucose.value || !sameMinute(own.effectiveDateTime, effectiveDateTime)) {
+      const corrected: fhir4.Observation = {
+        ...own,
+        valueQuantity: { ...own.valueQuantity, value: insulin.glucose.value },
+        effectiveDateTime,
+      };
+      entries.push({ resource: corrected, request: { method: "PUT", url: `Observation/${own.id}` } });
+    }
+  } else if (insulin?.glucose && !insulin.glucose.observationId && usesScale("glucose") && patientId) {
     glucoseReference = `urn:uuid:${crypto.randomUUID()}`;
     entries.push({
       fullUrl: glucoseReference,
@@ -484,19 +517,27 @@ function performEntries(
   for (const line of given) {
     const reference =
       line.insulinScale?.kind === "meal" ? mealReference : line.insulinScale ? glucoseReference : null;
-    entries.push({
-      fullUrl: `urn:uuid:${crypto.randomUUID()}`,
-      resource: buildAdministration(
-        line,
-        mrById.get(line.medicationRequestId),
-        values,
-        subject,
-        hubReference,
-        reference,
-        manualMeal,
-      ),
-      request: { method: "POST", url: "MedicationAdministration" },
-    });
+    const built = buildAdministration(
+      line,
+      mrById.get(line.medicationRequestId),
+      values,
+      subject,
+      hubReference,
+      reference,
+      manualMeal,
+    );
+    const saved = original.find((a) => a.id && a.id === line.administrationId);
+    if (saved) {
+      const { id, meta, medicationCodeableConcept } = saved;
+      const corrected: fhir4.MedicationAdministration = { ...built, id, meta, medicationCodeableConcept };
+      entries.push({ resource: corrected, request: { method: "PUT", url: `MedicationAdministration/${id}` } });
+    } else {
+      entries.push({
+        fullUrl: `urn:uuid:${crypto.randomUUID()}`,
+        resource: built,
+        request: { method: "POST", url: "MedicationAdministration" },
+      });
+    }
   }
 
   return entries;
@@ -534,6 +575,271 @@ export function buildInjectionPerformBundle(
   return { resourceType: "Bundle", type: "transaction", entry: entries };
 }
 
+// ---- 実施記録 1 件の訂正・取消 ----
+
+/** 分の単位で同じ時刻か(入力欄は分まで)。 */
+function sameMinute(a: string | undefined, b: string | undefined): boolean {
+  return Boolean(a && b) && toDateTimeInput(a) === toDateTimeInput(b);
+}
+
+const MEAL_NOTE = /^主食 (\d+(?:\.\d+)?)%$/;
+
+/** 薬剤の記録から、実施入力で入れた項目(量・ロット・スケールの選択・理由)を戻す。 */
+function recordedLine(
+  line: InjectionPerformMedicineLine,
+  administration: fhir4.MedicationAdministration,
+): InjectionPerformMedicineLine {
+  const dose = administration.dosage?.dose;
+  const recorded: InjectionPerformMedicineLine = {
+    ...line,
+    administrationId: administration.id,
+    dose: dose?.value == null ? "" : String(dose.value),
+    unit: dose?.unit ?? line.unit,
+    skipped: false,
+    lotNumber: lotNumberOf(administration),
+  };
+  if (!line.insulinScale) return recorded;
+  const notes = (administration.note ?? []).map((note) => note.text ?? "").filter((text) => !MEAL_NOTE.test(text));
+  const rowIndex = filledInsulinScaleRows(line.insulinScale).findIndex((_row, index) =>
+    notes.includes(freeScaleChoiceNote({ ...line, scaleRowIndex: index })),
+  );
+  const choice = rowIndex < 0 ? "" : freeScaleChoiceNote({ ...line, scaleRowIndex: rowIndex });
+  return {
+    ...recorded,
+    // 記録した量が事実なので、測定値を直しても案内量で書き換えない。
+    doseTouched: true,
+    doseReason: notes.filter((text) => !choice || text !== choice).join(" "),
+    scaleRowIndex: rowIndex < 0 ? null : rowIndex,
+  };
+}
+
+/** 訂正で開いたときの、RP ごとの枠。performs はこのオーダーの実施記録すべて。 */
+function recordedSlotChoices(
+  perform: InjectionPerformDisplay,
+  mrs: fhir4.MedicationRequest[],
+  performs: InjectionPerformDisplay[],
+): InjectionSlotChoices {
+  const { slots } = assignInjectionSlots(mrs, performs);
+  const targets = performedRpNumbers(perform, mrs);
+  return Object.fromEntries(
+    [...new Set(slots.map((slot) => slot.rpNumber))].map((rpNumber): [number, InjectionSlotChoice] => {
+      if (!targets.includes(rpNumber)) return [rpNumber, "none"];
+      const own = slots.filter((slot) => slot.rpNumber === rpNumber);
+      const time = perform.slots?.find((ref) => ref.rpNumber === rpNumber)?.time;
+      const slot =
+        own.find((candidate) => time != null && candidate.time === time) ??
+        own.find((candidate) => candidate.perform?.id === perform.id);
+      return [rpNumber, slot ? `at:${slot.time}` : "extra"];
+    }),
+  );
+}
+
+/** 実施記録を実施入力の値に戻す。performs はこのオーダーの実施記録すべて(perform を含む)。 */
+export function injectionPerformFormOf(
+  perform: InjectionPerformDisplay,
+  mrs: fhir4.MedicationRequest[],
+  performs: InjectionPerformDisplay[],
+): InjectionPerformFormValues {
+  const { hub, administrations } = perform;
+  const slots = recordedSlotChoices(perform, mrs, performs);
+  const requestIdOf = (a: fhir4.MedicationAdministration) =>
+    referenceIdOfType(a.request?.reference, "MedicationRequest") ?? "";
+
+  const ordered = medicineLinesFromOrder(mrs);
+  const orderedIds = new Set(ordered.map((line) => line.medicationRequestId));
+  const lines = ordered.map((line) => {
+    const recorded = administrations.find((a) => requestIdOf(a) === line.medicationRequestId);
+    if (recorded) return recordedLine(line, recorded);
+    // 実施せず の記録は薬剤を持たない。結果を直したときに施用になるよう、対象の RP は外さない。
+    return { ...line, skipped: hub.status !== "not-done" || slots[line.rpNumber] === "none" };
+  });
+  // 実施で足した薬はどの RP に足したかを記録に持たないので、対象にした最初の RP に置く。
+  const addedRp = performedRpNumbers(perform, mrs)[0] ?? ordered[0]?.rpNumber ?? 0;
+  const added = administrations
+    .filter((a) => !orderedIds.has(requestIdOf(a)))
+    .map((a, index) => {
+      const codings = a.medicationCodeableConcept?.coding;
+      return recordedLine(
+        {
+          medicationRequestId: requestIdOf(a),
+          rpNumber: addedRp,
+          orderInRp: ordered.filter((line) => line.rpNumber === addedRp).length + index + 1,
+          code: codingBySystem(codings, MEDICINE_CODE_SYSTEM)?.code ?? "",
+          yjCode: codingBySystem(codings, YJ_CODE_SYSTEM)?.code,
+          name: conceptLabel(a.medicationCodeableConcept),
+          dose: "",
+          unit: "",
+          skipped: false,
+          added: true,
+        },
+        a,
+      );
+    });
+
+  const mealNote = administrations
+    .flatMap((a) => a.note ?? [])
+    .map((note) => MEAL_NOTE.exec(note.text)?.[1])
+    .find((value) => value !== undefined);
+  const actor = hub.performer?.[0]?.actor;
+  return {
+    startedAt: toDateTimeInput(hub.performedPeriod?.start),
+    endedAt: toDateTimeInput(hub.performedPeriod?.end),
+    // 訂正しても、施用した人は変わらない。
+    performerId: referenceIdOfType(actor?.reference, "Practitioner") ?? "",
+    performerName: actor?.display ?? "",
+    outcome: hub.status === "stopped" || hub.status === "not-done" ? hub.status : "completed",
+    reason: perform.reason,
+    comment: perform.comment,
+    medicines: [...lines, ...added].sort((a, b) => a.rpNumber - b.rpNumber || a.orderInRp - b.orderInRp),
+    slots,
+    glucose: null,
+    mealPercent: mealNote ?? null,
+    verification: null,
+  };
+}
+
+/** 記録したときにスケールに使った測定値。observations から見つからなければ null。 */
+export function recordedScaleMeasurement(
+  perform: InjectionPerformDisplay,
+  observations: fhir4.Observation[],
+  kind: MeasuredInsulinScaleKind,
+): ScaleMeasurementRecord | null {
+  const ids = perform.administrations
+    .flatMap((a) => a.supportingInformation ?? [])
+    .map((ref) => referenceIdOfType(ref.reference, "Observation"));
+  const matches = kind === "meal" ? isStapleIntakeObservation : isCapillaryGlucoseObservation;
+  const found = observations.find((o) => o.id && ids.includes(o.id) && matches(o));
+  if (!found?.id || found.valueQuantity?.value == null) return null;
+  return { value: found.valueQuantity.value, observationId: found.id, at: found.effectiveDateTime ?? "" };
+}
+
+/**
+ * その実施入力で書いた血糖値。看護指示の記録から採ったものと違い、時刻が施用の開始と同じになる。
+ * 訂正ではこれを書き換える(新しく書くと誤った値が残る)。
+ */
+export function ownGlucoseObservation(
+  perform: InjectionPerformDisplay,
+  observations: fhir4.Observation[],
+): fhir4.Observation | undefined {
+  const id = recordedScaleMeasurement(perform, observations, "glucose")?.observationId;
+  return observations.find((o) => o.id === id && sameMinute(o.effectiveDateTime, perform.hub.performedPeriod?.start));
+}
+
+/**
+ * 実施済の Task を依頼済に戻すエントリ。戻すのは、訂正・取消でその日の枠が空いたとき
+ * (払出済だったかは分からないので、いちばん手前に戻す)。
+ */
+function reopenTaskEntries(
+  order: fhir4.ServiceRequest,
+  mrs: fhir4.MedicationRequest[],
+  task: fhir4.Task | undefined,
+  before: InjectionPerformRecord[],
+  after: InjectionPerformRecord[],
+): fhir4.BundleEntry[] {
+  if (!task?.id || task.status !== "completed" || allSlotsFilled(assignInjectionSlots(mrs, after))) return [];
+  const counted = (records: InjectionPerformRecord[]) => records.filter((record) => record.counted).length;
+  // 枠が揃う前から実施済だった日は、施用が減ったときだけ戻す(コメントなどの訂正では動かさない)。
+  const lost = allSlotsFilled(assignInjectionSlots(mrs, before)) || counted(after) < counted(before);
+  if (!lost) return [];
+  return [
+    {
+      resource: buildInjectionTaskUpdate(task, order, "requested"),
+      request: { method: "PUT", url: `Task/${task.id}` },
+    },
+  ];
+}
+
+/**
+ * 実施記録 1 件の訂正。ハブと薬剤の記録を書き換え、施用から外した薬剤の記録は消す。
+ * 照合の結果と施用した人は元の記録のまま残す。performs はこのオーダーの実施記録すべて。
+ */
+export function buildInjectionPerformCorrectionBundle(
+  values: InjectionPerformFormValues,
+  order: fhir4.ServiceRequest,
+  mrs: fhir4.MedicationRequest[],
+  task: fhir4.Task | undefined,
+  performs: InjectionPerformDisplay[],
+  target: InjectionPerformDisplay,
+  insulin?: InsulinPerformContext,
+): fhir4.Bundle {
+  const { hub: original, administrations } = target;
+  const hub: fhir4.Procedure = {
+    ...buildHubProcedure(values, order.subject ?? {}, `ServiceRequest/${order.id ?? ""}`),
+    id: original.id,
+    meta: original.meta,
+  };
+  const extension = [
+    ...(hub.extension ?? []),
+    ...(original.extension ?? []).filter((e) => e.url !== INJECTION_PERFORM_SLOT_EXT_URL),
+  ];
+  if (extension.length) hub.extension = extension;
+
+  const entries: fhir4.BundleEntry[] = [
+    { resource: hub, request: { method: "PUT", url: `Procedure/${original.id}` } },
+    ...administrationEntries(values, order, mrs, insulin, `Procedure/${original.id}`, administrations),
+  ];
+  const kept = new Set(entries.map((entry) => entry.request?.url));
+  for (const { id } of administrations) {
+    const url = `MedicationAdministration/${id}`;
+    if (!kept.has(url)) entries.push({ request: { method: "DELETE", url } });
+  }
+
+  const others = performs.filter((perform) => perform.id !== target.id);
+  const after = [...others, performRecordOfForm(values)];
+  const filled = allSlotsFilled(assignInjectionSlots(mrs, after));
+  // 中止した注射は、済んだ施用の記録を直しても中止のまま。
+  if (values.outcome !== "not-done" && filled && task?.status !== "completed" && task?.status !== "cancelled") {
+    entries.push({
+      resource: buildInjectionTaskUpdate(task, order, "completed"),
+      request: task?.id ? { method: "PUT", url: `Task/${task.id}` } : { method: "POST", url: "Task" },
+    });
+  }
+  entries.push(...reopenTaskEntries(order, mrs, task, performs, after));
+  return { resourceType: "Bundle", type: "transaction", entry: entries };
+}
+
+/** 実施記録の取消。選んだ記録を消し、その日の枠が空けば Task を依頼済に戻す。 */
+export function buildInjectionPerformCancelEntries(
+  order: fhir4.ServiceRequest,
+  mrs: fhir4.MedicationRequest[],
+  task: fhir4.Task | undefined,
+  performs: InjectionPerformDisplay[],
+  cancelledIds: string[],
+): fhir4.BundleEntry[] {
+  const remaining = performs.filter((perform) => !cancelledIds.includes(perform.id));
+  return [
+    ...buildInjectionPerformDeleteEntries(performs.filter((perform) => cancelledIds.includes(perform.id))),
+    ...reopenTaskEntries(order, mrs, task, performs, remaining),
+  ];
+}
+
+/** 訂正を開いたあとに実施記録が動いていれば、登録を止める理由を返す。 */
+export function injectionCorrectionConflict(
+  target: InjectionPerformDisplay,
+  opened: InjectionPerformDisplay[],
+  latest: InjectionPerformDisplay[],
+): string | null {
+  const reopen = "閉じて内容を確認してから直してください。";
+  const current = latest.find((perform) => perform.id === target.id);
+  if (!current) return "この実施記録は取り消されています。";
+  const versions = (perform: InjectionPerformDisplay) =>
+    [perform.hub, ...perform.administrations]
+      .map((resource) => `${resource.id}/${resource.meta?.versionId}`)
+      .sort()
+      .join();
+  if (versions(current) !== versions(target)) return `この実施記録がほかで訂正されています。${reopen}`;
+  const ids = (performs: InjectionPerformDisplay[]) => performs.map((perform) => perform.id).sort().join();
+  if (ids(latest) !== ids(opened)) return `この注射の実施記録がほかで登録・取消されています。${reopen}`;
+  return null;
+}
+
+/** 記録がどの予定の分か。「RP1 08:00、RP2 予定外」。 */
+export function injectionPerformSlotLabel(perform: InjectionPerformDisplay): string {
+  return (perform.slots ?? [])
+    .map(({ rpNumber, time }) => [`RP${rpNumber}`, time ?? "予定外"].filter(Boolean).join(" "))
+    .join("、");
+}
+
 // ---- カルテ・一覧への表示 ----
 
 /** 実施記録のある注射を編集しようとしたときの案内。 */
@@ -555,8 +861,9 @@ export interface InjectionPerformDisplay extends InjectionPerformRecord {
   statusNote: string;
   reason: string;
   comment: string;
-  /** 実施取消で一緒に消す薬剤の記録。 */
-  administrationIds: string[];
+  /** ハブと薬剤の記録そのもの。訂正と取消で使う。 */
+  hub: fhir4.Procedure;
+  administrations: fhir4.MedicationAdministration[];
   /** 3点認証の結果「照合済」「照合スキップ(緊急・急変)」。照合を出さなかった記録は空。 */
   verification: string;
 }
@@ -621,7 +928,8 @@ export function injectionPerformsByOrderId(
       statusNote: hub.status === "completed" ? "" : outcomeDisplay(hub.status),
       reason: hub.statusReason?.text ?? "",
       comment: hub.note?.map((note) => note.text).filter(Boolean).join("\n") ?? "",
-      administrationIds: children.map((a) => a.id).filter((id): id is string => Boolean(id)),
+      hub,
+      administrations: children,
       verification: injectionVerificationLabel(verification),
     };
 
@@ -651,7 +959,7 @@ export function buildInjectionPerformDeleteEntries(
   performs: InjectionPerformDisplay[],
 ): fhir4.BundleEntry[] {
   return performs.flatMap((perform) => [
-    ...perform.administrationIds.map((id) => ({
+    ...perform.administrations.map(({ id }) => ({
       request: { method: "DELETE" as const, url: `MedicationAdministration/${id}` },
     })),
     { request: { method: "DELETE" as const, url: `Procedure/${perform.id}` } },

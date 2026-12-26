@@ -40,6 +40,35 @@ RSpec.describe Reports::InjectionLabelRenderer do
     expect(pages[0]).not_to include("2026/08/29")
   end
 
+  it "splits an RP that does not fit the medicine lines into numbered labels" do
+    names = %w[ブドウ糖液 アミノ酸液 ビタミン剤 微量元素 塩化ナトリウム]
+    pdf = described_class.new(layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
+                              rps: [rp(1, names), rp(2, names.first(4))]).render
+    pages = PDF::Inspector::Page.analyze(pdf).pages.map { |p| p[:strings].join }
+    expect(pages.size).to eq(3)
+    expect(pages[0]).to include("ブドウ糖液").and include("ビタミン剤").and include("1/2枚").and include("全5剤")
+    expect(pages[0]).not_to include("微量元素")
+    expect(pages[1]).to include("微量元素").and include("塩化ナトリウム").and include("2/2枚")
+    # 続きのラベルも同じ RP のバーコードで照合できる。
+    expect(pages.first(2)).to all(include("INJ-3F2A9C01B7D4-1"))
+    # 4 剤までは 1 枚に収まる。
+    expect(pages[2]).to include("微量元素").and include("INJ-3F2A9C01B7D4-2")
+    expect(pages[2]).not_to include("枚 全")
+  end
+
+  it "counts the wrapped lines of long medicine names when splitting" do
+    long = "オキサリプラチン点滴静注１００ｍｇ「トーワ」　２０ｍＬ"
+    pdf = described_class.new(layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
+                              rps: [rp(1, [long, "生理食塩液", long, "ビタミン剤"]), rp(2, [long, long])]).render
+    pages = PDF::Inspector::Page.analyze(pdf).pages.map { |p| p[:strings].join }
+    expect(pages.size).to eq(3)
+    expect(pages[0]).to include("オキサリプラチン").and include("生理食塩液").and include("1/2枚")
+    expect(pages[1]).to include("オキサリプラチン").and include("ビタミン剤").and include("2/2枚")
+    # 折り返して 4 行ちょうどなら 1 枚。
+    expect(pages[2].scan("オキサリプラチン").size).to eq(2)
+    expect(pages[2]).not_to include("2枚")
+  end
+
   it "prints the regimen, the reduction mark and the usage comment for a chemotherapy order" do
     order["extension"] = [
       { "url" => InjectionReport::REGIMEN_ORDER_EXT_URL,

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildInjectionBundle,
   buildInjectionSeriesUpdateBundle,
   injectionDates,
   injectionDayOf,
   injectionExtensionDates,
+  NO_INJECTION_DATE_MESSAGE,
   parseInjectionForm,
 } from "./injectionHelpers";
 import { injectionValues, medicine, NO_REQUESTER, rpValues, savedInjection } from "./injectionTestSupport";
@@ -16,6 +18,19 @@ describe("injectionDates", () => {
     expect(dates({ kind: "daily" })).toHaveLength(7);
     expect(dates({ kind: "interval", intervalDays: 3 })).toEqual(["2026-12-28", "2026-12-31", "2027-01-03"]);
     expect(dates({ kind: "weekly", days: ["wed", "sat"] })).toEqual(["2026-12-30", "2027-01-02"]);
+  });
+});
+
+describe("期間に該当する曜日が無いとき", () => {
+  // 2026-12-28 は月曜。
+  const values = {
+    ...injectionValues("2026-12-28", [rpValues([medicine("1", "セファゾリン", "瓶")], ["10:00"])], "2026-12-30"),
+    schedule: { kind: "weekly" as const, days: ["fri"] },
+  };
+
+  it("開始日に 1 件立てず、登録も作らない", () => {
+    expect(injectionDates(values)).toEqual([]);
+    expect(() => buildInjectionBundle(values, "p1", NO_REQUESTER)).toThrow(NO_INJECTION_DATE_MESSAGE);
   });
 });
 

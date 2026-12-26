@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useCancelInjectionPerforms, useInjectionDayOrders } from "../api/queries";
+import { useInjectionDayOrders } from "../api/queries";
 import {
   injectionComparison,
   injectionContentDiff,
@@ -23,6 +23,7 @@ import { addDays } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { InjectionCancelModal } from "./InjectionCancelModal";
 import { InjectionDeleteModal } from "./InjectionDeleteModal";
+import { InjectionPerformListModal } from "./InjectionPerformListModal";
 import { InjectionPerformModal } from "./InjectionPerformModal";
 import { Modal } from "./Modal";
 
@@ -57,8 +58,8 @@ export function InjectionDayModal({
   onClose,
 }: InjectionDayModalProps) {
   const day = useInjectionDayOrders([srId, compareSrId ?? ""]);
-  const cancelPerforms = useCancelInjectionPerforms();
   const [performOpen, setPerformOpen] = useState(false);
+  const [recordsOpen, setRecordsOpen] = useState(false);
   const [cancelMode, setCancelMode] = useState<"cancel" | "restore" | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
@@ -109,6 +110,16 @@ export function InjectionDayModal({
       />
     );
   }
+  if (recordsOpen) {
+    return (
+      <InjectionPerformListModal
+        order={order}
+        medicationRequests={mrs}
+        performs={performs}
+        onClose={() => setRecordsOpen(false)}
+      />
+    );
+  }
   if (cancelMode) {
     return (
       <InjectionCancelModal
@@ -133,7 +144,7 @@ export function InjectionDayModal({
 
   return (
     <Modal title="注射" onClose={onClose} className="modal--wide injection-day">
-      <ErrorBanner error={day.error ?? cancelPerforms.error} />
+      <ErrorBanner error={day.error} />
       <p className="injection-day__title">
         <span className="injection-day__date">{date}</span>
         <span className={`injection-day__status injection-day__status--${status}`}>
@@ -201,15 +212,8 @@ export function InjectionDayModal({
           </button>
         )}
         {performs.length > 0 && (
-          <button
-            type="button"
-            disabled={cancelPerforms.isPending}
-            onClick={() => {
-              if (!window.confirm("この注射の実施記録をすべて取り消します。よろしいですか?")) return;
-              cancelPerforms.mutate({ order, task, performs });
-            }}
-          >
-            実施取消
+          <button type="button" onClick={() => setRecordsOpen(true)}>
+            実施記録
           </button>
         )}
         {!regimen && (

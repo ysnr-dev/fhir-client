@@ -13,6 +13,7 @@ import {
   DAY_OF_WEEK_OPTIONS,
   MAX_INJECTION_ORDERS,
   MAX_INJECTION_SPAN_DAYS,
+  NO_INJECTION_DATE_MESSAGE,
   injectionDates,
   scheduleLabel,
   METHOD_OPTIONS,
@@ -133,7 +134,7 @@ function countDates(start: string, end: string, schedule: InjectionSchedule): nu
     count++;
     if (count > MAX_INJECTION_ORDERS) break;
   }
-  return count || 1;
+  return count;
 }
 
 // 総投与量。端数が出るのは濃度からの換算だけなので小数第 1 位まで出す。
@@ -190,6 +191,7 @@ function validationFailures(
     if (failures.length === 0) {
       const span = diffDays(values.startDate, values.endDate);
       const wanted = countDates(values.startDate, values.endDate, values.schedule);
+      if (wanted === 0) push("weekdays", NO_INJECTION_DATE_MESSAGE);
       if (wanted > MAX_INJECTION_ORDERS) {
         push(
           "endDate",
@@ -469,6 +471,7 @@ export function InjectionForm({
     if (count > MAX_INJECTION_ORDERS) {
       return `${scheduleLabel(values.schedule)}: ${MAX_INJECTION_ORDERS}件を超えます。期間を短くしてください。`;
     }
+    if (count === 0 && weekdays.length > 0) return NO_INJECTION_DATE_MESSAGE;
     // 1 件だけ(単日)のときは注射日を見れば分かるので何も出さない。
     if (dates.length <= 1) return "";
     return `${scheduleLabel(values.schedule)}: ${dates[dates.length - 1]} まで ${dates.length} 件のオーダーを登録します(${dates

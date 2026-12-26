@@ -307,6 +307,15 @@ export function buildPerformUndoProvenanceEntry(
 }
 
 /**
+ * 実施記録の訂正の来歴。対象は直した記録(Procedure)で、直した本人を author にする。施用した人は
+ * 記録の performer に残るので、直した人はここにだけ残る。承認の対象にしないのは実施取消と同じ。
+ */
+export function buildPerformCorrectionProvenanceEntry(procedureId: string, enterer: OrderEnterer): fhir4.BundleEntry {
+  const who = { reference: `Practitioner/${enterer.practitionerId}`, display: enterer.display || undefined };
+  return provenanceEntry([`Procedure/${procedureId}`], who, "UPDATE", { ...enterer, traineeLevel: "" });
+}
+
+/**
  * クリニカルパスの適用の来歴。対象は適用の CarePlan(木の根)だけで、病日以下の CarePlan と
  * タスクの Procedure は根から辿れるので入れない(検体検査の明細を入れないのと同じ理由)。
  * 指示医師はオーダーのヘッダを持たないので呼ぶ側が渡す(OrderContext の依頼医師)。

@@ -21,6 +21,7 @@ import {
 } from "../../fhir/encounterHelpers";
 import { ENCOUNTER_HISTORY_EXCLUDED_STATUSES } from "../../fhir/encounterHistoryHelpers";
 import { INJECTION_ORDER_TYPE } from "../../fhir/injectionHelpers";
+import { type DischargeInjection, injectionStopEntries } from "../../fhir/injectionDischargeHelpers";
 import { injectionTaskStatus, injectionTasksByOrderId } from "../../fhir/injectionTaskHelpers";
 import { serviceRequestsOf } from "../../fhir/labOrderHelpers";
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
@@ -62,6 +63,8 @@ import { fetchOpenEwsAlertTasks } from "./earlyWarning";
 import { fetchOrderAppointmentCancelEntries, invalidateAppointments } from "./appointment";
 import { dpcRecodingDueCancelEntries } from "./dpcCoding";
 import { splitLocationMatches } from "./location";
+import { invalidateProvenance } from "./provenance";
+import { useRegimenDayStopEntries } from "./regimen";
 import { fetchNursingPerforms, nursingOrderParams, nursingOrderSetOf, nursingPerformParams } from "./nursing";
 
 // ---- 入院(Encounter) ----
@@ -288,7 +291,7 @@ export function useAdmitPatient() {
 
 /**
  * 退院。入院を終える(記録は status=finished + 退院日時として残る)。継続する食事・
- * リハビリ・栄養指導・看護指示を一緒に止められる(退院後も食事が出続けたり、終わった
+ * リハビリ・栄養指導・看護指示・残りの注射を一緒に止められる(退院後も食事が出続けたり、終わった
  * はずのリハビリが部門一覧に並び続けるのを防ぐ)。入院の書き換えと同じ transaction に
  * 載せるので、退院だけ通ってオーダーが残ることはない。
  *
@@ -297,6 +300,7 @@ export function useAdmitPatient() {
  */
 export function useDischargePatient() {
   const queryClient = useQueryClient();
+  const regimenDayStopEntries = useRegimenDayStopEntries();
   return useMutation({
     mutationFn: async ({
       encounter,
@@ -307,6 +311,8 @@ export function useDischargePatient() {
       nutritionGuidanceOrders = [],
       medicationGuidanceOrders = [],
       nursingOrders = [],
+      injections = [],
+      regimenDays = [],
       extraEntries = [],
     }: {
       encounter: fhir4.Encounter;
@@ -326,6 +332,10 @@ export function useDischargePatient() {
       medicationGuidanceOrders?: fhir4.ServiceRequest[];
       /** 一緒に終了させる看護指示。退院日を終了日にする(指示受け Task は触らない)。 */
       nursingOrders?: fhir4.ServiceRequest[];
+      /** 一緒に中止する注射(退院の後に残る日)。 */
+      injections?: DischargeInjection[];
+      /** 一緒に中止する化学療法の投与日(注射)。化学療法室の予約も取り消す。 */
+      regimenDays?: DischargeInjection[];
     }) => {
       const dischargeDate = dischargeAt.slice(0, 10);
       // 打ち切るリハビリ・透析・栄養指導の退院日より後の予約は取り消して枠を空ける(終了日を過ぎると
@@ -342,6 +352,14 @@ export function useDischargePatient() {
             .map((sr) => fetchOrderAppointmentCancelEntries(sr.id ?? "", { from: addDays(dischargeDate, 1) })),
         )
       ).flat();
+      const regimenEntries =
+        regimenDays.length > 0
+          ? await regimenDayStopEntries(
+              regimenDays.map((target) => ({ ...target, kind: "injection" as const })),
+              "cancelled",
+              "退院",
+            )
+          : [];
       return postBundle(
         buildEncounterUpdateBundle(buildDischargedEncounter(encounter, dischargeAt), [
           ...mealEntries,
@@ -355,6 +373,8 @@ export function useDischargePatient() {
           ...appointmentEntries,
           ...buildMedicationGuidanceOrderStopEntries(medicationGuidanceOrders, dischargeDate),
           ...buildNursingOrderStopEntries(nursingOrders, dischargeDate),
+          ...injectionStopEntries(injections),
+          ...regimenEntries,
           ...extraEntries,
         ]),
       );
@@ -368,8 +388,10 @@ export function useDischargePatient() {
       queryClient.invalidateQueries({ queryKey: ["Task"] });
       // 持参薬を退院で終了にする。
       queryClient.invalidateQueries({ queryKey: ["MedicationStatement"] });
-      // 打ち切ったリハビリ・透析・栄養指導の予約。
+      // 打ち切ったリハビリ・透析・栄養指導・化学療法の予約。
       invalidateAppointments(queryClient);
+      // 化学療法の投与日の中止は来歴を残す。
+      invalidateProvenance(queryClient);
     },
   });
 }
@@ -667,7 +689,11 @@ export type OrdersWithPerforms = FlowsheetInjectionData & {
   truncated: boolean;
 };
 
-export async function fetchOrdersWithPerforms(params: URLSearchParams): Promise<OrdersWithPerforms> {
+export async function fetchOrdersWithPerforms(
+  params: URLSearchParams,
+  /** 上限で欠けた結果を使えない読み込み(打ち切りの対象など)。欠けるなら例外にする。 */
+  options: { complete?: boolean } = {},
+): Promise<OrdersWithPerforms> {
   params.append("_revinclude", "MedicationRequest:based-on");
   params.append("_revinclude", "Task:focus");
   params.append("_revinclude", "Procedure:based-on");
@@ -675,6 +701,7 @@ export async function fetchOrdersWithPerforms(params: URLSearchParams): Promise<
   const { matches, bundles, truncated } = await searchAllPages<fhir4.ServiceRequest>("ServiceRequest", params, {
     page: 500,
     maxPages: 4,
+    complete: options.complete,
   });
   const of = <T extends fhir4.Resource>(type: T["resourceType"]) =>
     bundles.flatMap((bundle) => resourcesOfType<T>(bundle, type));
@@ -734,6 +761,23 @@ export function usePatientInjectionOrders(
       return fetchOrdersWithPerforms(params);
     },
     enabled: Boolean(patientId) && Boolean(rangeStart) && Boolean(rangeEnd),
+  });
+}
+
+/** 退院で止める注射を選ぶための、その日から先の注射オーダー一式。 */
+export function usePatientInjectionsFrom(patientId: string | undefined, from: string) {
+  return useQuery({
+    queryKey: ["ServiceRequest", "search", "injections-from", patientId, from],
+    queryFn: async (): Promise<OrdersWithPerforms> => {
+      const params = new URLSearchParams();
+      params.set("patient", `Patient/${patientId}`);
+      params.set("category", `${ORDER_TYPE_SYSTEM}|${INJECTION_ORDER_TYPE.code}`);
+      params.set("based-on:missing", "true");
+      params.set("status:not", "revoked,entered-in-error");
+      params.append("occurrence", `ge${from}`);
+      return fetchOrdersWithPerforms(params, { complete: true });
+    },
+    enabled: Boolean(patientId) && Boolean(from),
   });
 }
 

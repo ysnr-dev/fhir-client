@@ -1,9 +1,10 @@
 import { toDateTimeInput, toFhirDateTime } from "./clinicalNoteHelpers";
-import { toPackQuantity, type MedicineDoseConversionMap } from "./doseConversionHelpers";
+import { isCountableInjectionUnit, toPackQuantity, type MedicineDoseConversionMap } from "./doseConversionHelpers";
+import type { LineDose } from "./drugCheckHelpers";
 import { groupInjectionByRp } from "./injectionHelpers";
 import { buildInjectionTaskUpdate } from "./injectionTaskHelpers";
 import { closeRxInquiryNoticeEntries } from "./rxInquiryHelpers";
-import { insulinDoseRange } from "./insulinScaleHelpers";
+import { insulinDoseRange, isInsulinMedicine } from "./insulinScaleHelpers";
 import {
   ORDER_IN_RP_SYSTEM,
   RP_NUMBER_SYSTEM,
@@ -24,6 +25,9 @@ import type { Medicine } from "../api/masterClient";
 //
 // 処方と違うのは数量の意味。注射は 1 日 1 オーダーで、RP の開始時刻の数だけ施用が
 // あるので、払出数量の既定は「投与量 × その日の施用回数」(開始時刻が無ければ 1 回)。
+// 瓶・管・袋などは施用のたびに新しく開けるので、1 回ぶんを切り上げてから回数を掛ける。
+// インスリンは 1 本を何日も使い回し、その日に出すかは病棟の残りで決まるので、既定を入れない
+// (出さなければ 0。0 の行は払出の記録を作らない)。
 // 混注の準備(ミキシング)そのものは記録しない — 払い出した薬剤と数量が記録の対象で、
 // 誰がいつ混ぜたかは実施記録(施用)側の関心事。
 
@@ -46,6 +50,41 @@ export interface InjectionDispenseLine {
   times: number;
   /** 払出数量。 */
   quantity: string;
+  /** 1 本を何回も使い回す薬(インスリン)。払出数量 0 を認める。 */
+  reusable: boolean;
+}
+
+/** 銘柄を替えた行か。 */
+export function isSubstitutedLine(line: InjectionDispenseLine): boolean {
+  return line.medicine.medicine_code !== line.ordered.code;
+}
+
+/**
+ * 用量上限と比べる量。力価や mL で出たオーダーは銘柄を替えても量が変わらないので投与量、
+ * 瓶・管などで出たオーダーは替えた銘柄での払出数量から出す。
+ */
+export function dispenseLineDose(line: InjectionDispenseLine): LineDose | null {
+  const { dose, unit } = line.ordered;
+  if (!isCountableInjectionUnit(unit)) {
+    return dose ? { daily: dose * line.times, single: dose, unit: unit ?? "" } : null;
+  }
+  const quantity = Number(line.quantity);
+  return quantity > 0
+    ? { daily: quantity, single: quantity / line.times, unit: line.medicine.unit_name ?? "" }
+    : null;
+}
+
+/** その日の払出数量の既定。数えられる単位は 1 回ぶんを切り上げる。 */
+export function defaultDispenseQuantity(perDose: number, unit: string, times: number): number {
+  const single = isCountableInjectionUnit(unit) ? Math.max(1, Math.ceil(perDose - 1e-6)) : perDose;
+  return Math.round(single * times * 1e6) / 1e6;
+}
+
+/** 払出数量の入力の不備。無ければ null。 */
+export function dispenseQuantityError(line: InjectionDispenseLine): string | null {
+  const quantity = Number(line.quantity);
+  const valid = line.quantity.trim() !== "" && (quantity > 0 || (line.reusable && quantity === 0));
+  return valid ? null : `${line.medicine.name}: 払出数量を入力してください。`;
 }
 
 /**
@@ -80,6 +119,7 @@ export function dispenseLinesFromOrder(
       const pack = dose > 0 ? toPackQuantity(dose, med.unit ?? "", med.code, conversions) : null;
       const packUnit = pack?.unit ?? conversions?.packUnits.get(med.code) ?? restored.unit_name;
       const medicine: Medicine = { ...restored, unit_name: packUnit };
+      const reusable = isInsulinMedicine({ ...restored, unit_name: med.unit ?? restored.unit_name }, conversions);
       return [
         {
           medicationRequestId: mr.id,
@@ -88,7 +128,8 @@ export function dispenseLinesFromOrder(
           medicine,
           ordered: { code: med.code, name: med.name, dose: med.dose, unit: med.unit },
           times,
-          quantity: pack ? String(Math.round(pack.value * times * 1e6) / 1e6) : "",
+          quantity: pack && !reusable ? String(defaultDispenseQuantity(pack.value, pack.unit, times)) : "",
+          reusable,
         },
       ];
     });
@@ -111,6 +152,8 @@ export function buildInjectionDispenseBundle(
   const entries: fhir4.BundleEntry[] = [];
 
   for (const line of lines) {
+    // 使い回す薬で新しく出さなかった行は、払い出していないので記録を作らない。
+    if (line.reusable && Number(line.quantity) === 0) continue;
     const resource: fhir4.MedicationDispense = {
       resourceType: "MedicationDispense",
       status: "completed",
@@ -118,7 +161,7 @@ export function buildInjectionDispenseBundle(
       subject: { reference: patientReference },
       authorizingPrescription: [{ reference: `MedicationRequest/${line.medicationRequestId}` }],
       whenHandedOver: now,
-      substitution: { wasSubstituted: line.medicine.medicine_code !== line.ordered.code },
+      substitution: { wasSubstituted: isSubstitutedLine(line) },
     };
     const quantity = Number(line.quantity);
     if (quantity > 0) {

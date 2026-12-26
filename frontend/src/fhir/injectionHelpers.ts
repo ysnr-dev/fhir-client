@@ -928,6 +928,7 @@ export function dayOfWeekCode(date: string): string {
 
 // 期間(注射日〜終了日)を実施パターンで間引いた、オーダーを立てる日付。開始日は
 // パターンの起点なので、毎日・N 日ごとでは必ず入る(曜日指定では曜日が合うときだけ)。
+// 曜日指定で期間に該当する日が無ければ空(フォームは登録前に NO_INJECTION_DATE_MESSAGE で弾く)。
 export function injectionDates(
   values: Pick<InjectionFormValues, "startDate" | "endDate" | "schedule">,
 ): string[] {
@@ -947,8 +948,11 @@ export function injectionDates(
     }
     dates.push(date);
   }
-  return dates.length ? dates : [start];
+  return dates;
 }
+
+/** 期間と実施パターンに合う日が 1 日も無いときの文言。 */
+export const NO_INJECTION_DATE_MESSAGE = "期間内に指定した曜日の日がありません。";
 
 // 新規登録。投与日数ぶんを 1 日 1 オーダーに展開し、同じ requisition で束ねて
 // 1 つの transaction で登録する(全日成功か全日失敗か)。
@@ -958,6 +962,8 @@ export function buildInjectionBundle(
   requester: OrderContext,
 ): fhir4.Bundle {
   const dates = injectionDates(values);
+  // 空の transaction を送って「登録できた」ことにしない。
+  if (dates.length === 0) throw new Error(NO_INJECTION_DATE_MESSAGE);
   const series: InjectionSeries = {
     requisition: crypto.randomUUID(),
     start: values.startDate,

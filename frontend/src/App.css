@@ -29999,6 +29999,29 @@ thead .injection-calendar__head {
   font-weight: normal;
 }
 
+/* 払出登録の薬剤の表。医薬品名の下に元の銘柄と照合の結果が並ぶので、名前の列に幅を回す。 */
+.injection-dispense__medicines th:first-child {
+  width: 50%;
+}
+
+.injection-dispense__medicine {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.injection-day__table .injection-day__record-actions {
+  white-space: nowrap;
+}
+
+.injection-day__record-actions button + button {
+  margin-left: 6px;
+}
+
+.injection-day__record-all {
+  margin-top: 8px;
+}
+
 .injection-day__amount--differs {
   color: var(--danger);
   font-weight: 600;

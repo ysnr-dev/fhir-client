@@ -4,7 +4,8 @@ require "barby/outputter/png_outputter"
 
 module Reports
   # 注射ラベルを ThinReports レイアウトへ流し込んで PDF を生成する。
-  # 1 ページ = ラベル 1 枚 = RP 1 つ(混注したボトル・シリンジに貼る)。
+  # 1 ページ = ラベル 1 枚 = RP 1 つ(混注したボトル・シリンジに貼る)。薬剤欄に入りきらない RP は
+  # 続きのラベルに分ける(バーコードは同じ。どれを読んでも照合できる)。
   # 検体ラベル(LabLabelRenderer)と同じ用紙・同じ患者欄。バーコードは患者番号と RP
   # (ラベル番号の採番は持たない。RP はオーダー内の連番なので台帳が要らない)。
   #
@@ -16,6 +17,9 @@ module Reports
   #   urgent ... 緊急注射区分の表示(id 付きの text。通常は hide)
   class InjectionLabelRenderer
     EMERGENCY_CODE = "emergency".freeze
+    # 薬剤欄の行数(レイアウトの medicines の高さ ÷ 行送り)と、1 行に入る桁数(半角換算。幅 ÷ 文字の大きさ)。
+    MEDICINE_LINES = 4
+    MEDICINE_COLS = 50
 
     def initialize(layout_path:, order:, patient:, rps:)
       @layout_path = layout_path
@@ -28,9 +32,9 @@ module Reports
       text_ids, image_ids, all_ids = ReportText.layout_item_ids(@layout_path)
 
       report = Thinreports::Report.new(layout: @layout_path.to_s)
-      @rps.each do |rp|
+      @rps.flat_map { |rp| medicine_blocks(rp).map { |block| [rp, block] } }.each do |rp, block|
         report.start_new_page do |page|
-          page_values(rp).each { |id, value| page.item(id).value(value) if text_ids.include?(id) }
+          page_values(rp, block).each { |id, value| page.item(id).value(value) if text_ids.include?(id) }
           if image_ids.include?("barcode_img") && barcode_value.present?
             page.item("barcode_img").src(StringIO.new(barcode_png(barcode_value, height: 26)))
           end
@@ -48,7 +52,7 @@ module Reports
 
     private
 
-    def page_values(rp)
+    def page_values(rp, medicines)
       {
         "pt_id" => PatientMeta.identifier(@patient),
         "pt_name" => PatientMeta.display_name(@patient),
@@ -59,7 +63,7 @@ module Reports
         "order_date" => PatientMeta.format_date(OrderDates.order_day(@order)),
         "rp_label" => rp_label(rp),
         "rp_barcode_text" => InjectionMeta.rp_barcode(@order, rp.rp_number),
-        "medicines" => medicines_block(rp),
+        "medicines" => medicines,
         "usage" => InjectionMeta.usage_summary(rp),
         # 化学療法はレジメンとクールが分かると調製・監査の手順が決まる(§7.6 E-6)。
         "regimen" => regimen_line
@@ -72,14 +76,45 @@ module Reports
       "RP#{rp.rp_number} / #{@rps.size}#{times}"
     end
 
-    # 薬剤欄(4 行)。化学療法のときだけ、最後に用法コメント(ステップ名 / 器材 /
-    # 投与時注意)の行を足す —— ボトルを混ぜる人が「血管外漏出注意」に気付けるように。
-    # ラベルは 80×60mm しか無いので長い注意は行末で切れる(全文は注射箋にある)。
-    # 手入力の注射では足さない(4 剤の混注で薬剤名が押し出されるため)。
-    def medicines_block(rp)
-      lines = rp.medicines.map { |m| medicine_line(m) }
-      lines << rp.usage_comment if regimen_line.present? && rp.usage_comment.present?
-      lines.join("\n")
+    # ラベル 1 枚ごとの薬剤欄。長い薬剤名は折り返して 2 行以上を使うので、折り返した後の行数で数える。
+    # 1 枚に収まらなければ、各ラベルの最後の行を「1/2枚 全5剤」に充てて分ける(続きがあることと、
+    # 貼り忘れに気付けるように)。
+    def medicine_blocks(rp)
+      medicines = rp.medicines.map { |m| wrap(medicine_line(m)) }
+      comment = comment_lines(rp)
+      if medicines.sum(&:size) + [comment.size, 1].min <= MEDICINE_LINES
+        return [(medicines.flatten + comment).first(MEDICINE_LINES).join("\n")]
+      end
+
+      pages = pack(medicines, comment, MEDICINE_LINES - 1)
+      pages.each_with_index.map do |page, i|
+        [*page, "【#{i + 1}/#{pages.size}枚 全#{rp.medicines.size}剤】"].join("\n")
+      end
+    end
+
+    # 薬剤を途中で切らずに、順に 1 枚ずつへ詰める。用法コメントは最後のラベルの残りの行に入れる。
+    def pack(medicines, comment, capacity)
+      pages = [[]]
+      medicines.flat_map { |lines| lines.each_slice(capacity).to_a }.each do |lines|
+        pages << [] if pages.last.size + lines.size > capacity
+        pages.last.concat(lines)
+      end
+      return pages if comment.empty?
+
+      pages << [] if pages.last.size >= capacity
+      pages.last.concat(comment.first(capacity - pages.last.size))
+      pages
+    end
+
+    # 化学療法のときだけ、最後に用法コメント(ステップ名 / 器材 / 投与時注意)を足す ——
+    # ボトルを混ぜる人が「血管外漏出注意」に気付けるように。ラベルは 80×60mm しか無いので
+    # 残りの行に入らない分は切れる(全文は注射箋にある)。
+    def comment_lines(rp)
+      regimen_line.present? && rp.usage_comment.present? ? wrap(rp.usage_comment) : []
+    end
+
+    def wrap(line)
+      ReportText.wrap(line, MEDICINE_COLS, indent: false)
     end
 
     # 「mFOLFOX6 C1 Day1 ｜ 減量」。化学療法でなければ空(ラベルの行が空になるだけ)。

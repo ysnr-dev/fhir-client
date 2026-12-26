@@ -10,8 +10,9 @@ import {
 } from "../../fhir/injectionTaskHelpers";
 import { rxOrderCancelEntries } from "../../fhir/rxTaskHelpers";
 import {
-  buildInjectionPerformDeleteEntries,
+  buildInjectionPerformCancelEntries,
   INJECTION_EDIT_LOCKED_MESSAGE,
+  injectionCorrectionConflict,
   injectionPerformConflict,
   injectionPerformsByOrderId,
   isInjectionProcedure,
@@ -25,6 +26,7 @@ import {
   injectionSeriesOf,
 } from "../../fhir/injectionHelpers";
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
+import { buildPerformCorrectionProvenanceEntry, buildPerformUndoProvenanceEntry } from "../../fhir/provenanceHelpers";
 import { isRegimenDayStop, type RegimenDayStopStatus } from "../../fhir/regimenOrderHelpers";
 import {
   appointmentActorId,
@@ -58,7 +60,7 @@ import {
 } from "./core";
 import { makePerformDetailHook, taskBundleEntry } from "./worklist";
 import { invalidateOrderDependents, postOrderDeleteBundle } from "./orderDelete";
-import { invalidateProvenance } from "./provenance";
+import { invalidateProvenance, useOrderEnterer } from "./provenance";
 import { useRegimenDayStopEntries } from "./regimen";
 import { fetchOrdersWithPerforms } from "./encounter";
 import { useUpdatePrescription } from "./labResult";
@@ -644,67 +646,91 @@ function isInjectionRegimenStop(target: InjectionStatusTarget, status: Injection
  * 実施記録は新しいリソースなので、オーダーが動いていても楽観ロックでは止まらない。登録の直前に
  * オーダーを読み直し、入力を開いたあとに中止・変更・ほかの実施登録があれば書かずに止める。
  * Task は読み直したものを使う(受付・払出が進んだだけなら止めない)。
+ *
+ * 訂正(target)では、直す記録がほかで訂正・取消されていないかを見る。済んだ施用の記録を直すだけ
+ * なので、オーダーが中止されていても止めない。
  */
 export function useRegisterInjectionPerform() {
   const queryClient = useQueryClient();
+  const enterer = useOrderEnterer();
   return useMutation({
     mutationFn: async ({
       order,
       performs,
+      target,
       buildBundle,
     }: {
       /** 入力を開いた時点のオーダーと実施記録。 */
       order: fhir4.ServiceRequest;
       performs: InjectionPerformDisplay[];
+      /** 訂正する実施記録。新しい実施では渡さない。 */
+      target?: InjectionPerformDisplay;
       buildBundle: (task: fhir4.Task | undefined) => fhir4.Bundle;
     }) => {
-      const id = order.id ?? "";
-      const latest = await fetchOrdersWithPerforms(new URLSearchParams({ _id: id }));
-      const task = injectionTasksByOrderId(latest.tasks).get(id);
-      const latestPerforms = injectionPerformsByOrderId(latest.procedures, latest.administrations).get(id) ?? [];
-      const conflict = injectionPerformConflict(
-        { order, performIds: performs.map((p) => p.id) },
-        { order: latest.orders.find((sr) => sr.id === id), task, performIds: latestPerforms.map((p) => p.id) },
-      );
+      const latest = await fetchInjectionPerformState(order.id ?? "");
+      const conflict = target
+        ? injectionCorrectionConflict(target, performs, latest.performs)
+        : injectionPerformConflict(
+            { order, performIds: performs.map((p) => p.id) },
+            { order: latest.order, task: latest.task, performIds: latest.performs.map((p) => p.id) },
+          );
       if (conflict) throw new Error(conflict);
-      return postBundle(buildBundle(task));
+      const bundle = buildBundle(latest.task);
+      if (!target || !enterer) return postBundle(bundle);
+      const provenance = buildPerformCorrectionProvenanceEntry(target.id, enterer);
+      return postBundle({ ...bundle, entry: [...(bundle.entry ?? []), provenance] });
     },
     // 止めたときも読み直す(入れ直すときに新しい内容で開くため)。
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "detail"] });
+      queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "injection-worklist"] });
       // インスリンの実施入力では血糖値の Observation も書く(経過表・直近値の読み直し)。
       queryClient.invalidateQueries({ queryKey: ["Observation", "search"] });
     },
   });
 }
 
+/** 注射 1 件の、いまのオーダー・薬剤・進捗・実施記録。 */
+async function fetchInjectionPerformState(id: string) {
+  const latest = await fetchOrdersWithPerforms(new URLSearchParams({ _id: id }));
+  return {
+    order: latest.orders.find((sr) => sr.id === id),
+    medicationRequests: latest.medicationRequests,
+    task: injectionTasksByOrderId(latest.tasks).get(id),
+    performs: injectionPerformsByOrderId(latest.procedures, latest.administrations).get(id) ?? [],
+  };
+}
+
 /**
- * 注射の実施取消。そのオーダーの実施記録をすべて消し、実施済になっていた Task は
- * 依頼済に戻す(払出済だったかは分からないので、いちばん手前に戻す)。
+ * 注射の実施取消。選んだ実施記録を消し、その日の枠が空けば実施済の Task を依頼済に戻す。
+ * 枠が空くかはほかの記録しだいなので、消す直前に読み直して決める。
  * 記録を消す理由は buildInjectionPerformDeleteEntries を参照。
  */
 export function useCancelInjectionPerforms() {
   const queryClient = useQueryClient();
+  const enterer = useOrderEnterer();
   return useMutation({
-    mutationFn: async ({
-      order,
-      task,
-      performs,
-    }: {
-      order: fhir4.ServiceRequest;
-      task: fhir4.Task | undefined;
-      performs: InjectionPerformDisplay[];
-    }) => {
-      const entries = buildInjectionPerformDeleteEntries(performs);
-      if (task?.id && task.status === "completed") {
-        entries.push(taskBundleEntry(buildInjectionTaskUpdate(task, order, "requested")));
+    mutationFn: async ({ orderId, performIds }: { orderId: string; performIds: string[] }) => {
+      const { order, medicationRequests, task, performs } = await fetchInjectionPerformState(orderId);
+      if (!order || !performIds.every((id) => performs.some((perform) => perform.id === id))) {
+        throw new Error("この実施記録は取り消されています。");
       }
-      return postBundle({ resourceType: "Bundle", type: "transaction", entry: entries });
+      const provenance = enterer ? buildPerformUndoProvenanceEntry(order, enterer) : null;
+      return postBundle({
+        resourceType: "Bundle",
+        type: "transaction",
+        entry: [
+          ...buildInjectionPerformCancelEntries(order, medicationRequests, task, performs, performIds),
+          ...(provenance ? [provenance] : []),
+        ],
+      });
     },
-    onSuccess: () => {
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "detail"] });
+      queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "injection-worklist"] });
+      invalidateProvenance(queryClient);
     },
   });
 }

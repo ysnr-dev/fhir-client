@@ -114,6 +114,25 @@ export function toPackQuantity(
   return { value: Math.round((dose / factor) * 100) / 100, unit: packUnit };
 }
 
+/** 1 つずつしか出せない注射の単位(瓶・管・袋など)。mL・g・MBq のように量で出す単位は入らない。 */
+const COUNTABLE_INJECTION_UNITS = new Set([
+  "瓶",
+  "管",
+  "袋",
+  "瓶(袋)",
+  "筒",
+  "キット",
+  "カセット",
+  "セット",
+  "組",
+  "回分",
+  "患者当り",
+]);
+
+export function isCountableInjectionUnit(unit: string | null | undefined): boolean {
+  return COUNTABLE_INJECTION_UNITS.has((unit ?? "").normalize("NFKC").trim());
+}
+
 /** 薬価算定単位のほかに選べる量の単位の種類。力価(mg・単位…)、製剤の容量(mL)、包装単位(枚・本…)。 */
 export type DoseUnitKind = "potency" | "volume" | "package";
 

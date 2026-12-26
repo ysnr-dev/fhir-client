@@ -8,7 +8,6 @@ import {
   useDeleteImplant,
   useDeleteLineDrain,
   useDeleteClinicalNote,
-  useCancelInjectionPerforms,
   useDeletePrescription,
   useDeleteQuestionnaireResponse,
   useDeleteVitalEntry,
@@ -86,6 +85,7 @@ import { cardMeta, cardStatus, cardTitle, isKarteDraft } from "./karteCardLabels
 import { KarteCardHistoryModal } from "./KarteCardHistoryModal";
 import { cycleDayLabel, regimenOrderOf } from "../fhir/regimenOrderHelpers";
 import { InjectionCancelModal } from "./InjectionCancelModal";
+import { InjectionPerformListModal } from "./InjectionPerformListModal";
 import { InjectionPerformModal } from "./InjectionPerformModal";
 import { ExamReportEntryModal } from "./ExamReportEntryModal";
 import { TreatmentRecordModal, type RadiotherapyRecordKind } from "./TreatmentRecordModal";
@@ -409,7 +409,7 @@ const KarteCard = memo(function KarteCard({
   // 注射の中止・中止取消。開いているときだけモーダルを出す。
   const [injectionCancel, setInjectionCancel] = useState<"cancel" | "restore" | null>(null);
   const [injectionPerformOpen, setInjectionPerformOpen] = useState(false);
-  const cancelInjectionPerforms = useCancelInjectionPerforms();
+  const [injectionRecordsOpen, setInjectionRecordsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [chartOpen, setChartOpen] = useState(false);
   // 輸血の実施入力。投与するのは病棟なので、部門一覧だけでなくここからも開ける。
@@ -937,17 +937,9 @@ const KarteCard = memo(function KarteCard({
               <button
                 type="button"
                 className="row-menu__item"
-                disabled={cancelInjectionPerforms.isPending}
-                onClick={() => {
-                  if (!window.confirm("この注射の実施記録をすべて取り消します。よろしいですか?")) return;
-                  cancelInjectionPerforms.mutate({
-                    order: item.serviceRequest,
-                    task: item.task,
-                    performs: item.performs,
-                  });
-                }}
+                onClick={() => setInjectionRecordsOpen(true)}
               >
-                実施取消
+                実施記録
               </button>
             )}
             {item.kind === "injection" && canCancelInjection(item.status) && (
@@ -1029,7 +1021,6 @@ const KarteCard = memo(function KarteCard({
 
       <ErrorBanner error={deleteError} />
       <ErrorBanner error={documentPdfError} />
-      {item.kind === "injection" && <ErrorBanner error={cancelInjectionPerforms.error} />}
 
       {/* 様式文書は PDF が本体なので、カードには見出しだけを出す(内容は PDF・詳細表示で見る)。 */}
       {!isFormDocument && (
@@ -1052,6 +1043,14 @@ const KarteCard = memo(function KarteCard({
           medicationRequests={item.medicationRequests}
           performs={item.performs}
           onClose={() => setInjectionPerformOpen(false)}
+        />
+      )}
+      {injectionRecordsOpen && item.kind === "injection" && (
+        <InjectionPerformListModal
+          order={item.serviceRequest}
+          medicationRequests={item.medicationRequests}
+          performs={item.performs}
+          onClose={() => setInjectionRecordsOpen(false)}
         />
       )}
       {injectionCancel && item.kind === "injection" && (

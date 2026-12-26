@@ -6,6 +6,7 @@ import {
   usePatientDialysisOrders,
   usePatientNutritionGuidanceOrders,
   usePatientMedicationGuidanceOrders,
+  usePatientInjectionsFrom,
   usePatientNursingOrders,
   useDischargePatient,
   useDischargeSummaryFor,
@@ -44,6 +45,7 @@ import {
   medicationGuidanceOrderNeedsStop,
   summarizeMedicationGuidanceOrder,
 } from "../fhir/medicationGuidanceOrderHelpers";
+import { dischargeInjectionLines, injectionsAfterDischarge } from "../fhir/injectionDischargeHelpers";
 import { nursingOrderNeedsStop, summarizeNursingOrder } from "../fhir/nursingOrderHelpers";
 import { useMealSyncContext } from "../hooks/useMealSyncContext";
 import { nowDateTimeInput } from "../lib/dates";
@@ -60,6 +62,9 @@ import { Modal } from "./Modal";
 // リハビリ・栄養指導・服薬指導のオーダーも同じ期間継続型なので一緒に止める。こちらは食事のような
 // 時間帯を持たないので退院日をそのまま終了日にする。外来リハ・外来栄養指導に切り替えて
 // 続けることもあるので、食事と別のチェックにして外せるようにしてある。
+//
+// 注射は 1 日 1 オーダーなので、退院の後に残る日を中止にする。化学療法の投与日は外来で続ける
+// ことが多いので分けて出し、初めはチェックを入れない。
 
 interface DischargeModalProps {
   encounter: fhir4.Encounter;
@@ -112,6 +117,17 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
   const nursingOrders = usePatientNursingOrders(patientId);
   const stoppingNursing = (nursingOrders.data?.orders ?? []).filter((sr) =>
     nursingOrderNeedsStop(sr, dischargeDate),
+  );
+
+  const [stopInjections, setStopInjections] = useState(true);
+  const [stopRegimenDays, setStopRegimenDays] = useState(false);
+  const injectionOrders = usePatientInjectionsFrom(patientId, dischargeDate);
+  const { injections: stoppingInjections, regimenDays: stoppingRegimenDays } = useMemo(
+    () =>
+      injectionOrders.data
+        ? injectionsAfterDischarge(injectionOrders.data, dischargeAt)
+        : { injections: [], regimenDays: [] },
+    [injectionOrders.data, dischargeAt],
   );
 
   // 持参薬。継続中・休止中のものを退院で終了にし、閉じていない鑑別依頼は取り下げる。
@@ -169,6 +185,8 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
         nutritionGuidanceOrders: stopNutritionGuidance ? stoppingNutritionGuidance : [],
         medicationGuidanceOrders: stopMedicationGuidance ? stoppingMedicationGuidance : [],
         nursingOrders: stopNursing ? stoppingNursing : [],
+        injections: stopInjections ? stoppingInjections : [],
+        regimenDays: stopRegimenDays ? stoppingRegimenDays : [],
       },
       { onSuccess: onClose },
     );
@@ -183,6 +201,7 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
       <ErrorBanner error={nutritionGuidanceOrders.error} />
       <ErrorBanner error={medicationGuidanceOrders.error} />
       <ErrorBanner error={nursingOrders.error} />
+      <ErrorBanner error={injectionOrders.error} />
       {validationError && (
         <div className="error-banner" role="alert">
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
@@ -348,6 +367,42 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
           </div>
         )}
 
+        {stoppingInjections.length > 0 && (
+          <div className="discharge__meal">
+            <label className="discharge__meal-toggle">
+              <input
+                type="checkbox"
+                checked={stopInjections}
+                onChange={(e) => setStopInjections(e.target.checked)}
+              />
+              退院後の注射オーダーを中止する
+            </label>
+            <ul className="discharge__meal-list">
+              {dischargeInjectionLines(stoppingInjections).map((line, index) => (
+                <li key={index}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {stoppingRegimenDays.length > 0 && (
+          <div className="discharge__meal">
+            <label className="discharge__meal-toggle">
+              <input
+                type="checkbox"
+                checked={stopRegimenDays}
+                onChange={(e) => setStopRegimenDays(e.target.checked)}
+              />
+              退院後の化学療法の投与日を中止する
+            </label>
+            <ul className="discharge__meal-list">
+              {dischargeInjectionLines(stoppingRegimenDays).map((line, index) => (
+                <li key={index}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {closingBrought.length > 0 && (
           <div className="discharge__meal">
             <label className="discharge__meal-toggle">
@@ -381,7 +436,8 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
               !dialysisOrders.isSuccess ||
               !nutritionGuidanceOrders.isSuccess ||
               !medicationGuidanceOrders.isSuccess ||
-              !nursingOrders.isSuccess
+              !nursingOrders.isSuccess ||
+              (dischargeDate !== "" && !injectionOrders.isSuccess)
             }
           >
             {discharge.isPending ? "退院処理中..." : "退院"}

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import type { Medicine } from "../api/masterClient";
 import { useCurrentPractitioner } from "../api/authQueries";
 import {
@@ -16,7 +16,10 @@ import {
 import {
   OUTCOME_OPTIONS,
   buildInjectionPerformBundle,
+  buildInjectionPerformCorrectionBundle,
   emptyInjectionPerformForm,
+  injectionPerformFormOf,
+  ownGlucoseObservation,
   performTimeWarnings,
   withMedicineGiven,
   withSlotChoices,
@@ -27,6 +30,7 @@ import {
   type InsulinMeasurement,
   type InsulinPerformContext,
   latestScaleMeasurement,
+  recordedScaleMeasurement,
 } from "../fhir/injectionPerformHelpers";
 import {
   assignInjectionSlots,
@@ -51,6 +55,10 @@ import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { duplicateLotIndexes } from "../fhir/lotNumberHelpers";
 import { EMPTY_SCAN_STATE, skipReasonDisplay, type InjectionScanState } from "../fhir/injectionVerificationHelpers";
 import { InjectionVerifyStep } from "./InjectionVerifyStep";
+import { unscopedAdvisories } from "../fhir/advisoryHelpers";
+import { useInjectionMedicineSession } from "../hooks/useInjectionMedicineSession";
+import { AdvisoryConfirmModal } from "./AdvisoryConfirmModal";
+import { AdvisoryInlineMarks, AdvisoryNotice } from "./AdvisoryNotice";
 import { ErrorBanner } from "./ErrorBanner";
 import { LotColumnHeading, LotNumberCell } from "./LotNumberCell";
 import { MedicineSearchModal } from "./MedicineSearchModal";
@@ -72,6 +80,10 @@ import { RemoveRowButton } from "./RemoveRowButton";
 // 「医薬品追加」から足せる(注射は依頼時と実施時で内容が変わることが多い)。
 // オーダーの行は消せない(施用しなかった記録として「施用」を外す)が、足した行は消せる。
 //
+// 足した薬剤は、オーダーの画面と同じ条件(アレルギーなど)で照合する(useInjectionMedicineSession)。
+//
+// target を渡すと、その実施記録の訂正になる。記録の内容から始め、照合は出さず、施用した人は変えない。
+//
 // 施設設定で3点認証を有効にしていれば、入力の前に照合(InjectionVerifyStep)を出す。読めた RP だけを
 // 施用にして入力へ進み、照合の結果は実施記録のハブに残す。注射バーコード実施の画面から開くときは
 // そこで読んだ結果(initialScan)を持って照合から始め、施設設定に関わらず照合を記録する。
@@ -85,6 +97,8 @@ interface Props {
   plannedTime?: string;
   /** 開く前に読んだ患者番号・RP バーコードの照合。渡すと照合を必須にする。 */
   initialScan?: InjectionScanState;
+  /** 訂正する実施記録(performs のうちの 1 件)。 */
+  target?: InjectionPerformDisplay;
   onClose: () => void;
 }
 
@@ -94,28 +108,32 @@ export function InjectionPerformModal({
   performs: currentPerforms,
   plannedTime,
   initialScan,
+  target: currentTarget,
   onClose,
 }: Props) {
-  const [{ order, medicationRequests, performs }] = useState({
+  const [{ order, medicationRequests, performs, target }] = useState({
     order: currentOrder,
     medicationRequests: currentMedicationRequests,
     performs: currentPerforms,
+    target: currentTarget,
   });
   const register = useRegisterInjectionPerform();
   const { practitionerId, practitioner } = useCurrentPractitioner();
   const rps = groupInjectionByRp(medicationRequests);
 
   const [values, setValues] = useState<InjectionPerformFormValues>(() =>
-    emptyInjectionPerformForm(order, medicationRequests, performs, { plannedTime }),
+    target
+      ? injectionPerformFormOf(target, medicationRequests, performs)
+      : emptyInjectionPerformForm(order, medicationRequests, performs, { plannedTime }),
   );
   // 枠や薬剤の施用を選び直したか。選び直していなければ、枠は開始時刻に合わせて動かす。
-  const [slotsTouched, setSlotsTouched] = useState(plannedTime !== undefined);
+  const [slotsTouched, setSlotsTouched] = useState(plannedTime !== undefined || target !== undefined);
   const [validationError, setValidationError] = useState<string | null>(null);
   // 医薬品検索を開いている RP。追加した行はその RP に属する。
   const [addingRp, setAddingRp] = useState<number | null>(null);
 
   const verificationSettings = useInjectionVerificationSettings();
-  const verificationEnabled = (verificationSettings?.enabled ?? false) || initialScan !== undefined;
+  const verificationEnabled = !target && ((verificationSettings?.enabled ?? false) || initialScan !== undefined);
   // 照合と入力のどちらを出しているか。null のあいだは設定に従う(有効なら照合から)。
   const [stepChoice, setStepChoice] = useState<"verify" | "input" | null>(null);
   const step = stepChoice ?? (verificationEnabled ? "verify" : "input");
@@ -127,7 +145,10 @@ export function InjectionPerformModal({
   const duplicateLots = duplicateLotIndexes(values.medicines.map((m) => (m.skipped ? { code: "" } : m)));
 
   const orderDay = injectionDayOf(order);
-  const assignment = assignInjectionSlots(medicationRequests, performs);
+  const assignment = assignInjectionSlots(
+    medicationRequests,
+    performs.filter((perform) => perform.id !== target?.id),
+  );
 
   // スケールのインスリン。施用時刻の前後の血糖値・主食の摂取量から実施量を案内する
   // (フリースケールは行を選んでもらう)。
@@ -143,10 +164,12 @@ export function InjectionPerformModal({
   );
   const insulinInputs = useInsulinScaleInputs(patientId, day, scaleKinds.size > 0);
   const scaleObservations = insulinInputs.data?.observations ?? [];
-  const records = {
-    glucose: latestScaleMeasurement(scaleObservations, "glucose", values.startedAt),
-    meal: latestScaleMeasurement(scaleObservations, "meal", values.startedAt),
-  };
+  // 訂正では、記録したときに使った測定値を使う。
+  const recordOf = (kind: MeasuredInsulinScaleKind) =>
+    (target && recordedScaleMeasurement(target, scaleObservations, kind)) ??
+    latestScaleMeasurement(scaleObservations, kind, values.startedAt);
+  const records = { glucose: recordOf("glucose"), meal: recordOf("meal") };
+  const ownGlucose = target && ownGlucoseObservation(target, scaleObservations);
 
   /** 手で入れた値があればそれ、無ければ直近の記録。 */
   function measurementOf(kind: MeasuredInsulinScaleKind): InsulinMeasurement | null {
@@ -156,6 +179,12 @@ export function InjectionPerformModal({
     }
     const record = records[kind];
     return record ? { value: record.value, observationId: record.observationId } : null;
+  }
+
+  /** 実施記録に残す血糖値。訂正では、この実施入力で書いた値を書き換える。 */
+  function glucoseOfPerform(): InsulinMeasurement | null {
+    const measurement = measurementOf("glucose");
+    return measurement && ownGlucose ? { ...measurement, own: ownGlucose } : measurement;
   }
 
   function guideOf(m: InjectionPerformMedicineLine) {
@@ -184,6 +213,25 @@ export function InjectionPerformModal({
     const record = records[kind];
     return record ? String(record.value) : "";
   }
+
+  // オーダーに無い薬の照合。訂正では、記録済みの薬は登録時に確認が済んでいる。
+  const checkLines = useMemo(
+    () =>
+      values.medicines.map((m) => {
+        const dose = Number(m.dose);
+        return {
+          rpNumber: m.rpNumber,
+          medicine:
+            m.medicine ??
+            ({ medicine_code: m.code, yj_code: m.yjCode ?? null, name: m.name, unit_name: m.unit } as Medicine),
+          dose: dose > 0 ? { daily: dose, single: dose, unit: m.unit } : null,
+          changed: m.added && !m.administrationId && !m.skipped && values.outcome !== "not-done",
+        };
+      }),
+    [values.medicines, values.outcome],
+  );
+  const { session, advisoriesOf, candidateCheck } = useInjectionMedicineSession(order, checkLines);
+  const [confirming, setConfirming] = useState(false);
 
   function update<K extends keyof InjectionPerformFormValues>(
     key: K,
@@ -237,6 +285,7 @@ export function InjectionPerformModal({
         code: medicine.medicine_code,
         yjCode: medicine.yj_code ?? undefined,
         name: medicine.name,
+        medicine,
         dose: "",
         unit: medicine.unit_name ?? "",
         orderedDose: undefined,
@@ -354,17 +403,29 @@ export function InjectionPerformModal({
     if (error) return;
     const warnings = performTimeWarnings(orderDay, values, nowDateTimeInput());
     if (warnings.length > 0 && !window.confirm(`${warnings.join("\n")}\nこのまま登録しますか?`)) return;
+    if (session.pending.length > 0) {
+      setConfirming(true);
+      return;
+    }
+    session.confirm([]);
+    save();
+  }
 
+  function save() {
     const submitted: InjectionPerformFormValues = {
       ...values,
-      performerId: practitionerId ?? "",
-      performerName: practitioner ? practitionerDisplayName(practitioner) : "",
+      ...(target
+        ? {}
+        : {
+            performerId: practitionerId ?? "",
+            performerName: practitioner ? practitionerDisplayName(practitioner) : "",
+          }),
       medicines: values.medicines.map((m) => ({ ...m, dose: doseOf(m) })),
     };
     const insulin: InsulinPerformContext | undefined =
       scaleKinds.size > 0
         ? {
-            glucose: scaleKinds.has("glucose") ? measurementOf("glucose") : null,
+            glucose: scaleKinds.has("glucose") ? glucoseOfPerform() : null,
             meal: scaleKinds.has("meal") ? measurementOf("meal") : null,
             glucoseOrder: insulinInputs.data?.glucoseOrders.find((sr) => isNursingOrderRunningOn(sr, day)),
           }
@@ -373,16 +434,29 @@ export function InjectionPerformModal({
       {
         order,
         performs,
+        target,
         buildBundle: (task) =>
-          buildInjectionPerformBundle(submitted, order, medicationRequests, task, performs, insulin),
+          target
+            ? buildInjectionPerformCorrectionBundle(
+                submitted,
+                order,
+                medicationRequests,
+                task,
+                performs,
+                target,
+                insulin,
+              )
+            : buildInjectionPerformBundle(submitted, order, medicationRequests, task, performs, insulin),
       },
       { onSuccess: onClose },
     );
   }
 
-  if (verificationSettings === undefined && initialScan === undefined) {
+  const title = target ? "注射の実施訂正" : "注射の実施入力";
+
+  if (verificationSettings === undefined && initialScan === undefined && !target) {
     return (
-      <Modal title="注射の実施入力" onClose={onClose} className="modal--wide">
+      <Modal title={title} onClose={onClose} className="modal--wide">
         <p className="order-select__muted">読み込み中...</p>
       </Modal>
     );
@@ -390,7 +464,7 @@ export function InjectionPerformModal({
 
   if (step === "verify") {
     return (
-      <Modal title="注射の実施入力" onClose={onClose} className="modal--wide">
+      <Modal title={title} onClose={onClose} className="modal--wide">
         <InjectionVerifyStep
           orderId={order.id ?? ""}
           rps={rps}
@@ -408,7 +482,7 @@ export function InjectionPerformModal({
   const verification = values.verification;
 
   return (
-    <Modal title="注射の実施入力" onClose={onClose} className="modal--wide">
+    <Modal title={title} onClose={onClose} className="modal--wide">
       <form className="transfusion-perform" onSubmit={handleSubmit}>
         {validationError && (
           <div className="error-banner" role="alert">
@@ -416,6 +490,7 @@ export function InjectionPerformModal({
           </div>
         )}
         <ErrorBanner error={register.error} />
+        <AdvisoryNotice advisories={unscopedAdvisories(session.advisories)} />
 
         {verificationEnabled && (
           <p
@@ -458,7 +533,7 @@ export function InjectionPerformModal({
             実施者
             <input
               type="text"
-              value={practitioner ? practitionerDisplayName(practitioner) : "(未設定)"}
+              value={(target ? values.performerName : practitioner && practitionerDisplayName(practitioner)) || "(未設定)"}
               readOnly
               disabled
             />
@@ -592,6 +667,7 @@ export function InjectionPerformModal({
                         <td>
                           {m.name}
                           {m.added && <span className="injection-perform__added">追加</span>}
+                          <AdvisoryInlineMarks advisories={advisoriesOf(index)} />
                           {m.insulinScale && (
                             <span className="insulin-scale-summary">
                               {insulinScaleSummary(m.insulinScale, m.orderedDose)}
@@ -703,15 +779,28 @@ export function InjectionPerformModal({
 
         <div className="lab-order-item__actions">
           <button type="submit" disabled={register.isPending}>
-            {register.isPending ? "保存中..." : "実施登録"}
+            {register.isPending ? "保存中..." : target ? "訂正" : "実施登録"}
           </button>
         </div>
       </form>
+      {confirming && (
+        <AdvisoryConfirmModal
+          advisories={session.pending}
+          submitting={register.isPending}
+          onConfirm={(overrides) => {
+            session.confirm(overrides);
+            setConfirming(false);
+            save();
+          }}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
       {addingRp != null && (
         <MedicineSearchModal
           // 注射薬(剤形区分4)を初期絞り込みにする(オーダー画面と同じ)。
           dosageForm="4"
           title={`RP${addingRp} に医薬品を追加`}
+          candidateCheck={candidateCheck}
           onSelect={(medicine) => addMedicine(addingRp, medicine)}
           onClose={() => setAddingRp(null)}
         />
