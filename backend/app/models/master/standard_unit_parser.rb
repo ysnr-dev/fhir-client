@@ -71,6 +71,18 @@ module Master
       spec
     end
 
+    # 補正液の名前に書かれた当量(mEq)を、1 製剤あたりで返す。「KCL補正液1mEq/mL 1モル20mL」は 20、
+    # 「KCL注10mEqキット」は 10。読めなければ nil。
+    def equivalent_in_name(name)
+      text = normalize(name)
+      match = %r{(#{NUMBER})\s*mEq(\s*/\s*mL)?}o.match(text)
+      return nil if match.nil?
+      return match[1].to_f unless match[2]
+
+      volume = /(#{NUMBER})\s*mL/o.match(match.post_match)
+      volume && match[1].to_f * volume[1].to_f
+    end
+
     # 薬価算定単位の表記ゆれを吸収した比較用の値。
     def canonical_unit(unit)
       normalized = normalize(unit)

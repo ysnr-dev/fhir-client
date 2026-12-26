@@ -46,6 +46,7 @@ import { OrderRxInquiryNotes } from "./RxInquiryHistory";
 // - RP の構成は変えない
 // - 銘柄(代替)と払出数量は変えられる。数量の既定は injectionDispenseHelpers
 // - 替えた銘柄は、オーダーの画面と同じ条件(アレルギーなど)で照合する
+// - 病棟への申し送り(溶解方法・遮光など)は RP ごとの払出コメントに書く
 // - 疑義照会はオーダー全体への記録なので末尾に 1 欄
 //
 // 登録すると薬剤ごとに MedicationDispense を作り、進捗を払出済へ進める
@@ -91,6 +92,8 @@ function InjectionDispenseForm({
   const { practitionerId, practitioner } = useCurrentPractitioner();
 
   const [lines, setLines] = useState<InjectionDispenseLine[]>(initialLines);
+  /** RP 番号 → 払出コメント。 */
+  const [comments, setComments] = useState<Map<number, string>>(new Map());
   // 疑義照会の回答の通知(照会した薬剤師あて)。払出登録で閉じる。
   const { answeredNotices } = useOrderInquiryTasks(order.id);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -160,7 +163,7 @@ function InjectionDispenseForm({
   }
 
   function save() {
-    register.mutate(buildInjectionDispenseBundle(lines, order, row.task, answeredNotices, performer), {
+    register.mutate(buildInjectionDispenseBundle(lines, order, row.task, answeredNotices, performer, comments), {
       onSuccess: onClose,
     });
   }
@@ -279,6 +282,16 @@ function InjectionDispenseForm({
                   <span className="karte-rp__comment">{`（${rp.usageComment}）`}</span>
                 )}
               </span>
+            </div>
+            <div className="rp-card__comment-field">
+              <label>
+                払出コメント
+                <input
+                  type="text"
+                  value={comments.get(rp.rpNumber) ?? ""}
+                  onChange={(e) => setComments((prev) => new Map(prev).set(rp.rpNumber, e.target.value))}
+                />
+              </label>
             </div>
           </fieldset>
         ))}

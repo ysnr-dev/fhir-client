@@ -307,6 +307,10 @@ function limitText(rule: DrugDoseRule): string {
   const parts: string[] = [];
   if (rule.max_single_dose !== null) parts.push(`1回 ${trimNumber(rule.max_single_dose)}${unit}`);
   if (rule.max_daily_dose !== null) parts.push(`1日 ${trimNumber(rule.max_daily_dose)}${unit}`);
+  if (rule.max_rate !== null) parts.push(`速度 ${trimNumber(rule.max_rate)}${unit}/h`);
+  if (rule.max_concentration !== null) {
+    parts.push(`濃度 ${trimNumber(rule.max_concentration)}${rule.dose_unit ?? ""}/${rule.concentration_per ?? ""}`);
+  }
   if (rule.max_cumulative_dose !== null) {
     parts.push(`累積 ${trimNumber(rule.max_cumulative_dose)}${rule.dose_unit ?? ""}${rule.cumulative_per_bsa ? "/m²" : ""}`);
   }
@@ -385,6 +389,9 @@ interface DoseRuleDraft {
   max_daily_dose: string;
   dose_unit: string;
   per_kg: boolean;
+  max_rate: string;
+  max_concentration: string;
+  concentration_per: "L" | "mL";
   max_cumulative_dose: string;
   cumulative_per_bsa: boolean;
   max_days: string;
@@ -405,6 +412,9 @@ function toDoseRuleDraft(rule: DrugDoseRule | null): DoseRuleDraft {
     max_daily_dose: trimNumber(rule?.max_daily_dose ?? null),
     dose_unit: rule?.dose_unit ?? "mg",
     per_kg: rule?.per_kg ?? false,
+    max_rate: trimNumber(rule?.max_rate ?? null),
+    max_concentration: trimNumber(rule?.max_concentration ?? null),
+    concentration_per: rule?.concentration_per ?? "L",
     max_cumulative_dose: trimNumber(rule?.max_cumulative_dose ?? null),
     cumulative_per_bsa: rule?.cumulative_per_bsa ?? false,
     max_days: rule?.max_days?.toString() ?? "",
@@ -418,9 +428,10 @@ function numberOrNull(value: string): number | null {
 }
 
 function toDoseRulePayload(draft: DoseRuleDraft): DrugDoseRulePayload {
-  const hasOrderLimit = draft.max_single_dose.trim() !== "" || draft.max_daily_dose.trim() !== "";
+  const hasWeightLimit = [draft.max_single_dose, draft.max_daily_dose, draft.max_rate].some((v) => v.trim() !== "");
+  const hasConcentration = draft.max_concentration.trim() !== "";
   const hasCumulative = draft.max_cumulative_dose.trim() !== "";
-  const hasLimit = hasOrderLimit || hasCumulative;
+  const hasLimit = hasWeightLimit || hasConcentration || hasCumulative;
   return {
     code: draft.code.trim(),
     name: draft.name.trim(),
@@ -432,7 +443,10 @@ function toDoseRulePayload(draft: DoseRuleDraft): DrugDoseRulePayload {
     max_single_dose: numberOrNull(draft.max_single_dose),
     max_daily_dose: numberOrNull(draft.max_daily_dose),
     dose_unit: hasLimit ? draft.dose_unit.trim() || null : null,
-    per_kg: hasOrderLimit && draft.per_kg,
+    per_kg: hasWeightLimit && draft.per_kg,
+    max_rate: numberOrNull(draft.max_rate),
+    max_concentration: numberOrNull(draft.max_concentration),
+    concentration_per: hasConcentration ? draft.concentration_per : null,
     max_cumulative_dose: numberOrNull(draft.max_cumulative_dose),
     cumulative_per_bsa: hasCumulative && draft.cumulative_per_bsa,
     max_days: numberOrNull(draft.max_days),
@@ -586,6 +600,36 @@ function DoseRuleEditModal({ rule, onClose }: { rule: DrugDoseRule | null; onClo
                 />
                 /kg
               </label>
+            </div>
+            <div className="drug-check__inline">
+              <span>速度</span>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                value={draft.max_rate}
+                onChange={(e) => update({ max_rate: e.target.value })}
+                aria-label="投与速度の上限"
+              />
+              <span>{`${draft.dose_unit}${draft.per_kg ? "/kg" : ""}/h`}</span>
+              <span>濃度</span>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                value={draft.max_concentration}
+                onChange={(e) => update({ max_concentration: e.target.value })}
+                aria-label="濃度の上限"
+              />
+              <span>{`${draft.dose_unit}/`}</span>
+              <select
+                value={draft.concentration_per}
+                onChange={(e) => update({ concentration_per: e.target.value as DoseRuleDraft["concentration_per"] })}
+                aria-label="濃度の分母"
+              >
+                <option value="L">L</option>
+                <option value="mL">mL</option>
+              </select>
             </div>
             <div className="drug-check__inline">
               <span>累積</span>

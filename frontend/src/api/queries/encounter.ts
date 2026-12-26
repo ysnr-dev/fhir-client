@@ -21,6 +21,7 @@ import {
 } from "../../fhir/encounterHelpers";
 import { ENCOUNTER_HISTORY_EXCLUDED_STATUSES } from "../../fhir/encounterHistoryHelpers";
 import { INJECTION_ORDER_TYPE } from "../../fhir/injectionHelpers";
+import { type InjectionDayRp, injectionDayRps } from "../../fhir/injectionDuplicateHelpers";
 import { type DischargeInjection, injectionStopEntries } from "../../fhir/injectionDischargeHelpers";
 import { injectionTaskStatus, injectionTasksByOrderId } from "../../fhir/injectionTaskHelpers";
 import { serviceRequestsOf } from "../../fhir/labOrderHelpers";
@@ -926,16 +927,21 @@ export function useActiveMedications(patientId: string | undefined, onDate: stri
   return { ...query, medications: query.data ?? [] };
 }
 
+const NO_MEDICATIONS: ActiveMedication[] = [];
+const NO_DAY_RPS: InjectionDayRp[] = [];
+
 /**
  * 重複投与・相互作用の相手にする、`from`〜`to` に施行日がある注射(化学療法の日オーダーを含む)。
  * 照合するオーダーの期間と重なる日だけを引く。注射は 1 日 1 オーダーなので、束ね(requisition)と
  * 薬でまとめて 1 件にし、期間を添える。中止した日は数えない。実施済・払出済の日は数える
  * (同じ日に打った薬も併用の相手になる)。
+ *
+ * 同じ注射の二重登録の照合(useInjectionDuplicateAdvisories)に使う RP(`dayRps`)も同じ読み込みから出す。
  */
 export function useActiveInjections(patientId: string | undefined, from: string, to: string) {
   const query = useQuery({
     queryKey: ["ServiceRequest", "search", "active-injections", patientId, from, to],
-    queryFn: async (): Promise<ActiveMedication[]> => {
+    queryFn: async (): Promise<{ medications: ActiveMedication[]; dayRps: InjectionDayRp[] }> => {
       const params = new URLSearchParams();
       params.set("patient", `Patient/${patientId}`);
       params.set("category", `${ORDER_TYPE_SYSTEM}|${INJECTION_ORDER_TYPE.code}`);
@@ -959,8 +965,11 @@ export function useActiveInjections(patientId: string | undefined, from: string,
         string,
         { orderId: string; seriesId: string; name: string; start: string; end: string; medicine: IngredientSource }
       >();
-      for (const order of matches) {
-        if (!order.id || injectionTaskStatus(tasks.get(order.id)) === "cancelled") continue;
+      const activeOrders = matches.filter(
+        (order) => order.id && injectionTaskStatus(tasks.get(order.id)) !== "cancelled",
+      );
+      for (const order of activeOrders) {
+        if (!order.id) continue;
         const day = (order.occurrenceDateTime ?? "").slice(0, 10);
         if (!day) continue;
         const seriesId = order.requisition?.value ?? order.id;
@@ -994,7 +1003,7 @@ export function useActiveInjections(patientId: string | undefined, from: string,
         .map((e) => e.medicine.medicine_code as string);
       const yakkaCodes = missing.length > 0 ? await fetchYakkaCodes(missing) : new Map<string, string>();
 
-      return entries.flatMap((entry) => {
+      const medications = entries.flatMap((entry) => {
         const medicine = { ...entry.medicine, yakka_code: yakkaCodes.get(entry.medicine.medicine_code ?? "") };
         const ingredient = ingredientKey(medicine);
         if (!ingredient) return [];
@@ -1011,12 +1020,17 @@ export function useActiveInjections(patientId: string | undefined, from: string,
           },
         ];
       });
+      return { medications, dayRps: injectionDayRps(activeOrders, medicationRequests) };
     },
     enabled: Boolean(patientId) && Boolean(from) && Boolean(to),
     staleTime: 30 * 1000,
   });
 
-  return { ...query, medications: query.data ?? [] };
+  return {
+    ...query,
+    medications: query.data?.medications ?? NO_MEDICATIONS,
+    dayRps: query.data?.dayRps ?? NO_DAY_RPS,
+  };
 }
 
 /** 与薬の記録(1 枠ぶん)。ハブと薬剤の記録を 1 transaction で作る。 */

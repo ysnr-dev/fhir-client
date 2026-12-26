@@ -10,6 +10,7 @@ import {
   ruleCodeMatches,
   ruleComponents,
 } from "./ingredientIndex";
+import { rpDoseTotal } from "./injectionHelpers";
 import {
   activeIdentity,
   activeMedicationWhere,
@@ -27,6 +28,7 @@ import {
 //   用量規則  … 年齢・腎機能の条件と、1 回量・1 日量・投与日数の上限(体重あたりも可)
 //               1 日量は同じ成分を含むフォームの行を足し合わせて比べる
 //               累積の上限はここでは見ない(化学療法の適用で `regimenCheckHelpers` が積算する)
+//               投与速度・濃度の上限は静脈内の注射だけ。同じ RP の液量と投与速度から 1 時間量と濃度を出して比べる
 //   病名      … 患者の活動中の病名(ICD-10 の前方一致)との禁忌・注意
 //
 // 薬はマスタ側で YJ コードの先頭 4〜7 桁、成分マスタの成分(`I` + 成分の ID)、ATC 分類、薬剤群(`G:` + 群のコード)の
@@ -51,8 +53,20 @@ export interface CheckedLine {
   days?: number | null;
 }
 
+/** 注射の RP の用法。投与速度・濃度の上限と比べる。 */
+export interface InfusionContext {
+  oneShot: boolean;
+  /** 投与経路(IV など)。 */
+  routeCode: string;
+  /** 投与速度(mL/h)。 */
+  rate: number | null;
+  /** 選んだ投与時間(h)。保存済みのオーダーは持たないので、投与速度と液量から出す。 */
+  hours: number | null;
+}
+
 export interface CheckedRp {
   medicines: CheckedLine[];
+  infusion?: InfusionContext | null;
 }
 
 /** 用量規則の条件に使う患者の値。分からないものは null。 */
@@ -186,6 +200,19 @@ export function evaluateConditions(rule: DrugDoseRule, patient: PatientFactors):
     : { status: "met", label };
 }
 
+/**
+ * 規則の剤形の指定に当たるか。保存済みのオーダーから起こした行(編集・DO・監査)は剤形区分を持たないので、
+ * コードの 5〜7 桁(001〜399 内用・400〜699 注射・700〜999 外用)から補う。
+ */
+function dosageFormMatches(rule: DrugDoseRule, drug: DosedLine): boolean {
+  if (!rule.dosage_form) return true;
+  const known = drug.line.medicine!.dosage_form;
+  if (known) return known === rule.dosage_form;
+  const route = Number(drug.identity.key.slice(4, 7));
+  if (!route) return false;
+  return rule.dosage_form === (route < 400 ? "1" : route < 700 ? "4" : "6");
+}
+
 /** 上限を比べる薬剤行。 */
 interface DosedLine {
   identity: DrugIdentity;
@@ -223,7 +250,7 @@ function ruleAmount(
  */
 function sharesDailyLimit(rule: DrugDoseRule, self: DosedLine, other: DosedLine, groups: RuleDrugGroups): boolean {
   if (!ruleCodeMatches(other.identity, rule.code, groups)) return false;
-  if (rule.dosage_form && rule.dosage_form !== other.line.medicine!.dosage_form) return false;
+  if (!dosageFormMatches(rule, other)) return false;
   const sameComponent = () => {
     const ids = ruleComponents(self.identity, rule.code, groups).map((c) => c.id);
     return ruleComponents(other.identity, rule.code, groups).some((c) => ids.includes(c.id));
@@ -335,32 +362,164 @@ function daysWarnings(rule: DrugDoseRule, condition: string, days: number | null
   ];
 }
 
-/** 累積の上限だけを持つ規則。1 回のオーダーでは比べるものが無いので、処方・注射のフォームには出さない。 */
-export function isCumulativeOnlyRule(rule: DrugDoseRule): boolean {
-  return (
-    rule.max_cumulative_dose !== null &&
-    rule.max_single_dose === null &&
-    rule.max_daily_dose === null &&
-    rule.max_days === null
-  );
+/** 投与速度・濃度の上限を比べる RP の用法。 */
+interface InfusionCheck extends InfusionContext {
+  /** RP の液量(mL)。 */
+  ml: number;
+  /** 液量に数えられなかった薬剤の数。 */
+  unconvertible: number;
+  /** 同じ RP(同じボトル)の他の行。 */
+  others: DosedLine[];
+}
+
+/** 速度・濃度の比較で許す誤差。投与速度は小数第 1 位で保存するので、上限ちょうどが超過に見えないようにする。 */
+const INFUSION_TOLERANCE = 1.005;
+
+/** ワンショットがかけられる時間(分)の目安。上限を守るのにこれより長くかかる量は超過とする。 */
+const ONE_SHOT_MINUTES = 10;
+
+/** 投与速度・濃度の上限と比べる。静脈内の注射だけ。同じ RP の同じ成分の行は足し合わせる。 */
+function infusionWarnings(
+  rule: DrugDoseRule,
+  condition: string,
+  self: DosedLine,
+  infusion: InfusionCheck,
+  patient: PatientFactors,
+  conversions: MedicineDoseConversionMap | undefined,
+  groups: RuleDrugGroups,
+): MedicationWarning[] {
+  const single = self.line.dose?.single;
+  if (single == null || infusion.routeCode !== "IV") return [];
+
+  const unit = rule.dose_unit ?? "";
+  const maxRate = rule.max_rate === null ? null : Number(rule.max_rate);
+  const maxConcentration = rule.max_concentration === null ? null : Number(rule.max_concentration);
+  const rateLimit = maxRate === null ? "" : `投与速度の上限 ${formatNumber(maxRate)}${unit}${rule.per_kg ? "/kg" : ""}/h`;
+  const concentrationUnit = `${unit}/${rule.concentration_per ?? ""}`;
+  const concentrationLimit =
+    maxConcentration === null ? "" : `濃度の上限 ${formatNumber(maxConcentration)}${concentrationUnit}`;
+  const prefix = condition ? ` ${condition}` : "";
+  const unknown = (reason: string, limit: string, detail = rule.message ?? undefined): MedicationWarning => ({
+    kind: "dose",
+    text: `${reason}、${limit} を確認できません`,
+    high: false,
+    detail,
+  });
+
+  const own = ruleAmount(rule, self, single, conversions, groups);
+  if (own === null) {
+    return [
+      unknown(
+        `${self.line.dose!.unit} を ${unit} に換算できず`,
+        [rateLimit, concentrationLimit].filter(Boolean).join("・"),
+        "投与量換算マスタに換算行を登録すると確認できます。",
+      ),
+    ];
+  }
+  const added = infusion.others
+    .filter((other) => other.line.dose?.single != null && sharesDailyLimit(rule, self, other, groups))
+    .map((other) => ruleAmount(rule, other, other.line.dose!.single!, conversions, groups))
+    .filter((amount): amount is number => amount !== null);
+  const amount = added.reduce((sum, value) => sum + value, own);
+  const total = added.length > 0 ? `（${added.length + 1} 剤の合計）` : "";
+  const volumeNote =
+    infusion.unconvertible > 0 ? `液量の分からない薬剤 ${infusion.unconvertible} 件は液量に数えていません。` : "";
+  const exceeded = (text: string, ...details: string[]): MedicationWarning => ({
+    kind: "dose",
+    text: `上限超過${prefix}: ${text}`,
+    high: true,
+    detail: [...details, rule.message].filter(Boolean).join("\n") || undefined,
+  });
+  const warnings: MedicationWarning[] = [];
+
+  if (maxRate !== null) {
+    const hours = infusion.hours ?? (infusion.rate && infusion.ml > 0 ? infusion.ml / infusion.rate : null);
+    if (rule.per_kg && !patient.weight) {
+      warnings.push(unknown("体重が無いため", rateLimit));
+    } else {
+      const max = maxRate * (rule.per_kg ? patient.weight!.value : 1);
+      const basis = rule.per_kg
+        ? `${formatNumber(maxRate)}${unit}/kg/h × ${formatNumber(patient.weight!.value)}kg（${patient.weight!.date}）`
+        : "";
+      if (infusion.oneShot) {
+        const minutes = (amount / max) * 60;
+        const needed = `${formatNumber(amount)}${unit}${total} は ${Math.ceil(minutes - 0.01)} 分以上かけて投与（上限 ${formatNumber(max)}${unit}/h）`;
+        warnings.push(
+          minutes > ONE_SHOT_MINUTES * INFUSION_TOLERANCE
+            ? exceeded(`ワンショット ${needed}`, basis)
+            : {
+                kind: "dose",
+                text: needed,
+                high: false,
+                detail: [basis, rule.message].filter(Boolean).join("\n") || undefined,
+              },
+        );
+      } else if (hours === null) {
+        warnings.push(unknown(infusion.rate ? "液量が分からず" : "投与速度が無いため", rateLimit));
+      } else if (amount / hours > max * INFUSION_TOLERANCE) {
+        warnings.push(
+          exceeded(
+            `投与速度 ${formatNumber(amount / hours)}${unit}/h${total} > ${formatNumber(max)}${unit}/h`,
+            basis,
+            infusion.hours === null ? volumeNote : "",
+          ),
+        );
+      }
+    }
+  }
+
+  if (maxConcentration !== null) {
+    const volume = rule.concentration_per === "L" ? infusion.ml / 1000 : infusion.ml;
+    if (volume <= 0) {
+      warnings.push(unknown("液量が分からず", concentrationLimit));
+    } else if (amount / volume > maxConcentration * INFUSION_TOLERANCE) {
+      warnings.push(
+        exceeded(
+          `濃度 ${formatNumber(amount / volume)}${concentrationUnit}${total} > ${formatNumber(maxConcentration)}${concentrationUnit}`,
+          `液量 ${formatNumber(infusion.ml)}mL`,
+          volumeNote,
+        ),
+      );
+    }
+  }
+  return warnings;
+}
+
+function hasInfusionLimit(rule: DrugDoseRule): boolean {
+  return rule.max_rate !== null || rule.max_concentration !== null;
+}
+
+/** 行のオーダーで比べる上限(1 回量・1 日量・日数)を持つか。 */
+function hasLineLimit(rule: DrugDoseRule): boolean {
+  return rule.max_single_dose !== null || rule.max_daily_dose !== null || rule.max_days !== null;
+}
+
+/**
+ * このオーダーでは比べるものが無い規則。累積の上限だけの規則と、用法の分からない画面(処方・払出など)での
+ * 投与速度・濃度の上限だけの規則。
+ */
+function isIrrelevantRule(rule: DrugDoseRule, infusion: InfusionCheck | null): boolean {
+  if (hasLineLimit(rule)) return false;
+  if (hasInfusionLimit(rule)) return infusion === null;
+  return rule.max_cumulative_dose !== null;
 }
 
 function doseRuleWarnings(
   self: DosedLine,
   others: DosedLine[],
+  infusion: InfusionCheck | null,
   doseRules: DrugDoseRule[],
   patient: PatientFactors,
   conversions: MedicineDoseConversionMap | undefined,
   groups: RuleDrugGroups,
 ): MedicationWarning[] {
   const { line } = self;
-  const medicine = line.medicine!;
   const warnings: MedicationWarning[] = [];
 
   for (const rule of doseRules) {
     if (!ruleCodeMatches(self.identity, rule.code, groups)) continue;
-    if (rule.dosage_form && rule.dosage_form !== medicine.dosage_form) continue;
-    if (isCumulativeOnlyRule(rule)) continue;
+    if (!dosageFormMatches(rule, self)) continue;
+    if (isIrrelevantRule(rule, infusion)) continue;
 
     const condition = evaluateConditions(rule, patient);
     if (!condition) continue;
@@ -382,7 +541,10 @@ function doseRuleWarnings(
     if (rule.max_days !== null) {
       warnings.push(...daysWarnings(rule, condition.label, line.days));
     }
-    if (!hasDoseLimit && rule.max_days === null) {
+    if (infusion && hasInfusionLimit(rule)) {
+      warnings.push(...infusionWarnings(rule, condition.label, self, infusion, patient, conversions, groups));
+    }
+    if (!hasLineLimit(rule) && !hasInfusionLimit(rule)) {
       warnings.push({
         kind: "dose",
         text: `${SEVERITY_LABELS[rule.severity]} ${condition.label}: ${rule.message ?? ""}`,
@@ -463,8 +625,14 @@ export function buildDrugCheckWarnings(
     where: activeMedicationWhere(a),
   }));
 
-  return rps.map((rp, rpIndex) =>
-    rp.medicines.map((line, medIndex) => {
+  return rps.map((rp, rpIndex) => {
+    const volume = rp.infusion
+      ? rpDoseTotal(
+          rp.medicines.map((line) => ({ medicine: line.medicine, dose: String(line.dose?.single ?? "") })),
+          conversions,
+        )
+      : null;
+    return rp.medicines.map((line, medIndex) => {
       const self = medicineIdentity(line.medicine, ingredients);
       if (!self || !line.medicine) return [];
 
@@ -473,11 +641,15 @@ export function buildDrugCheckWarnings(
         ...otherLines.map((l) => ({ identity: l.identity, name: l.name, where: `RP${l.rpIndex + 1}` })),
         ...ongoing,
       ];
+      const infusion =
+        rp.infusion && volume
+          ? { ...rp.infusion, ...volume, others: otherLines.filter((l) => l.rpIndex === rpIndex) }
+          : null;
       return [
         ...interactionWarnings(self, partners, interactions, drugGroups),
-        ...doseRuleWarnings({ identity: self, line }, otherLines, doseRules, patient, conversions, drugGroups),
+        ...doseRuleWarnings({ identity: self, line }, otherLines, infusion, doseRules, patient, conversions, drugGroups),
         ...diseaseWarnings(self, diagnoses, diseaseRules, drugGroups),
       ];
-    }),
-  );
+    });
+  });
 }

@@ -62,6 +62,7 @@ interface Advisory {
 | `allergy` | 薬剤アレルギー | 薬剤 | warning(重篤度に関係なく常に) | `medicationAdvisories`、レジメン適用の薬剤行 |
 | `allergy-class` | 同系統の薬剤アレルギー | 薬剤 | warning(群の設定が「確認」か、重篤化リスク「高」)/ info(群の設定が「表示のみ」、交差) | 同上(`allergyClassHelpers`) |
 | `duplicate` | 重複投与 | 薬剤 | info | `medicationAdvisories` |
+| `injection-duplicate` | 同じ注射の二重登録 | 薬剤 | warning(時刻が重なる・時刻が無い)/ info(時刻が別) | `useInjectionDuplicateAdvisories`(注射のフォーム・継続) |
 | `interaction` | 相互作用 | 薬剤 | warning(禁忌)/ info(注意) | 同上(`drugCheckHelpers`) |
 | `dose` | 用量・患者条件 | 薬剤 | warning(上限超過・禁忌)/ info(確認できない) | 同上 |
 | `antimicrobial` | 抗菌薬 | 薬剤 | warning(許可制・14 日以上)/ info | 同上(`antimicrobialHelpers`) |

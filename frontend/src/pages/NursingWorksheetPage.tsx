@@ -566,6 +566,7 @@ function WorksheetMark({
   const title = [
     [item.time, worksheetKindDisplay(item.kind), item.title].filter(Boolean).join(" "),
     item.detail,
+    item.note && `払出コメント: ${item.note}`,
     status,
     item.receipt,
   ]

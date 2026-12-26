@@ -10,7 +10,7 @@ import { usePharmacistInterventionTypes } from "../api/masterQueries";
 import { isRefutedAllergy, summarizeAllergy } from "../fhir/allergyHelpers";
 import { INJECTION_TASK_CODE } from "../fhir/injectionTaskHelpers";
 import { hasTaskCode } from "../fhir/notificationHelpers";
-import { injectionLineDose, parseInjectionForm } from "../fhir/injectionHelpers";
+import { injectionInfusion, injectionLineDose, parseInjectionForm } from "../fhir/injectionHelpers";
 import { displayName } from "../fhir/patientHelpers";
 import { dateTimeLabel } from "../lib/dates";
 import { parsePrescriptionForm, splitPrescriptionDetailBundle } from "../fhir/prescriptionHelpers";
@@ -89,6 +89,7 @@ export function RxVerificationModal({
     if (summary.kind === "injection") {
       const rps = parseInjectionForm(serviceRequest, medicationRequests).rps.map((rp) => ({
         medicines: rp.medicines.map((m) => ({ medicine: m.medicine, dose: injectionLineDose(rp, m) })),
+        infusion: injectionInfusion(rp),
       }));
       return { rps, dispensing: "internal", category: null };
     }

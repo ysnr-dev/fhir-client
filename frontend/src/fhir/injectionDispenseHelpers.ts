@@ -2,7 +2,7 @@ import { toDateTimeInput, toFhirDateTime } from "./clinicalNoteHelpers";
 import { isCountableInjectionUnit, toPackQuantity, type MedicineDoseConversionMap } from "./doseConversionHelpers";
 import type { LineDose } from "./drugCheckHelpers";
 import { groupInjectionByRp } from "./injectionHelpers";
-import { buildInjectionTaskUpdate } from "./injectionTaskHelpers";
+import { buildInjectionTaskUpdate, withInjectionDispenseComments } from "./injectionTaskHelpers";
 import { closeRxInquiryNoticeEntries } from "./rxInquiryHelpers";
 import { insulinDoseRange, isInsulinMedicine } from "./insulinScaleHelpers";
 import {
@@ -138,7 +138,7 @@ export function dispenseLinesFromOrder(
 
 /**
  * 払出の transaction Bundle。薬剤ぶんの MedicationDispense と、払出済へ進めた
- * Task をまとめて書き込む。疑義照会の回答の通知(answeredNotices)は確認したものとして閉じる。
+ * Task をまとめて書き込む。comments(RP 番号 → 払出コメント)は Task に持たせる。疑義照会の回答の通知(answeredNotices)は確認したものとして閉じる。
  */
 export function buildInjectionDispenseBundle(
   lines: InjectionDispenseLine[],
@@ -146,6 +146,7 @@ export function buildInjectionDispenseBundle(
   task: fhir4.Task | undefined,
   answeredNotices: fhir4.Task[],
   performer: InjectionDispensePerformer,
+  comments: Map<number, string> = new Map(),
 ): fhir4.Bundle {
   const now = toFhirDateTime(toDateTimeInput(new Date()));
   const patientReference = order.subject?.reference ?? "";
@@ -184,7 +185,10 @@ export function buildInjectionDispenseBundle(
   }
 
   // 進捗を払出済へ。Task はステータスを最初に変えたときに作られるので、まだ無ければ作る。
-  const taskResource = buildInjectionTaskUpdate(task, order, "in-progress");
+  const taskResource = withInjectionDispenseComments(
+    buildInjectionTaskUpdate(task, order, "in-progress"),
+    comments,
+  );
   entries.push({
     resource: taskResource,
     request: task?.id

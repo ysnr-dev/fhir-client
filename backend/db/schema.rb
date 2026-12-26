@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -955,6 +955,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_100000) do
     t.decimal "max_cumulative_dose", precision: 12, scale: 4
     t.boolean "cumulative_per_bsa", default: false, null: false
     t.integer "max_days"
+    t.decimal "max_rate", precision: 12, scale: 4
+    t.decimal "max_concentration", precision: 12, scale: 4
+    t.string "concentration_per"
     t.index ["code"], name: "index_master_drug_dose_rules_on_code"
   end
 

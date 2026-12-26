@@ -13,20 +13,27 @@ module Master
   # 持たない注射薬は速度が過小に出てしまう。手動でメンテした医薬品には触れないまま、
   # 自動生成行しか持たない医薬品にだけ後から mL 行を足す。
   #
+  # 補正液(KCl・アスパラギン酸カリウムなど)は規格が % やモル濃度で書かれ、当量(mEq)は名前にしか無い。
+  # 速度・濃度の上限は mEq で決めるので、名前から mEq 行を作る。こちらも自動生成行しか持たない
+  # 医薬品には後から足す。
+  #
   # 包装単位の行(用量入力の初期単位になる)は、薬価算定単位の言い換えで済むものだけを作る。
   # 外用薬の「瓶」は現場では「本」で数えるので 本 → 瓶(係数 1)を足す。1 枚あたりの g のように
   # 包装の大きさが要る換算は規格単位からは読めないので、画面で登録する。
   class DoseConversionBuilder
     Result = Struct.new(
       :created_count, :medicine_count, :skipped_count, :unmapped_count, :needs_review_count,
-      :volume_filled_count, :package_filled_count,
+      :volume_filled_count, :package_filled_count, :equivalent_filled_count,
       keyword_init: true
     )
 
     INSERT_SLICE = 1000
 
+    EQUIVALENT_UNIT = "mEq".freeze
+
     # 薬価算定単位 → 現場での数え方。
     PACKAGE_ALIASES = { "瓶" => "本" }.freeze
+    INJECTION_DOSAGE_FORM = "4".freeze
     # 言い換えの行を作る剤形区分(外用薬)。
     PACKAGE_ALIAS_DOSAGE_FORM = "6".freeze
 
@@ -38,7 +45,8 @@ module Master
       # 包装単位の行は力価・容量の行とは別に足すので、それだけを持つ医薬品は未紐付けとして扱う。
       mapped = Master::MedicineDoseConversion.where.not(kind: Master::MedicineDoseConversion::PACKAGE)
                                              .distinct.pluck(:medicine_code).to_set
-      backfillable = volume_backfillable_codes
+      volume_backfillable = backfillable_codes("mL")
+      equivalent_backfillable = backfillable_codes(EQUIVALENT_UNIT)
       package_fixed = package_fixed_units
       standard_units = build_standard_unit_index
 
@@ -49,6 +57,7 @@ module Master
       needs_review_count = 0
       volume_filled_count = 0
       package_filled_count = 0
+      equivalent_filled_count = 0
 
       medicine_columns.each do |code, unit_name, yakka_code, injection_volume, name, dosage_form|
         package_unit = package_alias(unit_name, dosage_form, package_fixed[code])
@@ -60,9 +69,14 @@ module Master
 
         if mapped.include?(code)
           skipped_count += 1
-          if backfillable.include?(code) && fill_volume?([], unit_name, injection_volume)
+          if volume_backfillable.include?(code) && fill_volume?([], unit_name, injection_volume)
             volume_filled_count += 1
             rows << row_for(code, unit_name, injection_volume_row(injection_volume), review: false)
+          end
+          equivalent = equivalent_row(name, unit_name, dosage_form) if equivalent_backfillable.include?(code)
+          if equivalent
+            equivalent_filled_count += 1
+            rows << row_for(code, unit_name, equivalent, review: true)
           end
           next
         end
@@ -83,6 +97,12 @@ module Master
         if fill_volume?(conversions, unit_name, injection_volume)
           conversions << injection_volume_row(injection_volume)
         end
+        equivalent = equivalent_row(name, unit_name, dosage_form)
+        if equivalent
+          # 名前の「1mEq/mL」を 1 製剤 1mEq と読んだ行があれば置き換える。
+          conversions.reject! { |row| row[0] == EQUIVALENT_UNIT }
+          conversions << equivalent
+        end
         if conversions.empty?
           unmapped_count += 1
           next
@@ -92,7 +112,9 @@ module Master
         # 名前から作った行は規格単位ほど確度が高くないので、全件を目視確認に回す。
         review = from_name || needs_review?(spec, unit_name, injection_volume, conversions)
         needs_review_count += 1 if review
-        conversions.each { |conversion| rows << row_for(code, unit_name, conversion, review: review) }
+        conversions.each do |conversion|
+          rows << row_for(code, unit_name, conversion, review: review || conversion.equal?(equivalent))
+        end
       end
 
       insert(rows)
@@ -100,7 +122,8 @@ module Master
       Result.new(
         created_count: rows.size, medicine_count: medicine_count, skipped_count: skipped_count,
         unmapped_count: unmapped_count, needs_review_count: needs_review_count,
-        volume_filled_count: volume_filled_count, package_filled_count: package_filled_count
+        volume_filled_count: volume_filled_count, package_filled_count: package_filled_count,
+        equivalent_filled_count: equivalent_filled_count
       )
     end
 
@@ -140,15 +163,15 @@ module Master
       package_unit
     end
 
-    # mL 行を後から足してよい医薬品。mL 行を既に持つものは当然対象外、手動でメンテした
+    # unit(mL・mEq)の行を後から足してよい医薬品。その行を既に持つものは当然対象外、手動でメンテした
     # 行を1つでも持つ医薬品も、消したのが意図的な可能性があるので触らない。
-    def volume_backfillable_codes
+    def backfillable_codes(unit)
       scope = Master::MedicineDoseConversion.select(:medicine_code, :from_unit, :source)
       excluded = Set.new
       codes = Set.new
       scope.each do |row|
         codes << row.medicine_code
-        excluded << row.medicine_code if row.from_unit == "mL" || row.source == "manual"
+        excluded << row.medicine_code if row.from_unit == unit || row.source == "manual"
       end
       codes - excluded
     end
@@ -212,6 +235,15 @@ module Master
 
     def injection_volume_row(injection_volume)
       ["mL", injection_volume.to_f, "injection_volume"]
+    end
+
+    # 名前に書かれた当量の行。薬価算定単位が個数の注射薬だけ。
+    def equivalent_row(name, unit_name, dosage_form)
+      return nil unless dosage_form.to_s == INJECTION_DOSAGE_FORM
+      return nil if StandardUnitParser.quantity_unit?(StandardUnitParser.canonical_unit(unit_name))
+
+      value = StandardUnitParser.equivalent_in_name(name)
+      value&.positive? ? [EQUIVALENT_UNIT, value, "from_name"] : nil
     end
 
     # 薬価算定単位が量そのもの(生薬の g、内用液の mL など)なら、入力量がそのまま

@@ -58,6 +58,7 @@ module Master
         needs_review: result.needs_review_count,
         volume_filled: result.volume_filled_count,
         package_filled: result.package_filled_count,
+        equivalent_filled: result.equivalent_filled_count,
       }
     end
 

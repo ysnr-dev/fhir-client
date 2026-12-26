@@ -129,6 +129,20 @@ RP ごとに「その日の何時に始めて何時に終えるか」を複数�
 全日を 1 つの transaction Bundle で POST する(`buildInjectionBundle`)。途中の日で
 失敗したときに「3 日目まで登録済み」のような半端な状態を作らないため。
 
+### 2.5 同じ注射の二重登録
+
+登録する日に同じ注射が既にあれば、登録の前に確認を求める(`fhir/injectionDuplicateHelpers.ts`、警告の種別
+`injection-duplicate`)。新規・複写(DO)・編集・オーダーセットの適用(どれも `InjectionForm`)と継続(`InjectionContinueModal`)で見る。
+
+- 注射は同じ日に同じ成分(生理食塩液・電解質など)が別の RP へ正当に並ぶので、成分ではなく **RP の薬剤の組**(医薬品コードの集合)で比べる。
+  量・用法・投与速度の違いは問わない。
+- 施用の開始時刻が 1 つでも重なる、またはどちらかに時刻が無ければ「確認を要する」。時刻が分かれていれば(朝と夕を別のオーダーで
+  出したなど)表示のみ。
+- 相手は患者の全オーダー(化学療法の日オーダーを含む)。実施済は数え、中止した日は数えない。外すのは編集中のオーダー自身だけで、
+  同じ束ねの別のオーダーは外さない(継続を 2 回押したときに拾うため)。
+- 既存の注射は薬剤チェックの「投与中の注射」と同じ読み込み(`useActiveInjections` の `dayRps`)を使う。
+- フォームを通らない登録(クリニカルパスの適用、レジメンの適用)では見ない。フォームの中の RP どうしも比べない。
+
 ## 3. 編集・削除の範囲選択
 
 後続日(同じ requisition で注射日 occurrence がその日より後)は
@@ -275,7 +289,14 @@ ServiceRequest(1 日分) ← focus ── Task(進捗)
 理由を求める(`hooks/useInjectionMedicineSession.ts`)。オーダーのままの薬剤は登録のときに判断が済んでいるので
 警告しないが、照合の相手には含める。理由は警告の台帳に残し、来歴(Provenance)には書かない(輸血の出庫と同じ)。
 
-払出取消は進捗を受付済に戻すだけで `MedicationDispense` は残す(処方の調剤取消と同じ。
+**払出コメント**は薬剤部から病棟への申し送り(溶解方法・遮光など)で、払出登録で RP ごとに書く。進捗の Task の `output`
+(`type` = `injection-task-output|dispense-comment`、RP 番号は拡張 `injection-dispense-comment-rp`)に持つ
+(`injectionDispenseComments` / `withInjectionDispenseComments`)。`MedicationDispense.note` に持たないのは、払出 0 の RP
+(使い回すインスリン)には `MedicationDispense` が無く、払出をやり直すと前の `MedicationDispense` も残るため。進捗を読む画面は
+追加の読み込みなしに出せる。カルテのカードと詳細・注射一覧の「表示」・実施入力・注射カレンダーのモーダルに出し、
+看護ワークシートでは印の吹き出しに出す。払出取消(受付済に戻す)で消え、実施・実施の取消・中止では残る。
+
+払出取消は進捗を受付済に戻し、払出コメントを消す。`MedicationDispense` は残す(処方の調剤取消と同じ。
 払出結果の訂正・削除は別タスク)。
 
 ## 5.4 帳票(注射箋・注射ラベル)
@@ -519,8 +540,9 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 | 薬剤部への変更連絡 | `frontend/src/fhir/injectionChangeNoticeHelpers.ts`、`api/queries/injectionNotice.ts` |
 | 看護の指示受け | `frontend/src/fhir/injectionReceiptHelpers.ts`、`components/InjectionReceiptSection.tsx` |
 | 退院で止める注射 | `frontend/src/fhir/injectionDischargeHelpers.ts`、`components/DischargeModal.tsx` |
+| 同じ注射の二重登録 | `frontend/src/fhir/injectionDuplicateHelpers.ts`、`hooks/useInjectionDuplicateAdvisories.ts` |
 | 注射一覧 | `frontend/src/pages/InjectionWorklistPage.tsx`、`api/queries.ts`(`useInjectionWorklist`) |
-| 払出 | `frontend/src/fhir/injectionDispenseHelpers.ts`、`components/InjectionDispenseModal.tsx` |
+| 払出 | `frontend/src/fhir/injectionDispenseHelpers.ts`、`components/InjectionDispenseModal.tsx`、`components/InjectionDispenseNote.tsx`(払出コメントの表示) |
 | 一覧の内容表示 | `frontend/src/components/InjectionOrderViewModal.tsx` |
 | 帳票 | `backend/app/services/injection_report.rb`、`reports/injection_renderer.rb`、`reports/injection_label_renderer.rb`、`reports/injection_meta.rb`、`lib/report_layouts/injection_{order,label}.tlf` |
 
@@ -542,9 +564,9 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 | 7.1 アレルギー | 有無と未確認かが分かる、内容、自院/他院の確認か、追加の通知 | 個別の確定状態、ヘッダの印、医薬品選択時の照合 | 患者単位の「聴取済・無し / 未聴取」が無い。追加時の再照合と通知が無い(→ A-7) |
 | 7.1 検査結果 | 異常値の色分け、時系列、単位と基準値 | 検査結果タブ・マルチチャート | — |
 | 7.1 身体情報 | 計算式の明示、体重あたりの用量 | BSA は DuBois、eGFR は日本腎臓学会式、CCr は Cockcroft-Gault(設計書にのみ記載) | 画面に式名が出ない(→ A-6)。mg/kg の併記が無い(→ A-5) |
-| 7.1 事例 3 | 薬剤部のコメントが看護に伝わらない | 疑義照会(医師宛)、注射コメント(医師 → 薬剤部) | 払出時の薬剤部 → 病棟のコメントの置き場が無い。注射箋は受付時に刷るので紙にも乗らない(→ D-1) |
+| 7.1 事例 3 | 薬剤部のコメントが看護に伝わらない | 疑義照会(医師宛)、注射コメント(医師 → 薬剤部)、払出コメント(薬剤部 → 病棟。§5.3) | 注射箋・ラベルは払出の前に刷るので、払出コメントは紙には乗らない |
 | 7.2 薬品検索 | 3 文字以上、選択時に効能・メッセージ、薬効別一覧 | 薬効分類での絞り込み、麻薬・毒薬・ハイリスク等の印 | 最低文字数が無い、薬効分類名が出ない、名称類似の注意が無い(→ A-4) |
-| 7.2 入力チェック | RP 単位の重複、1 回量・1 日量、配合禁忌、手技と薬品 | 同一成分の重複(行・投与中のオーダー)、用量規則(1 回量・1 日量・体重・腎機能・年齢) | 配合変化と経路の適否が無い(→ A-1)。速度・濃度の上限が無い(→ A-2)。同日に同じ RP が二重に立つ検出が無い(→ A-3) |
+| 7.2 入力チェック | RP 単位の重複、1 回量・1 日量、配合禁忌、手技と薬品 | 同一成分の重複(行・投与中のオーダー)、同じ注射の二重登録(§2.5)、用量規則(1 回量・1 日量・投与速度・濃度・体重・腎機能・年齢) | 配合変化と経路の適否が無い(→ A-1) |
 | 7.2 単位の誤選択 | 単位の統一、換算の明示 | 力価 / 容量 / 製剤単位の切替、総投与量(mL) | 行ごとの換算後の量が常時出ない(→ A-4) |
 | 7.3 指示受け | 看護師の指示受け(複数患者をまとめて)、新規・変更・中止の把握、変更で指示受けを戻す | 病棟の指示簿でまとめて受け、変更・中止で未受けに戻る(§7.2)。薬剤部へは変更連絡の通知(§7.1) | — |
 | 7.3 連携監視 | 部門連携の遅延・障害の監視 | 薬剤部・看護も同じ DB。外部は日レセと院内エージェント | 範囲外に近い。エージェントの疎通の表示程度 |
@@ -563,11 +585,8 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 1. **配合変化と経路の適否**: マスタに「配合変化(薬剤 × 薬剤。同じ RP に入れたときだけ当てる)」と
    「投与できない経路(静注不可の懸濁製剤、髄注禁忌のビンクリスチンなど)」を足し、`drugCheckHelpers` 経由で
    advisory `compatibility` / `route` を出す。配合変化は RP の中で見るので、処方には効かせない。
-2. **投与速度・濃度の上限**: 用量規則に `max_rate`(mL/h・mg/h・mEq/h)と `max_concentration`(mEq/L・mg/mL)を足し、
-   点滴の RP ごとに総投与量と投与速度から判定する(KCl 20 mEq/h・40 mEq/L が代表)。
-3. **RP 単位の同日重複と二重登録の防止**: 登録・継続・複写の前に、同じ患者・同じ注射日・同じ薬剤の組の既存オーダーを
-   検索して警告する。ガイドライン 7.2.2 事例 3(カレンダーで継続操作 → 同じ注射が 2 本発行)は「継続」「複写」の
-   二重実行そのもの。注射は 1 回量指示で同日に同じ成分が正当に並ぶので、成分ではなく RP の組で見る。
+2. ~~**投与速度・濃度の上限**~~: 実装済み(2026-12-26。`docs/drug-check-master-design.md` §2.3)。
+3. ~~**RP 単位の同日重複と二重登録の防止**~~: 実装済み(2026-12-26。§2.5)。
 4. **医薬品検索と選択の工夫**: 薬効分類の絞り込みが無いときは 3 文字未満で検索しない。選択した行に薬効分類名
    (降圧剤・昇圧剤・筋弛緩剤など)を出す。薬剤付加情報に「名称類似の注意(サクシン / サクシゾン)」の自由記述を持ち、
    選択時に印と文を出す。力価・容量で入れた行には製剤数を、製剤数で入れた行には mg を常時併記する。
@@ -593,8 +612,7 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 
 ### D. 部門・病棟側の運用
 
-1. **払出コメント(薬剤部 → 病棟)**: 払出登録にコメント欄を置き `MedicationDispense.note` に持つ。カード・ワークシート・
-   実施入力・注射カレンダーのモーダルに出す。溶解方法・遮光・配合注意など、実施する看護師に届く必要がある情報の置き場。
+1. ~~**払出コメント(薬剤部 → 病棟)**~~: 実装済み(2026-12-26。§5.3)。
 2. **ダブルチェックの記録**: 施設設定で指定したハイリスク薬(薬効分類で指定)の実施入力に確認者を必須にし、
    輸血と同じ `Procedure.performer.function`(`verifier`)で残す。
 3. **払出時の GS1 医薬品バーコード照合**: 払出登録で製品の GS1 コードを読み、オーダーの薬剤(YJ/HOT)と突き合わせる。
@@ -679,6 +697,7 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 - 登録日時(`authoredOn`)は継続した時刻(継続は新しい指示)。依頼元はヘッダで選択中のもの。
 - 束ねの終了日(`injection-series-schedule` の `boundsPeriod.end`)は足した日にだけ新しい値を入れ、
   既存の日は書き換えない(終了日は表示にも展開にも使っていない)。
+- 足す日に同じ注射が既にあれば、登録の前に確認を求める(§2.5)。
 
 ### 9.4 行の中止
 

@@ -101,6 +101,8 @@ export interface MedicineDoseConversionGenerateResult {
   volume_filled: number;
   /** 薬価算定単位の言い換え(瓶 → 本)で足した包装単位の行の数。 */
   package_filled: number;
+  // 名前の当量(mEq)から後で足した行数。
+  equivalent_filled: number;
 }
 
 export interface MedicineUsage {

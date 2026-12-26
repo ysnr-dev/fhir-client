@@ -26,6 +26,7 @@ import {
   infusionDurationHours,
   infusionEndTime,
   infusionRate,
+  injectionInfusion,
   injectionLineDose,
   methodForRoute,
   rpDoseTotal,
@@ -70,6 +71,7 @@ import { AdvisoryInlineMarks, AdvisoryNotice } from "./AdvisoryNotice";
 import { advisoriesOfScope, unscopedAdvisories } from "../fhir/advisoryHelpers";
 import { useAdvisoryRuleAdvisories } from "../hooks/useAdvisoryRuleAdvisories";
 import { useAdvisorySession } from "../hooks/useAdvisorySession";
+import { useInjectionDuplicateAdvisories } from "../hooks/useInjectionDuplicateAdvisories";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { usePregnancyAdvisory } from "../hooks/usePatientStateAdvisories";
 import { MedicineSearchModal } from "./MedicineSearchModal";
@@ -355,6 +357,7 @@ export function InjectionForm({
     () =>
       values.rps.map((rp) => ({
         medicines: rp.medicines.map((m) => ({ medicine: m.medicine, dose: injectionLineDose(rp, m) })),
+        infusion: injectionInfusion(rp),
       })),
     [values.rps],
   );
@@ -372,12 +375,25 @@ export function InjectionForm({
     departmentId: orderContext.departmentId,
   };
   const medicationAdvisories = useMedicationAdvisories({ ...medicationCheck, rps: checkedRps });
+  const { startDate, endDate, schedule } = values;
+  const orderDates = useMemo(
+    () => (mode === "edit" ? [startDate] : injectionDates({ startDate, endDate, schedule })),
+    [mode, startDate, endDate, schedule],
+  );
+  const { advisories: duplicateAdvisories } = useInjectionDuplicateAdvisories({
+    patientId: medicationCheck.patientId,
+    from: startDate,
+    to: medicationCheck.endDate >= startDate ? medicationCheck.endDate : startDate,
+    rps: values.rps,
+    dates: orderDates,
+    excludeOrderId: orderId,
+  });
   const pregnancy = usePregnancyAdvisory(setMode ? "" : patientId);
   const orderItems = useMemo(() => advisoryOrderItemsOf(checkedRps), [checkedRps]);
   const ruleAdvisories = useAdvisoryRuleAdvisories(setMode ? "" : patientId, "injection", orderItems);
   const advisoryInput = useMemo(
-    () => [...medicationAdvisories, ...pregnancy, ...ruleAdvisories],
-    [medicationAdvisories, pregnancy, ruleAdvisories],
+    () => [...duplicateAdvisories, ...medicationAdvisories, ...pregnancy, ...ruleAdvisories],
+    [duplicateAdvisories, medicationAdvisories, pregnancy, ruleAdvisories],
   );
   const session = useAdvisorySession(advisoryInput, "injection", !setMode);
   const [confirming, setConfirming] = useState(false);

@@ -363,7 +363,7 @@ export interface RpDoseTotal {
 }
 
 import { toMilliliters, type MedicineDoseConversionMap } from "./doseConversionHelpers";
-import type { LineDose } from "./drugCheckHelpers";
+import type { InfusionContext, LineDose } from "./drugCheckHelpers";
 
 /**
  * RP の総投与量(mL)。手入力の注射は投与量を薬価算定単位(管・瓶・袋…)で入れるが、
@@ -372,7 +372,7 @@ import type { LineDose } from "./drugCheckHelpers";
  * mL に揃えてから合計する(`toMilliliters`)。
  */
 export function rpDoseTotal(
-  medicines: MedicineLineValues[],
+  medicines: Pick<MedicineLineValues, "medicine" | "dose">[],
   conversions: MedicineDoseConversionMap | undefined,
 ): RpDoseTotal {
   let ml = 0;
@@ -402,6 +402,19 @@ export function injectionLineDose(
   if (!line.medicine || !(dose > 0)) return null;
   const times = Math.max(rp.times.length, 1);
   return { daily: dose * times, single: dose, unit: line.medicine.unit_name ?? "" };
+}
+
+/** 薬剤チェックの投与速度・濃度の上限と比べる、RP の用法。用法の区分を選ぶまでは null。 */
+export function injectionInfusion(
+  rp: Pick<InjectionRpValues, "usageType" | "routeCode" | "rate" | "infusionHours">,
+): InfusionContext | null {
+  if (!rp.usageType) return null;
+  return {
+    oneShot: rp.usageType === "one-shot",
+    routeCode: rp.routeCode,
+    rate: Number(rp.rate) || null,
+    hours: Number(rp.infusionHours) || null,
+  };
 }
 
 /** 総投与量(mL)と投与時間から投与速度(mL/h)を求める。表示・保存とも小数第 1 位まで。 */

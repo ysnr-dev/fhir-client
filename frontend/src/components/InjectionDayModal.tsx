@@ -14,6 +14,7 @@ import { INJECTION_EDIT_LOCKED_MESSAGE, injectionPerformsByOrderId } from "../fh
 import {
   canCancelInjection,
   canRestoreInjection,
+  injectionDispenseComments,
   injectionTaskStatus,
   injectionTaskStatusDisplay,
   injectionTasksByOrderId,
@@ -24,6 +25,7 @@ import { addDays } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { InjectionCancelModal } from "./InjectionCancelModal";
 import { InjectionDeleteModal } from "./InjectionDeleteModal";
+import { InjectionDispenseNote } from "./InjectionDispenseNote";
 import { InjectionPerformListModal } from "./InjectionPerformListModal";
 import { InjectionPerformModal } from "./InjectionPerformModal";
 import { Modal } from "./Modal";
@@ -97,6 +99,7 @@ export function InjectionDayModal({
 
   const date = injectionDayOf(order);
   const status = injectionTaskStatus(task);
+  const dispenseComments = injectionDispenseComments(task);
   const regimen = regimenOrderOf(order) !== null;
   const summary = summarizeInjectionServiceRequest(order);
   const note = regimen ? regimenOrderLabel(order) : injectionSeriesLabel(order);
@@ -199,6 +202,7 @@ export function InjectionDayModal({
               ))}
             </tbody>
           </table>
+          <InjectionDispenseNote comment={dispenseComments.get(rp.rpNumber)} />
         </section>
       ))}
 

@@ -4,6 +4,7 @@ import { useCurrentPractitioner } from "../api/authQueries";
 import {
   useInjectionVerificationSettings,
   useInsulinScaleInputs,
+  useOrderInquiryTasks,
   usePatient,
   useRegisterInjectionPerform,
 } from "../api/queries";
@@ -54,6 +55,8 @@ import { referenceIdOfType } from "../fhir/shared";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { duplicateLotIndexes } from "../fhir/lotNumberHelpers";
 import { EMPTY_SCAN_STATE, skipReasonDisplay, type InjectionScanState } from "../fhir/injectionVerificationHelpers";
+import { injectionDispenseComments, injectionTasksByOrderId } from "../fhir/injectionTaskHelpers";
+import { InjectionDispenseNote } from "./InjectionDispenseNote";
 import { InjectionVerifyStep } from "./InjectionVerifyStep";
 import { unscopedAdvisories } from "../fhir/advisoryHelpers";
 import { useInjectionMedicineSession } from "../hooks/useInjectionMedicineSession";
@@ -143,6 +146,10 @@ export function InjectionPerformModal({
   const lotCodes = useLotRequiredCodes(values.medicines.map((m) => m.code));
   const showLot = values.medicines.some((m) => lotCodes.has(m.code) || m.lotNumber);
   const duplicateLots = duplicateLotIndexes(values.medicines.map((m) => (m.skipped ? { code: "" } : m)));
+
+  // 払出コメントは進捗の Task にある。開く画面によっては Task を読んでいないので、ここで引く。
+  const { tasks } = useOrderInquiryTasks(order.id);
+  const dispenseComments = injectionDispenseComments(injectionTasksByOrderId(tasks).get(order.id ?? ""));
 
   const orderDay = injectionDayOf(order);
   const assignment = assignInjectionSlots(
@@ -639,6 +646,7 @@ export function InjectionPerformModal({
                   医薬品追加
                 </button>
               </div>
+              <InjectionDispenseNote comment={dispenseComments.get(rp.rpNumber)} />
               <table className="rp-card__medicines rp-card__medicines--detail">
                 <thead>
                   <tr>

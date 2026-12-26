@@ -209,7 +209,8 @@ export function MedicineDoseConversionPage() {
           {generate.data.created} 件の換算を作成しました（対象医薬品 {generate.data.medicines} 件 /
           作成済みのためスキップ {generate.data.skipped} 件 / 規格を読み取れず未紐付けのまま{" "}
           {generate.data.unmapped} 件 / 要確認 {generate.data.needs_review} 件 / 既存医薬品への mL 行補完{" "}
-          {generate.data.volume_filled} 件 / 包装単位の行 {generate.data.package_filled} 件）
+          {generate.data.volume_filled} 件 / 包装単位の行 {generate.data.package_filled} 件 / mEq の行{" "}
+          {generate.data.equivalent_filled} 件）
         </p>
       )}
 

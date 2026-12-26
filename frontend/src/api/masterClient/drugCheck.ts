@@ -33,12 +33,17 @@ export interface DrugDoseRule {
   max_single_dose: string | null;
   max_daily_dose: string | null;
   dose_unit: string | null;
-  // 1 回量・1 日量の上限が体重 1 kg あたり。
+  // 1 回量・1 日量・投与速度の上限が体重 1 kg あたり。
   per_kg: boolean;
   // 生涯の累積投与量の上限。化学療法の適用・次クール登録でだけ比べる(docs/chemo-regimen-design.md §8.23)。
   max_cumulative_dose: string | null;
   // 累積の上限が体表面積 1 m² あたり。
   cumulative_per_bsa: boolean;
+  // 注射の投与速度の上限(dose_unit / 時)。per_kg なら体重 1 kg あたり。
+  max_rate: string | null;
+  // 注射の濃度の上限(dose_unit / concentration_per)。
+  max_concentration: string | null;
+  concentration_per: "L" | "mL" | null;
   // 投与日数の上限。処方の日数を持つ内服と比べる。
   max_days: number | null;
   severity: DrugCheckSeverity;
@@ -47,12 +52,14 @@ export interface DrugDoseRule {
 
 export type DrugDoseRulePayload = Omit<
   DrugDoseRule,
-  "id" | "renal_below" | "max_single_dose" | "max_daily_dose" | "max_cumulative_dose"
+  "id" | "renal_below" | "max_single_dose" | "max_daily_dose" | "max_cumulative_dose" | "max_rate" | "max_concentration"
 > & {
   renal_below: number | null;
   max_single_dose: number | null;
   max_daily_dose: number | null;
   max_cumulative_dose: number | null;
+  max_rate: number | null;
+  max_concentration: number | null;
 };
 
 /** 病名と薬の禁忌・注意。病名は ICD-10 の先頭 3〜5 文字(点なし)の前方一致。 */

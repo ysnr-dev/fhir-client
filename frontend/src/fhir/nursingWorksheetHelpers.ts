@@ -2,7 +2,7 @@ import type { FlowsheetInjectionData } from "./flowsheetInjectionHelpers";
 import { groupInjectionByRp } from "./injectionHelpers";
 import { injectionPerformsByOrderId, type InjectionPerformDisplay } from "./injectionPerformHelpers";
 import { assignInjectionSlots, slotsByTime } from "./injectionSlotHelpers";
-import { injectionTaskStatus, injectionTasksByOrderId } from "./injectionTaskHelpers";
+import { injectionDispenseComments, injectionTaskStatus, injectionTasksByOrderId } from "./injectionTaskHelpers";
 import {
   INJECTION_RECEIPT_LABELS,
   injectionReceiptsByOrderId,
@@ -94,6 +94,8 @@ export interface WorksheetItem {
   done: boolean;
   /** 状態の表示(「実施済」「ラベル済」「受付済」など)。未実施で特に言うことが無ければ空。 */
   status: string;
+  /** 払出コメント(薬剤部から病棟への申し送り)。注射だけ。 */
+  note?: string;
   /** 指示受けが要るときの印(「未指示受け」「変更あり」)。注射だけ。 */
   receipt?: string;
   /** 実施入力に渡すもの(種別ごとにどれか 1 つ)。 */
@@ -201,6 +203,7 @@ export function injectionWorksheetItems(data: FlowsheetInjectionData): Worksheet
     if (rps.length === 0) continue;
     const performs = performsByOrderId.get(id) ?? [];
     const receipt = injectionReceiptState(order, receiptsByOrderId.get(id), task);
+    const dispenseComments = injectionDispenseComments(task);
 
     for (const { time, rpNumbers, done, partial } of slotsByTime(assignInjectionSlots(orderMrs, performs))) {
       const medicines = rps.filter((rp) => rpNumbers.includes(rp.rpNumber)).flatMap((rp) => rp.medicines);
@@ -214,6 +217,7 @@ export function injectionWorksheetItems(data: FlowsheetInjectionData): Worksheet
           .map((m) => (m.dose != null ? `${m.dose}${m.unit ?? ""}` : ""))
           .filter(Boolean)
           .join(" / "),
+        note: rpNumbers.flatMap((rp) => dispenseComments.get(rp) ?? []).join(" / "),
         done,
         status: done ? "実施済" : partial ? "一部実施" : "",
         ...(!done && receipt && needsInjectionReceipt(receipt) ? { receipt: INJECTION_RECEIPT_LABELS[receipt] } : {}),

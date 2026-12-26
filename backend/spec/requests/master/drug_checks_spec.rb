@@ -84,6 +84,24 @@ RSpec.describe "Master drug checks", type: :request do
       expect(body.first).to include("code" => "1149019", "max_daily_dose" => "180.0", "per_kg" => false)
     end
 
+    it "投与速度・濃度の上限を登録でき、濃度には分母が要る" do
+      rule = { code: "3319402", name: "塩化カリウム", dosage_form: "4", max_rate: 20, max_concentration: 40,
+               dose_unit: "mEq", severity: "contraindicated" }
+      post "/master/drug_dose_rules", params: rule, as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+
+      post "/master/drug_dose_rules", params: rule.merge(concentration_per: "L"), as: :json
+      expect(response).to have_http_status(:created)
+      expect(body).to include("max_rate" => "20.0", "max_concentration" => "40.0", "concentration_per" => "L")
+    end
+
+    it "体重あたりの投与速度を登録できる" do
+      post "/master/drug_dose_rules",
+           params: { code: "3319402", name: "塩化カリウム", max_rate: 0.5, dose_unit: "mEq", per_kg: true, severity: "caution" },
+           as: :json
+      expect(response).to have_http_status(:created)
+    end
+
     it "累積の上限だけの規則を登録できる" do
       post "/master/drug_dose_rules",
            params: { code: "4235402", name: "ドキソルビシン", max_cumulative_dose: 500, dose_unit: "mg",

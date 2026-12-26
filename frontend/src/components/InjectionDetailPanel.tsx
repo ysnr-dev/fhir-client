@@ -14,6 +14,7 @@ import {
   summarizeInjectionServiceRequest,
 } from "../fhir/injectionHelpers";
 import {
+  injectionDispenseComments,
   injectionTaskStatus,
   injectionTaskStatusDisplay,
 } from "../fhir/injectionTaskHelpers";
@@ -76,6 +77,7 @@ export function InjectionDetailPanel({
   const seriesLabel = injectionSeriesLabel(serviceRequest);
   const rps = groupInjectionByRp(medicationRequests);
   const comment = injectionComment(serviceRequest);
+  const dispenseComments = injectionDispenseComments(task);
 
   const problem = injectionProblem(serviceRequest);
   const currentProblem = problem ? problemsById?.get(problem.conditionId) : undefined;
@@ -216,6 +218,8 @@ export function InjectionDetailPanel({
             <dd>{injectionTimesLabel(rp.times) || "-"}</dd>
             <dt>用法コメント</dt>
             <dd>{rp.usageComment || "-"}</dd>
+            <dt>払出コメント</dt>
+            <dd>{dispenseComments.get(rp.rpNumber) || "-"}</dd>
           </dl>
         </fieldset>
       ))}

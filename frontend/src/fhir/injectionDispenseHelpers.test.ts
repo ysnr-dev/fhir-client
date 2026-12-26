@@ -6,6 +6,7 @@ import {
   dispenseLinesFromOrder,
   dispenseQuantityError,
 } from "./injectionDispenseHelpers";
+import { buildInjectionTaskUpdate, injectionDispenseComments } from "./injectionTaskHelpers";
 import { injectionValues, medicine, rpValues, savedInjection } from "./injectionTestSupport";
 
 const conversions = {
@@ -65,5 +66,30 @@ describe("使い回すインスリン", () => {
       }).entry?.map((entry) => entry.resource?.resourceType);
     expect(types("0")).toEqual(["Task"]);
     expect(types("1")).toEqual(["MedicationDispense", "Task"]);
+  });
+});
+
+describe("払出コメント", () => {
+  const { order: sr, mrs } = order("111", "オキサリプラチン", "mg", "100", ["10:00"]);
+  const taskOf = (bundle: fhir4.Bundle) =>
+    bundle.entry?.map((e) => e.resource).find((r): r is fhir4.Task => r?.resourceType === "Task");
+  const performer = { practitionerId: "", practitionerName: "" };
+
+  it("RP ごとに進捗の Task に残り、実施と実施取消では消えない", () => {
+    const lines = dispenseLinesFromOrder(mrs, conversions);
+    const task = taskOf(
+      buildInjectionDispenseBundle(lines, sr, undefined, [], performer, new Map([[1, " 遮光 "], [2, " "]])),
+    );
+    expect([...injectionDispenseComments(task)]).toEqual([[1, "遮光"]]);
+    const completed = buildInjectionTaskUpdate(task, sr, "completed");
+    expect([...injectionDispenseComments(buildInjectionTaskUpdate(completed, sr, "requested"))]).toEqual([[1, "遮光"]]);
+  });
+
+  it("払出取消(受付済に戻す)で消え、払出をやり直すと入れ替わる", () => {
+    const lines = dispenseLinesFromOrder(mrs, conversions);
+    const task = taskOf(buildInjectionDispenseBundle(lines, sr, undefined, [], performer, new Map([[1, "遮光"]])));
+    expect(buildInjectionTaskUpdate(task, sr, "accepted").output).toBeUndefined();
+    const again = taskOf(buildInjectionDispenseBundle(lines, sr, task, [], performer, new Map([[1, "冷所"]])));
+    expect(again?.output?.map((o) => o.valueString)).toEqual(["冷所"]);
   });
 });

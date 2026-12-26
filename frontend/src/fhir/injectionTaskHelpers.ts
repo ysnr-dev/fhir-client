@@ -66,9 +66,62 @@ export const injectionTasksByOrderId = helpers.tasksByOrderId;
 
 /**
  * ステータスを変えた Task。まだ無ければ作る(組み立ては taskHelpers を参照)。
- * executionPeriod は受付で start、払出で end。
+ * executionPeriod は受付で start、払出で end。受付済に戻すと払出はやり直しになるので、払出コメントを落とす。
  */
-export const buildInjectionTaskUpdate = helpers.buildTaskUpdate;
+export const buildInjectionTaskUpdate: typeof helpers.buildTaskUpdate = (task, order, status, orderReference) => {
+  const next = helpers.buildTaskUpdate(task, order, status, orderReference);
+  return status === "accepted" ? withInjectionDispenseComments(next, new Map()) : next;
+};
+
+// ---- 払出コメント(薬剤部 → 病棟。docs/injection-order-design.md §5.3) ----
+//
+// 払出登録で薬剤部が RP ごとに書く申し送り(溶解方法・遮光など)。進捗の Task の output に持つので、進捗を読む
+// 画面(カード・カレンダー・ワークシート)は追加の読み込みなしに出せる。
+
+const DISPENSE_COMMENT_CODING = {
+  system: "http://fhir-client.local/CodeSystem/injection-task-output",
+  code: "dispense-comment",
+  display: "払出コメント",
+};
+const DISPENSE_COMMENT_RP_EXT_URL = "http://fhir-client.local/StructureDefinition/injection-dispense-comment-rp";
+
+function isDispenseComment(output: fhir4.TaskOutput): boolean {
+  return Boolean(
+    output.type.coding?.some(
+      (c) => c.system === DISPENSE_COMMENT_CODING.system && c.code === DISPENSE_COMMENT_CODING.code,
+    ),
+  );
+}
+
+/** RP 番号 → 払出コメント。 */
+export function injectionDispenseComments(task: fhir4.Task | undefined): Map<number, string> {
+  const comments = new Map<number, string>();
+  for (const output of (task?.output ?? []).filter(isDispenseComment)) {
+    const rpNumber = output.extension?.find((e) => e.url === DISPENSE_COMMENT_RP_EXT_URL)?.valueInteger;
+    if (rpNumber !== undefined && output.valueString) comments.set(rpNumber, output.valueString);
+  }
+  return comments;
+}
+
+/** 払出コメントを入れ替えた Task。空のコメントは残さない。 */
+export function withInjectionDispenseComments(task: fhir4.Task, comments: Map<number, string>): fhir4.Task {
+  const { output, ...rest } = task;
+  const next: fhir4.TaskOutput[] = [
+    ...(output ?? []).filter((o) => !isDispenseComment(o)),
+    ...[...comments].flatMap(([rpNumber, text]) =>
+      text.trim()
+        ? [
+            {
+              extension: [{ url: DISPENSE_COMMENT_RP_EXT_URL, valueInteger: rpNumber }],
+              type: { coding: [DISPENSE_COMMENT_CODING], text: DISPENSE_COMMENT_CODING.display },
+              valueString: text.trim(),
+            },
+          ]
+        : [],
+    ),
+  ];
+  return next.length > 0 ? { ...rest, output: next } : rest;
+}
 
 /** 一覧の行から押せる操作。処方の RxTaskAction と同じ形。 */
 export interface InjectionTaskAction {
@@ -98,7 +151,7 @@ export function injectionTaskActions(status: InjectionTaskStatus): InjectionTask
       // 照会の取下げは疑義照会の操作で行う(照会と進捗を一緒に戻すため)。
       return [];
     case "in-progress":
-      // 戻しても登録済みの払出(MedicationDispense)は残る。進捗だけを戻す
+      // 戻しても登録済みの払出(MedicationDispense)は残る。進捗と払出コメントだけを戻す
       // (払出結果の訂正・削除は別タスク。処方の調剤と同じ扱い)。
       return [
         { label: "払出取消", next: "accepted", secondary: true },

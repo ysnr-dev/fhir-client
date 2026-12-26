@@ -314,4 +314,30 @@ RSpec.describe Master::DoseConversionBuilder do
       expect(conversions_for("660000004").map(&:first)).to contain_exactly("mL", "mg", "本")
     end
   end
+
+  describe "補正液の mEq 行" do
+    it "名前の当量から 1 製剤あたりの mEq を作り、要確認にする" do
+      create_medicine("620007291", name: "ＫＣＬ補正液１ｍＥｑ／ｍＬ　１モル２０ｍＬ", dosage_form: "4")
+      create_medicine("621572001", name: "ＫＣＬ補正液キット２０ｍＥｑ　０．４モル５０ｍＬ", unit_name: "キット", dosage_form: "4")
+
+      described_class.call
+
+      expect(conversions_for("620007291")).to include(["mEq", 20.0, "管", "from_name"])
+      expect(conversions_for("621572001")).to include(["mEq", 20.0, "キット", "from_name"])
+      expect(Master::MedicineDoseConversion.where(from_unit: "mEq")).to all(be_needs_review)
+    end
+
+    it "自動生成の行だけを持つ医薬品には後から足し、手動でメンテした医薬品には足さない" do
+      %w[620002554 620002555].each_with_index do |code, i|
+        create_medicine(code, name: "アスパラカリウム注１０ｍＥｑ　１７．１２％１０ｍＬ", dosage_form: "4")
+        Master::MedicineDoseConversion.create!(medicine_code: code, from_unit: "mL", factor: 10, to_unit: "管",
+                                               source: i.zero? ? "volume" : "manual")
+      end
+
+      expect(described_class.call.equivalent_filled_count).to eq(1)
+      expect(conversions_for("620002554")).to include(["mEq", 10.0, "管", "from_name"])
+      expect(conversions_for("620002555").map(&:first)).to eq(["mL"])
+      expect(described_class.call.equivalent_filled_count).to be_zero
+    end
+  end
 end

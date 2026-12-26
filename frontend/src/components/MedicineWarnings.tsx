@@ -182,7 +182,10 @@ export function useMedicationWarnings(args: {
       });
       if (!enabled) return base;
       const checks = buildDrugCheckWarnings({
-        rps: rps.map((rp) => ({ medicines: rp.medicines.map((line) => ({ ...line, days: line.days ?? rp.days })) })),
+        rps: rps.map((rp) => ({
+          medicines: rp.medicines.map((line) => ({ ...line, days: line.days ?? rp.days })),
+          infusion: rp.infusion,
+        })),
         active,
         interactions: interactions ?? [],
         doseRules: doseRules ?? [],

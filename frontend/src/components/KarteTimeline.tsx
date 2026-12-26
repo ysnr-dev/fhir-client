@@ -60,6 +60,7 @@ import { INJECTION_EDIT_LOCKED_MESSAGE } from "../fhir/injectionPerformHelpers";
 import {
   canCancelInjection,
   canRestoreInjection,
+  injectionDispenseComments,
 } from "../fhir/injectionTaskHelpers";
 import { TransfusionPerformModal } from "./TransfusionPerformModal";
 import { TransfusionReactionModal } from "./TransfusionReactionModal";
@@ -86,6 +87,7 @@ import { KarteCardHistoryModal } from "./KarteCardHistoryModal";
 import { cycleDayLabel, regimenOrderOf } from "../fhir/regimenOrderHelpers";
 import { InjectionCancelModal } from "./InjectionCancelModal";
 import { InjectionPerformListModal } from "./InjectionPerformListModal";
+import { InjectionDispenseNote } from "./InjectionDispenseNote";
 import { InjectionPerformModal } from "./InjectionPerformModal";
 import { ExamReportEntryModal } from "./ExamReportEntryModal";
 import { TreatmentRecordModal, type RadiotherapyRecordKind } from "./TreatmentRecordModal";
@@ -1352,6 +1354,7 @@ export function KarteCardBody({ item }: { item: KarteTimelineItem }) {
   if (item.kind === "injection") {
     const rps = groupInjectionByRp(item.medicationRequests);
     const comment = injectionComment(item.serviceRequest);
+    const dispenseComments = injectionDispenseComments(item.task);
     if (rps.length === 0) return <p className="karte-card__empty">注射内容がありません。</p>;
     return (
       <>
@@ -1396,6 +1399,7 @@ export function KarteCardBody({ item }: { item: KarteTimelineItem }) {
                 <span>{injectionTimesLabel(rp.times)}</span>
               </div>
             )}
+            <InjectionDispenseNote comment={dispenseComments.get(rp.rpNumber)} />
           </div>
         ))}
         {comment && <p className="karte-card__note">{comment}</p>}

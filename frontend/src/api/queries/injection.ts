@@ -153,6 +153,7 @@ export function useRegisterInjectionDispense() {
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "injection-worklist"] });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "detail"] });
+      queryClient.invalidateQueries({ queryKey: ["Task", "search", "order-tasks"] });
     },
   });
 }
