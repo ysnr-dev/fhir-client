@@ -466,7 +466,7 @@ export function InjectionPerformModal({
     return (
       <Modal title={title} onClose={onClose} className="modal--wide">
         <InjectionVerifyStep
-          orderId={order.id ?? ""}
+          order={order}
           rps={rps}
           patient={patient}
           practitionerName={practitioner ? practitionerDisplayName(practitioner) : null}

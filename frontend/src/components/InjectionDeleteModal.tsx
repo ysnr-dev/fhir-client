@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { useDeleteInjectionSeries, useInjectionSeriesLater } from "../api/queries";
+import { useDeleteInjectionSeries, useInjectionDayOrders, useInjectionSeriesLater } from "../api/queries";
 import { clearDeleteReason, DELETE_REASON_SUGGESTIONS, stageDeleteReason } from "../lib/deleteReasonStage";
+import { injectionTasksByOrderId } from "../fhir/injectionTaskHelpers";
 import { injectionDayOf, injectionSeriesLabel } from "../fhir/injectionHelpers";
 import { cycleDayLabel, regimenOrderOf } from "../fhir/regimenOrderHelpers";
 import { ErrorBanner } from "./ErrorBanner";
+import { InjectionPharmacyNote } from "./InjectionPharmacyNote";
 import { Modal } from "./Modal";
 
 // 注射オーダーの削除確認。連日オーダー(期間展開したもの)は後続日があるので、
@@ -19,6 +21,7 @@ interface InjectionDeleteModalProps {
 
 export function InjectionDeleteModal({ serviceRequest, onClose, onDeleted }: InjectionDeleteModalProps) {
   const later = useInjectionSeriesLater(serviceRequest);
+  const own = useInjectionDayOrders([serviceRequest.id ?? ""]);
   const remove = useDeleteInjectionSeries();
   const laterTargets = later.data ?? [];
   const date = injectionDayOf(serviceRequest);
@@ -44,8 +47,8 @@ export function InjectionDeleteModal({ serviceRequest, onClose, onDeleted }: Inj
 
   return (
     <Modal title="注射の削除" onClose={onClose}>
-      <ErrorBanner error={later.error ?? remove.error} />
-      {later.isLoading ? (
+      <ErrorBanner error={later.error ?? own.error ?? remove.error} />
+      {later.isLoading || own.isLoading ? (
         <p>読み込み中...</p>
       ) : (
         <>
@@ -58,6 +61,12 @@ export function InjectionDeleteModal({ serviceRequest, onClose, onDeleted }: Inj
               {`この後に ${laterTargets.length} 日分(〜${lastDate})の同じオーダーがあります。`}
             </p>
           )}
+          <InjectionPharmacyNote
+            tasks={[
+              injectionTasksByOrderId(own.data?.tasks ?? []).get(ownId),
+              ...laterTargets.map((target) => target.task),
+            ]}
+          />
           {/* 化学療法の日オーダーは、消すとクールが歯抜けになり予約も残る(§8.14 N-13)。 */}
           {regimenDay && (
             <p className="injection-scope__note">

@@ -434,6 +434,8 @@ export interface InjectionComparisonLine {
   ordered: string;
   /** 実施ごとの量。入れなかった施用は空。列は performs と同じ順。 */
   performed: string[];
+  /** スケールのインスリン。施用ごとに量が変わるのが指示どおりなので、量の違いは見ない。 */
+  scaled?: boolean;
 }
 
 export interface InjectionComparisonRp {
@@ -447,6 +449,13 @@ export interface InjectionComparisonRp {
 
 export interface InjectionComparison {
   rps: InjectionComparisonRp[];
+}
+
+/** 実施量が指示と違うか(カレンダーの「量」の印と同じ見方)。完了した実施だけを見る。 */
+export function comparedAmountDiffers(rp: InjectionComparisonRp, line: InjectionComparisonLine, column: number): boolean {
+  if (rp.performs[column]?.kind !== "completed") return false;
+  const amount = line.performed[column];
+  return line.scaled ? !amount : amount !== line.ordered;
 }
 
 function amountLabel(value: number | undefined, unit: string | undefined): string {
@@ -499,6 +508,7 @@ export function injectionComparison(
         return {
           name: med.name,
           ordered: orderedAmountLabel(med),
+          ...(med.insulinScale ? { scaled: true } : {}),
           performed: rpHubs.map((hub) => {
             const given = childrenOf(hub).find((a) => mrId && referenceId(a.request?.reference) === mrId);
             return given ? amountLabel(given.dosage?.dose?.value, given.dosage?.dose?.unit) : "";

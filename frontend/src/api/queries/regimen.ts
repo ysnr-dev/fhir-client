@@ -44,7 +44,13 @@ import {
 } from "./appointment";
 import { searchAllPages } from "./core";
 import { readAllTypeHistory } from "./karteCardHistory";
-import { invalidateProvenance, useActivityProvenance, useWithOrderProvenance } from "./provenance";
+import { withInjectionChangeNotices } from "./injectionNotice";
+import {
+  invalidateProvenance,
+  useActivityProvenance,
+  useOrderEnterer,
+  useWithOrderProvenance,
+} from "./provenance";
 import { RX_VERIFICATION_KEY, withRxVerificationTasks } from "./rxVerification";
 import { taskBundleEntry } from "./worklist";
 
@@ -281,6 +287,7 @@ export function pendingRegimenOrders(targets: RegimenDayOrder[]): RegimenDayOrde
 export function useMoveRegimenDays() {
   const queryClient = useQueryClient();
   const withProvenance = useWithOrderProvenance({ existingOrders: true });
+  const enterer = useOrderEnterer();
   return useMutation({
     mutationFn: async ({
       targets,
@@ -302,7 +309,9 @@ export function useMoveRegimenDays() {
         await withRxVerificationTasks({ ...moveBundle, entry: [...(moveBundle.entry ?? []), ...headerEntries] }),
       );
       const cancels = await chemoAppointmentCancelEntries(targets);
-      return postBundle({ ...bundle, entry: [...(bundle.entry ?? []), ...cancels] });
+      return postBundle(
+        await withInjectionChangeNotices({ ...bundle, entry: [...(bundle.entry ?? []), ...cancels] }, enterer),
+      );
     },
     onSuccess: () => {
       invalidateRegimen(queryClient);
@@ -364,6 +373,7 @@ export function useRegimenDayStopEntries() {
 export function useUpdateRegimenDayStatus() {
   const queryClient = useQueryClient();
   const regimenDayStopEntries = useRegimenDayStopEntries();
+  const enterer = useOrderEnterer();
   return useMutation({
     mutationFn: async ({
       targets,
@@ -374,11 +384,16 @@ export function useUpdateRegimenDayStatus() {
       status: RegimenDayStopStatus;
       reason?: string;
     }) =>
-      postBundle({
-        resourceType: "Bundle",
-        type: "transaction",
-        entry: await regimenDayStopEntries(targets, status, reason),
-      }),
+      postBundle(
+        await withInjectionChangeNotices(
+          {
+            resourceType: "Bundle",
+            type: "transaction",
+            entry: await regimenDayStopEntries(targets, status, reason),
+          },
+          enterer,
+        ),
+      ),
     onSuccess: () => {
       invalidateRegimen(queryClient);
       invalidateProvenance(queryClient);
@@ -433,6 +448,7 @@ export function useSaveRegimenDecision() {
 export function useRevokeRegimen() {
   const queryClient = useQueryClient();
   const activityProvenance = useActivityProvenance();
+  const enterer = useOrderEnterer();
   return useMutation({
     mutationFn: async ({
       header,
@@ -444,7 +460,7 @@ export function useRevokeRegimen() {
       discontinuation: Pick<RegimenDiscontinuation, "reason" | "note" | "evidence">;
     }) => {
       const pending = pendingRegimenOrders(targets);
-      return postBundle({
+      const bundle: fhir4.Bundle = {
         resourceType: "Bundle",
         type: "transaction",
         entry: [
@@ -456,7 +472,8 @@ export function useRevokeRegimen() {
           // 中止はレジメン全体への判断なので、対象はヘッダだけにする(日オーダーはヘッダから辿れる)。
           ...activityProvenance([header], "CANCEL"),
         ],
-      });
+      };
+      return postBundle(await withInjectionChangeNotices(bundle, enterer));
     },
     onSuccess: () => {
       invalidateRegimen(queryClient);

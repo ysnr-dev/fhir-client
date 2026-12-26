@@ -18,6 +18,8 @@ export const CARE_TEAM_KIND_OPTIONS = [
   { code: "rst", label: "呼吸ケア(RST)" },
   // 放射線部。放射線オーダーの連絡(至急・受付後の変更)の通知の宛先になる。
   { code: "radiology", label: "放射線部" },
+  // 薬剤部。受付・払出の後に変更・中止された注射の通知の宛先になる。
+  { code: "pharmacy", label: "薬剤部" },
   // 医事課。医事会計の患者についての通知(同じ番号の別人・医事会計での削除)の宛先になる。
   { code: "medical-office", label: "医事課" },
   { code: "other", label: "その他" },

@@ -37,6 +37,7 @@ import {
 import { fetchLabelSpecimens } from "./injection";
 import { withAntimicrobialNotifications } from "./antimicrobial";
 import { RX_VERIFICATION_KEY, withRxVerificationTasks } from "./rxVerification";
+import { withInjectionChangeNotices } from "./injectionNotice";
 import { fetchReportTasks } from "./notification";
 import { invalidateProvenance, useOrderEnterer, useWithOrderProvenance } from "./provenance";
 import { useCountersignContext } from "./countersign";
@@ -295,10 +296,13 @@ export function useCanApproveOrder(summary: OrderProvenanceSummary): boolean {
 export function useUpdatePrescription() {
   const queryClient = useQueryClient();
   const withProvenance = useWithOrderProvenance();
+  const enterer = useOrderEnterer();
   return useMutation({
-    // 監査済の処方・注射を編集したら、監査 Task を未監査に戻す。
-    mutationFn: async (bundle: fhir4.Bundle) =>
-      postBundle(withProvenance(await withRxVerificationTasks(await withAntimicrobialNotifications(bundle)))),
+    // 監査済の処方・注射を編集したら、監査 Task を未監査に戻す。薬剤部が受け付けた注射なら変更を知らせる。
+    mutationFn: async (bundle: fhir4.Bundle) => {
+      const noticed = await withInjectionChangeNotices(bundle, enterer);
+      return postBundle(withProvenance(await withRxVerificationTasks(await withAntimicrobialNotifications(noticed))));
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "detail"] });

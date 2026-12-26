@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useInjectionDayOrders } from "../api/queries";
 import {
+  comparedAmountDiffers,
   injectionComparison,
   injectionContentDiff,
 } from "../fhir/injectionCalendarHelpers";
@@ -189,11 +190,7 @@ export function InjectionDayModal({
                   {line.performed.map((amount, j) => (
                     <td
                       key={j}
-                      className={
-                        rp.performs[j]?.kind === "completed" && amount !== line.ordered
-                          ? "injection-day__amount--differs"
-                          : undefined
-                      }
+                      className={comparedAmountDiffers(rp, line, j) ? "injection-day__amount--differs" : undefined}
                     >
                       {amount || "-"}
                     </td>

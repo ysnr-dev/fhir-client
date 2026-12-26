@@ -89,6 +89,30 @@ function wasSubstituted(
 }
 
 /**
+ * 処方医の処方から変えた行か(銘柄・用量・用法・日数・回数)。調剤登録で照合する行を決める。
+ * ordered は調剤の初期値(dispenseValuesFromOrder)。
+ */
+export function isChangedDispenseLine(
+  values: PrescriptionFormValues,
+  ordered: PrescriptionFormValues,
+  rpIndex: number,
+  lineIndex: number,
+): boolean {
+  const [rp, orderedRp] = [values.rps[rpIndex], ordered.rps[rpIndex]];
+  const [line, orderedLine] = [rp?.medicines[lineIndex], orderedRp?.medicines[lineIndex]];
+  if (!line?.medicine) return false;
+  if (!orderedLine?.medicine) return true;
+  return (
+    line.medicine.medicine_code !== orderedLine.medicine.medicine_code ||
+    // 換算できずに空で始まった用量は、処方どおりの量を手で入れるだけなので変更と数えない。
+    (orderedLine.dose !== "" && Number(line.dose) !== Number(orderedLine.dose)) ||
+    rp.usage?.usage_code !== orderedRp.usage?.usage_code ||
+    Number(rp.doseDays) !== Number(orderedRp.doseDays) ||
+    Number(rp.doseCount) !== Number(orderedRp.doseCount)
+  );
+}
+
+/**
  * 調剤結果の transaction Bundle。明細ぶんの MedicationDispense と、調剤済へ進めた
  * Task をまとめて書き込む。疑義照会の回答の通知(answeredNotices)は確認したものとして閉じる。
  */

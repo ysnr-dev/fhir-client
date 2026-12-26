@@ -1,5 +1,12 @@
 import type { ComponentType } from "react";
 import { EWS_ALERT_NOTE, EWS_ALERT_TASK_CODE, ewsAlertRowOf, type EwsAlertRow } from "../../fhir/earlyWarningTaskHelpers";
+import {
+  INJECTION_CHANGE_NOTICE_NOTE,
+  INJECTION_CHANGE_NOTICE_TASK_CODE,
+  injectionChangeNoticeRowOf,
+  type InjectionChangeNoticeRow,
+} from "../../fhir/injectionChangeNoticeHelpers";
+import { InjectionChangeNoticeNotificationCells } from "./InjectionChangeNoticeNotificationCells";
 import { EarlyWarningNotificationCells } from "./EarlyWarningNotificationCells";
 import {
   ANTIMICROBIAL_NOTIFICATION_TASK_CODE,
@@ -572,6 +579,23 @@ const receiptPatientDeletedKind = defineNotificationKind<ReceiptPatientNoticeRow
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+const injectionChangeNoticeKind = defineNotificationKind<InjectionChangeNoticeRow>({
+  code: INJECTION_CHANGE_NOTICE_TASK_CODE.code,
+  label: INJECTION_CHANGE_NOTICE_TASK_CODE.display,
+  toRow: injectionChangeNoticeRowOf,
+  Cells: InjectionChangeNoticeNotificationCells,
+  // オーダーの詳細モーダルを開いた状態のカルテ。削除されたオーダーは注射カレンダーを開く。
+  karteLink: (row) => {
+    if (!row.patientId) return null;
+    const params = new URLSearchParams();
+    if (row.orderId) params.set(KARTE_DETAIL_PARAM, formatKarteDetail({ kind: "injection", id: row.orderId }));
+    else params.set(KARTE_TAB_PARAM, "injection");
+    return `/patients/${row.patientId}/karte?${params.toString()}`;
+  },
+  // 薬剤部の誰か 1 人が確認すれば、メンバー全員の一覧から消える。
+  action: { label: "確認", noteText: INJECTION_CHANGE_NOTICE_NOTE },
+});
+
 export const NOTIFICATION_KINDS: NotificationKindDef<any>[] = [
   labPanicKind,
   ...EXAM_REPORT_KINDS.map(examCriticalFindingKind),
@@ -592,6 +616,7 @@ export const NOTIFICATION_KINDS: NotificationKindDef<any>[] = [
   antimicrobialNotificationKind,
   teamRequestKind,
   radOrderNoticeKind,
+  injectionChangeNoticeKind,
   receiptPatientMismatchKind,
   receiptPatientDeletedKind,
 ];

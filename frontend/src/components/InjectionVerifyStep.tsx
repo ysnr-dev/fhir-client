@@ -14,7 +14,7 @@ import { VerifyState } from "./VerifyState";
 // 不一致のあいだは先へ進めない。照合できないときは理由を選んでスキップする。
 
 interface Props {
-  orderId: string;
+  order: fhir4.ServiceRequest;
   rps: InjectionRpDisplay[];
   patient: fhir4.Patient | undefined;
   /** ログイン中の医療従事者の氏名。医療従事者が紐づかないログインでは null。 */
@@ -26,7 +26,7 @@ interface Props {
 }
 
 export function InjectionVerifyStep({
-  orderId,
+  order,
   rps,
   patient,
   practitionerName,
@@ -45,7 +45,7 @@ export function InjectionVerifyStep({
   const canSkip = reasonCode !== "" && (reasonCode !== "other" || reasonText.trim() !== "");
 
   function handleScan(value: string) {
-    onScanChange(applyScan(scan, value, { orderId, patient, rpNumbers }));
+    onScanChange(applyScan(scan, value, { order, patient, rpNumbers }));
   }
 
   return (

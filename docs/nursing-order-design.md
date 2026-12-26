@@ -232,7 +232,7 @@ ServiceRequest(行為の指示) ← basedOn ── Procedure(category order-type
   - 病室・ベッドは `useInpatientEncounters`(入院患者一覧と同じキャッシュ)の
     `Encounter.location.display` から取る。並び順もこれで決める。
 - **入院患者一覧の未指示受けバッジ**(`pages/InpatientListPage.tsx`): 「入院患者」タブの
-  特記事項セルの先頭に「指示受け N」。押すとその患者のカルテの指示簿タブが開く。
+  特記事項セルの先頭に「指示受け N」(看護指示と注射の合計)。押すと病棟の指示簿が開く。
   予定タグ(枠線)と違って要対応なので塗りつぶしで区別する。件数は
   `useNursingPendingCounts`(ワークリストと同じキャッシュ)から取り、病棟未選択・
   他タブでは引かない。タブ行の右に指示簿へのボタンを置く。

@@ -9,6 +9,7 @@ import { suspectDrugCandidates, SUSPECT_DRUG_LOOKBACK_DAYS } from "../../fhir/su
 import { addDays, today } from "../../lib/dates";
 import { deleteResource, postBundle, readResource, searchResource } from "../fhirClient";
 import { usePatientChartInjections, usePatientChartPrescriptions } from "./chart";
+import { withInjectionChangeNotices } from "./injectionNotice";
 import { invalidateProvenance, useActivityProvenance, useOrderEnterer } from "./provenance";
 import {
   chemoAppointmentCancelEntries,
@@ -184,9 +185,10 @@ export function useDeleteAdverseEvent() {
  */
 export function useDeleteRegimenCycle() {
   const queryClient = useQueryClient();
+  const enterer = useOrderEnterer();
   return useMutation({
-    mutationFn: async (targets: RegimenDayOrder[]) =>
-      postOrderDeleteBundle({
+    mutationFn: async (targets: RegimenDayOrder[]) => {
+      const bundle: fhir4.Bundle = {
         resourceType: "Bundle",
         type: "transaction",
         entry: [
@@ -209,7 +211,9 @@ export function useDeleteRegimenCycle() {
           ]),
           ...(await chemoAppointmentCancelEntries(targets)),
         ],
-      }),
+      };
+      return postOrderDeleteBundle(await withInjectionChangeNotices(bundle, enterer));
+    },
     onSuccess: () => {
       invalidateRegimen(queryClient);
       invalidateOrderDependents(queryClient);
@@ -225,6 +229,7 @@ export function useDeleteRegimenCycle() {
 export function useUpdateRegimenStatus() {
   const queryClient = useQueryClient();
   const activityProvenance = useActivityProvenance();
+  const enterer = useOrderEnterer();
   return useMutation({
     mutationFn: async ({
       header,
@@ -238,7 +243,7 @@ export function useUpdateRegimenStatus() {
       const pending = status === "completed" ? pendingRegimenOrders(targets) : [];
       const activity: OrderActivity =
         status === "completed" ? "COMPLETE" : status === "on-hold" ? "SUSPEND" : "RESUME";
-      return postBundle({
+      const bundle: fhir4.Bundle = {
         resourceType: "Bundle",
         type: "transaction",
         entry: [
@@ -251,7 +256,8 @@ export function useUpdateRegimenStatus() {
             : [holdRegimenEntry(header, status === "on-hold")]),
           ...activityProvenance([header], activity),
         ],
-      });
+      };
+      return postBundle(await withInjectionChangeNotices(bundle, enterer));
     },
     onSuccess: () => {
       invalidateRegimen(queryClient);

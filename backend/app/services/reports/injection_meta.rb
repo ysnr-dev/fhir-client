@@ -4,9 +4,9 @@ module Reports
   module InjectionMeta
     module_function
 
-    # 「入院 臨時」のような区分表示(入外区分 + 注射区分)。
-    # 注射ラベルの RP バーコード「INJ-3F2A9C01B7D4-2」。3点認証で実施入力の前に読み、開いているオーダーと
-    # RP を照合する(frontend の injectionRpBarcode と同じ規則)。オーダー id(UUID)を丸ごと入れると
+    # 注射ラベルの RP バーコード「INJ-3F2A9C01B7D4-2-5」(オーダー・RP 番号・オーダーの版)。3点認証で
+    # 実施入力の前に読み、開いているオーダーと RP を照合する(読む側は frontend の parseScannedCode)。
+    # 版は、変更・中止の前に刷ったラベルを見分けるため。オーダー id(UUID)を丸ごと入れると
     # ラベルの幅で読める太さにならないので先頭 12 桁に縮める。キーボードウェッジは US 配列のキーを送るため、
     # JIS 配列で化ける記号を避けて英大文字・数字・ハイフンだけにする。
     ORDER_KEY_LENGTH = 12
@@ -17,7 +17,9 @@ module Reports
 
     def rp_barcode(order, rp_number)
       key = order_key(order)
-      key.present? ? "INJ-#{key}-#{rp_number}" : ""
+      return "" if key.blank?
+
+      ["INJ", key, rp_number, order.dig("meta", "versionId").presence].compact.join("-")
     end
 
     # 「入院 臨時」のような区分表示(入外区分 + 注射区分)。

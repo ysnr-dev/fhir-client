@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildInjectionCalendar, injectionComparison } from "./injectionCalendarHelpers";
+import { buildInjectionCalendar, comparedAmountDiffers, injectionComparison } from "./injectionCalendarHelpers";
 import { buildInjectionRows, type FlowsheetInjectionData } from "./flowsheetInjectionHelpers";
 import {
   buildInjectionPerformBundle,
@@ -221,6 +221,22 @@ describe("表示", () => {
     const cells = buildInjectionCalendar(w.data, [DAY]).map((row) => row.cells.get(DAY)?.[0]);
     expect(cells[1]?.slots.map((s) => s.status)).toEqual(["requested"]);
     expect(cells[1]?.status).toBe("partial");
+  });
+});
+
+describe("実施量の違いの印", () => {
+  const rp = { rpNumber: 1, performs: [{ kind: "completed" }, { kind: "notDone" }] } as never;
+  const line = (ordered: string, performed: string[], scaled = false) => ({ name: "A", ordered, performed, scaled }) as never;
+
+  it("完了した実施で、指示と量が違うものに付ける", () => {
+    expect(comparedAmountDiffers(rp, line("1瓶", ["1瓶", ""]), 0)).toBe(false);
+    expect(comparedAmountDiffers(rp, line("1瓶", ["2瓶", ""]), 0)).toBe(true);
+    expect(comparedAmountDiffers(rp, line("1瓶", ["1瓶", ""]), 1)).toBe(false);
+  });
+
+  it("スケールのインスリンは、量が決まっていれば付けない", () => {
+    expect(comparedAmountDiffers(rp, line("スケール", ["2単位", ""], true), 0)).toBe(false);
+    expect(comparedAmountDiffers(rp, line("スケール", ["", ""], true), 0)).toBe(true);
   });
 });
 

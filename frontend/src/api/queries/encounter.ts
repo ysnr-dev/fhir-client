@@ -63,7 +63,8 @@ import { fetchOpenEwsAlertTasks } from "./earlyWarning";
 import { fetchOrderAppointmentCancelEntries, invalidateAppointments } from "./appointment";
 import { dpcRecodingDueCancelEntries } from "./dpcCoding";
 import { splitLocationMatches } from "./location";
-import { invalidateProvenance } from "./provenance";
+import { withInjectionChangeNotices } from "./injectionNotice";
+import { invalidateProvenance, useOrderEnterer } from "./provenance";
 import { useRegimenDayStopEntries } from "./regimen";
 import { fetchNursingPerforms, nursingOrderParams, nursingOrderSetOf, nursingPerformParams } from "./nursing";
 
@@ -301,6 +302,7 @@ export function useAdmitPatient() {
 export function useDischargePatient() {
   const queryClient = useQueryClient();
   const regimenDayStopEntries = useRegimenDayStopEntries();
+  const enterer = useOrderEnterer();
   return useMutation({
     mutationFn: async ({
       encounter,
@@ -360,24 +362,23 @@ export function useDischargePatient() {
               "退院",
             )
           : [];
-      return postBundle(
-        buildEncounterUpdateBundle(buildDischargedEncounter(encounter, dischargeAt), [
-          ...mealEntries,
-          // リハビリは食事と違い時間帯を持たないので、退院日をそのまま終了日にする。
-          // 進捗 Task はここでは触らない(部門が「終了」で締める。オーダーに終了日が
-          // 入っていれば翌日以降の部門一覧には出てこない)。
-          ...buildRehabOrderStopEntries(rehabOrders, dischargeDate),
-          ...buildDialysisOrderStopEntries(dialysisOrders, dischargeDate),
-          // 栄養指導もリハビリと同じ期間継続型なので同じ扱い。
-          ...buildNutritionGuidanceOrderStopEntries(nutritionGuidanceOrders, dischargeDate),
-          ...appointmentEntries,
-          ...buildMedicationGuidanceOrderStopEntries(medicationGuidanceOrders, dischargeDate),
-          ...buildNursingOrderStopEntries(nursingOrders, dischargeDate),
-          ...injectionStopEntries(injections),
-          ...regimenEntries,
-          ...extraEntries,
-        ]),
-      );
+      const bundle = buildEncounterUpdateBundle(buildDischargedEncounter(encounter, dischargeAt), [
+        ...mealEntries,
+        // リハビリは食事と違い時間帯を持たないので、退院日をそのまま終了日にする。
+        // 進捗 Task はここでは触らない(部門が「終了」で締める。オーダーに終了日が
+        // 入っていれば翌日以降の部門一覧には出てこない)。
+        ...buildRehabOrderStopEntries(rehabOrders, dischargeDate),
+        ...buildDialysisOrderStopEntries(dialysisOrders, dischargeDate),
+        // 栄養指導もリハビリと同じ期間継続型なので同じ扱い。
+        ...buildNutritionGuidanceOrderStopEntries(nutritionGuidanceOrders, dischargeDate),
+        ...appointmentEntries,
+        ...buildMedicationGuidanceOrderStopEntries(medicationGuidanceOrders, dischargeDate),
+        ...buildNursingOrderStopEntries(nursingOrders, dischargeDate),
+        ...injectionStopEntries(injections),
+        ...regimenEntries,
+        ...extraEntries,
+      ]);
+      return postBundle(await withInjectionChangeNotices(bundle, enterer));
     },
     onSuccess: (_data, { encounter }) => {
       queryClient.invalidateQueries({ queryKey: ["Encounter"] });

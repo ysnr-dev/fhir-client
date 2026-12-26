@@ -20,6 +20,9 @@ module Reports
     # 薬剤欄の行数(レイアウトの medicines の高さ ÷ 行送り)と、1 行に入る桁数(半角換算。幅 ÷ 文字の大きさ)。
     MEDICINE_LINES = 4
     MEDICINE_COLS = 50
+    # rp_barcode_img の枠の横縦比(200×20)。
+    RP_BARCODE_RATIO = 10
+    BARCODE_XDIM = 2
 
     def initialize(layout_path:, order:, patient:, rps:)
       @layout_path = layout_path
@@ -40,7 +43,7 @@ module Reports
           end
           rp_code = InjectionMeta.rp_barcode(@order, rp.rp_number)
           if image_ids.include?("rp_barcode_img") && rp_code.present?
-            page.item("rp_barcode_img").src(StringIO.new(barcode_png(rp_code, height: 47)))
+            page.item("rp_barcode_img").src(StringIO.new(barcode_png(rp_code, ratio: RP_BARCODE_RATIO)))
           end
           if all_ids.include?("urgent")
             urgent? ? page.item("urgent").show : page.item("urgent").hide
@@ -146,8 +149,11 @@ module Reports
     end
 
     # image-block は縦横比を保って枠に収めるので、高さは枠の比率に合わせる(高すぎると幅が縮んで読めない)。
-    def barcode_png(value, height:)
-      Barby::Code128B.new(value).to_png(xdim: 2, height: height, margin: 0)
+    # 桁数が変わる値は、枠の横縦比(ratio)を渡してバーコードの幅から高さを決める。
+    def barcode_png(value, height: nil, ratio: nil)
+      barcode = Barby::Code128B.new(value)
+      height ||= barcode.encoding.length * BARCODE_XDIM / ratio
+      barcode.to_png(xdim: BARCODE_XDIM, height: height, margin: 0)
     end
   end
 end

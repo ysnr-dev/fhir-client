@@ -3,6 +3,12 @@ import { groupInjectionByRp } from "./injectionHelpers";
 import { injectionPerformsByOrderId, type InjectionPerformDisplay } from "./injectionPerformHelpers";
 import { assignInjectionSlots, slotsByTime } from "./injectionSlotHelpers";
 import { injectionTaskStatus, injectionTasksByOrderId } from "./injectionTaskHelpers";
+import {
+  INJECTION_RECEIPT_LABELS,
+  injectionReceiptsByOrderId,
+  injectionReceiptState,
+  needsInjectionReceipt,
+} from "./injectionReceiptHelpers";
 import type { MealScheduleSettings } from "./mealOrderHelpers";
 import {
   expandUsageSchedule,
@@ -88,6 +94,8 @@ export interface WorksheetItem {
   done: boolean;
   /** 状態の表示(「実施済」「ラベル済」「受付済」など)。未実施で特に言うことが無ければ空。 */
   status: string;
+  /** 指示受けが要るときの印(「未指示受け」「変更あり」)。注射だけ。 */
+  receipt?: string;
   /** 実施入力に渡すもの(種別ごとにどれか 1 つ)。 */
   nursingOrder?: fhir4.ServiceRequest;
   injection?: {
@@ -179,6 +187,7 @@ export function nursingWorksheetItems(
 /** 注射。開始時刻ごとに 1 行(時刻の無い RP はまとめて時刻なしの 1 行)。中止した注射は出さない。 */
 export function injectionWorksheetItems(data: FlowsheetInjectionData): WorksheetItem[] {
   const tasksByOrderId = injectionTasksByOrderId(data.tasks);
+  const receiptsByOrderId = injectionReceiptsByOrderId(data.tasks);
   const performsByOrderId = injectionPerformsByOrderId(data.procedures, data.administrations);
   const mrs = mrsByOrderId(data.medicationRequests);
   const items: WorksheetItem[] = [];
@@ -191,6 +200,7 @@ export function injectionWorksheetItems(data: FlowsheetInjectionData): Worksheet
     const rps = groupInjectionByRp(orderMrs);
     if (rps.length === 0) continue;
     const performs = performsByOrderId.get(id) ?? [];
+    const receipt = injectionReceiptState(order, receiptsByOrderId.get(id), task);
 
     for (const { time, rpNumbers, done, partial } of slotsByTime(assignInjectionSlots(orderMrs, performs))) {
       const medicines = rps.filter((rp) => rpNumbers.includes(rp.rpNumber)).flatMap((rp) => rp.medicines);
@@ -206,6 +216,7 @@ export function injectionWorksheetItems(data: FlowsheetInjectionData): Worksheet
           .join(" / "),
         done,
         status: done ? "実施済" : partial ? "一部実施" : "",
+        ...(!done && receipt && needsInjectionReceipt(receipt) ? { receipt: INJECTION_RECEIPT_LABELS[receipt] } : {}),
         injection: { order, medicationRequests: orderMrs, performs },
       });
     }

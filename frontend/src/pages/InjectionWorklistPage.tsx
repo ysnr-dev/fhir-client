@@ -133,6 +133,7 @@ export function InjectionWorklistPage() {
     updateStatus.mutate({
       targets: [{ serviceRequest: row.order, medicationRequests: row.medicationRequests, task: row.task }],
       status,
+      byPharmacy: true,
     });
   }
 

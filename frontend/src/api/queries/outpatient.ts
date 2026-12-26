@@ -26,7 +26,11 @@ import {
   injectionSeriesOf,
 } from "../../fhir/injectionHelpers";
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
-import { buildPerformCorrectionProvenanceEntry, buildPerformUndoProvenanceEntry } from "../../fhir/provenanceHelpers";
+import {
+  buildPerformCorrectionProvenanceEntry,
+  buildPerformUndoProvenanceEntry,
+  type OrderEnterer,
+} from "../../fhir/provenanceHelpers";
 import { isRegimenDayStop, type RegimenDayStopStatus } from "../../fhir/regimenOrderHelpers";
 import {
   appointmentActorId,
@@ -60,6 +64,7 @@ import {
 } from "./core";
 import { makePerformDetailHook, taskBundleEntry } from "./worklist";
 import { invalidateOrderDependents, postOrderDeleteBundle } from "./orderDelete";
+import { withInjectionChangeNotices } from "./injectionNotice";
 import { invalidateProvenance, useOrderEnterer } from "./provenance";
 import { useRegimenDayStopEntries } from "./regimen";
 import { fetchOrdersWithPerforms } from "./encounter";
@@ -588,17 +593,21 @@ export function useUpdateInjection() {
 export function useUpdateInjectionTaskStatus() {
   const queryClient = useQueryClient();
   const regimenDayStopEntries = useRegimenDayStopEntries();
+  const enterer = useOrderEnterer();
 
   return useMutation({
     mutationFn: async ({
       targets,
       status,
+      byPharmacy = false,
     }: {
       targets: InjectionStatusTarget[];
       status: InjectionTaskStatus;
+      /** 薬剤部の一覧からの操作。自分たちの中止なので、薬剤部への連絡は作らない。 */
+      byPharmacy?: boolean;
     }) => {
       const regimenDays = targets.filter((target) => isInjectionRegimenStop(target, status));
-      return postBundle({
+      const bundle: fhir4.Bundle = {
         resourceType: "Bundle",
         type: "transaction",
         entry: [
@@ -615,7 +624,8 @@ export function useUpdateInjectionTaskStatus() {
               )
             : []),
         ],
-      });
+      };
+      return postBundle(byPharmacy ? bundle : await withInjectionChangeNotices(bundle, enterer));
     },
     onSuccess: (_result, { targets, status }) => {
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "injection-worklist"] });
@@ -741,16 +751,19 @@ export function useCancelInjectionPerforms() {
  *
  * useDeleteInjectionSeries の本体(読み直しの指示を伴わない)。パスの取り消しがまとめて消すときにも使う。
  */
-export const deleteInjectionSeriesRequest = async (srIds: string[]) => {
+export const deleteInjectionSeriesRequest = async (srIds: string[], enterer: OrderEnterer | null) => {
   const bundle = buildInjectionSeriesDeleteBundle(srIds);
   const cancels = await orderAppointmentCancelEntries(srIds);
-  return postOrderDeleteBundle({ ...bundle, entry: [...(bundle.entry ?? []), ...cancels] });
+  return postOrderDeleteBundle(
+    await withInjectionChangeNotices({ ...bundle, entry: [...(bundle.entry ?? []), ...cancels] }, enterer),
+  );
 };
 
 export function useDeleteInjectionSeries() {
   const queryClient = useQueryClient();
+  const enterer = useOrderEnterer();
   return useMutation({
-    mutationFn: deleteInjectionSeriesRequest,
+    mutationFn: (srIds: string[]) => deleteInjectionSeriesRequest(srIds, enterer),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "detail"] });

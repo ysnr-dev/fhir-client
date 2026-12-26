@@ -33,21 +33,24 @@ export function skipReasonDisplay(code: string): string {
 /** RP バーコードに入れるオーダー id の桁数(backend の Reports::InjectionMeta::ORDER_KEY_LENGTH と同じ)。 */
 const ORDER_KEY_LENGTH = 12;
 
-/** オーダー id(UUID)を縮めた照合用のキー。ラベルの RP バーコード「INJ-<キー>-<RP 番号>」は backend が刷る。 */
+/** オーダー id(UUID)を縮めた照合用のキー。ラベルの RP バーコード「INJ-<キー>-<RP 番号>-<オーダーの版>」は backend が刷る。 */
 export function injectionOrderKey(orderId: string): string {
   return orderId.replaceAll("-", "").toUpperCase().slice(0, ORDER_KEY_LENGTH);
 }
 
 export type ScannedCode =
-  | { kind: "injection-rp"; orderKey: string; rpNumber: number }
+  | { kind: "injection-rp"; orderKey: string; rpNumber: number; version: number }
   | { kind: "patient"; number: string };
 
-/** 読んだ文字列を RP バーコードか患者番号に振り分ける。RP の形でなければ患者番号として扱う。 */
+/**
+ * 読んだ文字列を RP バーコードか患者番号に振り分ける。RP の形でなければ患者番号として扱う。
+ * 版の無いラベルは登録したときの版(1)とみなす(一度でも変更したオーダーでは刷り直させる)。
+ */
 export function parseScannedCode(raw: string): ScannedCode | null {
   const value = raw.normalize("NFKC").trim().toUpperCase();
   if (!value) return null;
-  const match = /^INJ-([0-9A-F]+)-(\d+)$/.exec(value);
-  if (match) return { kind: "injection-rp", orderKey: match[1], rpNumber: Number(match[2]) };
+  const match = /^INJ-([0-9A-F]+)-(\d+)(?:-(\d+))?$/.exec(value);
+  if (match) return { kind: "injection-rp", orderKey: match[1], rpNumber: Number(match[2]), version: Number(match[3] ?? 1) };
   return { kind: "patient", number: value };
 }
 
@@ -80,18 +83,32 @@ export const EMPTY_SCAN_STATE: InjectionScanState = {
   message: null,
 };
 
-/** 1 回の読み取りを照合して次の状態を返す。別オーダー・無い RP は状態を変えずにメッセージだけ出す。 */
+/** 注射オーダーの版(ラベルに刷る値)。編集・中止・中止取消・投与日の移動で進む。 */
+export function injectionOrderVersion(order: fhir4.ServiceRequest): number {
+  return Number(order.meta?.versionId ?? NaN);
+}
+
+/** ラベルとオーダーの版の食い違い。合っていれば(版が読めないときも)空。 */
+function versionMismatch(label: number, order: number): string {
+  if (label < order) return "指示が変更されています。ラベルを発行し直してください。";
+  if (label > order) return "指示が変更されています。画面を開き直してください。";
+  return "";
+}
+
+/** 1 回の読み取りを照合して次の状態を返す。別オーダー・無い RP・版違いは状態を変えずにメッセージだけ出す。 */
 export function applyScan(
   state: InjectionScanState,
   raw: string,
-  context: { orderId: string; patient: fhir4.Patient | undefined; rpNumbers: number[] },
+  context: { order: fhir4.ServiceRequest; patient: fhir4.Patient | undefined; rpNumbers: number[] },
 ): InjectionScanState {
   const code = parseScannedCode(raw);
   if (!code) return state;
   if (code.kind === "injection-rp") {
-    if (code.orderKey !== injectionOrderKey(context.orderId)) {
+    if (code.orderKey !== injectionOrderKey(context.order.id ?? "")) {
       return { ...state, message: { text: "別のオーダーのラベルです。", error: true } };
     }
+    const mismatch = versionMismatch(code.version, injectionOrderVersion(context.order));
+    if (mismatch) return { ...state, message: { text: mismatch, error: true } };
     if (!context.rpNumbers.includes(code.rpNumber)) {
       return { ...state, message: { text: `このオーダーに RP${code.rpNumber} はありません。`, error: true } };
     }

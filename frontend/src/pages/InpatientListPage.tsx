@@ -88,7 +88,7 @@ import {
   type RowPictogramSources,
 } from "../hooks/useRowPictogramSources";
 import { useStoredToggle } from "../hooks/useStoredToggle";
-import { formatKarteOpen, KARTE_OPEN_PARAM, KARTE_TAB_PARAM } from "../karteUrl";
+import { formatKarteOpen, KARTE_OPEN_PARAM } from "../karteUrl";
 import { useReturnLinkState } from "../returnTo";
 import { dateTimeLabel, diffDays, today } from "../lib/dates";
 import { LoadingSpinner } from "../components/LoadingSpinner";
@@ -821,6 +821,7 @@ export function InpatientListPage() {
                       row.encounter && row.patient?.id ? row.bed.id : undefined,
                     )}
                     {...inpatientActions(row)}
+                    nursingWorklistLink={`/nursing-worklist?ward=${wardId}&date=${date}`}
                     pendingNursingCount={
                       nursingPending.countByPatientId.get(row.patient?.id ?? "") ?? 0
                     }
@@ -1201,6 +1202,7 @@ function InpatientTableRow({
   rowProps,
   onAdmit,
   pendingNursingCount,
+  nursingWorklistLink,
   pathways,
   dpc,
   earlyWarning,
@@ -1214,8 +1216,10 @@ function InpatientTableRow({
   rowProps: ComponentProps<"tr">;
   /** 空床のケバブから入院登録を開く。 */
   onAdmit: () => void;
-  /** まだ看護師が受けていない看護指示の件数。0 なら出さない。 */
+  /** まだ看護師が受けていない看護指示と注射の件数。0 なら出さない。 */
   pendingNursingCount: number;
+  /** この病棟の指示簿。看護指示も注射もここで受ける。 */
+  nursingWorklistLink: string;
   /** 進行中のパスの適用(無ければ空)。 */
   pathways: PathwayApplicationSummary[];
   /** 今の診断群分類と期間Ⅱ(DPC 列を出さないとき・読み込み前は undefined)。 */
@@ -1288,11 +1292,11 @@ function InpatientTableRow({
           )}
           <td className="inpatient__note">
             {/* 未指示受けは「掲示」ではなく要対応なので、予定タグ(枠線)と見た目を
-                分けて先頭に置く。押すとその患者のカルテの指示簿タブが開く。 */}
+                分けて先頭に置く。押すと病棟の指示簿が開く。 */}
             {pendingNursingCount > 0 && patientId && (
               <Link
                 className="inpatient__order-tag"
-                to={`/patients/${patientId}/karte?${KARTE_TAB_PARAM}=nursing`}
+                to={nursingWorklistLink}
                 state={returnLinkState}
               >
                 指示受け {pendingNursingCount}

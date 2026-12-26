@@ -11,7 +11,6 @@ import {
 import { homeInpatientGroups, type HomeInpatientGroup } from "../../fhir/homeSections";
 import { displayName, patientNumberOf } from "../../fhir/patientHelpers";
 import { useRowPictograms } from "../../hooks/useRowPictograms";
-import { KARTE_TAB_PARAM } from "../../karteUrl";
 import { useReturnLinkState } from "../../returnTo";
 import { ErrorBanner } from "../ErrorBanner";
 import { RowPictograms } from "../PatientListRowParts";
@@ -155,7 +154,7 @@ export function InpatientCard({ card, date, practitionerId }: HomeCardProps<"inp
                               {pendingCount > 0 && row.patientId && (
                                 <Link
                                   className="inpatient__order-tag"
-                                  to={`/patients/${row.patientId}/karte?${KARTE_TAB_PARAM}=nursing`}
+                                  to={`/nursing-worklist?ward=${mainWardId}&date=${date}`}
                                   state={linkState}
                                 >
                                   指示受け {pendingCount}

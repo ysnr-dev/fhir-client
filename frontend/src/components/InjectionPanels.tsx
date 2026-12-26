@@ -8,6 +8,7 @@ import {
 } from "../api/queries";
 import { ErrorBanner } from "./ErrorBanner";
 import { InjectionForm } from "./InjectionForm";
+import { InjectionPharmacyNote } from "./InjectionPharmacyNote";
 import type { ProblemRef } from "../fhir/conditionHelpers";
 import {
   buildDoInjectionForm,
@@ -20,6 +21,7 @@ import {
   emptyInjectionForm,
   type InjectionFormValues,
 } from "../fhir/injectionHelpers";
+import { injectionTasksByOrderId } from "../fhir/injectionTaskHelpers";
 import { INJECTION_EDIT_LOCKED_MESSAGE, isInjectionProcedure } from "../fhir/injectionPerformHelpers";
 import { orderRequester, withOrderWard } from "../fhir/orderHeader";
 import { preserveRegimenStamp } from "../fhir/regimenOrderHelpers";
@@ -212,6 +214,12 @@ export function InjectionEditPanel({ patientId, srId, onSaved }: InjectionEditPa
                 </label>
               </fieldset>
             )}
+            <InjectionPharmacyNote
+              tasks={[
+                injectionTasksByOrderId(own.data?.tasks ?? []).get(srId),
+                ...(scope === "following" ? laterTargets.map((target) => target.task) : []),
+              ]}
+            />
             <InjectionForm
               patientId={patientId}
               initialValues={initialValues}

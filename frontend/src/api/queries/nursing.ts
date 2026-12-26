@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
 import { buildNursingOrderRevokeEntry, isNursingServiceRequest, NURSING_ORDER_TYPE } from "../../fhir/nursingOrderHelpers";
@@ -10,8 +11,15 @@ import {
   nursingTaskStatus,
   withTaskOwner,
 } from "../../fhir/nursingTaskHelpers";
+import { INJECTION_ORDER_TYPE } from "../../fhir/injectionHelpers";
+import {
+  injectionReceiptEntry,
+  injectionReceiptPendingCounts,
+  injectionReceiptRows,
+  type InjectionReceiptRow,
+} from "../../fhir/injectionReceiptHelpers";
 import { deleteResource, postBundle, searchResource } from "../fhirClient";
-import { searchAllPages, setOrderPeriod, WORKLIST_PAGE } from "./core";
+import { resourcesOfType, searchAllPages, setOrderPeriod, WORKLIST_PAGE } from "./core";
 import { invalidateProvenance, useWithOrderProvenance } from "./provenance";
 import { comparePatientNumber, fetchWorklistBundles } from "./worklist";
 
@@ -270,16 +278,86 @@ export function useNursingWorklist(date: string, wardId: string | undefined, cod
   });
 }
 
+// ---- 注射の指示受け(fhir/injectionReceiptHelpers.ts) ----
+
+export interface WardInjectionReceipts {
+  rows: InjectionReceiptRow[];
+  patientsById: Map<string, fhir4.Patient>;
+  truncated: boolean;
+}
+
 /**
- * 患者ごとの未指示受け件数(入院患者一覧のバッジ用)。中で useNursingWorklist を
- * 呼ぶだけなので、指示簿一覧と同じキャッシュに乗る(行き来してもリクエストは 1 回)。
+ * 病棟の、基準日から先の注射の指示受け。注射は 1 日 1 オーダーなので、基準日だけでなく先の日も読み、
+ * 連日の注射を一度に受けられるようにする。受けた後の中止も出すので、中止したオーダーも読む。
+ */
+export function useWardInjectionReceipts(date: string, wardId: string | undefined) {
+  return useQuery({
+    queryKey: ["ServiceRequest", "search", "ward-injection-receipts", date, wardId ?? ""],
+    queryFn: async (): Promise<WardInjectionReceipts> => {
+      const params = new URLSearchParams();
+      params.set("category", `${ORDER_TYPE_SYSTEM}|${INJECTION_ORDER_TYPE.code}`);
+      params.set("based-on:missing", "true");
+      params.set("occurrence", `ge${date}`);
+      params.set("ward", `Location/${wardId}`);
+      params.set("_sort", "occurrence");
+      params.set("_include", "ServiceRequest:subject");
+      params.append("_revinclude", "MedicationRequest:based-on");
+      params.append("_revinclude", "Task:focus");
+      const { matches, bundles, truncated } = await searchAllPages<fhir4.ServiceRequest>("ServiceRequest", params, {
+        page: 500,
+        maxPages: 4,
+      });
+      const patients = bundles.flatMap((bundle) => resourcesOfType<fhir4.Patient>(bundle, "Patient"));
+      return {
+        rows: injectionReceiptRows({
+          orders: matches,
+          medicationRequests: bundles.flatMap((b) => resourcesOfType<fhir4.MedicationRequest>(b, "MedicationRequest")),
+          tasks: bundles.flatMap((b) => resourcesOfType<fhir4.Task>(b, "Task")),
+        }),
+        patientsById: new Map(patients.map((patient) => [patient.id ?? "", patient])),
+        truncated,
+      };
+    },
+    enabled: Boolean(date) && Boolean(wardId),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** 注射の指示受け。行にまとめた日を全部、1 つの transaction で受ける。 */
+export function useAcceptInjectionOrders() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      rows,
+      owner,
+    }: {
+      rows: InjectionReceiptRow[];
+      owner: { practitionerId: string; display: string };
+    }) =>
+      postBundle({
+        resourceType: "Bundle",
+        type: "transaction",
+        entry: rows.flatMap((row) => row.orders.map(({ order, receipt }) => injectionReceiptEntry(order, receipt, owner))),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] }),
+  });
+}
+
+/**
+ * 患者ごとの未指示受け件数(入院患者一覧のバッジ用)。看護指示と注射の合計。指示簿一覧と
+ * 同じ hook を呼ぶだけなので、同じキャッシュに乗る(行き来してもリクエストは増えない)。
  */
 export function useNursingPendingCounts(date: string, wardId: string | undefined) {
   const query = useNursingWorklist(date, wardId);
-  return {
-    countByPatientId: query.data?.pendingByPatientId ?? new Map<string, number>(),
-    error: query.error,
-  };
+  const injections = useWardInjectionReceipts(date, wardId);
+  const countByPatientId = useMemo(() => {
+    const counts = new Map(query.data?.pendingByPatientId ?? []);
+    for (const [patientId, count] of injectionReceiptPendingCounts(injections.data?.rows ?? [])) {
+      counts.set(patientId, (counts.get(patientId) ?? 0) + count);
+    }
+    return counts;
+  }, [query.data, injections.data]);
+  return { countByPatientId, error: query.error ?? injections.error };
 }
 
 // ---- 看護指示の実施記録 ----

@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { usePatientInjectionOrders, usePatientsByNumber } from "../api/queries";
+import { type OrdersWithPerforms, usePatientInjectionOrders, usePatientsByNumber } from "../api/queries";
 import { BarcodeScanField } from "../components/BarcodeScanField";
 import { DateStepper } from "../components/DateStepper";
 import { ErrorBanner } from "../components/ErrorBanner";
@@ -36,6 +36,25 @@ import { useReturnLinkState } from "../returnTo";
 // 読むとその患者のその日の注射を並べ、続けて注射ラベルの RP バーコードを読むと、読んだ照合を持って
 // 実施入力(InjectionPerformModal)を開く。照合は施設設定に関わらず記録する。
 // 患者番号より先に RP を読んでも患者が決まらないので受け付けない。
+// RP を読むたびに注射を引き直す(開いているあいだに変わった指示を、ラベルの版で見分けるため)。
+
+function scanRowsOf(data: OrdersWithPerforms) {
+  const tasks = injectionTasksByOrderId(data.tasks);
+  const performs = injectionPerformsByOrderId(data.procedures, data.administrations);
+  return data.orders.map((order) => {
+    const id = order.id ?? "";
+    const medicationRequests = data.medicationRequests.filter((mr) => referenceId(mr.basedOn?.[0]?.reference) === id);
+    const task = tasks.get(id);
+    return {
+      order,
+      medicationRequests,
+      rps: groupInjectionByRp(medicationRequests),
+      task,
+      status: injectionTaskStatus(task),
+      performs: performs.get(id) ?? [],
+    };
+  });
+}
 
 export function InjectionScanPerformPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -48,32 +67,13 @@ export function InjectionScanPerformPage() {
   const [performing, setPerforming] = useState<{ orderId: string; scan: InjectionScanState } | null>(null);
   // 実施入力を閉じたら読み取り欄に戻す(付け直すと autoFocus が効く)。
   const [scanFieldKey, setScanFieldKey] = useState(0);
+  const lastScan = useRef(0);
 
   const patients = usePatientsByNumber(patientNumber);
   const patient = patients.data?.length === 1 ? patients.data[0] : undefined;
   const injections = usePatientInjectionOrders(patient?.id, date, date);
 
-  const rows = useMemo(() => {
-    const data = injections.data;
-    if (!data) return [];
-    const tasks = injectionTasksByOrderId(data.tasks);
-    const performs = injectionPerformsByOrderId(data.procedures, data.administrations);
-    return data.orders.map((order) => {
-      const id = order.id ?? "";
-      const medicationRequests = data.medicationRequests.filter(
-        (mr) => referenceId(mr.basedOn?.[0]?.reference) === id,
-      );
-      const task = tasks.get(id);
-      return {
-        order,
-        medicationRequests,
-        rps: groupInjectionByRp(medicationRequests),
-        task,
-        status: injectionTaskStatus(task),
-        performs: performs.get(id) ?? [],
-      };
-    });
-  }, [injections.data]);
+  const rows = useMemo(() => (injections.data ? scanRowsOf(injections.data) : []), [injections.data]);
 
   const notFound =
     patients.data !== undefined && patients.data.length === 0
@@ -82,10 +82,11 @@ export function InjectionScanPerformPage() {
         ? `患者番号 ${patientNumber} の患者が複数います。`
         : null;
 
-  function handleScan(raw: string) {
+  async function handleScan(raw: string) {
     const code = parseScannedCode(raw);
     if (!code) return;
     if (code.kind === "patient") {
+      lastScan.current += 1;
       setPatientNumber(raw);
       setMessage("");
       return;
@@ -94,7 +95,11 @@ export function InjectionScanPerformPage() {
       setMessage("先に患者番号を読んでください。");
       return;
     }
-    const row = rows.find((r) => injectionOrderKey(r.order.id ?? "") === code.orderKey);
+    const scanned = (lastScan.current += 1);
+    const { data } = await injections.refetch();
+    // 読めなかった理由は下のエラー表示に出る。待つあいだに次を読んでいたら、そちらに任せる。
+    if (!data || scanned !== lastScan.current) return;
+    const row = scanRowsOf(data).find((r) => injectionOrderKey(r.order.id ?? "") === code.orderKey);
     if (!row) {
       setMessage(`この患者の ${date} の注射にこのラベルはありません。`);
       return;
@@ -103,14 +108,14 @@ export function InjectionScanPerformPage() {
       setMessage("この注射は中止されています。");
       return;
     }
-    const context = { orderId: row.order.id ?? "", patient, rpNumbers: row.rps.map((rp) => rp.rpNumber) };
+    const context = { order: row.order, patient, rpNumbers: row.rps.map((rp) => rp.rpNumber) };
     const scan = applyScan(applyScan(EMPTY_SCAN_STATE, patientNumber, context), raw, context);
     if (scan.rpNumbers.length === 0) {
       setMessage(scan.message?.text ?? "");
       return;
     }
     setMessage("");
-    setPerforming({ orderId: context.orderId, scan });
+    setPerforming({ orderId: row.order.id ?? "", scan });
   }
 
   const performingRow = performing && rows.find((r) => r.order.id === performing.orderId);

@@ -3762,6 +3762,14 @@ fieldset.rp-card {
   color: var(--text);
 }
 
+/* 編集・中止・削除する注射を、薬剤部が既に受け付けているときの印。 */
+.injection-pharmacy-note {
+  margin: 0;
+  font-size: 13px;
+  font-weight: bold;
+  color: var(--accent);
+}
+
 .injection-scope__option {
   display: flex;
   flex-direction: row;
@@ -21529,6 +21537,21 @@ button.meal-calendar__cell:hover {
   font-size: 13px;
 }
 
+/* 指示簿の「注射」。受け直しが要る変更・中止を目立たせる。 */
+.injection-receipt__state--pending {
+  color: var(--accent);
+}
+
+.injection-receipt__state--changed,
+.injection-receipt__state--cancelled {
+  color: var(--lab-high);
+  font-weight: bold;
+}
+
+.injection-receipt__cancelled {
+  text-decoration: line-through;
+}
+
 /* 患者見出し行に添えるパス名。氏名より控えめにする。 */
 .nursing-worklist__pathway-name {
   margin-left: 16px;
@@ -21662,6 +21685,14 @@ button.nursing-worksheet__mark {
 .nursing-worksheet__kind {
   flex: none;
   font-weight: bold;
+}
+
+/* 注射の指示受けが要る印(未指示受け・変更あり)。 */
+.nursing-worksheet__receipt {
+  flex: none;
+  font-size: 11px;
+  font-weight: bold;
+  color: var(--lab-high);
 }
 
 .nursing-worksheet__minutes {
@@ -30004,7 +30035,7 @@ thead .injection-calendar__head {
   width: 50%;
 }
 
-.injection-dispense__medicine {
+.dispense-medicine {
   display: flex;
   flex-direction: column;
   min-width: 0;

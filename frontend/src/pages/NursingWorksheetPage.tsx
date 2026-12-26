@@ -567,6 +567,7 @@ function WorksheetMark({
     [item.time, worksheetKindDisplay(item.kind), item.title].filter(Boolean).join(" "),
     item.detail,
     status,
+    item.receipt,
   ]
     .filter(Boolean)
     .join("\n");
@@ -576,6 +577,7 @@ function WorksheetMark({
       {/* 列が時なので、ちょうどでない分だけ添える。 */}
       {minutes && minutes !== "00" && <span className="nursing-worksheet__minutes">:{minutes}</span>}
       <span className="nursing-worksheet__title">{item.title}</span>
+      {item.receipt && <span className="nursing-worksheet__receipt">{item.receipt}</span>}
       {item.done && <span aria-hidden="true">✓</span>}
     </>
   );

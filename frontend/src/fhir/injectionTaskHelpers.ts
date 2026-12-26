@@ -1,7 +1,7 @@
 import { createTaskHelpers } from "./taskHelpers";
 
 // 注射の進捗。他部門と同じく「ServiceRequest(オーダー) ← focus ── Task(進捗)」で、
-// オーダーそのものは動かさずに進捗を Task に持つ(docs/injection-order-design.md §7)。
+// オーダーそのものは動かさずに進捗を Task に持つ(docs/injection-order-design.md §5)。
 //
 // 注射は 1 施行(= 1 日)1 オーダーなので、Task もその日 1 件に付く。連日オーダーの
 // 中止は「この日のみ / この日以降すべて」を選べる(1 日ずつ止まる指示ではなく、

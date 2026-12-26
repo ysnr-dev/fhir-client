@@ -11,6 +11,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useCurrentPractitioner } from "../api/authQueries";
 import { useNursingActLevels } from "../api/masterQueries";
 import {
+  useAcceptInjectionOrders,
   useAcceptNursingOrders,
   useFacilitySettings,
   useInpatientEncounters,
@@ -18,11 +19,13 @@ import {
   useNursingWorklist,
   useRevokeNursingOrder,
   useSelfDepartments,
+  useWardInjectionReceipts,
   useWardOptions,
   type NursingWorklistRow,
 } from "../api/queries";
 import { DateStepper } from "../components/DateStepper";
 import { ErrorBanner } from "../components/ErrorBanner";
+import { InjectionReceiptSection } from "../components/InjectionReceiptSection";
 import { NursingOrderDetailModal } from "../components/NursingOrderDetailModal";
 import { NursingPerformModal } from "../components/NursingPerformModal";
 import { PathwayWardTasks } from "../components/PathwayWardTasks";
@@ -30,6 +33,7 @@ import { PatientProfileDrawer, useRowDrawer } from "../components/PatientProfile
 import { PatientKana } from "../components/PatientRowCells";
 import { RowMenu } from "../components/RowMenu";
 import { encounterBedLabel, encounterPatientId } from "../fhir/encounterHelpers";
+import { needsInjectionReceipt, type InjectionReceiptRow } from "../fhir/injectionReceiptHelpers";
 import { displayJapaneseName } from "../fhir/humanName";
 import {
   nursingOrderPeriodLabel,
@@ -144,6 +148,8 @@ export function NursingWorklistPage() {
   const levels = useNursingActLevels();
   const me = useCurrentPractitioner();
   const accept = useAcceptNursingOrders();
+  const injections = useWardInjectionReceipts(date, wardId || undefined);
+  const acceptInjections = useAcceptInjectionOrders();
   const revoke = useRevokeNursingOrder();
   const returnLinkState = useReturnLinkState();
   const facility = useFacilitySettings();
@@ -193,6 +199,32 @@ export function NursingWorklistPage() {
     }
     return map;
   }, [inpatients.data]);
+
+  // 注射の指示受け(病室順)。退院した患者の、退院で止めた注射は受けなくてよい。
+  const dischargedPatientIds = useMemo(() => {
+    const encounters = inpatients.data?.encounters ?? [];
+    const staying = new Set(encounters.filter((e) => e.status !== "finished").map(encounterPatientId));
+    const patientIds = (injections.data?.rows ?? []).map((row) => row.patientId);
+    // 入院を読めていないあいだは、中止を隠さない。
+    return new Set(inpatients.data ? patientIds.filter((id) => !staying.has(id)) : []);
+  }, [inpatients.data, injections.data]);
+  const injectionRows = useMemo(
+    () =>
+      (injections.data?.rows ?? [])
+        .filter((row) => row.state !== "cancelled" || !dischargedPatientIds.has(row.patientId))
+        .filter((row) => !filters.departmentId || row.departmentId === filters.departmentId)
+        .filter((row) => !filters.status || needsInjectionReceipt(row.state) === (filters.status === "requested"))
+        .sort((a, b) => {
+          const [bedA, bedB] = [bedByPatientId.get(a.patientId) ?? "", bedByPatientId.get(b.patientId) ?? ""];
+          if (bedA && bedB) return bedA.localeCompare(bedB, "ja");
+          return bedA ? -1 : bedB ? 1 : a.patientId.localeCompare(b.patientId);
+        }),
+    [injections.data, dischargedPatientIds, bedByPatientId, filters],
+  );
+  const pendingInjectionRows = useMemo(
+    () => injectionRows.filter((row) => needsInjectionReceipt(row.state)),
+    [injectionRows],
+  );
 
   // その日の実施記録(「本日」列と実施予定)。ワークリスト本体とは別に引く(入院患者一覧の
   // バッジが同じキャッシュを使うので、そちらに Observation を読ませないため)。
@@ -376,6 +408,14 @@ export function NursingWorklistPage() {
     );
   }
 
+  function handleAcceptInjections(target: InjectionReceiptRow[]) {
+    if (!me.practitionerId || target.length === 0) return;
+    acceptInjections.mutate(
+      { rows: target, owner: { practitionerId: me.practitionerId, display: ownerName } },
+      { onSuccess: () => setSelected(new Set()) },
+    );
+  }
+
   function handleRevoke(row: NursingWorklistRow) {
     const label = summarizeNursingOrder(row.order).text;
     if (!window.confirm(`「${label}」を中止します。よろしいですか？`)) return;
@@ -422,7 +462,9 @@ export function NursingWorklistPage() {
           className={view === "pending" ? "order-select__tab is-active" : "order-select__tab"}
           onClick={() => setParams({ view: "" })}
         >
-          未指示受け{pendingRows.length > 0 && ` (${pendingRows.length})`}
+          未指示受け
+          {pendingRows.length + pendingInjectionRows.length > 0 &&
+            ` (${pendingRows.length + pendingInjectionRows.length})`}
         </button>
         <button
           type="button"
@@ -459,9 +501,11 @@ export function NursingWorklistPage() {
       <ErrorBanner error={wardOptions.error} />
       <ErrorBanner error={departments.error} />
       <ErrorBanner error={accept.error} />
+      <ErrorBanner error={injections.error} />
+      <ErrorBanner error={acceptInjections.error} />
       <ErrorBanner error={revoke.error} />
 
-      {worklist.data?.truncated && (
+      {(worklist.data?.truncated || injections.data?.truncated) && (
         <p className="error-banner__line error-banner__line--error" role="status">
           この病棟の指示が多いため、一部のみ表示しています。
         </p>
@@ -563,6 +607,20 @@ export function NursingWorklistPage() {
           <p className="order-select__muted lab-worklist__count">
             {groups.length} 人 / {visibleRows.length} 件
           </p>
+
+          {view !== "due" && (
+            <InjectionReceiptSection
+              rows={view === "pending" ? pendingInjectionRows : injectionRows}
+              patientsById={injections.data?.patientsById ?? new Map()}
+              bedByPatientId={bedByPatientId}
+              selected={selected}
+              canAccept={canAccept}
+              accepting={acceptInjections.isPending}
+              onToggle={toggle}
+              onAccept={handleAcceptInjections}
+              returnLinkState={returnLinkState}
+            />
+          )}
 
           {/* クリニカルパスのタスクのうち、オーダーを持たないもの(観察・説明・文書など)。指示受けは要らないので
               未指示受けのビューでは出さず、実施予定のビューでは未実施のものだけを出す。 */}

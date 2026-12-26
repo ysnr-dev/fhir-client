@@ -18,13 +18,28 @@ import {
   type PrescriptionFormValues,
   type RpValues,
 } from "../fhir/prescriptionHelpers";
-import { buildRxDispenseBundle, dispenseValuesFromOrder, rxTaskQueryNotes } from "../fhir/rxDispenseHelpers";
+import {
+  buildRxDispenseBundle,
+  dispenseValuesFromOrder,
+  isChangedDispenseLine,
+  rxTaskQueryNotes,
+} from "../fhir/rxDispenseHelpers";
+import { unscopedAdvisories } from "../fhir/advisoryHelpers";
+import {
+  prescriptionCategoryOption,
+  prescriptionCheckRpOf,
+  prescriptionDispensing,
+} from "../fhir/prescriptionCheckHelpers";
+import { referenceIdOfType } from "../fhir/shared";
 import { supplementLabel, unevenLabel } from "../fhir/supplementaryUsage";
 import { presetUsageFilters } from "../fhir/usageMapping";
 import { cycleDayLabel, regimenOrderOf } from "../fhir/regimenOrderHelpers";
+import { useChangedMedicineSession } from "../hooks/useChangedMedicineSession";
+import { AdvisoryConfirmModal } from "./AdvisoryConfirmModal";
+import { AdvisoryInlineMarks, AdvisoryNotice } from "./AdvisoryNotice";
 import { ErrorBanner } from "./ErrorBanner";
 import { MedicineSearchModal } from "./MedicineSearchModal";
-import { SubstitutionBlockMark } from "./MedicineWarnings";
+import { checkEndDate, SubstitutionBlockMark } from "./MedicineWarnings";
 import { Modal } from "./Modal";
 import { RegimenHeldMark } from "./RegimenDecision";
 import { OrderRxInquiryNotes } from "./RxInquiryHistory";
@@ -39,6 +54,7 @@ import { UsageSearchModal } from "./UsageSearchModal";
 // - 処方共通(処方日・入外区分・処方区分・依頼科)は処方医が決めたものなので出すだけ
 // - RP の構成(RP の数・1 RP に入る薬剤の数)は変えない。追加・削除のボタンを出さない
 // - 医薬品・用量・用法・投与日数は変えられる(後発品への変更、疑義照会を受けた修正)
+// - 変えた行は、処方オーダーの画面と同じ条件(アレルギーなど)で照合する
 // - 疑義照会の照会と回答(処方一覧の「疑義照会」で処方医とやり取りしたもの)を末尾に出す
 //
 // 登録すると明細ごとに MedicationDispense を作り、進捗を調剤済へ進める
@@ -97,10 +113,39 @@ function RxDispenseForm({
   const { practitionerId, practitioner } = useCurrentPractitioner();
 
   const [values, setValues] = useState<PrescriptionFormValues>(initialValues);
+  // 変えた行の判定の元。開いているあいだに一覧が読み直されても動かさない。
+  const [ordered] = useState(initialValues);
   // 疑義照会の回答の通知(照会した薬剤師あて)。調剤登録で閉じる。
   const { answeredNotices } = useOrderInquiryTasks(order.id);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [modal, setModal] = useState<ModalState>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  const checkedRps = useMemo(
+    () =>
+      values.rps.map((rp, rpIndex) => {
+        const checked = prescriptionCheckRpOf(rp, values.doseBasis);
+        return {
+          ...checked,
+          medicines: checked.medicines.map((line, lineIndex) => ({
+            ...line,
+            changed: isChangedDispenseLine(values, ordered, rpIndex, lineIndex),
+          })),
+        };
+      }),
+    [values, ordered],
+  );
+  // 替えた銘柄の警告と、医薬品を選ぶ画面の候補の印は同じ条件で照合する。
+  const medicationCheck = {
+    patientId: referenceIdOfType(order.subject?.reference, "Patient") ?? "",
+    startDate: values.startDate,
+    endDate: checkEndDate(values.startDate, checkedRps),
+    excludeOrderId: order.id,
+    dispensing: prescriptionDispensing(values.setting, values.category),
+    departmentId: orderRequester(order).departmentId,
+    category: prescriptionCategoryOption(values.setting, values.category),
+  };
+  const { session, advisoriesAt } = useChangedMedicineSession(medicationCheck, "prescription", checkedRps);
 
   const summary = summarizeServiceRequest(order);
   const comment = prescriptionComment(order);
@@ -186,7 +231,20 @@ function RxDispenseForm({
       setValidationError(error);
       return;
     }
+    if (session.blocked.length > 0) {
+      setValidationError(session.blocked.map((advisory) => advisory.message).join(" / "));
+      return;
+    }
     setValidationError(null);
+    if (session.pending.length > 0) {
+      setConfirming(true);
+      return;
+    }
+    session.confirm([]);
+    save();
+  }
+
+  function save() {
     register.mutate(
       buildRxDispenseBundle(values, order, row.task, row.medicationRequests, answeredNotices, performer),
       { onSuccess: onClose },
@@ -211,6 +269,8 @@ function RxDispenseForm({
           </div>
         )}
         <ErrorBanner error={register.error ?? loadError} />
+
+        <AdvisoryNotice advisories={unscopedAdvisories(session.advisories)} />
 
         <fieldset>
           <legend>処方共通</legend>
@@ -274,10 +334,13 @@ function RxDispenseForm({
                           変更
                         </button>
                         {med.medicine ? (
-                          <span className="rp-card__medicine-name">
-                            {med.medicine.name}
-                            <SubstitutionBlockMark block={med.substitutionBlock} />
-                          </span>
+                          <div className="dispense-medicine">
+                            <span className="rp-card__medicine-name">
+                              {med.medicine.name}
+                              <SubstitutionBlockMark block={med.substitutionBlock} />
+                            </span>
+                            <AdvisoryInlineMarks advisories={advisoriesAt(rpIndex, medIndex)} />
+                          </div>
                         ) : (
                           <span className="rp-card__usage-value--empty">未選択</span>
                         )}
@@ -377,6 +440,18 @@ function RxDispenseForm({
         </div>
       </form>
 
+      {confirming && (
+        <AdvisoryConfirmModal
+          advisories={session.pending}
+          submitting={register.isPending}
+          onConfirm={(overrides) => {
+            session.confirm(overrides);
+            setConfirming(false);
+            save();
+          }}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
       {modal?.kind === "usage" && (
         <UsageSearchModal
           onSelect={handleUsageSelect}
@@ -391,6 +466,7 @@ function RxDispenseForm({
           onSelect={handleMedicineSelect}
           onClose={() => setModal(null)}
           allowGeneric={allowGeneric}
+          candidateCheck={medicationCheck}
         />
       )}
     </Modal>

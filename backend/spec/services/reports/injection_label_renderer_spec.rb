@@ -4,6 +4,7 @@ require "pdf/inspector"
 RSpec.describe Reports::InjectionLabelRenderer do
   let(:order) do
     { "id" => "3f2a9c01-b7d4-4e5f-8a90-123456789abc",
+      "meta" => { "versionId" => "5" },
       "authoredOn" => "2026-08-29T17:05:10+09:00",
       "occurrenceDateTime" => "2026-08-30",
       "category" => [{ "coding" => [{ "system" => InjectionReport::INJECTION_CATEGORY_SYSTEM, "code" => "emergency" }] }] }
@@ -32,9 +33,9 @@ RSpec.describe Reports::InjectionLabelRenderer do
     expect(pages[0]).to include("RP1").and include("生理食塩液").and include("KCL").and include("10:00")
     expect(pages[1]).to include("RP2").and include("セファゾリン")
     expect(pages[0]).to include("太郎")
-    # RP バーコードの文字列(オーダー id の先頭 12 桁 + RP 番号)。
-    expect(pages[0]).to include("INJ-3F2A9C01B7D4-1")
-    expect(pages[1]).to include("INJ-3F2A9C01B7D4-2")
+    # RP バーコードの文字列(オーダー id の先頭 12 桁 + RP 番号 + オーダーの版)。
+    expect(pages[0]).to include("INJ-3F2A9C01B7D4-1-5")
+    expect(pages[1]).to include("INJ-3F2A9C01B7D4-2-5")
     # 注射日は occurrenceDateTime。登録日時(authoredOn)の日付ではない。
     expect(pages[0]).to include("2026/08/30")
     expect(pages[0]).not_to include("2026/08/29")
@@ -50,9 +51,9 @@ RSpec.describe Reports::InjectionLabelRenderer do
     expect(pages[0]).not_to include("微量元素")
     expect(pages[1]).to include("微量元素").and include("塩化ナトリウム").and include("2/2枚")
     # 続きのラベルも同じ RP のバーコードで照合できる。
-    expect(pages.first(2)).to all(include("INJ-3F2A9C01B7D4-1"))
+    expect(pages.first(2)).to all(include("INJ-3F2A9C01B7D4-1-5"))
     # 4 剤までは 1 枚に収まる。
-    expect(pages[2]).to include("微量元素").and include("INJ-3F2A9C01B7D4-2")
+    expect(pages[2]).to include("微量元素").and include("INJ-3F2A9C01B7D4-2-5")
     expect(pages[2]).not_to include("枚 全")
   end
 
@@ -88,6 +89,14 @@ RSpec.describe Reports::InjectionLabelRenderer do
     expect(page).to include("mFOLFOX6").and include("Day8").and include("減量")
     # 用法コメント(ステップ名・器材・投与時注意)は薬剤欄の最後の行に入る。
     expect(page).to include("器材")
+  end
+
+  it "keeps the RP barcode in the frame ratio however long it gets" do
+    order["meta"]["versionId"] = "123"
+    renderer = described_class.new(layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient, rps: [])
+    png = renderer.send(:barcode_png, Reports::InjectionMeta.rp_barcode(order, 12), ratio: described_class::RP_BARCODE_RATIO)
+    width, height = png[16, 8].unpack("NN")
+    expect(width.to_f / height).to be_between(10, 10.5)
   end
 
   it "leaves the regimen line empty for an ordinary injection" do

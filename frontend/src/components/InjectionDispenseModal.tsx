@@ -147,6 +147,10 @@ function InjectionDispenseForm({
     const error = validate();
     setValidationError(error);
     if (error) return;
+    if (session.blocked.length > 0) {
+      setValidationError(session.blocked.map((advisory) => advisory.message).join(" / "));
+      return;
+    }
     if (session.pending.length > 0) {
       setConfirming(true);
       return;
@@ -232,7 +236,7 @@ function InjectionDispenseForm({
                           <button type="button" onClick={() => setChangingIndex(index)}>
                             変更
                           </button>
-                          <div className="injection-dispense__medicine">
+                          <div className="dispense-medicine">
                             <span className="rp-card__medicine-name">{line.medicine.name}</span>
                             {/* 銘柄を変えた(代替)ことがひと目で分かるよう、元の銘柄を添える。 */}
                             {isSubstitutedLine(line) && (

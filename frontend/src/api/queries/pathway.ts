@@ -310,6 +310,7 @@ export interface PathwayCancelOrder {
  */
 export function useCancelPathwayApplication() {
   const queryClient = useQueryClient();
+  const enterer = useOrderEnterer();
   return useMutation({
     mutationFn: async ({
       orders,
@@ -329,7 +330,7 @@ export function useCancelPathwayApplication() {
             await deletePrescriptionRequest(id);
             break;
           case "injection":
-            await deleteInjectionSeriesRequest([id]);
+            await deleteInjectionSeriesRequest([id], enterer);
             break;
           case "lab-order":
             await deleteLabOrderRequest(id);

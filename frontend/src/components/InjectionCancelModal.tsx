@@ -11,6 +11,7 @@ import {
   type InjectionTaskStatus,
 } from "../fhir/injectionTaskHelpers";
 import { ErrorBanner } from "./ErrorBanner";
+import { InjectionPharmacyNote } from "./InjectionPharmacyNote";
 import { Modal } from "./Modal";
 
 // 注射の中止・中止取消。連日オーダーは後続日があるので、削除と同じく
@@ -89,6 +90,7 @@ export function InjectionCancelModal({
               {`この後に ${laterTargets.length} 日分(〜${lastDate})の同じオーダーがあります。`}
             </p>
           )}
+          <InjectionPharmacyNote tasks={[task, ...laterTargets.map((target) => target.task)]} />
           <div className="plain-text-modal__actions">
             <button type="button" onClick={onClose} disabled={update.isPending}>
               キャンセル
