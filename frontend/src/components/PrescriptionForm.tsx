@@ -439,7 +439,7 @@ export function PrescriptionForm({
     setModal({ kind: "medicine", rpIndex: values.rps.length, medIndex: 0 });
   }
 
-  // 投与日数をまとめて変えられる RP。1 つなら RP の欄で足りるので、2 つ以上あるときだけ一括変更を押せる。
+  // 投与日数をまとめて変えられる RP。次回予約からの日数も同じモーダルで入れるので、1 つでも押せるようにする。
   const bulkDaysRps = values.rps.filter(acceptsBulkDoseDays);
 
   function applyBulkDoseDays(doseDays: string) {
@@ -862,7 +862,7 @@ export function PrescriptionForm({
           <button
             type="button"
             className="row-menu__item"
-            disabled={bulkDaysRps.length < 2}
+            disabled={bulkDaysRps.length === 0}
             onClick={() => setModal({ kind: "doseDays" })}
           >
             日数一括変更
@@ -1362,6 +1362,8 @@ export function PrescriptionForm({
       )}
       {modal?.kind === "doseDays" && (
         <DoseDaysBulkModal
+          patientId={setMode ? "" : patientId}
+          startDate={values.startDate || today()}
           // 日数が揃っていればその日数から始める。
           initialDays={
             bulkDaysRps.every((rp) => rp.doseDays === bulkDaysRps[0].doseDays) ? bulkDaysRps[0].doseDays : ""

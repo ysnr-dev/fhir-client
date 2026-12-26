@@ -8,6 +8,7 @@ import {
   buildCancelEntries,
   buildRescheduleBundle,
 } from "../../fhir/appointmentHelpers";
+import { SCHEDULE_TYPE_OPTIONS, SERVICE_TYPE_SYSTEM } from "../../fhir/scheduleHelpers";
 import { postBundle, readResource, searchResource } from "../fhirClient";
 import { addDays } from "../../lib/dates";
 import { resourcesOfType, searchAllPages } from "./core";
@@ -38,6 +39,39 @@ export function useAppointmentSearch(patientId: string | undefined, from?: strin
     ...query,
     appointments:
       resourcesOfType<fhir4.Appointment>(query.data?.data, "Appointment"),
+  };
+}
+
+/** 次回の診察予約として並べる件数。複数の科にかかる患者のために、いちばん近い 1 件だけにはしない。 */
+const NEXT_CONSULTATION_COUNT = 3;
+
+/**
+ * その日より後の有効な診察予約を、近い順に。診察予約は種別を持たない枠の予約も含むので
+ * (scheduleTypeOf)、ほかの種別を除いて引く。
+ */
+export function useNextConsultationAppointments(patientId: string | undefined, after: string) {
+  const params = new URLSearchParams();
+  if (patientId) params.set("patient", `Patient/${patientId}`);
+  params.set("date", `ge${addDays(after, 1)}`);
+  params.set(
+    "service-type:not",
+    SCHEDULE_TYPE_OPTIONS.filter((o) => o.code !== "consultation")
+      .map((o) => `${SERVICE_TYPE_SYSTEM}|${o.code}`)
+      .join(","),
+  );
+  setActiveAppointmentStatus(params);
+  params.set("_sort", "date");
+  params.set("_count", String(NEXT_CONSULTATION_COUNT));
+
+  const query = useQuery({
+    queryKey: ["Appointment", "next-consultation", patientId, after],
+    queryFn: () => searchResource<fhir4.Appointment>("Appointment", params),
+    enabled: Boolean(patientId),
+  });
+
+  return {
+    ...query,
+    appointments: resourcesOfType<fhir4.Appointment>(query.data?.data, "Appointment"),
   };
 }
 

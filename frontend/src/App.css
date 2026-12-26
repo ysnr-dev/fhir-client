@@ -34793,6 +34793,28 @@ input.nursing-picker__search {
   margin-bottom: 16px;
 }
 
+.dose-days-bulk__visits {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+  font-size: 12px;
+}
+
+.dose-days-bulk__visit {
+  display: flex;
+  gap: 8px;
+  text-align: left;
+}
+
+.dose-days-bulk__visit-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .karte-delete-form__reason {
   flex: 1 1 100%;
 }
