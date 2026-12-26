@@ -111,8 +111,8 @@ export function FormularyPickTable({
             <tr>
               <th className="rad-item__compact">順位</th>
               <th>名称</th>
-              <th>単位</th>
-              <th>剤形</th>
+              <th className="master-search__short">単位</th>
+              <th className="master-search__short">剤形</th>
               <th>推奨理由・使い分け</th>
               <th></th>
             </tr>
@@ -171,12 +171,9 @@ function GroupRows({
             <td>
               {entry.medicine_name ?? `(マスタに無いコード ${entry.medicine_code})`}
               <MedicineCandidateMarks marks={marks.get(entry.medicine_code)} />
-              {entry.generic_name && (
-                <span className="lab-order-item__code">{entry.generic_name}</span>
-              )}
             </td>
-            <td>{entry.medicine_unit_name}</td>
-            <td>{dosageFormLabel(entry.medicine_dosage_form)}</td>
+            <td className="master-search__short">{entry.medicine_unit_name}</td>
+            <td className="master-search__short">{dosageFormLabel(entry.medicine_dosage_form)}</td>
             <td className="formulary-pick__note">{entry.note}</td>
             <td className="master-search__actions">
               {entry.yj_code && (

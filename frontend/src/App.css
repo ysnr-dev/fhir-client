@@ -2786,8 +2786,8 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   color: var(--text);
 }
 
-.formulary-pick__note {
-  font-size: 12px;
+.master-search__table td.formulary-pick__note {
+  font-size: 10px;
   color: var(--text);
 }
 
