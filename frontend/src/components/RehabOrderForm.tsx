@@ -17,9 +17,9 @@ import { useBulkStartDate } from "../hooks/useBulkStartDate";
 import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
 import { ErrorBanner } from "./ErrorBanner";
+import { OrderCommonComment } from "./OrderCommonComment";
 import { shownValidationError, useFieldAlert } from "./FieldAlert";
 import { ProblemSelect } from "./ProblemSelect";
-import { TrashIcon } from "./icons/TrashIcon";
 
 // リハビリオーダーの入力フォーム。食事と同じく明細も伝票レイアウトも無いので
 // 1 枚のフォームで完結する。
@@ -64,7 +64,6 @@ export function RehabOrderForm({
   );
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<RehabOrderField>();
-  const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
 
   const problemOptions = useProblemOptions(patientId);
   useBulkStartDate(bulkStartDate, (date) => setValues((v) => ({ ...v, startDate: date })));
@@ -256,40 +255,12 @@ export function RehabOrderForm({
             ))}
           </select>
         </label>
-        {commentOpen ? (
-          <div className="prescription-form__comment-field">
-            <label>
-              リハ部門への指示
-              <input
-                type="text"
-                value={values.comment}
-                onChange={(e) => update("comment", e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className="rp-card__icon-button"
-              title="リハ部門への指示を削除"
-              aria-label="リハ部門への指示を削除"
-              onClick={() => {
-                setCommentOpen(false);
-                update("comment", "");
-              }}
-            >
-              <TrashIcon />
-            </button>
-          </div>
-        ) : (
-          <div className="prescription-form__comment-toggle">
-            <button
-              type="button"
-              className="comment-add-button"
-              onClick={() => setCommentOpen(true)}
-            >
-              ＋リハ部門への指示
-            </button>
-          </div>
-        )}
+        <OrderCommonComment
+          section="依頼共通"
+          label="リハ部門への指示"
+          value={values.comment}
+          onChange={(comment) => update("comment", comment)}
+        />
       </fieldset>
 
       {!hideSubmit && (

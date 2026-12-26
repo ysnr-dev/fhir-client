@@ -42,6 +42,7 @@ import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
 import { makeFieldUpdater } from "../lib/form";
 import { ErrorBanner } from "./ErrorBanner";
+import { OrderCommonComment } from "./OrderCommonComment";
 import { shownValidationError, useFieldAlert } from "./FieldAlert";
 import { ProblemSelect } from "./ProblemSelect";
 import { AdvisoryNotice } from "./AdvisoryNotice";
@@ -95,7 +96,6 @@ export function RadiotherapyOrderForm({
   );
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<RadiotherapyOrderField>();
-  const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
 
   const problemOptions = useProblemOptions(patientId);
   useBulkStartDate(bulkStartDate, (date) => setValues((v) => ({ ...v, startDate: date })));
@@ -702,40 +702,12 @@ export function RadiotherapyOrderForm({
             ))}
           </select>
         </label>
-        {commentOpen ? (
-          <div className="prescription-form__comment-field">
-            <label>
-              コメント
-              <input
-                type="text"
-                value={values.comment}
-                onChange={(e) => update("comment", e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className="rp-card__icon-button"
-              title="コメントを削除"
-              aria-label="コメントを削除"
-              onClick={() => {
-                setCommentOpen(false);
-                update("comment", "");
-              }}
-            >
-              <TrashIcon />
-            </button>
-          </div>
-        ) : (
-          <div className="prescription-form__comment-toggle">
-            <button
-              type="button"
-              className="comment-add-button"
-              onClick={() => setCommentOpen(true)}
-            >
-              ＋コメント
-            </button>
-          </div>
-        )}
+        <OrderCommonComment
+          section="依頼共通"
+          label="コメント"
+          value={values.comment}
+          onChange={(comment) => update("comment", comment)}
+        />
       </fieldset>
 
       {!hideSubmit && (

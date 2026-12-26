@@ -38,10 +38,10 @@ import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
 import type { ValidationFailure } from "../lib/validation";
 import { ErrorBanner } from "./ErrorBanner";
+import { OrderCommonComment } from "./OrderCommonComment";
 import { LabOutsourceBadge } from "./LabOutsourceBadge";
 import { shownValidationError, useFieldAlert } from "./FieldAlert";
 import { ProblemSelect } from "./ProblemSelect";
-import { TrashIcon } from "./icons/TrashIcon";
 
 // 検体検査オーダーの入力フォーム。検査伝票(検査オーダーレイアウト)のタブと
 // 個別検索から項目を選び、選んだ内容を検体ごとにまとめて確認してから登録する。
@@ -113,7 +113,6 @@ export function LabOrderForm({
   const [values, setValues] = useState<LabOrderFormValues>(initialValues ?? emptyLabOrderForm);
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<LabField>();
-  const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
   const [active, setActive] = useState<ActiveTab | null>(null);
   const [searchCodes, setSearchCodes] = useState<string[]>([]);
   // 構成項目を入れ終えたパネル。保存済みオーダーを開いたときは、登録時に外した
@@ -407,36 +406,12 @@ export function LabOrderForm({
             />
           </label>
         )}
-        {commentOpen ? (
-          <div className="prescription-form__comment-field">
-            <label>
-              検査コメント
-              <input
-                type="text"
-                value={values.comment}
-                onChange={(e) => update("comment", e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className="rp-card__icon-button"
-              title="検査コメントを削除"
-              aria-label="検査コメントを削除"
-              onClick={() => {
-                setCommentOpen(false);
-                update("comment", "");
-              }}
-            >
-              <TrashIcon />
-            </button>
-          </div>
-        ) : (
-          <div className="prescription-form__comment-toggle">
-            <button type="button" className="comment-add-button" onClick={() => setCommentOpen(true)}>
-              ＋検査コメント
-            </button>
-          </div>
-        )}
+        <OrderCommonComment
+          section="検査共通"
+          label="検査コメント"
+          value={values.comment}
+          onChange={(comment) => update("comment", comment)}
+        />
       </fieldset>
 
       {/* 検査伝票(レイアウト)と検査項目検索の切替。伝票が複数あればその数だけタブが並ぶ。 */}

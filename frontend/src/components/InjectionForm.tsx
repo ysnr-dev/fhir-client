@@ -59,6 +59,7 @@ import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
 import type { ValidationFailure } from "../lib/validation";
 import { ErrorBanner } from "./ErrorBanner";
+import { OrderCommonComment } from "./OrderCommonComment";
 import { shownValidationError, useFieldAlert } from "./FieldAlert";
 import { DoseUnitSelect } from "./DoseUnitSelect";
 import { InsulinScaleEditor } from "./InsulinScaleEditor";
@@ -335,7 +336,6 @@ export function InjectionForm({
   const medicineButtonId = (rpIndex: number, medIndex: number) => `${formId}-medicine-${rpIndex}-${medIndex}`;
   const usageTypeSelectId = (rpIndex: number) => `${formId}-usage-type-${rpIndex}`;
   const focusAfterRender = useFocusAfterRender();
-  const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
   const [usageCommentOpen, setUsageCommentOpen] = useState<boolean[]>(() =>
     (initialValues ?? emptyInjectionForm()).rps.map((rp) => Boolean(rp.usageComment)),
   );
@@ -862,36 +862,12 @@ export function InjectionForm({
             {expansionNote && <p className="injection-days__note">{expansionNote}</p>}
           </>
         )}
-        {commentOpen ? (
-          <div className="prescription-form__comment-field">
-            <label>
-              注射コメント
-              <input
-                type="text"
-                value={values.comment}
-                onChange={(e) => update("comment", e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className="rp-card__icon-button"
-              title="注射コメントを削除"
-              aria-label="注射コメントを削除"
-              onClick={() => {
-                setCommentOpen(false);
-                update("comment", "");
-              }}
-            >
-              <TrashIcon />
-            </button>
-          </div>
-        ) : (
-          <div className="prescription-form__comment-toggle">
-            <button type="button" className="comment-add-button" onClick={() => setCommentOpen(true)}>
-              ＋注射コメント
-            </button>
-          </div>
-        )}
+        <OrderCommonComment
+          section="注射共通"
+          label="注射コメント"
+          value={values.comment}
+          onChange={(comment) => update("comment", comment)}
+        />
       </fieldset>
 
       {values.rps.map((rp, rpIndex) => {

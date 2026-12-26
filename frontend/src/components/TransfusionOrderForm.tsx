@@ -71,6 +71,7 @@ import { AdvisoryConfirmModal } from "./AdvisoryConfirmModal";
 import { AdvisoryNotice } from "./AdvisoryNotice";
 import { CollectionPlanFieldset } from "./CollectionPlanFieldset";
 import { ErrorBanner } from "./ErrorBanner";
+import { OrderCommonComment } from "./OrderCommonComment";
 import { shownValidationError, useFieldAlert } from "./FieldAlert";
 import { ProblemSelect } from "./ProblemSelect";
 import { TransfusionBloodBadge } from "./TransfusionBloodBadge";
@@ -207,7 +208,6 @@ export function TransfusionOrderForm({
   );
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<TransfusionOrderField>();
-  const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
 
   const problemOptions = useProblemOptions(patientId);
   useBulkStartDate(bulkStartDate, (date) =>
@@ -746,40 +746,12 @@ export function TransfusionOrderForm({
             placeholder="術中出血・貧血 など"
           />
         </label>
-        {commentOpen ? (
-          <div className="prescription-form__comment-field">
-            <label>
-              依頼コメント
-              <input
-                type="text"
-                value={values.comment}
-                onChange={(e) => update("comment", e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className="rp-card__icon-button"
-              title="依頼コメントを削除"
-              aria-label="依頼コメントを削除"
-              onClick={() => {
-                setCommentOpen(false);
-                update("comment", "");
-              }}
-            >
-              <TrashIcon />
-            </button>
-          </div>
-        ) : (
-          <div className="prescription-form__comment-toggle">
-            <button
-              type="button"
-              className="comment-add-button"
-              onClick={() => setCommentOpen(true)}
-            >
-              ＋依頼コメント
-            </button>
-          </div>
-        )}
+        <OrderCommonComment
+          section="依頼共通"
+          label="依頼コメント"
+          value={values.comment}
+          onChange={(comment) => update("comment", comment)}
+        />
       </fieldset>
 
       <fieldset>

@@ -30,9 +30,9 @@ import { useValidationError } from "../hooks/useValidationError";
 import { makeFieldUpdater } from "../lib/form";
 import { AdvisoryNotice } from "./AdvisoryNotice";
 import { ErrorBanner } from "./ErrorBanner";
+import { OrderCommonComment } from "./OrderCommonComment";
 import { shownValidationError, useFieldAlert } from "./FieldAlert";
 import { ProblemSelect } from "./ProblemSelect";
-import { TrashIcon } from "./icons/TrashIcon";
 
 // 指導・管理料オーダーの入力フォーム。施設が項目マスタに登録した管理料を入外区分で絞って
 // 並べ、算定するものにチェックを入れる。チェックした項目の下に加算の候補が出る。
@@ -75,7 +75,6 @@ export function MedicalManagementOrderForm({
   );
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<MedicalManagementField>();
-  const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
 
   const problemOptions = useProblemOptions(patientId);
   useBulkStartDate(bulkStartDate, (date) => setValues((v) => ({ ...v, date })));
@@ -304,32 +303,12 @@ export function MedicalManagementOrderForm({
             ))}
           </select>
         </label>
-        {commentOpen ? (
-          <div className="prescription-form__comment-field">
-            <label>
-              備考
-              <input type="text" value={values.comment} onChange={(e) => update("comment", e.target.value)} />
-            </label>
-            <button
-              type="button"
-              className="rp-card__icon-button"
-              title="備考を削除"
-              aria-label="備考を削除"
-              onClick={() => {
-                setCommentOpen(false);
-                update("comment", "");
-              }}
-            >
-              <TrashIcon />
-            </button>
-          </div>
-        ) : (
-          <div className="prescription-form__comment-toggle">
-            <button type="button" className="comment-add-button" onClick={() => setCommentOpen(true)}>
-              ＋備考
-            </button>
-          </div>
-        )}
+        <OrderCommonComment
+          section="依頼共通"
+          label="備考"
+          value={values.comment}
+          onChange={(comment) => update("comment", comment)}
+        />
       </fieldset>
 
       {!hideSubmit && (

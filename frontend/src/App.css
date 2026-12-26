@@ -3404,23 +3404,23 @@ tbody tr.patient-table__row--selected > td[rowspan="1"] {
   margin-top: 16px;
 }
 
-/* 処方共通の操作メニュー。枠の右上の角に置き、欄が折り返しても重ならないよう項目名の高さに収める。 */
-.prescription-form__common {
+/* オーダーの共通の枠の操作メニュー。枠の右上の角に置き、欄が折り返しても重ならないよう項目名の高さに収める。 */
+.prescription-form fieldset:has(> .order-common-menu) {
   position: relative;
 }
 
-.prescription-form__menu {
+.order-common-menu {
   --control-height: 24px;
   position: absolute;
   top: 2px;
   right: 8px;
 }
 
-.prescription-form__menu .row-menu__trigger {
+.order-common-menu .row-menu__trigger {
   padding: 2px 6px;
 }
 
-/* コメント欄は任意入力なので、未入力時はボタンだけを置き、押されたら入力欄を出す。 */
+/* 任意入力の欄(コメントなど)と、欄を足すトリガー。どちらも 1 行を占める。 */
 .prescription-form__comment-field,
 .prescription-form__comment-toggle {
   flex: 1 1 100%;

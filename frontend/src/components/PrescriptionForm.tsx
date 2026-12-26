@@ -82,6 +82,7 @@ import { usePregnancyAdvisory } from "../hooks/usePatientStateAdvisories";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { DoseDaysBulkModal } from "./DoseDaysBulkModal";
 import { MedicineSearchModal } from "./MedicineSearchModal";
+import { OrderCommonComment } from "./OrderCommonComment";
 import { ProblemSelect } from "./ProblemSelect";
 import { DoseUnitSelect } from "./DoseUnitSelect";
 import { RowMenu } from "./RowMenu";
@@ -89,7 +90,6 @@ import { SupplementaryUsageEditor, UnevenDoseEditor } from "./SupplementaryUsage
 import { UsageSearchModal } from "./UsageSearchModal";
 import { ClockIcon } from "./icons/ClockIcon";
 import { PillIcon } from "./icons/PillIcon";
-import { SlidersIcon } from "./icons/SlidersIcon";
 import { TrashIcon } from "./icons/TrashIcon";
 
 interface PrescriptionFormProps {
@@ -315,7 +315,6 @@ export function PrescriptionForm({
   const [modal, setModal] = useState<ModalState>(null);
   // キーボードだけで続けて入力できるよう、モーダルを閉じたら次に触る欄へ移す。
   const formId = useId();
-  const commentInputId = `${formId}-comment`;
   const doseInputId = (rpIndex: number, medIndex: number) => `${formId}-dose-${rpIndex}-${medIndex}`;
   const medicineButtonId = (rpIndex: number, medIndex: number) => `${formId}-medicine-${rpIndex}-${medIndex}`;
   const usageButtonId = (rpIndex: number) => `${formId}-usage-${rpIndex}`;
@@ -323,9 +322,6 @@ export function PrescriptionForm({
   const doseCountInputId = (rpIndex: number) => `${formId}-dose-count-${rpIndex}`;
   const usageCommentInputId = (rpIndex: number) => `${formId}-usage-comment-${rpIndex}`;
   const focusAfterRender = useFocusAfterRender();
-  // コメント欄は常に入力する訳ではないため、既に値がある場合のみ初期表示し、
-  // それ以外は処方共通のメニューから表示する。
-  const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
 
   // 対象プロブレムの候補。POMR では「#1 糖尿病に対する処方」のように、オーダー 1 件を
   // 1 つのプロブレムに紐付ける(RP ごとに分けたいときはオーダーを分けて登録する)。
@@ -797,7 +793,7 @@ export function PrescriptionForm({
       <AdvisoryNotice advisories={unscopedAdvisories(session.advisories)} />
       {cdsEnabled && <PrescriptionOrderSelectCards patientId={patientId} draftOrders={draftOrders} />}
 
-      <fieldset className="prescription-form__common">
+      <fieldset>
         <legend>処方共通</legend>
         {!setMode && (
           <label>
@@ -857,55 +853,21 @@ export function PrescriptionForm({
             />
           </label>
         )}
-        <div className="prescription-form__menu">
-          <RowMenu label="処方共通の操作" icon={<SlidersIcon />} escapesClipping>
-            {!commentOpen && (
-              <button
-                type="button"
-                className="row-menu__item"
-                onClick={() => {
-                  setCommentOpen(true);
-                  focusAfterRender(commentInputId);
-                }}
-              >
-                処方箋コメント
-              </button>
-            )}
-            <button
-              type="button"
-              className="row-menu__item"
-              disabled={bulkDaysRps.length < 2}
-              onClick={() => setModal({ kind: "doseDays" })}
-            >
-              日数一括変更
-            </button>
-          </RowMenu>
-        </div>
-        {commentOpen && (
-          <div className="prescription-form__comment-field">
-            <label>
-              処方箋コメント
-              <input
-                type="text"
-                id={commentInputId}
-                value={values.comment}
-                onChange={(e) => update("comment", e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className="rp-card__icon-button"
-              title="処方箋コメントを削除"
-              aria-label="処方箋コメントを削除"
-              onClick={() => {
-                setCommentOpen(false);
-                update("comment", "");
-              }}
-            >
-              <TrashIcon />
-            </button>
-          </div>
-        )}
+        <OrderCommonComment
+          section="処方共通"
+          label="処方箋コメント"
+          value={values.comment}
+          onChange={(comment) => update("comment", comment)}
+        >
+          <button
+            type="button"
+            className="row-menu__item"
+            disabled={bulkDaysRps.length < 2}
+            onClick={() => setModal({ kind: "doseDays" })}
+          >
+            日数一括変更
+          </button>
+        </OrderCommonComment>
       </fieldset>
 
       {values.rps.map((rp, rpIndex) => (

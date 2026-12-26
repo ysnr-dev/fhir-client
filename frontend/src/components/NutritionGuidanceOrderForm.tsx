@@ -23,12 +23,12 @@ import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
 import { ConditionPickerModal } from "./ConditionPickerModal";
 import { ErrorBanner } from "./ErrorBanner";
+import { OrderCommonComment } from "./OrderCommonComment";
 import { shownValidationError, useFieldAlert } from "./FieldAlert";
 import { MealDietPickerModal } from "./MealDietPickerModal";
 import { ProblemSelect } from "./ProblemSelect";
 import { TemplateEntryModal } from "./TemplateEntryModal";
 import { TemplateTextField } from "./TemplateTextField";
-import { TrashIcon } from "./icons/TrashIcon";
 
 // 栄養指導オーダーの入力フォーム。リハビリと同じく明細も伝票レイアウトも無いので
 // 1 枚のフォームで完結する。
@@ -76,7 +76,6 @@ export function NutritionGuidanceOrderForm({
   );
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<NutritionGuidanceOrderField>();
-  const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
   const [pickingDiet, setPickingDiet] = useState(false);
   const [pickingCondition, setPickingCondition] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
@@ -289,41 +288,13 @@ export function NutritionGuidanceOrderForm({
               ))}
             </select>
           </label>
-          {commentOpen ? (
-            <div className="prescription-form__comment-field">
-              <label>
-                栄養部門への指示
-                <input
-                  type="text"
-                  value={values.comment}
-                  onChange={(e) => update("comment", e.target.value)}
-                  placeholder="ベッドサイドでお願いします など"
-                />
-              </label>
-              <button
-                type="button"
-                className="rp-card__icon-button"
-                title="栄養部門への指示を削除"
-                aria-label="栄養部門への指示を削除"
-                onClick={() => {
-                  setCommentOpen(false);
-                  update("comment", "");
-                }}
-              >
-                <TrashIcon />
-              </button>
-            </div>
-          ) : (
-            <div className="prescription-form__comment-toggle">
-              <button
-                type="button"
-                className="comment-add-button"
-                onClick={() => setCommentOpen(true)}
-              >
-                ＋栄養部門への指示
-              </button>
-            </div>
-          )}
+          <OrderCommonComment
+            section="依頼共通"
+            label="栄養部門への指示"
+            value={values.comment}
+            onChange={(comment) => update("comment", comment)}
+            placeholder="ベッドサイドでお願いします など"
+          />
         </fieldset>
 
         {!hideSubmit && (

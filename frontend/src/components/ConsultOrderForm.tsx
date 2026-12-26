@@ -28,10 +28,10 @@ import { useBulkStartDate } from "../hooks/useBulkStartDate";
 import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
 import { ErrorBanner } from "./ErrorBanner";
+import { OrderCommonComment } from "./OrderCommonComment";
 import { shownValidationError, useFieldAlert } from "./FieldAlert";
 import { ProblemSelect } from "./ProblemSelect";
 import { TemplateEntryModal } from "./TemplateEntryModal";
-import { TrashIcon } from "./icons/TrashIcon";
 
 // 他科依頼の入力フォーム。明細も伝票レイアウトも無いので 1 枚で完結する。
 //
@@ -78,7 +78,6 @@ export function ConsultOrderForm({
   );
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<ConsultOrderField>();
-  const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
   const [templateOpen, setTemplateOpen] = useState(false);
   const fromTemplate = Boolean(values.purposeTemplate);
 
@@ -312,40 +311,12 @@ export function ConsultOrderForm({
             ))}
           </select>
         </label>
-        {commentOpen ? (
-          <div className="prescription-form__comment-field">
-            <label>
-              補足
-              <input
-                type="text"
-                value={values.comment}
-                onChange={(e) => update("comment", e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className="rp-card__icon-button"
-              title="補足を削除"
-              aria-label="補足を削除"
-              onClick={() => {
-                setCommentOpen(false);
-                update("comment", "");
-              }}
-            >
-              <TrashIcon />
-            </button>
-          </div>
-        ) : (
-          <div className="prescription-form__comment-toggle">
-            <button
-              type="button"
-              className="comment-add-button"
-              onClick={() => setCommentOpen(true)}
-            >
-              ＋補足
-            </button>
-          </div>
-        )}
+        <OrderCommonComment
+          section="依頼共通"
+          label="補足"
+          value={values.comment}
+          onChange={(comment) => update("comment", comment)}
+        />
       </fieldset>
 
       {!hideSubmit && (

@@ -29,6 +29,7 @@ import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
 import type { ValidationFailure } from "../lib/validation";
 import { ErrorBanner } from "./ErrorBanner";
+import { OrderCommonComment } from "./OrderCommonComment";
 import { shownValidationError, useFieldAlert, type FieldAlert } from "./FieldAlert";
 import { PathoOrganSearchModal } from "./PathoOrganSearchModal";
 import { ProblemSelect } from "./ProblemSelect";
@@ -125,7 +126,6 @@ export function PathoOrderForm({
   );
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<PathoField>();
-  const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
   const [templateOpen, setTemplateOpen] = useState(false);
   // シェーマ: 台紙をマスタから選ぶ → その台紙を背景にペイントする、の 2 段。
   const [schemaPickOpen, setSchemaPickOpen] = useState(false);
@@ -332,40 +332,12 @@ export function PathoOrderForm({
             />
           </label>
         )}
-        {commentOpen ? (
-          <div className="prescription-form__comment-field">
-            <label>
-              依頼コメント
-              <input
-                type="text"
-                value={values.comment}
-                onChange={(e) => update("comment", e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className="rp-card__icon-button"
-              title="依頼コメントを削除"
-              aria-label="依頼コメントを削除"
-              onClick={() => {
-                setCommentOpen(false);
-                update("comment", "");
-              }}
-            >
-              <TrashIcon />
-            </button>
-          </div>
-        ) : (
-          <div className="prescription-form__comment-toggle">
-            <button
-              type="button"
-              className="comment-add-button"
-              onClick={() => setCommentOpen(true)}
-            >
-              ＋依頼コメント
-            </button>
-          </div>
-        )}
+        <OrderCommonComment
+          section="検査共通"
+          label="依頼コメント"
+          value={values.comment}
+          onChange={(comment) => update("comment", comment)}
+        />
       </fieldset>
 
       <fieldset>

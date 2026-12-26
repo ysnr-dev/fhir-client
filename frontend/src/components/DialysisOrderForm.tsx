@@ -36,6 +36,7 @@ import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
 import { makeFieldUpdater } from "../lib/form";
 import { ErrorBanner } from "./ErrorBanner";
+import { OrderCommonComment } from "./OrderCommonComment";
 import { shownValidationError, useFieldAlert } from "./FieldAlert";
 import { BloodPurifierSearchModal } from "./BloodPurifierSearchModal";
 import { TrashIcon } from "./icons/TrashIcon";
@@ -138,7 +139,6 @@ export function DialysisOrderForm({
   );
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<DialysisOrderField>();
-  const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
   const [pickingAnticoagulant, setPickingAnticoagulant] = useState(false);
   const [pickingFluid, setPickingFluid] = useState<DialysisFluidField | null>(null);
   /** 検索モーダルを開いている血液浄化器の行。 */
@@ -565,40 +565,12 @@ export function DialysisOrderForm({
               ))}
             </select>
           </label>
-          {commentOpen ? (
-            <div className="prescription-form__comment-field">
-              <label>
-                透析部門への指示
-                <input
-                  type="text"
-                  value={values.comment}
-                  onChange={(e) => update("comment", e.target.value)}
-                />
-              </label>
-              <button
-                type="button"
-                className="rp-card__icon-button"
-                title="透析部門への指示を削除"
-                aria-label="透析部門への指示を削除"
-                onClick={() => {
-                  setCommentOpen(false);
-                  update("comment", "");
-                }}
-              >
-                <TrashIcon />
-              </button>
-            </div>
-          ) : (
-            <div className="prescription-form__comment-toggle">
-              <button
-                type="button"
-                className="comment-add-button"
-                onClick={() => setCommentOpen(true)}
-              >
-                ＋透析部門への指示
-              </button>
-            </div>
-          )}
+          <OrderCommonComment
+            section="依頼共通"
+            label="透析部門への指示"
+            value={values.comment}
+            onChange={(comment) => update("comment", comment)}
+          />
         </fieldset>
 
         {!hideSubmit && (

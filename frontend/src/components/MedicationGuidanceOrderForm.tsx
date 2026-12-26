@@ -16,9 +16,9 @@ import { useBulkStartDate } from "../hooks/useBulkStartDate";
 import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
 import { ErrorBanner } from "./ErrorBanner";
+import { OrderCommonComment } from "./OrderCommonComment";
 import { shownValidationError, useFieldAlert } from "./FieldAlert";
 import { ProblemSelect } from "./ProblemSelect";
-import { TrashIcon } from "./icons/TrashIcon";
 
 // 服薬指導オーダーの入力フォーム(docs/medication-guidance-order-design.md)。栄養指導と同じく
 // 明細も伝票レイアウトも無いので 1 枚で完結する。指導区分・指導条件は診療報酬の区分に沿った
@@ -55,7 +55,6 @@ export function MedicationGuidanceOrderForm({
   );
   const [validationError, setValidationError, validationErrorRef, invalidField] =
     useValidationError<MedicationGuidanceOrderField>();
-  const [commentOpen, setCommentOpen] = useState(Boolean(initialValues?.comment));
   const problemOptions = useProblemOptions(patientId);
   useBulkStartDate(bulkStartDate, (date) => setValues((v) => ({ ...v, startDate: date })));
   const update = makeFieldUpdater(setValues);
@@ -175,32 +174,12 @@ export function MedicationGuidanceOrderForm({
             ))}
           </select>
         </label>
-        {commentOpen ? (
-          <div className="prescription-form__comment-field">
-            <label>
-              薬剤部への連絡事項
-              <input type="text" value={values.comment} onChange={(e) => update("comment", e.target.value)} />
-            </label>
-            <button
-              type="button"
-              className="rp-card__icon-button"
-              title="薬剤部への連絡事項を削除"
-              aria-label="薬剤部への連絡事項を削除"
-              onClick={() => {
-                setCommentOpen(false);
-                update("comment", "");
-              }}
-            >
-              <TrashIcon />
-            </button>
-          </div>
-        ) : (
-          <div className="prescription-form__comment-toggle">
-            <button type="button" className="comment-add-button" onClick={() => setCommentOpen(true)}>
-              ＋薬剤部への連絡事項
-            </button>
-          </div>
-        )}
+        <OrderCommonComment
+          section="依頼共通"
+          label="薬剤部への連絡事項"
+          value={values.comment}
+          onChange={(comment) => update("comment", comment)}
+        />
       </fieldset>
 
       {!hideSubmit && (
