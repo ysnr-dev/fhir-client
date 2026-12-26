@@ -9,5 +9,18 @@ module Reports
                 type: "application/pdf",
                 disposition: "inline"
     end
+
+    # POST /reports/injection_labels/pdf
+    # 複数オーダーの注射ラベルを order_ids の順に 1 つの PDF にまとめる(一覧からの一括発行)。
+    # id が多いと URL に載らないので POST で受ける。
+    def batch
+      order_ids = Array(params[:order_ids]).map(&:to_s).compact_blank
+      return render json: { error: "invalid_injection_batch" }, status: :bad_request if order_ids.empty?
+
+      send_data InjectionReport.new(order_ids).generate_labels,
+                filename: "injection-labels.pdf",
+                type: "application/pdf",
+                disposition: "inline"
+    end
   end
 end

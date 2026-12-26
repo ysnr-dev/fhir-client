@@ -1,5 +1,5 @@
 import type { Medicine, MedicineAttributeFlags } from "../api/masterClient";
-import type { CheckedLine, InfusionContext } from "./drugCheckHelpers";
+import type { CheckedLine, InfusionContext, RouteContext } from "./drugCheckHelpers";
 import type { MedicationWarning } from "./medicationSafetyHelpers";
 import {
   BROUGHT_CATEGORY,
@@ -47,6 +47,8 @@ export interface MedicationCheckRp extends Omit<PrescriptionCheckRp, "medicines"
   medicines: (CheckedLine & PrescriptionCheckLine)[];
   /** 注射の用法(投与速度・濃度の上限の照合)。 */
   infusion?: InfusionContext | null;
+  /** 注射の投与経路(用法のうち経路だけが分かる画面)。 */
+  route?: RouteContext | null;
 }
 
 /** 処方の RP を薬剤チェックに渡す形にする(用量・日数・用法の区分・粉砕・端数)。 */

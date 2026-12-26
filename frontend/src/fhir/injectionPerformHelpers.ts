@@ -56,7 +56,7 @@ import {
 //   ServiceRequest(1 日分の注射オーダー)
 //    └ basedOn ← Procedure (実施 1 回。施用のたびに 1 件)
 //         │  performedPeriod = 施用の開始/終了(ワンショットは開始だけ)
-//         │  performer       = 実施者
+//         │  performer       = 実施者(performer)と、ダブルチェックの確認者(verifier)
 //         │  status          = completed(完了) / stopped(途中で中止) / not-done(実施せず)
 //         │  statusReason    = 中止・未実施の理由(text)
 //         │  note            = 実施コメント
@@ -135,6 +135,9 @@ export interface InjectionPerformFormValues {
   endedAt: string;
   performerId: string;
   performerName: string;
+  /** ダブルチェックの確認者。求めない施用では空。 */
+  confirmerId: string;
+  confirmerName: string;
   outcome: InjectionPerformOutcome;
   /** 途中で中止・実施せず の理由。そのときは必須。 */
   reason: string;
@@ -216,6 +219,8 @@ export function emptyInjectionPerformForm(
       endedAt: "",
       performerId: "",
       performerName: "",
+      confirmerId: "",
+      confirmerName: "",
       outcome: "completed",
       reason: "",
       comment: "",
@@ -323,6 +328,34 @@ function performedPeriod(values: InjectionPerformFormValues): fhir4.Period {
   return period;
 }
 
+const PERFORMER_FUNCTION_SYSTEM = "http://fhir-client.local/CodeSystem/injection-performer";
+const PERFORMER_ROLE = { code: "performer", display: "実施者" };
+const VERIFIER_ROLE = { code: "verifier", display: "確認者" };
+
+function performerEntry(
+  id: string,
+  name: string,
+  role: { code: string; display: string },
+): fhir4.ProcedurePerformer {
+  return {
+    function: { coding: [{ system: PERFORMER_FUNCTION_SYSTEM, ...role }] },
+    actor: { reference: `Practitioner/${id}`, display: name || undefined },
+  };
+}
+
+/** 確認者。役割を持たない記録では undefined。 */
+function verifierOf(hub: fhir4.Procedure): fhir4.Reference | undefined {
+  return hub.performer?.find((p) =>
+    p.function?.coding?.some((c) => c.system === PERFORMER_FUNCTION_SYSTEM && c.code === VERIFIER_ROLE.code),
+  )?.actor;
+}
+
+/** 実施者。確認者しか記録に無ければ undefined。 */
+function performerOf(hub: fhir4.Procedure): fhir4.Reference | undefined {
+  const verifier = verifierOf(hub);
+  return hub.performer?.find((p) => p.actor !== verifier)?.actor;
+}
+
 function buildHubProcedure(
   values: InjectionPerformFormValues,
   subject: fhir4.Reference,
@@ -342,16 +375,10 @@ function buildHubProcedure(
     performedPeriod: performedPeriod(values),
   };
 
-  if (values.performerId) {
-    procedure.performer = [
-      {
-        actor: {
-          reference: `Practitioner/${values.performerId}`,
-          display: values.performerName || undefined,
-        },
-      },
-    ];
-  }
+  const performer: fhir4.ProcedurePerformer[] = [];
+  if (values.performerId) performer.push(performerEntry(values.performerId, values.performerName, PERFORMER_ROLE));
+  if (values.confirmerId) performer.push(performerEntry(values.confirmerId, values.confirmerName, VERIFIER_ROLE));
+  if (performer.length) procedure.performer = performer;
   if (values.outcome !== "completed" && values.reason.trim()) {
     procedure.statusReason = { text: values.reason.trim() };
   }
@@ -680,13 +707,16 @@ export function injectionPerformFormOf(
     .flatMap((a) => a.note ?? [])
     .map((note) => MEAL_NOTE.exec(note.text)?.[1])
     .find((value) => value !== undefined);
-  const actor = hub.performer?.[0]?.actor;
+  const actor = performerOf(hub);
+  const verifier = verifierOf(hub);
   return {
     startedAt: toDateTimeInput(hub.performedPeriod?.start),
     endedAt: toDateTimeInput(hub.performedPeriod?.end),
     // 訂正しても、施用した人は変わらない。
     performerId: referenceIdOfType(actor?.reference, "Practitioner") ?? "",
     performerName: actor?.display ?? "",
+    confirmerId: referenceIdOfType(verifier?.reference, "Practitioner") ?? "",
+    confirmerName: verifier?.display ?? "",
     outcome: hub.status === "stopped" || hub.status === "not-done" ? hub.status : "completed",
     reason: perform.reason,
     comment: perform.comment,
@@ -855,6 +885,8 @@ export interface InjectionPerformDisplay extends InjectionPerformRecord {
   /** 施用の時間帯 "2026-08-31 10:00〜11:30"。終了が無ければ開始だけ。 */
   performedAt: string;
   performerName: string;
+  /** ダブルチェックの確認者。求めなかった記録は空。 */
+  confirmerName: string;
   /** 施用した薬剤。「生理食塩液 1袋」の形。 */
   medicines: string[];
   /** 実施の結果。完了は空、途中で中止・実施せず はその表示。 */
@@ -923,7 +955,8 @@ export function injectionPerformsByOrderId(
       status: hub.status,
       period: hub.performedPeriod,
       performedAt: periodLabel(hub.performedPeriod),
-      performerName: hub.performer?.[0]?.actor?.display ?? "",
+      performerName: performerOf(hub)?.display ?? "",
+      confirmerName: verifierOf(hub)?.display ?? "",
       medicines: children.map(medicineLabel).filter(Boolean),
       statusNote: hub.status === "completed" ? "" : outcomeDisplay(hub.status),
       reason: hub.statusReason?.text ?? "",

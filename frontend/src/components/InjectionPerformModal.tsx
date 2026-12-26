@@ -57,8 +57,10 @@ import { duplicateLotIndexes } from "../fhir/lotNumberHelpers";
 import { EMPTY_SCAN_STATE, skipReasonDisplay, type InjectionScanState } from "../fhir/injectionVerificationHelpers";
 import { injectionDispenseComments, injectionTasksByOrderId } from "../fhir/injectionTaskHelpers";
 import { InjectionDispenseNote } from "./InjectionDispenseNote";
+import { InjectionConfirmerSelect } from "./InjectionConfirmerSelect";
 import { InjectionVerifyStep } from "./InjectionVerifyStep";
 import { unscopedAdvisories } from "../fhir/advisoryHelpers";
+import { useInjectionDoubleCheck } from "../hooks/useInjectionDoubleCheck";
 import { useInjectionMedicineSession } from "../hooks/useInjectionMedicineSession";
 import { AdvisoryConfirmModal } from "./AdvisoryConfirmModal";
 import { AdvisoryInlineMarks, AdvisoryNotice } from "./AdvisoryNotice";
@@ -86,6 +88,8 @@ import { RemoveRowButton } from "./RemoveRowButton";
 // 足した薬剤は、オーダーの画面と同じ条件(アレルギーなど)で照合する(useInjectionMedicineSession)。
 //
 // target を渡すと、その実施記録の訂正になる。記録の内容から始め、照合は出さず、施用した人は変えない。
+//
+// 施設設定でダブルチェックの対象にした薬を施用するときは、実施者とは別の確認者を必須にする。
 //
 // 施設設定で3点認証を有効にしていれば、入力の前に照合(InjectionVerifyStep)を出す。読めた RP だけを
 // 施用にして入力へ進み、照合の結果は実施記録のハブに残す。注射バーコード実施の画面から開くときは
@@ -237,7 +241,19 @@ export function InjectionPerformModal({
       }),
     [values.medicines, values.outcome],
   );
-  const { session, advisoriesOf, candidateCheck } = useInjectionMedicineSession(order, checkLines);
+  // ダブルチェックの対象の薬。訂正で求めるのは、訂正で施用に加えた薬だけ
+  // (記録済みの施用に、あとから確認者を足させない)。
+  const doubleCheck = useInjectionDoubleCheck(values.medicines);
+  const needsConfirmer = (m: InjectionPerformMedicineLine, index: number) =>
+    values.outcome !== "not-done" && !m.skipped && !m.administrationId && doubleCheck.matches[index];
+  const confirmerRequired = values.medicines.some(needsConfirmer);
+  const recordedConfirmer = target?.confirmerName ?? "";
+
+  const { session, advisoriesOf, candidateCheck } = useInjectionMedicineSession(
+    order,
+    medicationRequests,
+    checkLines,
+  );
   const [confirming, setConfirming] = useState(false);
 
   function update<K extends keyof InjectionPerformFormValues>(
@@ -395,6 +411,8 @@ export function InjectionPerformModal({
         }
         if (!dose || Number(dose) <= 0) return `${m.name}: 実施量を入れてください。`;
       }
+      if (doubleCheck.isLoading) return "読み込み中です。もう一度押してください。";
+      if (confirmerRequired && !values.confirmerId) return "確認者を選んでください。";
       if (duplicateLots.size > 0) return "同じ薬に同じロット番号が重なっています。";
     }
     if (values.outcome !== "completed" && !values.reason.trim()) {
@@ -427,6 +445,8 @@ export function InjectionPerformModal({
             performerId: practitionerId ?? "",
             performerName: practitioner ? practitionerDisplayName(practitioner) : "",
           }),
+      // 確認者を選んだあとに対象の薬を外したときは残さない(記録済みの確認者は残す)。
+      ...(confirmerRequired || recordedConfirmer ? {} : { confirmerId: "", confirmerName: "" }),
       medicines: values.medicines.map((m) => ({ ...m, dose: doseOf(m) })),
     };
     const insulin: InsulinPerformContext | undefined =
@@ -545,6 +565,22 @@ export function InjectionPerformModal({
               disabled
             />
           </label>
+          {recordedConfirmer ? (
+            <label>
+              確認者
+              <input type="text" value={recordedConfirmer} readOnly disabled />
+            </label>
+          ) : (
+            confirmerRequired && (
+              <InjectionConfirmerSelect
+                value={values.confirmerId}
+                performerId={target ? values.performerId : (practitionerId ?? "")}
+                onChange={(confirmerId, confirmerName) =>
+                  setValues((prev) => ({ ...prev, confirmerId, confirmerName }))
+                }
+              />
+            )
+          )}
         </div>
 
         {/* どの予定の分の施用か。済んだ枠は選べない。 */}
@@ -675,6 +711,9 @@ export function InjectionPerformModal({
                         <td>
                           {m.name}
                           {m.added && <span className="injection-perform__added">追加</span>}
+                          {needsConfirmer(m, index) && (
+                            <span className="medicine-caution medicine-caution--notice">ダブルチェック</span>
+                          )}
                           <AdvisoryInlineMarks advisories={advisoriesOf(index)} />
                           {m.insulinScale && (
                             <span className="insulin-scale-summary">

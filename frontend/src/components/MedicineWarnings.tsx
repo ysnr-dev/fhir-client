@@ -17,7 +17,9 @@ import {
   useAllergyDrugGroups,
   useDrugDiseaseRules,
   useDrugDoseRules,
+  useDrugIncompatibilities,
   useDrugInteractions,
+  useDrugRouteRules,
   useIngredientIndex,
   useMedicineAttributeLookup,
   useMedicineDoseFactors,
@@ -39,9 +41,9 @@ import {
 import type { Advisory } from "../fhir/advisoryHelpers";
 import {
   buildMedicationWarnings,
-  ingredientKey,
   medicationAdvisories,
   medicineCautions,
+  needsYakkaLookup,
   type MedicationWarning,
 } from "../fhir/medicationSafetyHelpers";
 import { calculateAge } from "../fhir/patientHelpers";
@@ -124,6 +126,10 @@ export function useMedicationWarnings(args: {
   const { data: interactions } = useDrugInteractions("", enabled);
   const { data: doseRules } = useDrugDoseRules("", enabled);
   const { data: diseaseRules } = useDrugDiseaseRules("", enabled);
+  // 配合変化と投与経路は注射だけ(処方の RP は同時に飲むまとまりで、混ぜる薬ではない)。
+  const injectionEnabled = enabled && orderKind === "injection";
+  const { data: incompatibilities } = useDrugIncompatibilities("", injectionEnabled);
+  const { data: routeRules } = useDrugRouteRules("", injectionEnabled);
   const { conditions } = useActiveConditions(enabled && (diseaseRules?.length ?? 0) > 0 ? patientId : undefined);
   const diagnoses = useMemo(() => conditionDiagnoses(conditions), [conditions]);
   const checkSettings = usePrescriptionCheckSettings();
@@ -133,8 +139,10 @@ export function useMedicationWarnings(args: {
       ...(interactions ?? []).flatMap((rule) => [rule.code_a, rule.code_b]),
       ...(doseRules ?? []).map((rule) => rule.code),
       ...(diseaseRules ?? []).map((rule) => rule.code),
+      ...(incompatibilities ?? []).flatMap((rule) => [rule.code_a, rule.code_b]),
+      ...(routeRules ?? []).map((rule) => rule.code),
     ],
-    [interactions, doseRules, diseaseRules],
+    [interactions, doseRules, diseaseRules, incompatibilities, routeRules],
   );
   const drugGroups = useRuleDrugGroups(ruleCodes);
   const { departments } = useSelfDepartments();
@@ -185,12 +193,15 @@ export function useMedicationWarnings(args: {
         rps: rps.map((rp) => ({
           medicines: rp.medicines.map((line) => ({ ...line, days: line.days ?? rp.days })),
           infusion: rp.infusion,
+          route: rp.route,
         })),
         active,
         interactions: interactions ?? [],
         doseRules: doseRules ?? [],
         diseaseRules: diseaseRules ?? [],
         diagnoses,
+        incompatibilities: injectionEnabled ? incompatibilities : [],
+        routeRules: injectionEnabled ? routeRules : [],
         patient,
         conversions,
         ingredients,
@@ -222,6 +233,9 @@ export function useMedicationWarnings(args: {
     candidates,
     diseaseRules,
     diagnoses,
+    injectionEnabled,
+    incompatibilities,
+    routeRules,
     dispensing,
     orderDepartmentCode,
     departmentNames,
@@ -258,11 +272,6 @@ export function useMedicationAdvisories(args: Parameters<typeof useMedicationWar
 export function checkEndDate(startDate: string, rps: MedicationCheckRp[]): string {
   const days = Math.max(1, ...rps.map((rp) => rp.days ?? 0));
   return startDate ? addDays(startDate, days - 1) : "";
-}
-
-/** 成分キーが取れず、医薬品マスタを引けば薬価基準コードが分かりうる薬か。 */
-function needsYakkaLookup(medicine: Medicine | null | undefined): boolean {
-  return Boolean(medicine?.medicine_code) && !medicine?.generic && !ingredientKey(medicine);
 }
 
 function withYakkaCodes(

@@ -117,7 +117,7 @@ flowchart TD
 ```
 
 - **連日の注射の上限**: 一度に登録できるのは 14 日ぶん、期間は 90 日までです。超えると入力エラーになります。
-- **警告の重さ**: 処方と同じ 2 段階です。「表示のみ」(橙)はそのまま登録でき、「確認を要する」(赤。アレルギーの一致・併用禁忌・用量の上限超過など)は確認モーダルで 1 件ずつ理由を選びます([prescription.md](prescription.md)「登録の判定」)。
+- **警告の重さ**: 処方と同じ 2 段階です。「表示のみ」(橙)はそのまま登録でき、「確認を要する」(赤。アレルギーの一致・併用禁忌・配合不可・投与不可の経路・用量の上限超過など)は確認モーダルで 1 件ずつ理由を選びます([prescription.md](prescription.md)「登録の判定」)。
 - **登録を止める警告**: いまはありません。
 - **外部の判断支援**: 処方と違い、注射では問い合わせません。
 
@@ -173,6 +173,7 @@ flowchart TD
 入力について。
 
 - **オーダーに無い薬剤**: 実施入力で RP ごとに足せます。
+- **ダブルチェック**: 施設設定「注射のダブルチェック」で対象にした薬を施用するときは、実施者とは別の「確認者」を選ばないと登録できません。対象の薬の行に「ダブルチェック」と出ます。
 - **予定**: RP ごとに、どの予定の時刻の分かを選びます。押した行の時刻か、いまにいちばん近い時刻が初めから選ばれています。予定に無い施用は「予定外」、今回使わない RP は「施用しない」にします。
 - **実施済になるとき**: すべての RP の、すべての予定の時刻が埋まったときです。開始時刻の無い RP は 1 回と数えます。「実施」と「途中で中止」の記録だけを数えます。
 - **日時の確認**: 注射日と違う日や未来の時刻を入れると、登録の前に確認が出ます。
@@ -244,10 +245,11 @@ flowchart TD
 
 | 帳票 | 出す場所 | 内容 |
 |---|---|---|
-| 注射箋 | 注射一覧の行の「注射箋発行」 | 注射指示票を兼ねる。A5 |
-| 注射ラベル | 注射一覧の行の「注射箋発行」、行のメニューの「注射ラベル発行」 | RP ごとに 1 枚。薬剤が入りきらない RP は 2 枚以上に分かれ、「1/2枚 全5剤」のように出る。患者番号と RP のバーコード |
+| 注射箋 | 注射一覧の行の「注射箋発行」、注射一覧の「注射箋一括発行」 | 注射指示票を兼ねる。A5 |
+| 注射ラベル | 注射一覧の行の「注射箋発行」、注射一覧の「注射箋一括発行」、行のメニューの「注射ラベル発行」 | RP ごとに 1 枚。薬剤が入りきらない RP は 2 枚以上に分かれ、「1/2枚 全5剤」のように出る。患者番号と RP のバーコード |
 
 - 依頼済の注射の「注射箋発行」は、注射箋と注射ラベルを 1 つのタブに並べて開き、状態を受付済にします。用紙が違うので、それぞれ印刷します。
+- 「注射箋一括発行」は、表示中の注射日の入院の注射を、選んだ病棟と注射区分でまとめて発行します。翌日分は、注射日を翌日にして発行します。照会中・中止の注射は外れます。
 - 注射箋の再発行と、注射ラベルだけの発行は、行のメニューから行います。状態は変わりません。
 
 ## 開発者向け
@@ -287,6 +289,7 @@ flowchart TD
 | `MedicationRequest` | `status` | 中止で `cancelled`、中止取消で `active` |
 | 監査 Task | `groupIdentifier` | 束ねの uuid |
 | 監査 Task | `focus` | 束ねの最初の日 |
+| ハブ `Procedure` | `performer` | 実施者(`function` = `performer`)と、ダブルチェックの確認者(`verifier`) |
 | ハブ `Procedure` | 拡張 `injection-verification` | 3点認証の照合の結果 |
 | `MedicationAdministration` | `request` | 薬剤の行。オーダーに無い薬剤を足したときは持たない |
 
@@ -316,6 +319,7 @@ Task は登録時には作りません。**Task が無いオーダーは依頼�
 | 削除 | `InjectionDeleteModal` | `deleteInjectionSeriesRequest` | `postOrderDeleteBundle`(`api/queries/orderDelete.ts`) |
 | 中止・中止取消・受付取消・払出取消 | `InjectionCancelModal`、`pages/InjectionWorklistPage.tsx` | `rxOrderCancelEntries` | `useUpdateInjectionTaskStatus` |
 | 注射箋発行 | `pages/InjectionWorklistPage.tsx`・`InjectionPrintPage.tsx` | backend の `InjectionReport` | `useUpdateInjectionTaskStatus` |
+| 注射箋の一括発行 | `components/InjectionBatchIssueModal.tsx` | `buildInjectionTaskUpdate` | `useIssueInjections`(`api/queries/injection.ts`) |
 | 払出登録 | `components/InjectionDispenseModal.tsx` | `fhir/injectionDispenseHelpers.ts` | `useRegisterInjectionDispense` |
 | 実施 | `components/InjectionPerformModal.tsx`・`InjectionVerifyStep.tsx` | `fhir/injectionPerformHelpers.ts` | `useRegisterInjectionPerform`・`useCancelInjectionPerforms` |
 

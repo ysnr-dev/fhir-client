@@ -66,6 +66,27 @@ export async function postPrescriptionsPdf(orderIds: string[]): Promise<Blob> {
   return res.blob();
 }
 
+async function postInjectionPdf(path: string, label: string, orderIds: string[]): Promise<Blob> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: withCsrfHeaders("POST", { "Content-Type": "application/json" }),
+    body: JSON.stringify({ order_ids: orderIds }),
+  });
+  if (res.status === 401) notifyUnauthorized();
+  if (!res.ok) throw new Error(`${label}を発行できませんでした (HTTP ${res.status})`);
+  return res.blob();
+}
+
+/** 複数オーダーの注射箋を order の順に 1 つにまとめた PDF。 */
+export function postInjectionsPdf(orderIds: string[]): Promise<Blob> {
+  return postInjectionPdf("/reports/injections/pdf", "注射箋", orderIds);
+}
+
+/** 複数オーダーの注射ラベルを order の順に 1 つにまとめた PDF。 */
+export function postInjectionLabelsPdf(orderIds: string[]): Promise<Blob> {
+  return postInjectionPdf("/reports/injection_labels/pdf", "注射ラベル", orderIds);
+}
+
 /** QuestionnaireResponse の帳票 PDF の URL(新規タブでそのまま開ける)。 */
 export function questionnaireResponsePdfUrl(qrId: string): string {
   return `/reports/questionnaire_responses/${encodeURIComponent(qrId)}/pdf`;
@@ -134,6 +155,13 @@ export const INJECTION_PRINT_PATH = "/injection-print";
 
 export function injectionPrintUrl(orderId: string): string {
   return `${INJECTION_PRINT_PATH}/${encodeURIComponent(orderId)}`;
+}
+
+/** 一括発行した注射箋と注射ラベルを並べる画面。PDF は開く側が作った blob: の URL で渡す。 */
+export const INJECTION_BATCH_PRINT_PATH = `${INJECTION_PRINT_PATH}/batch`;
+
+export function injectionBatchPrintUrl(orderPdfUrl: string, labelPdfUrl: string): string {
+  return `${INJECTION_BATCH_PRINT_PATH}?${new URLSearchParams({ order: orderPdfUrl, label: labelPdfUrl })}`;
 }
 
 /** パス定義のパスシートを紙に出す画面(pages/PathwayPrintPage)。 */

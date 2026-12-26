@@ -25,8 +25,8 @@ RSpec.describe Reports::InjectionLabelRenderer do
   end
 
   it "prints one label page per RP" do
-    pdf = described_class.new(layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
-                              rps: [rp(1, %w[生理食塩液 KCL], times: ["10:00"]), rp(2, ["セファゾリン"])]).render
+    pdf = described_class.render([{ layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
+                                    rps: [rp(1, %w[生理食塩液 KCL], times: ["10:00"]), rp(2, ["セファゾリン"])] }])
     pages = PDF::Inspector::Page.analyze(pdf).pages.map { |p| p[:strings].join }
     expect(pages.size).to eq(2)
     # スペースを含まない断片で照合する(字送りとして消えることがある)。
@@ -43,8 +43,8 @@ RSpec.describe Reports::InjectionLabelRenderer do
 
   it "splits an RP that does not fit the medicine lines into numbered labels" do
     names = %w[ブドウ糖液 アミノ酸液 ビタミン剤 微量元素 塩化ナトリウム]
-    pdf = described_class.new(layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
-                              rps: [rp(1, names), rp(2, names.first(4))]).render
+    pdf = described_class.render([{ layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
+                                    rps: [rp(1, names), rp(2, names.first(4))] }])
     pages = PDF::Inspector::Page.analyze(pdf).pages.map { |p| p[:strings].join }
     expect(pages.size).to eq(3)
     expect(pages[0]).to include("ブドウ糖液").and include("ビタミン剤").and include("1/2枚").and include("全5剤")
@@ -59,8 +59,8 @@ RSpec.describe Reports::InjectionLabelRenderer do
 
   it "counts the wrapped lines of long medicine names when splitting" do
     long = "オキサリプラチン点滴静注１００ｍｇ「トーワ」　２０ｍＬ"
-    pdf = described_class.new(layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
-                              rps: [rp(1, [long, "生理食塩液", long, "ビタミン剤"]), rp(2, [long, long])]).render
+    pdf = described_class.render([{ layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
+                                    rps: [rp(1, [long, "生理食塩液", long, "ビタミン剤"]), rp(2, [long, long])] }])
     pages = PDF::Inspector::Page.analyze(pdf).pages.map { |p| p[:strings].join }
     expect(pages.size).to eq(3)
     expect(pages[0]).to include("オキサリプラチン").and include("生理食塩液").and include("1/2枚")
@@ -83,8 +83,8 @@ RSpec.describe Reports::InjectionLabelRenderer do
     ]
     step = rp(1, %w[オキサリプラチン])
     step.usage_comment = "オキサリプラチン / 器材: 遮光カバー / 血管外漏出注意"
-    pdf = described_class.new(layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
-                              rps: [step]).render
+    pdf = described_class.render([{ layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
+                                    rps: [step] }])
     page = PDF::Inspector::Page.analyze(pdf).pages[0][:strings].join
     expect(page).to include("mFOLFOX6").and include("Day8").and include("減量")
     # 用法コメント(ステップ名・器材・投与時注意)は薬剤欄の最後の行に入る。
@@ -100,16 +100,16 @@ RSpec.describe Reports::InjectionLabelRenderer do
   end
 
   it "leaves the regimen line empty for an ordinary injection" do
-    pdf = described_class.new(layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
-                              rps: [rp(1, %w[生理食塩液])]).render
+    pdf = described_class.render([{ layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
+                                    rps: [rp(1, %w[生理食塩液])] }])
     page = PDF::Inspector::Page.analyze(pdf).pages[0][:strings].join
     expect(page).not_to include("Day")
   end
 
   it "falls back to the authoredOn day when the order has no occurrenceDateTime" do
     order.delete("occurrenceDateTime")
-    pdf = described_class.new(layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
-                              rps: [rp(1, %w[生理食塩液])]).render
+    pdf = described_class.render([{ layout_path: InjectionReport::LABEL_LAYOUT_PATH, order: order, patient: patient,
+                                    rps: [rp(1, %w[生理食塩液])] }])
     page = PDF::Inspector::Page.analyze(pdf).pages[0][:strings].join
     expect(page).to include("2026/08/29")
   end

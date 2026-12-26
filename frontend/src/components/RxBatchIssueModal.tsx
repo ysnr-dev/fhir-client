@@ -62,7 +62,7 @@ export function RxBatchIssueModal({
       truncated={truncated}
       targetsOf={targetsOf}
       reloadRows={reloadRows}
-      issue={(targets) => issuePrescriptions.mutateAsync(targets)}
+      issue={async (targets) => [await issuePrescriptions.mutateAsync(targets)]}
       onClose={onClose}
     />
   );

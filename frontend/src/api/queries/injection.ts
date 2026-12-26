@@ -7,7 +7,11 @@ import {
 } from "../../fhir/rxVerificationHelpers";
 import { regimenDecisionsByOrderId } from "../../fhir/regimenDecisionHelpers";
 import { isLabelSpecimen } from "../../fhir/labResultHelpers";
-import { injectionTasksByOrderId } from "../../fhir/injectionTaskHelpers";
+import {
+  buildInjectionTaskUpdate,
+  injectionTasksByOrderId,
+  injectionTaskStatus,
+} from "../../fhir/injectionTaskHelpers";
 import { INJECTION_ORDER_TYPE, isInjectionServiceRequest } from "../../fhir/injectionHelpers";
 import { labOrderItemRequests } from "../../fhir/labOrderHelpers";
 import {
@@ -29,7 +33,7 @@ import { LOINC_SYSTEM } from "../../fhir/shared";
 import { CAPILLARY_GLUCOSE } from "../../fhir/vitalHelpers";
 import { addDays } from "../../lib/dates";
 import { postBundle, searchResource } from "../fhirClient";
-import { postPrescriptionsPdf } from "../reportsClient";
+import { postInjectionLabelsPdf, postInjectionsPdf, postPrescriptionsPdf } from "../reportsClient";
 import { fetchRxWorklist, type RxWorklistRow } from "./prescription";
 import {
   comparePatientNumber,
@@ -43,6 +47,10 @@ import { useFacilitySettings } from "./organization";
 import { invalidateAppointments } from "./appointment";
 import { invalidateProvenance } from "./provenance";
 import { useRegimenDayStopEntries } from "./regimen";
+import {
+  DEFAULT_INJECTION_DOUBLE_CHECK,
+  type InjectionDoubleCheckSettings,
+} from "../../fhir/injectionDoubleCheckHelpers";
 import {
   DEFAULT_INJECTION_VERIFICATION,
   type InjectionVerificationSettings,
@@ -239,6 +247,36 @@ export function useIssuePrescriptions() {
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "rx-worklist"] });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] });
+    },
+  });
+}
+
+/**
+ * 複数オーダーの注射箋と注射ラベルをまとめて発行し、[注射箋, 注射ラベル] の PDF を返す。
+ * 行の「注射箋発行」と同じく発行が受付を兼ねる(useIssuePrescriptions と同じ順)。
+ */
+export function useIssueInjections() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (rows: InjectionWorklistRow[]) => {
+      const orderIds = rows.map((row) => row.order.id ?? "");
+      const pdfs = await Promise.all([postInjectionsPdf(orderIds), postInjectionLabelsPdf(orderIds)]);
+      const requested = rows.filter((row) => injectionTaskStatus(row.task) === "requested");
+      if (requested.length > 0) {
+        await postBundle({
+          resourceType: "Bundle",
+          type: "transaction",
+          entry: requested.map((row) =>
+            taskBundleEntry(buildInjectionTaskUpdate(row.task, row.order, "accepted")),
+          ),
+        });
+      }
+      return pdfs;
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "injection-worklist"] });
+      queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] });
+      queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "detail"] });
     },
   });
 }
@@ -460,4 +498,11 @@ export function useInjectionVerificationSettings(): InjectionVerificationSetting
   const settings = useFacilitySettings();
   if (settings.isPending) return undefined;
   return settings.data?.injection_verification ?? DEFAULT_INJECTION_VERIFICATION;
+}
+
+/** 注射のダブルチェックの施設設定。読み込み中は undefined、読めなかったときは既定(対象なし)にする。 */
+export function useInjectionDoubleCheckSettings(): InjectionDoubleCheckSettings | undefined {
+  const settings = useFacilitySettings();
+  if (settings.isPending) return undefined;
+  return settings.data?.injection_double_check ?? DEFAULT_INJECTION_DOUBLE_CHECK;
 }

@@ -73,6 +73,12 @@ export const buildInjectionTaskUpdate: typeof helpers.buildTaskUpdate = (task, o
   return status === "accepted" ? withInjectionDispenseComments(next, new Map()) : next;
 };
 
+/** 注射箋の発行の状態。発行が受付を兼ねるので進捗から決まる。照会中と中止は刷らないので null。 */
+export function injectionIssueOf(status: InjectionTaskStatus): "unissued" | "issued" | null {
+  if (status === "requested") return "unissued";
+  return status === "accepted" || status === "in-progress" || status === "completed" ? "issued" : null;
+}
+
 // ---- 払出コメント(薬剤部 → 病棟。docs/injection-order-design.md §5.3) ----
 //
 // 払出登録で薬剤部が RP ごとに書く申し送り(溶解方法・遮光など)。進捗の Task の output に持つので、進捗を読む

@@ -3,11 +3,11 @@ import type { Medicine } from "../api/masterClient";
 import type { MedicineCandidateCheck } from "../components/MedicineCandidateMarks";
 import type { Advisory } from "../fhir/advisoryHelpers";
 import type { LineDose } from "../fhir/drugCheckHelpers";
-import { injectionDayOf, injectionSeriesOf } from "../fhir/injectionHelpers";
+import { injectionDayOf, injectionRoutesByRp, injectionSeriesOf } from "../fhir/injectionHelpers";
 import { orderRequester } from "../fhir/orderHeader";
 import { referenceIdOfType } from "../fhir/shared";
 import type { AdvisorySession } from "./useAdvisorySession";
-import { useChangedMedicineSession } from "./useChangedMedicineSession";
+import { useChangedMedicineSession, type ChangedMedicineRp } from "./useChangedMedicineSession";
 
 /** 照合する薬剤 1 行。 */
 export interface InjectionCheckLine {
@@ -28,21 +28,23 @@ export interface InjectionMedicineSession {
 
 /**
  * 注射の実施で足した薬と、払出で替えた銘柄の照合(useChangedMedicineSession)。
- * lines は呼び出し側で useMemo する。
+ * 投与経路は変えられないので、オーダーの明細から引く。lines は呼び出し側で useMemo する。
  */
 export function useInjectionMedicineSession(
   order: fhir4.ServiceRequest,
+  medicationRequests: fhir4.MedicationRequest[],
   lines: InjectionCheckLine[],
 ): InjectionMedicineSession {
   const { rps, positions } = useMemo(() => {
     const rpNumbers = [...new Set(lines.map((line) => line.rpNumber))].sort((a, b) => a - b);
-    const rps = rpNumbers.map((): { medicines: InjectionCheckLine[] } => ({ medicines: [] }));
+    const routes = injectionRoutesByRp(medicationRequests);
+    const rps = rpNumbers.map((rpNumber): ChangedMedicineRp => ({ medicines: [], route: routes.get(rpNumber) }));
     const positions = lines.map((line) => {
       const rp = rpNumbers.indexOf(line.rpNumber);
       return { rp, line: rps[rp].medicines.push(line) - 1 };
     });
     return { rps, positions };
-  }, [lines]);
+  }, [lines, medicationRequests]);
 
   const candidateCheck = {
     patientId: referenceIdOfType(order.subject?.reference, "Patient") ?? "",

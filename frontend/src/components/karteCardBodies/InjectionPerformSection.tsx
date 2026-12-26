@@ -14,6 +14,9 @@ export function InjectionPerformSection({ perform }: { perform: InjectionPerform
         {perform.performerName && (
           <span className="karte-perform__meta">{perform.performerName}</span>
         )}
+        {perform.confirmerName && (
+          <span className="karte-perform__meta">確認 {perform.confirmerName}</span>
+        )}
         {perform.verification && (
           <span className="karte-perform__meta">{perform.verification}</span>
         )}

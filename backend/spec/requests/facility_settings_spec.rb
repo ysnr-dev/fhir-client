@@ -416,6 +416,32 @@ RSpec.describe "FacilitySettings", type: :request do
     end
   end
 
+  describe "PATCH /facility_settings (injection_double_check)" do
+    def patch_setting(value)
+      with_admin_token(nil) { patch "/facility_settings", params: { injection_double_check: value }, as: :json }
+    end
+
+    it "既定は対象なしで、ハイリスク薬すべてと個別の薬を持てる" do
+      with_admin_token(nil) { get "/facility_settings" }
+      expect(JSON.parse(response.body)["injection_double_check"]).to eq("high_risk" => false, "medicines" => [])
+
+      medicines = [{ code: "8114", name: "モルヒネ系製剤" }, { code: "I1310149", name: "ワルファリン" }, { code: "G:nsaids", name: "NSAIDs" }]
+      patch_setting({ high_risk: true, medicines: medicines })
+      expect(response).to have_http_status(:ok)
+      expect(JSON.parse(response.body)["injection_double_check"]).to eq(
+        "high_risk" => true, "medicines" => medicines.map(&:stringify_keys),
+      )
+    end
+
+    it "コードの形が違う薬と、同じ薬の重複は 422" do
+      patch_setting({ high_risk: false, medicines: [{ code: "81", name: "麻薬" }] })
+      expect(response).to have_http_status(:unprocessable_content)
+
+      patch_setting({ high_risk: false, medicines: [{ code: "8114", name: "a" }, { code: "8114", name: "b" }] })
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+  end
+
   describe "PATCH /facility_settings (cancer_registry)" do
     it "院内がん登録のテンプレートの url を保存し、既定は標準テンプレートの HBCR_01" do
       with_admin_token(nil) { get "/facility_settings" }

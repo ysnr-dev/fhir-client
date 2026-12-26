@@ -207,13 +207,14 @@ import { BroughtMedicationWorklistPage } from "./pages/BroughtMedicationWorklist
 import {
   ANESTHESIA_CHART_PRINT_PATH,
   DIALYSIS_CHART_PRINT_PATH,
+  INJECTION_BATCH_PRINT_PATH,
   INJECTION_PRINT_PATH,
   LAB_OUTSOURCE_SLIP_PATH,
   PATHWAY_PRINT_PATH,
   RAD_IRRADIATION_RECORD_PATH,
   IMMUNIZATION_RECORD_PRINT_PATH,
 } from "./api/reportsClient";
-import { InjectionPrintPage } from "./pages/InjectionPrintPage";
+import { InjectionBatchPrintPage, InjectionPrintPage } from "./pages/InjectionPrintPage";
 import { InjectionWorklistPage } from "./pages/InjectionWorklistPage";
 import { LotManagementPage } from "./pages/LotManagementPage";
 import { DataExtractPage } from "./pages/DataExtractPage";
@@ -498,6 +499,7 @@ function App() {
           <Route path="/rx-verification" element={<RxVerificationPage />} />
           <Route path="/brought-med-worklist" element={<BroughtMedicationWorklistPage />} />
           <Route path="/injection-worklist" element={<InjectionWorklistPage />} />
+          <Route path={INJECTION_BATCH_PRINT_PATH} element={<InjectionBatchPrintPage />} />
           <Route path={`${INJECTION_PRINT_PATH}/:orderId`} element={<InjectionPrintPage />} />
           <Route path="/lot-management" element={<LotManagementPage />} />
           <Route path="/data-extract" element={<DataExtractPage />} />

@@ -1,6 +1,6 @@
 import { buildError, masterFetch } from "./core";
 
-// 薬剤チェックの施設マスタ(相互作用・用量と患者条件・病名)。docs/drug-check-master-design.md
+// 薬剤チェックの施設マスタ(相互作用・用量と患者条件・病名・注射の配合変化と投与経路)。docs/drug-check-master-design.md
 // 薬は成分マスタの成分(`I` + 成分の ID)か、YJ コードの先頭 4〜7 桁(7 桁 = 成分、4 桁 = 薬効分類)で指す。
 
 export type DrugCheckSeverity = "contraindicated" | "caution";
@@ -75,7 +75,26 @@ export interface DrugDiseaseRule {
 
 export type DrugDiseaseRulePayload = Omit<DrugDiseaseRule, "id">;
 
+/** 注射の配合変化。同じ RP に入れたときだけ当てる。形は相互作用と同じで、note は変化・対処。 */
+export type DrugIncompatibility = DrugInteraction;
+export type DrugIncompatibilityPayload = DrugInteractionPayload;
+
+/** 注射で投与できない・注意する経路。 */
+export interface DrugRouteRule {
+  id: number;
+  code: string;
+  name: string;
+  // 投与経路のコード(IV は静脈内すべて)か `IV:one-shot`(静脈内のワンショットだけ)。
+  routes: string[];
+  severity: DrugCheckSeverity;
+  note: string | null;
+}
+
+export type DrugRouteRulePayload = Omit<DrugRouteRule, "id">;
+
 const INTERACTIONS_PATH = "/master/drug_interactions";
+const INCOMPATIBILITIES_PATH = "/master/drug_incompatibilities";
+const ROUTE_RULES_PATH = "/master/drug_route_rules";
 const DOSE_RULES_PATH = "/master/drug_dose_rules";
 const DISEASE_RULES_PATH = "/master/drug_disease_rules";
 
@@ -118,3 +137,13 @@ export const fetchDrugDiseaseRules = (q?: string) => fetchAll<DrugDiseaseRule>(D
 export const saveDrugDiseaseRule = (id: number | undefined, payload: DrugDiseaseRulePayload) =>
   save<DrugDiseaseRule>(DISEASE_RULES_PATH, id, payload);
 export const deleteDrugDiseaseRule = (id: number) => remove(DISEASE_RULES_PATH, id);
+
+export const fetchDrugIncompatibilities = (q?: string) => fetchAll<DrugIncompatibility>(INCOMPATIBILITIES_PATH, q);
+export const saveDrugIncompatibility = (id: number | undefined, payload: DrugIncompatibilityPayload) =>
+  save<DrugIncompatibility>(INCOMPATIBILITIES_PATH, id, payload);
+export const deleteDrugIncompatibility = (id: number) => remove(INCOMPATIBILITIES_PATH, id);
+
+export const fetchDrugRouteRules = (q?: string) => fetchAll<DrugRouteRule>(ROUTE_RULES_PATH, q);
+export const saveDrugRouteRule = (id: number | undefined, payload: DrugRouteRulePayload) =>
+  save<DrugRouteRule>(ROUTE_RULES_PATH, id, payload);
+export const deleteDrugRouteRule = (id: number) => remove(ROUTE_RULES_PATH, id);

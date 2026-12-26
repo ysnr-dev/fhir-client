@@ -1,6 +1,6 @@
 # 注射の帳票(注射箋・注射ラベル)のオーケストレータ(docs/injection-order-design.md §5.4)。
-# 処方箋(PrescriptionReport)と同じ作りで、上流から注射オーダー 1 日ぶんを 1 往復で
-# 取得し、RP ごとに畳んでレンダラへ渡す。
+# 処方箋(PrescriptionReport)と同じ作りで、上流から注射オーダー(1 件か、一括発行の複数件)を
+# 1 往復で取得し、RP ごとに畳んでレンダラへ渡す。
 #   batch Bundle POST / -- オーダー検索(患者を _include、明細を _revinclude)+ 自院 Organization
 #
 # 副作用は無い(何度呼んでも読むだけ)。進捗 Task にも触らない -- 発行 = 受付の遷移は
@@ -30,7 +30,7 @@ class InjectionReport
   ORDER_DEPARTMENT_EXT_URL = PrescriptionReport::ORDER_DEPARTMENT_EXT_URL
   ORDER_WARD_EXT_URL = "http://fhir-client.local/StructureDefinition/order-ward".freeze
   USAGE_TYPE_EXT_URL = "http://fhir-client.local/StructureDefinition/injection-usage-type".freeze
-  LINE_EXT_URL = "http://jpfhir.jp/fhir/core/StructureDefinition/JP_MedicationDosage_Line".freeze
+  LINE_EXT_URL = "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_MedicationDosage_Line".freeze
   SERIES_START_EXT_URL = "http://fhir-client.local/StructureDefinition/injection-series-start".freeze
   SERIES_SCHEDULE_EXT_URL = "http://fhir-client.local/StructureDefinition/injection-series-schedule".freeze
   # 化学療法レジメンの日オーダーに焼いてある印(docs/chemo-regimen-design.md §7.1)。
@@ -45,40 +45,61 @@ class InjectionReport
   # potency: 量が力価(原薬量)。
   MedicineLine = Struct.new(:order_in_rp, :name, :dose, :unit, :potency, :comment, keyword_init: true)
 
-  def initialize(order_id, gateway: FhirGateway.new)
-    @order_id = order_id
+  # 1 回の検索で引くオーダー数。
+  SEARCH_SLICE = 100
+
+  # order_ids は 1 件の id でも配列でもよい。
+  def initialize(order_ids, gateway: FhirGateway.new)
+    @order_ids = Array(order_ids).uniq
     @gateway = gateway
   end
 
+  # 1 件でも刷れないオーダーがあれば全体を止める(一部だけ刷ると、受付済にしたオーダーと紙が食い違う)。
+
   # 注射箋(A5、1 オーダー 1 枚。内容が多ければ続紙)。
   def generate_order
-    order, patient, organization, rps = load
-    Reports::InjectionRenderer.new(
-      layout_path: ORDER_LAYOUT[:path],
-      order:, patient:, organization:, rps:,
-      lines_per_page: ORDER_LAYOUT[:lines_per_page],
-      max_cols: ORDER_LAYOUT[:max_cols]
-    ).render
+    sheets = load.map do |order, patient, organization, rps|
+      {
+        layout_path: ORDER_LAYOUT[:path],
+        order:, patient:, organization:, rps:,
+        lines_per_page: ORDER_LAYOUT[:lines_per_page],
+        max_cols: ORDER_LAYOUT[:max_cols]
+      }
+    end
+    Reports::InjectionRenderer.render(sheets)
   end
 
   # 注射ラベル(1 ページ = RP 1 つ。混注したボトル・シリンジに貼る)。
   def generate_labels
-    order, patient, _organization, rps = load
-    Reports::InjectionLabelRenderer.new(
-      layout_path: LABEL_LAYOUT_PATH, order:, patient:, rps:
-    ).render
+    labels = load.map do |order, patient, _organization, rps|
+      { layout_path: LABEL_LAYOUT_PATH, order:, patient:, rps: }
+    end
+    Reports::InjectionLabelRenderer.render(labels)
   end
 
   private
 
-  attr_reader :order_id, :gateway
+  attr_reader :order_ids, :gateway
 
+  # オーダーごとの [オーダー, 患者, 自院, RP]。order_ids の順。
   def load
-    order, patient, medication_requests, organization = fetch_order_resources
-    rps = build_rps(medication_requests)
-    raise NoMedication, "order #{order_id} has no medication requests" if rps.empty?
+    resources, organization = fetch_resources
+    order_ids.map do |order_id|
+      order = resources.find { |r| r["resourceType"] == "ServiceRequest" && r["id"] == order_id }
+      raise NotFound, "ServiceRequest/#{order_id} not found" unless order
+      unless injection_order?(order)
+        raise NotInjectionOrder, "ServiceRequest/#{order_id} is not an injection order"
+      end
 
-    [order, patient, organization, rps]
+      medication_requests = resources.select do |r|
+        r["resourceType"] == "MedicationRequest" &&
+          Array(r["basedOn"]).any? { |ref| ref["reference"] == "ServiceRequest/#{order_id}" }
+      end
+      rps = build_rps(medication_requests)
+      raise NoMedication, "order #{order_id} has no medication requests" if rps.empty?
+
+      [order, included_patient(resources, order), organization, rps]
+    end
   end
 
   # frontend の isInjectionServiceRequest と同じ判定(order-type|injection)。
@@ -92,13 +113,16 @@ class InjectionReport
 
   # オーダー・患者・明細・自院 Organization を 1 つの batch Bundle で取得する。
   # 患者はオーダーの subject を _include、明細は _revinclude で添えてもらう。
-  def fetch_order_resources
+  def fetch_resources
     self_organization_id = FacilitySettings.self_organization_id
-    entries = [
+    searches = order_ids.each_slice(SEARCH_SLICE).map do |ids|
       { "request" => { "method" => "GET",
-                       "url" => "ServiceRequest?_id=#{CGI.escape(order_id)}" \
+                       "url" => "ServiceRequest?_id=#{ids.map { |id| CGI.escape(id) }.join(',')}" \
+                                "&_count=#{SEARCH_SLICE}" \
                                 "&_include=ServiceRequest%3Asubject" \
-                                "&_revinclude=MedicationRequest%3Abased-on" } },
+                                "&_revinclude=MedicationRequest%3Abased-on" } }
+    end
+    entries = searches + [
       { "request" => { "method" => "GET", "url" => institution_url(self_organization_id) } }
     ]
     bundle = { "resourceType" => "Bundle", "type" => "batch", "entry" => entries }
@@ -109,19 +133,10 @@ class InjectionReport
     ensure_success!(upstream, "batch bundle")
     results = Array(JSON.parse(upstream.body)["entry"])
 
-    resources = searchset_resources(results[0], nil, "ServiceRequest?_id=#{order_id}")
-    order = resources.find { |r| r["resourceType"] == "ServiceRequest" && r["id"] == order_id }
-    raise NotFound, "ServiceRequest/#{order_id} not found" unless order
-    unless injection_order?(order)
-      raise NotInjectionOrder, "ServiceRequest/#{order_id} is not an injection order"
+    resources = results.first(searches.size).flat_map do |entry|
+      searchset_resources(entry, nil, "ServiceRequest?_id=#{order_ids.join(',')}")
     end
-
-    medication_requests = resources.select do |r|
-      r["resourceType"] == "MedicationRequest" &&
-        Array(r["basedOn"]).any? { |ref| ref["reference"] == "ServiceRequest/#{order_id}" }
-    end
-    [order, included_patient(resources, order), medication_requests,
-     find_institution(results[1], self_organization_id)]
+    [resources, find_institution(results[searches.size], self_organization_id)]
   end
 
   # ---- 明細のグルーピング(frontend の groupInjectionByRp と同じ規則) ----

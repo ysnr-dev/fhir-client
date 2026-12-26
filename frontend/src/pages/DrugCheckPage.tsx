@@ -8,28 +8,39 @@ import type {
   DrugDoseRulePayload,
   DrugInteraction,
   DrugInteractionPayload,
+  DrugRouteRule,
+  DrugRouteRulePayload,
   Medicine,
 } from "../api/masterClient";
 import {
   useDrugCheckMutations,
   useDrugDiseaseRules,
   useDrugDoseRules,
+  useDrugIncompatibilities,
   useDrugInteractions,
+  useDrugRouteRules,
 } from "../api/masterQueries";
 import { DiseaseSearchModal } from "../components/DiseaseSearchModal";
 import { DrugCodeField } from "../components/DrugCodeField";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { MedicineSearchModal } from "../components/MedicineSearchModal";
 import { Modal } from "../components/Modal";
+import {
+  DRUG_PAIR_SEVERITY_LABELS,
+  DRUG_ROUTE_OPTIONS,
+  DRUG_ROUTE_SEVERITY_LABELS,
+  drugRouteDisplay,
+  type DrugPairKind,
+} from "../fhir/drugCheckHelpers";
 import { dosageFormLabel } from "../fhir/medicineHelpers";
 import { MasterBackLink } from "../components/MasterBackLink";
 import { useIngredientPicker } from "../hooks/useIngredientPicker";
 
 // 薬剤チェックの施設マスタ(docs/drug-check-master-design.md)。
 // 相互作用(併用禁忌・併用注意)、用量と患者条件(年齢・腎機能・体重・投与日数)の規則、
-// 病名の禁忌・注意をタブで切り替える。薬は成分マスタの成分(`I` + 成分の ID)か、YJ コードの先頭 4〜7 桁(成分 7 桁 / 薬効分類 4 桁)で持つ。
+// 病名の禁忌・注意、注射の配合変化と投与経路をタブで切り替える。薬は成分マスタの成分(`I` + 成分の ID)か、YJ コードの先頭 4〜7 桁(成分 7 桁 / 薬効分類 4 桁)で持つ。
 
-type Tab = "interactions" | "doseRules" | "diseaseRules";
+type Tab = "interactions" | "doseRules" | "diseaseRules" | "incompatibilities" | "routeRules";
 
 const SEVERITY_OPTIONS: { value: DrugCheckSeverity; label: string }[] = [
   { value: "contraindicated", label: "禁忌" },
@@ -43,8 +54,7 @@ const DOSAGE_FORM_OPTIONS = [
   { value: "6", label: "外用薬" },
 ];
 
-function severityLabel(severity: DrugCheckSeverity, interaction = false): string {
-  if (interaction) return severity === "contraindicated" ? "併用禁忌" : "併用注意";
+function severityLabel(severity: DrugCheckSeverity): string {
   return severity === "contraindicated" ? "禁忌" : "注意";
 }
 
@@ -75,6 +85,8 @@ export function DrugCheckPage() {
             ["interactions", "相互作用"],
             ["doseRules", "用量・患者条件"],
             ["diseaseRules", "病名"],
+            ["incompatibilities", "配合変化（注射）"],
+            ["routeRules", "投与経路（注射）"],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -101,26 +113,36 @@ export function DrugCheckPage() {
         <button type="submit">検索</button>
       </form>
 
-      {tab === "interactions" && <InteractionTab query={submitted} />}
+      {tab === "interactions" && <DrugPairTab key="interaction" kind="interaction" query={submitted} />}
       {tab === "doseRules" && <DoseRuleTab query={submitted} />}
       {tab === "diseaseRules" && <DiseaseRuleTab query={submitted} />}
+      {tab === "incompatibilities" && <DrugPairTab key="compatibility" kind="compatibility" query={submitted} />}
+      {tab === "routeRules" && <RouteRuleTab query={submitted} />}
     </div>
   );
 }
 
-// ---- 相互作用 -------------------------------------------------------------
+// ---- 薬 2 つの組み合わせ(相互作用・配合変化) ------------------------------
 
-function InteractionTab({ query }: { query: string }) {
-  const interactions = useDrugInteractions(query);
+const PAIR_TEXTS: Record<DrugPairKind, { title: string; note: string }> = {
+  interaction: { title: "相互作用", note: "機序・症状・対処" },
+  compatibility: { title: "配合変化", note: "変化・対処" },
+};
+
+function DrugPairTab({ kind, query }: { kind: DrugPairKind; query: string }) {
+  const interactions = useDrugInteractions(query, kind === "interaction");
+  const incompatibilities = useDrugIncompatibilities(query, kind === "compatibility");
+  const pairs = kind === "interaction" ? interactions : incompatibilities;
+  const { title, note } = PAIR_TEXTS[kind];
   const [editing, setEditing] = useState<DrugInteraction | "new" | null>(null);
 
   return (
     <>
-      <ErrorBanner error={interactions.error} />
+      <ErrorBanner error={pairs.error} />
       <div className="page__header">
-        <p className="master-search__count">{interactions.data?.length ?? 0} 件</p>
+        <p className="master-search__count">{pairs.data?.length ?? 0} 件</p>
         <button type="button" onClick={() => setEditing("new")}>
-          相互作用追加
+          {`${title}追加`}
         </button>
       </div>
       <table className="master-search__table">
@@ -129,15 +151,15 @@ function InteractionTab({ query }: { query: string }) {
             <th className="rad-item__compact">区分</th>
             <th>医薬品1</th>
             <th>医薬品2</th>
-            <th>機序・症状・対処</th>
+            <th>{note}</th>
           </tr>
         </thead>
         <tbody>
-          {interactions.data?.map((row) => (
+          {pairs.data?.map((row) => (
             <tr key={row.id} onClick={() => setEditing(row)} className="master-search__row">
               <td className="rad-item__compact">
                 <span className={row.severity === "contraindicated" ? "drug-check__severity--high" : ""}>
-                  {severityLabel(row.severity, true)}
+                  {DRUG_PAIR_SEVERITY_LABELS[kind][row.severity]}
                 </span>
               </td>
               <td>
@@ -151,10 +173,10 @@ function InteractionTab({ query }: { query: string }) {
               <td className="drug-check__note">{row.note}</td>
             </tr>
           ))}
-          {interactions.data && interactions.data.length === 0 && (
+          {pairs.data && pairs.data.length === 0 && (
             <tr>
               <td colSpan={4} className="master-search__empty">
-                相互作用が登録されていません
+                {`${title}が登録されていません`}
               </td>
             </tr>
           )}
@@ -162,8 +184,9 @@ function InteractionTab({ query }: { query: string }) {
       </table>
 
       {editing !== null && (
-        <InteractionEditModal
-          interaction={editing === "new" ? null : editing}
+        <DrugPairEditModal
+          kind={kind}
+          pair={editing === "new" ? null : editing}
           onClose={() => setEditing(null)}
         />
       )}
@@ -171,23 +194,28 @@ function InteractionTab({ query }: { query: string }) {
   );
 }
 
-function InteractionEditModal({
-  interaction,
+function DrugPairEditModal({
+  kind,
+  pair,
   onClose,
 }: {
-  interaction: DrugInteraction | null;
+  kind: DrugPairKind;
+  pair: DrugInteraction | null;
   onClose: () => void;
 }) {
   const mutations = useDrugCheckMutations();
+  const save = kind === "interaction" ? mutations.saveInteraction : mutations.saveIncompatibility;
+  const remove = kind === "interaction" ? mutations.removeInteraction : mutations.removeIncompatibility;
+  const { title, note } = PAIR_TEXTS[kind];
   const [draft, setDraft] = useState<DrugInteractionPayload>(() =>
-    interaction
+    pair
       ? {
-          code_a: interaction.code_a,
-          name_a: interaction.name_a,
-          code_b: interaction.code_b,
-          name_b: interaction.name_b,
-          severity: interaction.severity,
-          note: interaction.note,
+          code_a: pair.code_a,
+          name_a: pair.name_a,
+          code_b: pair.code_b,
+          name_b: pair.name_b,
+          severity: pair.severity,
+          note: pair.note,
         }
       : { code_a: "", name_a: "", code_b: "", name_b: "", severity: "contraindicated", note: null },
   );
@@ -196,14 +224,14 @@ function InteractionEditModal({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    await mutations.saveInteraction.mutateAsync({ id: interaction?.id, payload: draft });
+    await save.mutateAsync({ id: pair?.id, payload: draft });
     onClose();
   }
 
   async function handleDelete() {
-    if (!interaction) return;
-    if (!window.confirm(`${interaction.name_a} × ${interaction.name_b} を削除しますか？`)) return;
-    await mutations.removeInteraction.mutateAsync(interaction.id);
+    if (!pair) return;
+    if (!window.confirm(`${pair.name_a} × ${pair.name_b} を削除しますか？`)) return;
+    await remove.mutateAsync(pair.id);
     onClose();
   }
 
@@ -221,18 +249,18 @@ function InteractionEditModal({
     );
   }
 
-  const saving = mutations.saveInteraction.isPending || mutations.removeInteraction.isPending;
+  const saving = save.isPending || remove.isPending;
 
   return (
     <>
       <Modal
-        title={interaction ? "相互作用を編集" : "相互作用を追加"}
+        title={`${title}を${pair ? "編集" : "追加"}`}
         onClose={onClose}
         className="modal--lab-order-item"
       >
         <form onSubmit={handleSubmit}>
           <ErrorBanner
-            error={pickError ?? mutations.saveInteraction.error ?? mutations.removeInteraction.error}
+            error={pickError ?? save.error ?? remove.error}
           />
           <div className="lab-order-item__fields">
             <DrugCodeField
@@ -259,13 +287,13 @@ function InteractionEditModal({
               >
                 {SEVERITY_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
-                    {severityLabel(o.value, true)}
+                    {DRUG_PAIR_SEVERITY_LABELS[kind][o.value]}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              機序・症状・対処
+              {note}
               <textarea
                 className="drug-check__textarea"
                 rows={3}
@@ -274,7 +302,7 @@ function InteractionEditModal({
               />
             </label>
           </div>
-          <EditActions saving={saving} onDelete={interaction ? handleDelete : undefined} onClose={onClose} />
+          <EditActions saving={saving} onDelete={pair ? handleDelete : undefined} onClose={onClose} />
         </form>
       </Modal>
       {picking && (
@@ -868,6 +896,167 @@ function DiseaseRuleEditModal({ rule, onClose }: { rule: DrugDiseaseRule | null;
       )}
       {picking === "disease" && (
         <DiseaseSearchModal onSelect={handleDiseasePicked} onClose={() => setPicking(null)} />
+      )}
+    </>
+  );
+}
+
+// ---- 投与経路 -------------------------------------------------------------
+
+function RouteRuleTab({ query }: { query: string }) {
+  const rules = useDrugRouteRules(query);
+  const [editing, setEditing] = useState<DrugRouteRule | "new" | null>(null);
+
+  return (
+    <>
+      <ErrorBanner error={rules.error} />
+      <div className="page__header">
+        <p className="master-search__count">{rules.data?.length ?? 0} 件</p>
+        <button type="button" onClick={() => setEditing("new")}>
+          規則追加
+        </button>
+      </div>
+      <table className="master-search__table">
+        <thead>
+          <tr>
+            <th className="rad-item__compact">区分</th>
+            <th>医薬品</th>
+            <th>経路</th>
+            <th>理由・対処</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rules.data?.map((rule) => (
+            <tr key={rule.id} onClick={() => setEditing(rule)} className="master-search__row">
+              <td className="rad-item__compact">
+                <span className={rule.severity === "contraindicated" ? "drug-check__severity--high" : ""}>
+                  {DRUG_ROUTE_SEVERITY_LABELS[rule.severity]}
+                </span>
+              </td>
+              <td>
+                {rule.name}
+                <span className="lab-order-item__code">{rule.code}</span>
+              </td>
+              <td>{rule.routes.map(drugRouteDisplay).join("・")}</td>
+              <td className="drug-check__note">{rule.note}</td>
+            </tr>
+          ))}
+          {rules.data && rules.data.length === 0 && (
+            <tr>
+              <td colSpan={4} className="master-search__empty">
+                規則が登録されていません
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+
+      {editing !== null && (
+        <RouteRuleEditModal rule={editing === "new" ? null : editing} onClose={() => setEditing(null)} />
+      )}
+    </>
+  );
+}
+
+function RouteRuleEditModal({ rule, onClose }: { rule: DrugRouteRule | null; onClose: () => void }) {
+  const mutations = useDrugCheckMutations();
+  const [draft, setDraft] = useState<DrugRouteRulePayload>(() =>
+    rule
+      ? { code: rule.code, name: rule.name, routes: rule.routes, severity: rule.severity, note: rule.note }
+      : { code: "", name: "", routes: [], severity: "contraindicated", note: null },
+  );
+  const [picking, setPicking] = useState(false);
+  const [pickError, setPickError] = useState<Error | null>(null);
+  const update = (patch: Partial<DrugRouteRulePayload>) => setDraft((prev) => ({ ...prev, ...patch }));
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    await mutations.saveRouteRule.mutateAsync({ id: rule?.id, payload: draft });
+    onClose();
+  }
+
+  async function handleDelete() {
+    if (!rule) return;
+    if (!window.confirm(`${rule.name} の投与経路の規則を削除しますか？`)) return;
+    await mutations.removeRouteRule.mutateAsync(rule.id);
+    onClose();
+  }
+
+  const pickIngredient = useIngredientPicker();
+  function handlePicked(medicine: Medicine) {
+    const picked = pickIngredient(medicine);
+    setPicking(false);
+    setPickError(picked instanceof Error ? picked : null);
+    if (picked instanceof Error) return;
+    update({ code: picked.code, name: picked.name });
+  }
+
+  // 並びは選択肢の順にそろえる。
+  function toggleRoute(code: string, checked: boolean) {
+    update({
+      routes: DRUG_ROUTE_OPTIONS.map((option) => option.code).filter((option) =>
+        option === code ? checked : draft.routes.includes(option),
+      ),
+    });
+  }
+
+  const saving = mutations.saveRouteRule.isPending || mutations.removeRouteRule.isPending;
+
+  return (
+    <>
+      <Modal title={rule ? "規則を編集" : "規則を追加"} onClose={onClose} className="modal--lab-order-item">
+        <form onSubmit={handleSubmit}>
+          <ErrorBanner error={pickError ?? mutations.saveRouteRule.error ?? mutations.removeRouteRule.error} />
+          <div className="lab-order-item__fields">
+            <DrugCodeField
+              label="医薬品"
+              code={draft.code}
+              name={draft.name}
+              onChange={(code, name) => update({ code, name })}
+              onPick={() => setPicking(true)}
+              allowGroup
+            />
+            <div className="drug-check__inline" role="group" aria-label="経路">
+              <span>経路</span>
+              {DRUG_ROUTE_OPTIONS.map((option) => (
+                <label key={option.code} className="drug-check__check">
+                  <input
+                    type="checkbox"
+                    checked={draft.routes.includes(option.code)}
+                    onChange={(e) => toggleRoute(option.code, e.target.checked)}
+                  />
+                  {option.display}
+                </label>
+              ))}
+            </div>
+            <label>
+              区分
+              <select
+                value={draft.severity}
+                onChange={(e) => update({ severity: e.target.value as DrugCheckSeverity })}
+              >
+                {SEVERITY_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {DRUG_ROUTE_SEVERITY_LABELS[o.value]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              理由・対処
+              <textarea
+                className="drug-check__textarea"
+                rows={3}
+                value={draft.note ?? ""}
+                onChange={(e) => update({ note: e.target.value || null })}
+              />
+            </label>
+          </div>
+          <EditActions saving={saving} onDelete={rule ? handleDelete : undefined} onClose={onClose} />
+        </form>
+      </Modal>
+      {picking && (
+        <MedicineSearchModal title="成分を医薬品から選ぶ" onSelect={handlePicked} onClose={() => setPicking(false)} />
       )}
     </>
   );

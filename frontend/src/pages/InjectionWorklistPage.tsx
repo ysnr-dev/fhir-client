@@ -13,6 +13,7 @@ import {
 import { injectionLabelPdfUrl, injectionPdfUrl, injectionPrintUrl } from "../api/reportsClient";
 import { DateStepper } from "../components/DateStepper";
 import { ErrorBanner } from "../components/ErrorBanner";
+import { InjectionBatchIssueModal } from "../components/InjectionBatchIssueModal";
 import { InjectionDispenseModal } from "../components/InjectionDispenseModal";
 import { InjectionOrderViewModal } from "../components/InjectionOrderViewModal";
 import { RxInquiryModal } from "../components/RxInquiryModal";
@@ -35,6 +36,7 @@ import {
 } from "../fhir/injectionHelpers";
 import {
   INJECTION_TASK_STATUS_OPTIONS,
+  injectionIssueOf,
   injectionTaskActions,
   injectionTaskStatus,
   injectionTaskStatusDisplay,
@@ -60,7 +62,8 @@ import { LoadingSpinner } from "../components/LoadingSpinner";
 // 作りは処方一覧(RxWorklistPage)に合わせてある。
 //
 // 進捗は 依頼済 → 受付済 → 払出済 → 実施済 と進む。注射箋の発行が受付を兼ねていて、
-// 依頼済のオーダーは発行と同時に受付済へ進む(処方箋発行と同じ)。払出済へは「払出登録」で
+// 依頼済のオーダーは発行と同時に受付済へ進む(処方箋発行と同じ)。病棟ごとにまとめて
+// 発行するときは「注射箋一括発行」から。払出済へは「払出登録」で
 // 進み、払出結果の MedicationDispense と一緒に書き込む。実施済へはカルテの実施入力(病棟)で進む。
 // 注射ラベル(RP ごと 1 枚)はどの進捗でも刷れる(混注の準備で使うので払出の前に刷ることが多い)。
 //
@@ -97,6 +100,7 @@ export function InjectionWorklistPage() {
   const [inquiringId, setInquiringId] = useState<string | null>(null);
   // 監査を開いているオーダー。
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [batchIssueOpen, setBatchIssueOpen] = useState(false);
 
   useEffect(() => {
     document.body.classList.add("page-wide");
@@ -148,10 +152,24 @@ export function InjectionWorklistPage() {
     );
   }, [worklist.data]);
 
+  async function reloadRows() {
+    const { data } = await worklist.refetch({ throwOnError: true });
+    return data?.rows ?? [];
+  }
+
   return (
     <div className="page">
       <div className="page__header">
         <h1>注射一覧</h1>
+        <div>
+          <button
+            type="button"
+            disabled={wardOptions.length === 0}
+            onClick={() => setBatchIssueOpen(true)}
+          >
+            注射箋一括発行
+          </button>
+        </div>
       </div>
 
       <FilterForm
@@ -253,6 +271,17 @@ export function InjectionWorklistPage() {
       {viewing && <InjectionOrderViewModal row={viewing} onClose={() => setViewingId(null)} />}
       {dispensing && (
         <InjectionDispenseModal row={dispensing} onClose={() => setDispensingId(null)} />
+      )}
+      {batchIssueOpen && (
+        <InjectionBatchIssueModal
+          date={date}
+          wards={wardOptions}
+          rows={worklist.data?.rows ?? []}
+          truncated={worklist.data?.truncated}
+          heldRegimenIds={heldRegimenIds}
+          reloadRows={reloadRows}
+          onClose={() => setBatchIssueOpen(false)}
+        />
       )}
       {verifying?.verification && (
         <RxVerificationModal
@@ -402,7 +431,7 @@ function menuContents(row: InjectionWorklistRow) {
     status,
     actions: injectionTaskActions(status),
     // 発行済み(受付済以降)は注射箋を刷り直せる。中止した注射は刷らせない。
-    canReissue: status === "accepted" || status === "in-progress" || status === "completed",
+    canReissue: injectionIssueOf(status) === "issued",
   };
 }
 

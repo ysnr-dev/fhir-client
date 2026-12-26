@@ -180,6 +180,11 @@ class FacilitySettings < ApplicationRecord
   # 注射の3点認証(docs/injection-order-design.md §6.5)。enabled で、注射の実施入力の前に患者番号と注射ラベルの
   # RP バーコードを読む照合を出す。RP バーコード付きの注射ラベルを刷る運用が前提なので既定は出さない。
   DEFAULT_INJECTION_VERIFICATION = { "enabled" => false }.freeze
+  # 注射のダブルチェック(docs/injection-order-design.md §6.7)。対象の薬を施用する実施入力では確認者を必須にする。
+  # high_risk はハイリスク薬(frontend の HIGH_RISK_CODE_PREFIXES)すべて、medicines は薬剤チェックの規則と同じ
+  # 書き方(成分・YJ コードの先頭 4〜7 桁・ATC 分類・薬剤群)で足す薬。どちらも無ければ求めない。
+  DEFAULT_INJECTION_DOUBLE_CHECK = { "high_risk" => false, "medicines" => [] }.freeze
+  DRUG_RULE_CODE = { pattern: Master::DrugRuleCode::FORMAT, label: "薬のコード" }.freeze
   # カルテのカードの同じ日の中での並び。mode は time(日時の順)か kind(種別の順。同じ種別の中は日時の順)、
   # kinds は種別のコードを並べた順。種別の一覧と表示名は frontend(KARTE_KIND_LABELS)が持ち、ここに無い種別は
   # 既定の順で後ろに付く(種別を足しても backend は触らない)。表示時の並べ替えだけなので、過去の日にも効く。
@@ -629,6 +634,18 @@ class FacilitySettings < ApplicationRecord
     "injection_verification" => {
       default: DEFAULT_INJECTION_VERIFICATION,
       shape: { fields: { "enabled" => :boolean } }
+    },
+    "injection_double_check" => {
+      default: DEFAULT_INJECTION_DOUBLE_CHECK,
+      shape: {
+        fields: {
+          "high_risk" => :boolean,
+          "medicines" => {
+            list: { fields: { "code" => DRUG_RULE_CODE, "name" => :text }, required: %w[code name] },
+            unique: "code"
+          }
+        }
+      }
     },
     "transfusion" => {
       default: DEFAULT_TRANSFUSION,

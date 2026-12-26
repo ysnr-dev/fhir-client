@@ -207,4 +207,56 @@ RSpec.describe "Master drug checks", type: :request do
       expect(response).to have_http_status(:unprocessable_content)
     end
   end
+
+  describe "/master/drug_incompatibilities" do
+    it "登録・検索でき、向きを入れ替えた同じ組み合わせは登録できない" do
+      post "/master/drug_incompatibilities",
+           params: { code_a: "1132400", name_a: "フェニトイン", code_b: "3231401", name_b: "ブドウ糖",
+                     severity: "contraindicated", note: "結晶析出" },
+           as: :json
+      expect(response).to have_http_status(:created), response.body
+
+      post "/master/drug_incompatibilities",
+           params: { code_a: "3231401", name_a: "ブドウ糖", code_b: "1132400", name_b: "フェニトイン", severity: "caution" },
+           as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["errors"]).to include("同じ組み合わせが登録済みです")
+
+      get "/master/drug_incompatibilities", params: { q: "フェニトイン" }
+      expect(body.map { |r| r["note"] }).to eq(["結晶析出"])
+    end
+  end
+
+  describe "/master/drug_route_rules" do
+    let(:rule) do
+      { code: "4240400", name: "ビンクリスチン", routes: %w[IT IM SC], severity: "contraindicated", note: "髄腔内は致死的" }
+    end
+
+    it "投与できない経路を並べて登録・更新できる" do
+      post "/master/drug_route_rules", params: rule, as: :json
+      expect(response).to have_http_status(:created), response.body
+      expect(body["routes"]).to eq(%w[IT IM SC])
+
+      patch "/master/drug_route_rules/#{body['id']}", params: { routes: ["IV:one-shot"] }, as: :json
+      expect(response).to have_http_status(:ok)
+      expect(body["routes"]).to eq(["IV:one-shot"])
+
+      get "/master/drug_route_rules", params: { q: "ビンクリスチン" }
+      expect(body.size).to eq(1)
+    end
+
+    it "経路が無い・知らない経路・同じ薬と区分の 2 件目は登録できない" do
+      [{ routes: [] }, { routes: ["PO"] }].each do |patch|
+        post "/master/drug_route_rules", params: rule.merge(patch), as: :json
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+
+      post "/master/drug_route_rules", params: rule, as: :json
+      expect(response).to have_http_status(:created)
+      post "/master/drug_route_rules", params: rule.merge(routes: ["IA"]), as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+      post "/master/drug_route_rules", params: rule.merge(routes: ["IA"], severity: "caution"), as: :json
+      expect(response).to have_http_status(:created)
+    end
+  end
 end

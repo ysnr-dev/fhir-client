@@ -69,6 +69,11 @@ function ingredientSourceCode(medicine: {
 
 export type IngredientSource = Parameters<typeof ingredientSourceCode>[0];
 
+/** 成分キーが取れず、医薬品マスタを引けば薬価基準コードが分かりうる薬か。 */
+export function needsYakkaLookup(medicine: IngredientSource | null | undefined): boolean {
+  return Boolean(medicine?.medicine_code) && !medicine?.generic && !ingredientKey(medicine);
+}
+
 /** 突き合わせに使う成分(上 7 桁のキーと成分マスタの成分の ID)。コードを持たない薬は null。 */
 export function medicineIdentity(
   medicine: IngredientSource | null | undefined,
@@ -253,7 +258,7 @@ export function activeMedicationWhere(medication: ActiveMedication): string {
 }
 
 /**
- * `interaction`・`dose`・`days-limit`・`disease` は施設マスタによるチェック(`drugCheckHelpers.ts`)、
+ * `interaction`・`compatibility`・`route`・`dose`・`days-limit`・`disease` は施設マスタによるチェック(`drugCheckHelpers.ts`)、
  * `crush-split`・`usage-form`・`adoption`・`abolished`・`restricted-department` は薬剤付加情報と処方の入力の照合
  * (`prescriptionCheckHelpers.ts`)。
  */
@@ -262,6 +267,8 @@ export type MedicationWarningKind =
   | "allergy-class"
   | "duplicate"
   | "interaction"
+  | "compatibility"
+  | "route"
   | "dose"
   | "antimicrobial"
   | "days-limit"

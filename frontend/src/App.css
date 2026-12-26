@@ -8475,6 +8475,14 @@ button.populate-expression__option--active {
   text-align: right;
 }
 
+.ward-batch-issue__filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
 .ward-batch-issue__ward {
   display: inline-flex;
   align-items: center;
@@ -11251,6 +11259,11 @@ body.karte-wide {
 
 .lab-order-item__fields .drug-check__name {
   width: 24em;
+}
+
+/* 施設設定の右の欄は狭いので、削除ボタンまで 1 行に収める。 */
+.injection-double-check__medicines .drug-check__drug .drug-check__name {
+  width: 18em;
 }
 
 .lab-order-item__fields .drug-check__inline input[type="number"] {

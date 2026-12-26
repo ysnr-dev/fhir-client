@@ -198,6 +198,9 @@ Rails.application.routes.draw do
     # 注射箋(注射指示票)・注射ラベル。処方箋と同じくオーダー id だけを受け取る。
     get "injections/:order_id/pdf", to: "injection_pdfs#show"
     get "injection_labels/:order_id/pdf", to: "injection_label_pdfs#show"
+    # 注射箋・注射ラベルの一括発行(複数オーダーを 1 つの PDF に)
+    post "injections/pdf", to: "injection_pdfs#batch"
+    post "injection_labels/pdf", to: "injection_label_pdfs#batch"
     # 化学療法実施計画書(1 クールぶん)・患者向けのスケジュール表。適用のヘッダ id を受け取る。
     get "regimens/:order_id/plan/pdf", to: "regimen_pdfs#plan"
     get "regimens/:order_id/schedule/pdf", to: "regimen_pdfs#schedule"
@@ -249,6 +252,8 @@ Rails.application.routes.draw do
     resources :drug_interactions, only: %i[index show create update destroy]
     resources :drug_dose_rules, only: %i[index show create update destroy]
     resources :drug_disease_rules, only: %i[index show create update destroy]
+    resources :drug_incompatibilities, only: %i[index show create update destroy]
+    resources :drug_route_rules, only: %i[index show create update destroy]
     # 薬剤群(複数の成分に名前を付けたもの)。docs/drug-group-design.md
     resources :drug_groups, only: %i[index show create update destroy] do
       collection { post :preview }

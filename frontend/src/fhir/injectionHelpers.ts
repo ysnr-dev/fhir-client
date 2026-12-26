@@ -363,7 +363,7 @@ export interface RpDoseTotal {
 }
 
 import { toMilliliters, type MedicineDoseConversionMap } from "./doseConversionHelpers";
-import type { InfusionContext, LineDose } from "./drugCheckHelpers";
+import type { InfusionContext, LineDose, RouteContext } from "./drugCheckHelpers";
 
 /**
  * RP の総投与量(mL)。手入力の注射は投与量を薬価算定単位(管・瓶・袋…)で入れるが、
@@ -415,6 +415,22 @@ export function injectionInfusion(
     rate: Number(rp.rate) || null,
     hours: Number(rp.infusionHours) || null,
   };
+}
+
+/** 保存済みの注射の、RP 番号ごとの投与経路。用法を変えない画面(払出・実施)での照合に使う。 */
+export function injectionRoutesByRp(mrs: fhir4.MedicationRequest[]): Map<number, RouteContext> {
+  return new Map(
+    mrs.map((mr): [number, RouteContext] => {
+      const dosage = mr.dosageInstruction?.[0];
+      return [
+        Number(identifierValue(mr, RP_NUMBER_SYSTEM) ?? "0"),
+        {
+          routeCode: dosage?.route?.coding?.[0]?.code ?? "",
+          oneShot: extensionCoding(dosage?.extension, USAGE_TYPE_EXT_URL)?.code === "one-shot",
+        },
+      ];
+    }),
+  );
 }
 
 /** 総投与量(mL)と投与時間から投与速度(mL/h)を求める。表示・保存とも小数第 1 位まで。 */

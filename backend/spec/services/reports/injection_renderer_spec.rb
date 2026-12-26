@@ -40,9 +40,12 @@ RSpec.describe Reports::InjectionRenderer do
 
   def render(rps)
     layout = InjectionReport::ORDER_LAYOUT
-    described_class.new(layout_path: layout[:path], order: order, patient: patient,
-                        organization: { "name" => "テスト病院" }, rps: rps,
-                        lines_per_page: layout[:lines_per_page], max_cols: layout[:max_cols]).render
+    described_class.render([sheet(layout, rps)])
+  end
+
+  def sheet(layout, rps, patient: self.patient)
+    { layout_path: layout[:path], order: order, patient: patient, organization: { "name" => "テスト病院" }, rps: rps,
+      lines_per_page: layout[:lines_per_page], max_cols: layout[:max_cols] }
   end
 
   def page_texts(pdf) = PDF::Inspector::Page.analyze(pdf).pages.map { |page| page[:strings] }
@@ -97,5 +100,21 @@ RSpec.describe Reports::InjectionRenderer do
     expect(page_texts(fits).size).to eq(1)
     expect(page_texts(overflow).size).to eq(2)
     expect(page_texts(overflow)[1].join).to include("薬剤#{lines - 1}")
+  end
+
+  it "puts several sheets in one PDF in order, numbering pages per sheet" do
+    layout = InjectionReport::ORDER_LAYOUT
+    other = patient.merge("name" => [{ "family" => "テスト", "given" => ["次郎"] }])
+    long = Array.new(layout[:lines_per_page]) { |i| ["薬剤#{i}", 1, "A"] }
+    pdf = described_class.render([
+      sheet(layout, [rp(1, medicines: long)]),
+      sheet(layout, [rp(1, medicines: [["セファゾリン", 1, "瓶"]])], patient: other)
+    ])
+
+    texts = page_texts(pdf).map { |strings| strings.join.gsub(/[[:space:]]/, "") }
+    expect(texts.size).to eq(3)
+    expect(texts[0]).to include("太郎").and include("1/2")
+    expect(texts[1]).to include("太郎").and include("2/2")
+    expect(texts[2]).to include("次郎").and include("セファゾリン").and include("1/1")
   end
 end

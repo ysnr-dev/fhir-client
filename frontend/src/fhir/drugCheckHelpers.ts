@@ -1,4 +1,11 @@
-import type { DrugDiseaseRule, DrugDoseRule, DrugInteraction } from "../api/masterClient";
+import type {
+  DrugCheckSeverity,
+  DrugDiseaseRule,
+  DrugDoseRule,
+  DrugIncompatibility,
+  DrugInteraction,
+  DrugRouteRule,
+} from "../api/masterClient";
 import { convertDose, type MedicineDoseConversionMap } from "./doseConversionHelpers";
 import {
   type DrugIdentity,
@@ -10,7 +17,7 @@ import {
   ruleCodeMatches,
   ruleComponents,
 } from "./ingredientIndex";
-import { rpDoseTotal } from "./injectionHelpers";
+import { ROUTE_OPTIONS, rpDoseTotal } from "./injectionHelpers";
 import {
   activeIdentity,
   activeMedicationWhere,
@@ -29,6 +36,8 @@ import {
 //               1 日量は同じ成分を含むフォームの行を足し合わせて比べる
 //               累積の上限はここでは見ない(化学療法の適用で `regimenCheckHelpers` が積算する)
 //               投与速度・濃度の上限は静脈内の注射だけ。同じ RP の液量と投与速度から 1 時間量と濃度を出して比べる
+//   配合変化  … 注射の同じ RP(同じボトル・シリンジ)に入れた薬どうし
+//   投与経路  … 注射の RP の経路(静脈内のワンショットを含む)
 //   病名      … 患者の活動中の病名(ICD-10 の前方一致)との禁忌・注意
 //
 // 薬はマスタ側で YJ コードの先頭 4〜7 桁、成分マスタの成分(`I` + 成分の ID)、ATC 分類、薬剤群(`G:` + 群のコード)の
@@ -53,11 +62,15 @@ export interface CheckedLine {
   days?: number | null;
 }
 
-/** 注射の RP の用法。投与速度・濃度の上限と比べる。 */
-export interface InfusionContext {
+/** 注射の RP の投与経路。経路の規則と比べる。 */
+export interface RouteContext {
   oneShot: boolean;
   /** 投与経路(IV など)。 */
   routeCode: string;
+}
+
+/** 注射の RP の用法。投与速度・濃度の上限と比べる。 */
+export interface InfusionContext extends RouteContext {
   /** 投与速度(mL/h)。 */
   rate: number | null;
   /** 選んだ投与時間(h)。保存済みのオーダーは持たないので、投与速度と液量から出す。 */
@@ -67,6 +80,8 @@ export interface InfusionContext {
 export interface CheckedRp {
   medicines: CheckedLine[];
   infusion?: InfusionContext | null;
+  /** 投与速度の分からない画面(払出・実施で替えた薬)が渡す投与経路。`infusion` があれば要らない。 */
+  route?: RouteContext | null;
 }
 
 /** 用量規則の条件に使う患者の値。分からないものは null。 */
@@ -83,10 +98,39 @@ export interface PatientDiagnosis {
   name: string;
 }
 
-const SEVERITY_LABELS: Record<DrugInteraction["severity"], string> = {
+const SEVERITY_LABELS: Record<DrugCheckSeverity, string> = {
   contraindicated: "禁忌",
   caution: "注意",
 };
+
+/** 薬 2 つの組み合わせで書く規則の種類と、区分の表示名。 */
+export type DrugPairKind = "interaction" | "compatibility";
+
+export const DRUG_PAIR_SEVERITY_LABELS: Record<DrugPairKind, Record<DrugCheckSeverity, string>> = {
+  interaction: { contraindicated: "併用禁忌", caution: "併用注意" },
+  compatibility: { contraindicated: "配合不可", caution: "配合注意" },
+};
+
+export const DRUG_ROUTE_SEVERITY_LABELS: Record<DrugCheckSeverity, string> = {
+  contraindicated: "投与不可",
+  caution: "投与注意",
+};
+
+const ONE_SHOT_SUFFIX = ":one-shot";
+
+/** 経路の規則に書ける経路。静脈内は、すべてとワンショットだけを分ける。 */
+export const DRUG_ROUTE_OPTIONS: { code: string; display: string }[] = ROUTE_OPTIONS.flatMap(({ code, display }) =>
+  code === "IV"
+    ? [
+        { code, display },
+        { code: `${code}${ONE_SHOT_SUFFIX}`, display: `${display}（ワンショット）` },
+      ]
+    : [{ code, display }],
+);
+
+export function drugRouteDisplay(code: string): string {
+  return DRUG_ROUTE_OPTIONS.find((option) => option.code === code)?.display ?? code;
+}
 
 const RENAL_LABELS: Record<"egfr" | "ccr", string> = { egfr: "eGFR", ccr: "CCr" };
 
@@ -102,18 +146,21 @@ interface Partner {
 }
 
 /**
- * 1 つの薬剤行に対する相互作用の警告。相手はフォームの別の行と投与中の薬。
+ * 1 つの薬剤行に対する、組み合わせの規則(相互作用・配合変化)の警告。相手は、相互作用ならフォームの別の行と
+ * 投与中の薬、配合変化なら同じ RP の別の行。
  * 同じ相手(成分と場所)に当たった規則は 1 行にまとめ、区分は重い方を採り、補足に当たった規則をすべて並べる。
  */
-function interactionWarnings(
+function pairWarnings(
+  kind: DrugPairKind,
   self: DrugIdentity,
   partners: Partner[],
-  interactions: DrugInteraction[],
+  pairRules: DrugInteraction[] | DrugIncompatibility[],
   groups: RuleDrugGroups,
 ): MedicationWarning[] {
+  const labels = DRUG_PAIR_SEVERITY_LABELS[kind];
   const hits = new Map<string, { partner: Partner; rules: DrugInteraction[] }>();
 
-  for (const rule of interactions) {
+  for (const rule of pairRules) {
     const selfIsA = ruleCodeMatches(self, rule.code_a, groups);
     const selfIsB = ruleCodeMatches(self, rule.code_b, groups);
     if (!selfIsA && !selfIsB) continue;
@@ -135,21 +182,58 @@ function interactionWarnings(
     const mixed = contraindicated && rules.some((rule) => rule.severity !== "contraindicated");
     const ordered = mixed ? [...rules].sort((a, b) => severityRank(a) - severityRank(b)) : rules;
     return {
-      kind: "interaction",
-      text: `${contraindicated ? "併用禁忌" : "併用注意"}: ${partner.name}（${partner.where}）`,
+      kind,
+      text: `${labels[contraindicated ? "contraindicated" : "caution"]}: ${partner.name}（${partner.where}）`,
       high: contraindicated,
       detail: ordered
         .map((rule) => {
           const pair = `${rule.name_a} × ${rule.name_b}`;
-          return [mixed ? `${SEVERITY_LABELS[rule.severity]}: ${pair}` : pair, rule.note].filter(Boolean).join("\n");
+          return [mixed ? `${labels[rule.severity]}: ${pair}` : pair, rule.note].filter(Boolean).join("\n");
         })
         .join("\n\n"),
     };
   });
 }
 
-function severityRank(rule: DrugInteraction): number {
+function severityRank(rule: { severity: DrugCheckSeverity }): number {
   return rule.severity === "contraindicated" ? 0 : 1;
+}
+
+/**
+ * RP の投与経路に当たる規則の警告。`IV` は静脈内すべて、`IV:one-shot` は静脈内のワンショットだけに当たる。
+ * 複数の規則が当たったら 1 行にまとめ、区分は重い方を採る。
+ */
+function routeWarnings(
+  self: DrugIdentity,
+  route: RouteContext,
+  routeRules: DrugRouteRule[],
+  groups: RuleDrugGroups,
+): MedicationWarning[] {
+  const oneShotCode = `${route.routeCode}${ONE_SHOT_SUFFIX}`;
+  const hits = routeRules
+    .filter((rule) => ruleCodeMatches(self, rule.code, groups))
+    .map((rule) => ({
+      rule,
+      code: rule.routes.includes(route.routeCode)
+        ? route.routeCode
+        : route.oneShot && rule.routes.includes(oneShotCode)
+          ? oneShotCode
+          : null,
+    }))
+    .filter((hit) => hit.code !== null)
+    .sort((a, b) => severityRank(a.rule) - severityRank(b.rule));
+  if (hits.length === 0) return [];
+  const [{ rule, code }] = hits;
+  return [
+    {
+      kind: "route",
+      text: `${DRUG_ROUTE_SEVERITY_LABELS[rule.severity]}の経路: ${drugRouteDisplay(code!)}`,
+      high: rule.severity === "contraindicated",
+      detail: hits
+        .map((hit) => [`${hit.rule.name}（${drugRouteDisplay(hit.code!)}）`, hit.rule.note].filter(Boolean).join("\n"))
+        .join("\n\n"),
+    },
+  ];
 }
 
 function ageConditionText(rule: DrugDoseRule): string {
@@ -590,6 +674,10 @@ export function buildDrugCheckWarnings(
     doseRules: DrugDoseRule[];
     diseaseRules?: DrugDiseaseRule[];
     diagnoses?: PatientDiagnosis[];
+    /** 注射の配合変化。同じ RP の行どうしで見るので、処方では渡さない。 */
+    incompatibilities?: DrugIncompatibility[];
+    /** 注射の投与経路の規則。RP の経路が分かるときだけ見る。 */
+    routeRules?: DrugRouteRule[];
     patient: PatientFactors;
     conversions: MedicineDoseConversionMap | undefined;
     /** 成分マスタ。渡さなければ成分の ID で書いた規則は当たらない。 */
@@ -605,6 +693,8 @@ export function buildDrugCheckWarnings(
     doseRules,
     diseaseRules = [],
     diagnoses = [],
+    incompatibilities = [],
+    routeRules = [],
     patient,
     conversions,
     ingredients = EMPTY_INGREDIENT_INDEX,
@@ -645,8 +735,14 @@ export function buildDrugCheckWarnings(
         rp.infusion && volume
           ? { ...rp.infusion, ...volume, others: otherLines.filter((l) => l.rpIndex === rpIndex) }
           : null;
+      const route = rp.infusion ?? rp.route;
+      const mixed = otherLines
+        .filter((l) => l.rpIndex === rpIndex)
+        .map((l) => ({ identity: l.identity, name: l.name, where: "同じ RP" }));
       return [
-        ...interactionWarnings(self, partners, interactions, drugGroups),
+        ...pairWarnings("interaction", self, partners, interactions, drugGroups),
+        ...pairWarnings("compatibility", self, mixed, incompatibilities, drugGroups),
+        ...(route ? routeWarnings(self, route, routeRules, drugGroups) : []),
         ...doseRuleWarnings({ identity: self, line }, otherLines, infusion, doseRules, patient, conversions, drugGroups),
         ...diseaseWarnings(self, diagnoses, diseaseRules, drugGroups),
       ];

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_091000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -975,6 +975,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.index ["code"], name: "index_master_drug_groups_on_code", unique: true
   end
 
+  create_table "master_drug_incompatibilities", force: :cascade do |t|
+    t.string "code_a", null: false
+    t.string "name_a", null: false
+    t.string "code_b", null: false
+    t.string "name_b", null: false
+    t.string "severity", null: false
+    t.text "note"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["code_a", "code_b"], name: "index_master_drug_incompatibilities_on_code_a_and_code_b", unique: true
+    t.index ["code_b"], name: "index_master_drug_incompatibilities_on_code_b"
+  end
+
   create_table "master_drug_interactions", force: :cascade do |t|
     t.string "code_a", null: false
     t.string "name_a", null: false
@@ -986,6 +999,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_090000) do
     t.datetime "updated_at", null: false
     t.index ["code_a", "code_b"], name: "index_master_drug_interactions_on_code_a_and_code_b", unique: true
     t.index ["code_b"], name: "index_master_drug_interactions_on_code_b"
+  end
+
+  create_table "master_drug_route_rules", force: :cascade do |t|
+    t.string "code", null: false
+    t.string "name", null: false
+    t.string "routes", default: [], null: false, array: true
+    t.string "severity", null: false
+    t.text "note"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["code", "severity"], name: "index_master_drug_route_rules_on_code_and_severity", unique: true
   end
 
   create_table "master_endoscopy_dataset_details", force: :cascade do |t|

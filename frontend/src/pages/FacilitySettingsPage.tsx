@@ -167,6 +167,16 @@ import {
 } from "../fhir/karteCardOrderHelpers";
 import { KARTE_KIND_LABELS } from "../fhir/karteTimeline";
 import { HelpTip } from "../components/HelpTip";
+import { InjectionDoubleCheckFields } from "../components/InjectionDoubleCheckFields";
+import { MedicineSearchModal } from "../components/MedicineSearchModal";
+import { useIngredientPicker } from "../hooks/useIngredientPicker";
+import type { Medicine } from "../api/masterClient";
+import {
+  DEFAULT_INJECTION_DOUBLE_CHECK,
+  doubleCheckDraftOf,
+  doubleCheckSettingsOf,
+  type DoubleCheckDraft,
+} from "../fhir/injectionDoubleCheckHelpers";
 
 // 「どの Organization が自院か」を指定する。本アプリはマルチテナントではなく、
 // 診療科・診察室・スタッフは自院のものしか登録しない。他院は診療情報提供書の
@@ -222,6 +232,7 @@ const FACILITY_SECTIONS = [
   { key: "early_warning", label: "早期警告スコア(NEWS2)" },
   { key: "rx_verification", label: "処方監査" },
   { key: "injection_verification", label: "注射の3点認証" },
+  { key: "injection_double_check", label: "注射のダブルチェック" },
   { key: "transfusion", label: "輸血オーダー" },
   { key: "dialysis_shifts", label: "透析室のシフト" },
   { key: "dialysis_lab_items", label: "透析患者一覧の採血項目" },
@@ -517,6 +528,26 @@ export function FacilitySettingsPage() {
   const injectionVerification =
     injectionVerificationDraft ?? settings.data?.injection_verification ?? DEFAULT_INJECTION_VERIFICATION;
 
+  // 注射のダブルチェック。実施入力で確認者を必須にする薬。
+  const [doubleCheckDraft, setDoubleCheckDraft] = useState<DoubleCheckDraft | undefined>(undefined);
+  const doubleCheck =
+    doubleCheckDraft ?? doubleCheckDraftOf(settings.data?.injection_double_check ?? DEFAULT_INJECTION_DOUBLE_CHECK);
+  // 医薬品検索を開いている行。
+  const [pickingDoubleCheck, setPickingDoubleCheck] = useState<string | null>(null);
+  const [doubleCheckPickError, setDoubleCheckPickError] = useState<Error | null>(null);
+  const pickIngredient = useIngredientPicker();
+  function handleDoubleCheckPicked(medicine: Medicine) {
+    const picked = pickIngredient(medicine);
+    setDoubleCheckPickError(picked instanceof Error ? picked : null);
+    if (!(picked instanceof Error)) {
+      setDoubleCheckDraft({
+        ...doubleCheck,
+        medicines: doubleCheck.medicines.map((row) => (row.key === pickingDoubleCheck ? { ...row, ...picked } : row)),
+      });
+    }
+    setPickingDoubleCheck(null);
+  }
+
   // 輸血オーダー。不規則抗体スクリーニングの有効日数(投与予定日を含む)。
   const [transfusionDraft, setTransfusionDraft] = useState<TransfusionSettings | undefined>(undefined);
   const transfusion = transfusionDraft ?? settings.data?.transfusion ?? DEFAULT_TRANSFUSION_SETTINGS;
@@ -767,6 +798,7 @@ export function FacilitySettingsPage() {
       early_warning: earlyWarning,
       rx_verification: rxVerification,
       injection_verification: injectionVerification,
+      injection_double_check: doubleCheckSettingsOf(doubleCheck),
       transfusion,
       dialysis_shifts: { shifts: sortedDialysisShifts(dialysisShifts) },
       dialysis_lab_items: { items: dialysisLabItems.map((item) => ({ ...item, label: item.label.trim() })) },
@@ -2069,6 +2101,17 @@ export function FacilitySettingsPage() {
             </div>
           )}
 
+          {section === "injection_double_check" && (
+            <>
+              <ErrorBanner error={doubleCheckPickError} />
+              <InjectionDoubleCheckFields
+                draft={doubleCheck}
+                onChange={setDoubleCheckDraft}
+                onPick={setPickingDoubleCheck}
+              />
+            </>
+          )}
+
           {section === "dialysis_shifts" && (
             <div className="facility-settings__schedule-body">
               <ul className="facility-settings__balance-list">
@@ -2686,6 +2729,14 @@ export function FacilitySettingsPage() {
             setDialysisLabSearch(false);
           }}
           onClose={() => setDialysisLabSearch(false)}
+        />
+      )}
+
+      {pickingDoubleCheck && (
+        <MedicineSearchModal
+          title="成分を医薬品から選ぶ"
+          onSelect={handleDoubleCheckPicked}
+          onClose={() => setPickingDoubleCheck(null)}
         />
       )}
 

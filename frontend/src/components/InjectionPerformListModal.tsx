@@ -51,6 +51,7 @@ export function InjectionPerformListModal({ order, medicationRequests, performs,
             <th>結果</th>
             <th>薬剤</th>
             <th>実施者</th>
+            <th>確認者</th>
             <th></th>
           </tr>
         </thead>
@@ -66,6 +67,7 @@ export function InjectionPerformListModal({ order, medicationRequests, performs,
                   : perform.medicines.map((medicine, index) => <div key={index}>{medicine}</div>)}
               </td>
               <td>{perform.performerName || "-"}</td>
+              <td>{perform.confirmerName || "-"}</td>
               <td className="injection-day__record-actions">
                 <button
                   type="button"

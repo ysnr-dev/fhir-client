@@ -43,6 +43,7 @@ import type { EarlyWarningSettings } from "../fhir/earlyWarningHelpers";
 import type { Ssmix2Settings } from "../fhir/ssmix2Helpers";
 import type { JanisSettings } from "../fhir/janisLabHelpers";
 import type { RxVerificationSettings } from "../fhir/rxVerificationHelpers";
+import type { InjectionDoubleCheckSettings } from "../fhir/injectionDoubleCheckHelpers";
 import type { InjectionVerificationSettings } from "../fhir/injectionVerificationHelpers";
 import type { TransfusionSettings } from "../fhir/transfusionAdvisoryHelpers";
 import type { IntakeSettings } from "../fhir/intakeHelpers";
@@ -136,6 +137,8 @@ export interface FacilitySettings {
   rx_verification: RxVerificationSettings;
   /** 注射の3点認証(実施入力の前に照合を出すか)。 */
   injection_verification: InjectionVerificationSettings;
+  /** 注射のダブルチェック(実施入力で確認者を必須にする薬)。 */
+  injection_double_check: InjectionDoubleCheckSettings;
   /** 輸血オーダー(不規則抗体スクリーニングの有効日数)。 */
   transfusion: TransfusionSettings;
   /** 透析室のシフト。 */
@@ -183,6 +186,7 @@ export type FacilitySettingsPayload = Partial<{
   advisory_severity: AdvisorySeveritySettings;
   rx_verification: RxVerificationSettings;
   injection_verification: InjectionVerificationSettings;
+  injection_double_check: InjectionDoubleCheckSettings;
   transfusion: TransfusionSettings;
   dialysis_shifts: DialysisShiftSettings;
   dialysis_lab_items: DialysisLabItemSettings;

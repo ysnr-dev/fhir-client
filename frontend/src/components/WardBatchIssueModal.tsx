@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ErrorBanner } from "./ErrorBanner";
 import { Modal } from "./Modal";
 import { TruncatedNotice } from "./TruncatedNotice";
@@ -17,6 +17,8 @@ export function WardBatchIssueModal<Row>({
   targetsOf,
   reloadRows,
   issue,
+  tabUrl = ([url]) => url,
+  filter,
   onClose,
 }: {
   title: string;
@@ -29,8 +31,12 @@ export function WardBatchIssueModal<Row>({
   targetsOf: (rows: Row[], wardIds: string[], scope: WardBatchScope) => Row[];
   /** 最新の 1 日ぶんを読み直す。 */
   reloadRows: () => Promise<Row[]>;
-  /** 対象の行をまとめて発行し、PDF を返す。 */
-  issue: (targets: Row[], scope: WardBatchScope) => Promise<Blob>;
+  /** 対象の行をまとめて発行し、PDF を返す。用紙が違うものは分けて返す。 */
+  issue: (targets: Row[], scope: WardBatchScope) => Promise<Blob[]>;
+  /** 新しいタブで開く URL。urls は issue が返した PDF の順。省略時は 1 つめの PDF をそのまま開く。 */
+  tabUrl?: (urls: string[]) => string;
+  /** 病棟の表の上に置く絞り込み。 */
+  filter?: ReactNode;
   onClose: () => void;
 }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -64,12 +70,13 @@ export function WardBatchIssueModal<Row>({
         tab?.close();
         return;
       }
-      const pdf = await issue(targets, scope);
-      const url = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
+      const pdfs = await issue(targets, scope);
+      const urls = pdfs.map((pdf) => URL.createObjectURL(new Blob([pdf], { type: "application/pdf" })));
+      const url = tabUrl(urls);
       if (tab) tab.location.href = url;
       else window.open(url, "_blank");
       // 開いたタブが読み込み終えるまで URL を生かしておく。
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setTimeout(() => urls.forEach((created) => URL.revokeObjectURL(created)), 60_000);
       onClose();
     } catch (err) {
       tab?.close();
@@ -84,6 +91,7 @@ export function WardBatchIssueModal<Row>({
       <ErrorBanner error={error} />
       <TruncatedNotice show={truncated}>件数が多いため、一部のオーダーのみ対象です。</TruncatedNotice>
       <p>{dateLabel}</p>
+      {filter}
       <table className="patient-table ward-batch-issue__table">
         <thead>
           <tr>

@@ -71,9 +71,9 @@ RSpec.describe InjectionReport do
 
   def capture(renderer_class)
     captured = nil
-    allow(renderer_class).to receive(:new) do |args|
+    allow(renderer_class).to receive(:render) do |args|
       captured = args
-      instance_double(renderer_class, render: "%PDF")
+      "%PDF"
     end
     -> { captured }
   end
@@ -83,13 +83,13 @@ RSpec.describe InjectionReport do
     captured = capture(Reports::InjectionRenderer)
 
     expect(described_class.new("o1", gateway: gateway).generate_order).to eq("%PDF")
-    expect(captured.call[:layout_path]).to eq(described_class::ORDER_LAYOUT[:path])
-    expect(captured.call[:patient]).to eq(patient)
+    expect(captured.call[0][:layout_path]).to eq(described_class::ORDER_LAYOUT[:path])
+    expect(captured.call[0][:patient]).to eq(patient)
     expect(
       a_request(:post, "#{base_url}/").with { |req|
         urls = JSON.parse(req.body)["entry"].map { |e| e.dig("request", "url") }
         urls == [
-          "ServiceRequest?_id=o1&_include=ServiceRequest%3Asubject&_revinclude=MedicationRequest%3Abased-on",
+          "ServiceRequest?_id=o1&_count=100&_include=ServiceRequest%3Asubject&_revinclude=MedicationRequest%3Abased-on",
           "Organization?identifier=#{CGI.escape(described_class::INSTITUTION_NO_SYSTEM)}%7C&_count=10"
         ]
       }
@@ -109,7 +109,7 @@ RSpec.describe InjectionReport do
 
     described_class.new("o1", gateway: gateway).generate_labels
 
-    rps = captured.call[:rps]
+    rps = captured.call[0][:rps]
     expect(rps.map(&:rp_number)).to eq([1, 2])
     expect(rps[0].medicines.map(&:name)).to eq(%w[生理食塩液 KCL])
     expect(rps[0].usage_type).to eq("点滴")
@@ -118,6 +118,41 @@ RSpec.describe InjectionReport do
     expect(rps[0].start_times).to eq(%w[10:00 20:30])
     expect(rps[1].usage_type).to eq("ワンショット")
     expect(rps[1].start_times).to eq(["20:30"])
+  end
+
+  it "reads the infusion line of the RP" do
+    lined = medication_request("m1", rp: 1, index: 1, name: "生理食塩液")
+    lined["dosageInstruction"][0]["extension"] << {
+      "url" => "http://jpfhir.jp/fhir/core/Extension/StructureDefinition/JP_MedicationDosage_Line",
+      "valueCodeableConcept" => { "coding" => [{ "code" => "peripheral", "display" => "末梢ルート" }] }
+    }
+    stub_batch([lined])
+    captured = capture(Reports::InjectionRenderer)
+
+    described_class.new("o1", gateway: gateway).generate_order
+
+    expect(captured.call[0][:rps][0].line).to eq("末梢ルート")
+  end
+
+  it "renders several orders in the given order from one batch" do
+    other = order.merge("id" => "o2", "subject" => { "reference" => "Patient/p2" })
+    other_patient = { "resourceType" => "Patient", "id" => "p2" }
+    other_mr = medication_request("m2", rp: 1, index: 1, name: "セファゾリン")
+               .merge("basedOn" => [{ "reference" => "ServiceRequest/o2" }])
+    stub_batch([medication_request("m1", rp: 1, index: 1, name: "生理食塩液"), other, other_patient, other_mr])
+    captured = capture(Reports::InjectionLabelRenderer)
+
+    described_class.new(%w[o2 o1], gateway: gateway).generate_labels
+
+    expect(captured.call.map { |label| label[:patient]["id"] }).to eq(%w[p2 p1])
+    expect(captured.call.map { |label| label[:rps][0].medicines.map(&:name) }).to eq([%w[セファゾリン], %w[生理食塩液]])
+    expect(a_request(:post, "#{base_url}/")).to have_been_made.once
+  end
+
+  it "stops the whole batch when one of the orders cannot be printed" do
+    stub_batch([medication_request("m1", rp: 1, index: 1, name: "生理食塩液")])
+    expect { described_class.new(%w[o1 o9], gateway: gateway).generate_order }
+      .to raise_error(described_class::NotFound)
   end
 
   it "reads a dose ordered in 力価 from the JP Core 力価区分 (原薬量)" do
@@ -130,7 +165,7 @@ RSpec.describe InjectionReport do
 
     described_class.new("o1", gateway: gateway).generate_labels
 
-    expect(captured.call[:rps][0].medicines.map(&:potency)).to eq([true, false])
+    expect(captured.call[0][:rps][0].medicines.map(&:potency)).to eq([true, false])
   end
 
   it "raises NotInjectionOrder for prescriptions (no order type)" do

@@ -334,6 +334,12 @@ InjectionWorklistPage「注射箋発行」<a target="_blank">
   (混注の準備で払出の前に使う)。
 - 連日オーダーは**その日の分だけ**を刷る(1 日 1 SR なので自然にそうなる)。用紙に
   「※連日オーダーはこの日の分のみ」と入れ、「連日 3日目(8/30〜)」を添える。
+- **一括発行**: 注射一覧の「注射箋一括発行」(`InjectionBatchIssueModal`)で、表示中の注射日の注射箋と注射ラベルを病棟・注射区分で
+  まとめて刷る。`POST /reports/injections/pdf` と `POST /reports/injection_labels/pdf`(`order_ids` の順に 1 つの PDF)で先に PDF を作り、
+  依頼済だったオーダーを 1 つの transaction で受付済へ進める(処方箋の一括発行と同じ順。`WardBatchIssueModal` を共用)。
+  1 件でも刷れないオーダーがあれば全体を止める(一部だけ刷ると、受付済にしたオーダーと紙が食い違う)。
+  用紙が違うので PDF は 2 つのまま、1 件の発行と同じ並べる画面(`/injection-print/batch`)に blob: の URL で渡す。
+  URL は 1 分で消えるので、その画面の再読み込みでは出ない(注射一覧から再発行する)。
 - 内容が枠を超えたら同じレイアウトで続紙(処方箋と同じ `lines_per_page` 方式)。
 
 ## 6. 実施記録(施用)
@@ -346,7 +352,7 @@ ServiceRequest(1 日分)
  └ basedOn ← Procedure (実施 1 回。施用のたびに 1 件)
       │  category        = order-type|injection(処置・手術・輸血の Procedure と振り分け)
       │  performedPeriod = 施用の開始/終了(ワンショットは開始だけ)
-      │  performer       = 実施者(ログイン中の医療従事者)
+      │  performer       = 実施者(ログイン中の医療従事者。function = performer)とダブルチェックの確認者(function = verifier。§6.7)
       │  status          = completed(実施) / stopped(途中で中止) / not-done(実施せず)
       │  statusReason    = 中止・未実施の理由(text)
       │  extension       = injection-verification(3点認証の照合結果。§6.5)
@@ -421,7 +427,7 @@ Task が実施済でも枠が空いていれば、カレンダー・ワークシ
 1 件ごとに「訂正」「取消」を置く。2 件以上あれば「すべて取消」も出す。
 
 - **訂正**: 実施入力と同じ画面を記録の内容で開き、同じ `Procedure`・`MedicationAdministration` を PUT で書き換える
-  (id が変わらないので、前の内容は版の履歴に残る)。施用を外した薬は消し、足した薬は作る。実施者と 3点認証の結果は
+  (id が変わらないので、前の内容は版の履歴に残る)。施用を外した薬は消し、足した薬は作る。実施者・確認者と 3点認証の結果は
   元の記録のまま(訂正した人は来歴の UPDATE に残る)。この実施入力で書いた血糖値は一緒に直し、看護指示の記録は触らない。
 - **取消**: 記録を消す(輸血と同じ。放射線検査などが Task を戻すだけで記録を残すのとは違う)。注射の実施記録は
   「この薬をこの量入れた」という事実の記録で、取り消したのに残っているとその記録が嘘になる。来歴は「実施取消」。
@@ -481,6 +487,21 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 - 患者番号より先の RP、その患者のその日に無いラベル、中止した注射は受け付けない。
 - この画面から開いた実施入力は、施設設定「注射の3点認証」が無効でも照合を記録する(読んで入る画面なので)。
 
+### 6.7 ダブルチェック(確認者)
+
+施設設定「注射のダブルチェック」(`injection_double_check`、既定は対象なし)で指定した薬を施用する実施入力では、
+実施者とは別の確認者を必須にする。
+
+- 対象は「ハイリスク薬すべて」(`high_risk`。医薬品名の横の「ハイリスク」の印と同じ `HIGH_RISK_CODE_PREFIXES`)と、
+  個別の薬(`medicines`。成分・薬効分類・ATC 分類・薬剤群。薬剤チェックの規則と同じ書き方)。どちらかに当たれば対象になる。
+- 対象の薬の行に「ダブルチェック」の印を出し、確認者を医療従事者から選ぶ。実施者は選べない。
+  対象の薬の「施用」を外したとき、結果が「実施せず」のとき、対象の薬の無い施用では求めない。実施入力で足した薬も対象になる。
+- 判定に要るマスタを読み終えるまでは登録させない(読む前に登録すると、確認者なしで通るため)。
+- 確認者はハブの `Procedure.performer` に、役割(`function`、`http://fhir-client.local/CodeSystem/injection-performer`)
+  `verifier` で残す(輸血と同じ形)。実施者は `performer`。カードの実施情報に「確認 X」、実施記録の一覧に列で出す。
+- 訂正では、記録済みの確認者は変えられない。確認者の無い記録に対象の薬を足したときだけ、確認者を選ぶ。
+- **確認者の本人確認はしない**(輸血の確認者と同じ。実施者が選ぶだけ)。
+
 ## 7. 変更の伝達
 
 ### 7.1 薬剤部への変更連絡
@@ -534,6 +555,8 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 | 実施入力 | `frontend/src/components/InjectionPerformModal.tsx` |
 | 3点認証(照合) | `frontend/src/fhir/injectionVerificationHelpers.ts`、`components/InjectionVerifyStep.tsx`、`components/BarcodeScanField.tsx` |
 | 注射バーコード実施 | `frontend/src/pages/InjectionScanPerformPage.tsx` |
+| ダブルチェック | `frontend/src/fhir/injectionDoubleCheckHelpers.ts`、`hooks/useInjectionDoubleCheck.ts`、`components/InjectionConfirmerSelect.tsx`、`components/InjectionDoubleCheckFields.tsx`(施設設定) |
+| 注射箋の一括発行 | `frontend/src/components/InjectionBatchIssueModal.tsx`、`api/queries/injection.ts`(`useIssueInjections`)、`pages/InjectionPrintPage.tsx` |
 | 実施記録の一覧(訂正・取消) | `frontend/src/components/InjectionPerformListModal.tsx` |
 | 実施登録・訂正・取消 | `frontend/src/api/queries.ts`(`useRegisterInjectionPerform` / `useCancelInjectionPerforms`) |
 | 替えた・足した薬の照合 | `frontend/src/hooks/useInjectionMedicineSession.ts`(処方の調剤登録と共通の芯は `useChangedMedicineSession.ts`) |
@@ -566,11 +589,11 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 | 7.1 身体情報 | 計算式の明示、体重あたりの用量 | BSA は DuBois、eGFR は日本腎臓学会式、CCr は Cockcroft-Gault(設計書にのみ記載) | 画面に式名が出ない(→ A-6)。mg/kg の併記が無い(→ A-5) |
 | 7.1 事例 3 | 薬剤部のコメントが看護に伝わらない | 疑義照会(医師宛)、注射コメント(医師 → 薬剤部)、払出コメント(薬剤部 → 病棟。§5.3) | 注射箋・ラベルは払出の前に刷るので、払出コメントは紙には乗らない |
 | 7.2 薬品検索 | 3 文字以上、選択時に効能・メッセージ、薬効別一覧 | 薬効分類での絞り込み、麻薬・毒薬・ハイリスク等の印 | 最低文字数が無い、薬効分類名が出ない、名称類似の注意が無い(→ A-4) |
-| 7.2 入力チェック | RP 単位の重複、1 回量・1 日量、配合禁忌、手技と薬品 | 同一成分の重複(行・投与中のオーダー)、同じ注射の二重登録(§2.5)、用量規則(1 回量・1 日量・投与速度・濃度・体重・腎機能・年齢) | 配合変化と経路の適否が無い(→ A-1) |
+| 7.2 入力チェック | RP 単位の重複、1 回量・1 日量、配合禁忌、手技と薬品 | 同一成分の重複(行・投与中のオーダー)、同じ注射の二重登録(§2.5)、用量規則(1 回量・1 日量・投与速度・濃度・体重・腎機能・年齢)、配合変化、投与経路 | 規則は施設が登録する |
 | 7.2 単位の誤選択 | 単位の統一、換算の明示 | 力価 / 容量 / 製剤単位の切替、総投与量(mL) | 行ごとの換算後の量が常時出ない(→ A-4) |
 | 7.3 指示受け | 看護師の指示受け(複数患者をまとめて)、新規・変更・中止の把握、変更で指示受けを戻す | 病棟の指示簿でまとめて受け、変更・中止で未受けに戻る(§7.2)。薬剤部へは変更連絡の通知(§7.1) | — |
 | 7.3 連携監視 | 部門連携の遅延・障害の監視 | 薬剤部・看護も同じ DB。外部は日レセと院内エージェント | 範囲外に近い。エージェントの疎通の表示程度 |
-| 7.4 実施 | 3 点チェック、中止・変更された指示での実施の防止、医薬品バーコード | 3 点認証(§6.5)、注射バーコード実施(§6.6)。中止は弾き、変更前のラベルは版で止める | 準備者・確認者の記録が無い(→ D-2)。GS1 の照合が無い(→ D-3) |
+| 7.4 実施 | 3 点チェック、中止・変更された指示での実施の防止、医薬品バーコード | 3 点認証(§6.5)、注射バーコード実施(§6.6)。中止は弾き、変更前のラベルは版で止める | 準備者の記録が無い(実施の確認者は §6.7)。GS1 の照合が無い(→ D-3) |
 | 7.5 経過観察 | 異常値のアラート、医師への通知 | 早期警告スコア、パニック値、検査結果フォロー | 注射固有の実施後観察は無いが優先度は低い |
 | 8.1 障害 | 機能の精査・検証(厚労省事務連絡「計画に従ったオーダーが発行されない」) | 展開(`injectionDates`)・継続(`injectionExtensionDates`)・枠の割り当て・一括更新は Vitest で固定 | 新規登録と継続の Bundle のテストが無い(→ F-1) |
 | 8.2 マスタ | コードの使い回しの禁止、連携コメントの文字数 | 医薬品は国のコード | 施設独自マスタ(セット・データセット)のコード再利用、日レセ連携のコメント文字数は確認事項(→ F-2) |
@@ -582,9 +605,7 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 (`fhir/medicationSafetyHelpers.ts`、`docs/drug-check-master-design.md`、`docs/advisory-design.md`)で対応済み。
 残りはいずれも薬剤チェックマスタの拡張で同じ器に乗せる。
 
-1. **配合変化と経路の適否**: マスタに「配合変化(薬剤 × 薬剤。同じ RP に入れたときだけ当てる)」と
-   「投与できない経路(静注不可の懸濁製剤、髄注禁忌のビンクリスチンなど)」を足し、`drugCheckHelpers` 経由で
-   advisory `compatibility` / `route` を出す。配合変化は RP の中で見るので、処方には効かせない。
+1. ~~**配合変化と経路の適否**~~: 実装済み(2026-12-26。`docs/drug-check-master-design.md` §2.4・§2.5)。
 2. ~~**投与速度・濃度の上限**~~: 実装済み(2026-12-26。`docs/drug-check-master-design.md` §2.3)。
 3. ~~**RP 単位の同日重複と二重登録の防止**~~: 実装済み(2026-12-26。§2.5)。
 4. **医薬品検索と選択の工夫**: 薬効分類の絞り込みが無いときは 3 文字未満で検索しない。選択した行に薬効分類名
@@ -613,8 +634,7 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 ### D. 部門・病棟側の運用
 
 1. ~~**払出コメント(薬剤部 → 病棟)**~~: 実装済み(2026-12-26。§5.3)。
-2. **ダブルチェックの記録**: 施設設定で指定したハイリスク薬(薬効分類で指定)の実施入力に確認者を必須にし、
-   輸血と同じ `Procedure.performer.function`(`verifier`)で残す。
+2. ~~**ダブルチェックの記録**~~: 実装済み(2026-12-26。§6.7)。
 3. **払出時の GS1 医薬品バーコード照合**: 払出登録で製品の GS1 コードを読み、オーダーの薬剤(YJ/HOT)と突き合わせる。
    ロット番号(`docs/lot-number-design.md`)の読み取りと同じ器。
 - ~~**看護ワークシートへの注射予定の表示**~~: 実装済み(`NursingWorksheetPage`。`features/nursing.md`)。
@@ -625,7 +645,7 @@ extension[url=http://fhir-client.local/StructureDefinition/injection-verificatio
 - **持続点滴の速度変更・中断/再開の記録**: いまの実施記録は開始〜終了と実施量だけで、
   昇圧剤・インスリン等の途中の流量変更が残せない。`MedicationAdministration` を区間ごとに
   追加する形が素直。
-- **注射箋の一括発行**(翌日分を病棟・注射区分でまとめて PDF 化)。
+- ~~**注射箋の一括発行**~~: 実装済み(2026-12-26。§5.4)。
 - ~~**注射ラベルの薬剤欄からあふれる RP**~~: 実装済み(2026-12-26)。続きのラベルに分ける(§5.4)。
 
 ### E. 表示・後片付け

@@ -64,6 +64,8 @@ interface Advisory {
 | `duplicate` | 重複投与 | 薬剤 | info | `medicationAdvisories` |
 | `injection-duplicate` | 同じ注射の二重登録 | 薬剤 | warning(時刻が重なる・時刻が無い)/ info(時刻が別) | `useInjectionDuplicateAdvisories`(注射のフォーム・継続) |
 | `interaction` | 相互作用 | 薬剤 | warning(禁忌)/ info(注意) | 同上(`drugCheckHelpers`) |
+| `compatibility` | 配合変化 | 薬剤 | warning(配合不可)/ info(配合注意) | 同上。注射の同じ RP だけ |
+| `route` | 投与経路 | 薬剤 | warning(投与不可)/ info(投与注意) | 同上。注射だけ |
 | `dose` | 用量・患者条件 | 薬剤 | warning(上限超過・禁忌)/ info(確認できない) | 同上 |
 | `antimicrobial` | 抗菌薬 | 薬剤 | warning(許可制・14 日以上)/ info | 同上(`antimicrobialHelpers`) |
 | `days-limit` | 投与日数の上限 | 薬剤 | warning | 同上(`drugCheckHelpers` の規則・`prescriptionCheckHelpers` の処方区分) |

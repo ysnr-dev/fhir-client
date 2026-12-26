@@ -109,7 +109,11 @@ function InjectionDispenseForm({
       })),
     [lines],
   );
-  const { session, advisoriesOf, candidateCheck } = useInjectionMedicineSession(order, checkLines);
+  const { session, advisoriesOf, candidateCheck } = useInjectionMedicineSession(
+    order,
+    row.medicationRequests,
+    checkLines,
+  );
   const [confirming, setConfirming] = useState(false);
 
   const rps = groupInjectionByRp(row.medicationRequests);

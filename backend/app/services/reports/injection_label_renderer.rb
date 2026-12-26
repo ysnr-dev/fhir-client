@@ -24,6 +24,13 @@ module Reports
     RP_BARCODE_RATIO = 10
     BARCODE_XDIM = 2
 
+    # ラベルを渡された順に 1 つの PDF へ並べる。orders の各要素は new の引数。
+    def self.render(orders)
+      report = Thinreports::Report.new
+      orders.each { |order| new(**order).draw(report) }
+      report.generate
+    end
+
     def initialize(layout_path:, order:, patient:, rps:)
       @layout_path = layout_path
       @order = order
@@ -31,12 +38,12 @@ module Reports
       @rps = rps
     end
 
-    def render
+    # このオーダーのラベルを report に足す。
+    def draw(report)
       text_ids, image_ids, all_ids = ReportText.layout_item_ids(@layout_path)
 
-      report = Thinreports::Report.new(layout: @layout_path.to_s)
       @rps.flat_map { |rp| medicine_blocks(rp).map { |block| [rp, block] } }.each do |rp, block|
-        report.start_new_page do |page|
+        report.start_new_page(layout: @layout_path.to_s) do |page|
           page_values(rp, block).each { |id, value| page.item(id).value(value) if text_ids.include?(id) }
           if image_ids.include?("barcode_img") && barcode_value.present?
             page.item("barcode_img").src(StringIO.new(barcode_png(barcode_value, height: 26)))
@@ -50,7 +57,6 @@ module Reports
           end
         end
       end
-      report.generate
     end
 
     private

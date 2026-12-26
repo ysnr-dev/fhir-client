@@ -47,7 +47,7 @@ export function LabLabelBatchModal({
       truncated={truncated}
       targetsOf={labelTargets}
       reloadRows={reloadRows}
-      issue={(targets, scope) => issueLabels.mutateAsync({ rows: targets, scope })}
+      issue={async (targets, scope) => [await issueLabels.mutateAsync({ rows: targets, scope })]}
       onClose={onClose}
     />
   );

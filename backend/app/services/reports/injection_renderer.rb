@@ -8,6 +8,13 @@ module Reports
   # 一覧で中身が同じだから。薬剤部は払出の指示書として、病棟は下段の実施記録欄
   # (時刻・実施者の手書き)を使って指示票として読む。
   class InjectionRenderer
+    # 注射箋を渡された順に 1 つの PDF へ並べる。sheets の各要素は new の引数。
+    def self.render(sheets)
+      report = Thinreports::Report.new
+      sheets.each { |sheet| new(**sheet).draw(report) }
+      report.generate
+    end
+
     def initialize(layout_path:, order:, patient:, organization:, rps:, lines_per_page:, max_cols:)
       @layout_path = layout_path
       @order = order
@@ -18,15 +25,15 @@ module Reports
       @max_cols = max_cols
     end
 
-    def render
+    # この注射箋のページを report に足す。
+    def draw(report)
       text_ids, _image_ids, all_ids = ReportText.layout_item_ids(@layout_path)
       pages = rp_lines.flat_map { |line| ReportText.wrap(line, @max_cols) }
                       .each_slice(@lines_per_page).to_a
       pages = [[]] if pages.empty?
 
-      report = Thinreports::Report.new(layout: @layout_path.to_s)
       pages.each_with_index do |lines, index|
-        report.start_new_page do |page|
+        report.start_new_page(layout: @layout_path.to_s) do |page|
           values = page_values.merge(
             "rx_content" => lines.join("\n"),
             "page_no" => "#{index + 1} / #{pages.size}"
@@ -37,7 +44,6 @@ module Reports
           end
         end
       end
-      report.generate
     end
 
     private
