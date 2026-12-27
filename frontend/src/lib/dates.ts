@@ -1,10 +1,10 @@
 // 日付ユーティリティ。日付はブラウザのローカルタイム基準で扱う
 // (toISOString の UTC 基準だと JST の朝9時前に前日へずれる)。
 
-/** Date を YYYY-MM-DD (input[type=date] 形式)にする。 */
+/** Date を YYYY-MM-DD (input[type=date] 形式)にする。年も 4 桁に揃える(入力途中の 0202 年など)。 */
 export function toDateInput(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${String(date.getFullYear()).padStart(4, "0")}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 /** 今日の日付(YYYY-MM-DD)。 */

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useDeleteNotifiableExclusion } from "../api/queries";
 import { questionnaireResponsePdfUrl, useRegisteredLayoutCanonicals } from "../api/reportsClient";
+import { DateInput } from "../components/DateInput";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { NotifiableExclusionModal } from "../components/NotifiableExclusionModal";
 import { PatientKana } from "../components/PatientRowCells";
@@ -99,9 +100,9 @@ export function InfectiousDiseaseReportPage() {
         <label>
           診断日・採取日
           <span className="cancer-registry__range">
-            <input type="date" value={from} onChange={(e) => setRange("from", e.target.value)} />
+            <DateInput type="date" value={from} onChange={(e) => setRange("from", e.target.value)} />
             〜
-            <input
+            <DateInput
               type="date"
               aria-label="診断日・採取日の終わり"
               value={to}

@@ -12,6 +12,7 @@ import { eventDayStepLabel } from "../fhir/pathwayHelpers";
 import { buildPathwayShiftBundle, orderStartDate, planPathwayShift, type PathwayRecordContext } from "../fhir/pathwayScheduleHelpers";
 import { nursingPerformDates } from "../fhir/pathwaySheetHelpers";
 import { useValidationError } from "../hooks/useValidationError";
+import { DateInput } from "./DateInput";
 import { ErrorBanner } from "./ErrorBanner";
 import { ORDER_SET_TYPE_LABELS } from "./orderSetRegistry";
 
@@ -128,7 +129,7 @@ export function PathwaySchedulePanel({ patientId, applyId, onSaved }: PathwaySch
           </label>
           <label>
             新しい日付
-            <input type="date" value={effectiveDate} onChange={(e) => setNewDate(e.target.value)} />
+            <DateInput type="date" value={effectiveDate} onChange={(e) => setNewDate(e.target.value)} />
           </label>
           {plan.days !== 0 && (
             <div className="regimen-editor__derived">

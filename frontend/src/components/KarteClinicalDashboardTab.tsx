@@ -25,6 +25,7 @@ import { readClinicalDashboardId, storeClinicalDashboardId } from "../karteLayou
 import { addDays, today } from "../lib/dates";
 import { AddClinicalCardModal } from "./dashboard/AddClinicalCardModal";
 import { DashboardTileFrame } from "./dashboard/DashboardTileFrame";
+import { DateInput } from "./DateInput";
 import { ErrorBanner } from "./ErrorBanner";
 import { ExtractQuerySelect } from "./extract/ExtractQuerySelect";
 import { SaveQueryModal } from "./extract/SaveQueryModal";
@@ -183,7 +184,7 @@ export function KarteClinicalDashboardTab({ patientId, view, onViewChange, actio
           >
             ◀
           </button>
-          <input type="date" value={baseDate} onChange={(e) => changeBaseDate(e.target.value || today())} />
+          <DateInput type="date" value={baseDate} onChange={(e) => changeBaseDate(e.target.value || today())} />
           <button
             type="button"
             className="patient-chart__step"

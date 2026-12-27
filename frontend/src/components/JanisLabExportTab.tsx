@@ -15,6 +15,7 @@ import { findSettingDisplay } from "../fhir/shared";
 import { addMonths, today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
 import { useReturnLinkState } from "../returnTo";
+import { DateInput } from "./DateInput";
 import { ErrorBanner } from "./ErrorBanner";
 import { PatientKana } from "./PatientRowCells";
 import { StatTile, StatTiles } from "./StatSummary";
@@ -82,7 +83,7 @@ export function JanisLabExportTab({
       <form className="patient-search-form" onSubmit={(e: FormEvent) => e.preventDefault()}>
         <label>
           提出月
-          <input type="month" value={month} onChange={(e) => setParams({ month: e.target.value })} />
+          <DateInput type="month" value={month} onChange={(e) => setParams({ month: e.target.value })} />
         </label>
         <label>
           状態

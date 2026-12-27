@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAnesthesiaPreopList, useFacilitySettings } from "../api/queries";
+import { DateInput } from "../components/DateInput";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { RowPictograms } from "../components/PatientListRowParts";
 import { PatientKana, PatientProfileCells, PatientProfileHeadCells } from "../components/PatientRowCells";
@@ -100,9 +101,9 @@ export function AnesthesiaPreopPage() {
         <label>
           手術日
           <span className="cancer-registry__range">
-            <input type="date" value={from} onChange={(e) => setRange("from", e.target.value)} />
+            <DateInput type="date" value={from} onChange={(e) => setRange("from", e.target.value)} />
             〜
-            <input type="date" aria-label="手術日の終わり" value={to} onChange={(e) => setRange("to", e.target.value)} />
+            <DateInput type="date" aria-label="手術日の終わり" value={to} onChange={(e) => setRange("to", e.target.value)} />
           </span>
         </label>
         <label>

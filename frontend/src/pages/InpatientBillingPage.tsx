@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { sendBilling, type InpatientBillingDay, type ReceiptResult } from "../api/receiptClient";
 import { INPATIENT_BILLING_DAYS_KEY, useInpatientBillingDays, useReceiptStatus } from "../api/receiptQueries";
 import { BillingSendModal } from "../components/BillingSendModal";
+import { DateInput } from "../components/DateInput";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { StatTile, StatTiles } from "../components/StatSummary";
 import { TruncatedNotice } from "../components/TruncatedNotice";
@@ -177,7 +178,7 @@ export function InpatientBillingPage() {
       <div className="master-search__form master-search__form--row">
         <label className="inpatient-billing__narrow">
           診療日
-          <input
+          <DateInput
             type="date"
             value={from}
             max={to}
@@ -187,7 +188,7 @@ export function InpatientBillingPage() {
         </label>
         <label className="inpatient-billing__narrow">
           終了日
-          <input
+          <DateInput
             type="date"
             value={to}
             min={from}

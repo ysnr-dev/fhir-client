@@ -38,6 +38,7 @@ import {
 import { useCardDrag, type DragState } from "../hooks/useCardDrag";
 import { clampGridRatio, readGridRatio, storeGridRatio } from "../surgeryCalendarLayout";
 import { ageWithMonthsLabel, displayKana, displayName, genderLabel } from "../fhir/patientHelpers";
+import { DateInput } from "./DateInput";
 import { ErrorBanner } from "./ErrorBanner";
 import { KarteSplitter } from "./KarteSplitter";
 import { PatientKana } from "./PatientRowCells";
@@ -144,7 +145,7 @@ export function SurgeryCalendar({ date, onDateChange, mode, onModeChange }: Prop
           >
             &lt;
           </button>
-          <input
+          <DateInput
             type="date"
             value={date}
             onChange={(e) => onDateChange(e.target.value || today())}

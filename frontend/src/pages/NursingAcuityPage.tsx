@@ -12,6 +12,7 @@ import {
   useSelfOrganization,
   useWardOptions,
 } from "../api/queries";
+import { DateInput } from "../components/DateInput";
 import { DateStepper } from "../components/DateStepper";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { HelpTip } from "../components/HelpTip";
@@ -147,7 +148,7 @@ export function NursingAcuityPage() {
               <button type="button" onClick={() => setParams({ date: addMonths(date, -1) })} aria-label="前の月">
                 &lt;
               </button>
-              <input
+              <DateInput
                 type="month"
                 value={date.slice(0, 7)}
                 onChange={(e) => e.target.value && setParams({ date: `${e.target.value}-01` })}

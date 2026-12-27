@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useCurrentPractitioner } from "../api/authQueries";
 import { useReviewNursingSummary, useWardNursingSummaries, useWardOptions } from "../api/queries";
+import { DateInput } from "../components/DateInput";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { Modal } from "../components/Modal";
 import { TruncatedNotice } from "../components/TruncatedNotice";
@@ -155,11 +156,11 @@ export function NursingSummaryApprovalPage() {
         </label>
         <label>
           作成日
-          <input type="date" value={from} onChange={(e) => setParams({ from: e.target.value })} />
+          <DateInput type="date" value={from} onChange={(e) => setParams({ from: e.target.value })} />
         </label>
         <label>
           〜
-          <input type="date" value={to} onChange={(e) => setParams({ to: e.target.value })} />
+          <DateInput type="date" value={to} onChange={(e) => setParams({ to: e.target.value })} />
         </label>
         <label>
           種別

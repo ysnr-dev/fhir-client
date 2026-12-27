@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useCancerRegistryCandidates, useCancerRegistryResponses, useFacilitySettings } from "../api/queries";
+import { DateInput } from "../components/DateInput";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { PatientKana } from "../components/PatientRowCells";
 import { TruncatedNotice } from "../components/TruncatedNotice";
@@ -103,9 +104,9 @@ export function CancerRegistryPage() {
         <label>
           診断日
           <span className="cancer-registry__range">
-            <input type="date" value={from} onChange={(e) => setRange("from", e.target.value)} />
+            <DateInput type="date" value={from} onChange={(e) => setRange("from", e.target.value)} />
             〜
-            <input
+            <DateInput
               type="date"
               aria-label="診断日の終わり"
               value={to}

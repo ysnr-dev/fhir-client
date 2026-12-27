@@ -11,6 +11,7 @@ import {
 import { csvBlob } from "../lib/csv";
 import { addDays, today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
+import { DateInput } from "./DateInput";
 import { ErrorBanner } from "./ErrorBanner";
 import { HelpTip } from "./HelpTip";
 import { StatCell, StatSection, StatSections, StatTile, StatTiles } from "./StatSummary";
@@ -59,7 +60,7 @@ export function RadExamStats() {
       <div className="patient-search-form">
         <label>
           開始日
-          <input
+          <DateInput
             type="date"
             value={from}
             max={to}
@@ -68,7 +69,7 @@ export function RadExamStats() {
         </label>
         <label>
           終了日
-          <input
+          <DateInput
             type="date"
             value={to}
             min={from}

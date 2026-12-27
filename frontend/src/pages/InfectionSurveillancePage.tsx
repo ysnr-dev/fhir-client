@@ -7,6 +7,7 @@ import {
   useWardDeviceInfections,
   useWardOptions,
 } from "../api/queries";
+import { DateInput } from "../components/DateInput";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { HelpTip } from "../components/HelpTip";
 import { HaiJudgmentModal } from "../components/HaiJudgmentModal";
@@ -168,9 +169,9 @@ function SsiTab({ rate, searchParams, setParams }: TabProps & { rate: boolean })
         <label>
           手術日
           <span className="cancer-registry__range">
-            <input type="date" value={from} onChange={(e) => setParams({ from: e.target.value })} />
+            <DateInput type="date" value={from} onChange={(e) => setParams({ from: e.target.value })} />
             〜
-            <input type="date" aria-label="手術日の終わり" value={to} onChange={(e) => setParams({ to: e.target.value })} />
+            <DateInput type="date" aria-label="手術日の終わり" value={to} onChange={(e) => setParams({ to: e.target.value })} />
           </span>
         </label>
         <label>
@@ -468,7 +469,7 @@ function DeviceTab({ searchParams, setParams }: TabProps) {
             <button type="button" onClick={() => setParams({ date: addMonths(date, -1) })} aria-label="前の月">
               &lt;
             </button>
-            <input
+            <DateInput
               type="month"
               value={month}
               onChange={(e) => e.target.value && setParams({ date: `${e.target.value}-01` })}

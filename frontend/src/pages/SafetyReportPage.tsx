@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useFacilitySettings, useSafetyReportCandidates, useSafetyReports } from "../api/queries";
 import { questionnaireResponsePdfUrl, useRegisteredLayoutCanonicals } from "../api/reportsClient";
+import { DateInput } from "../components/DateInput";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { PatientKana } from "../components/PatientRowCells";
 import { TruncatedNotice } from "../components/TruncatedNotice";
@@ -142,9 +143,9 @@ export function SafetyReportPage() {
         <label>
           発現日
           <span className="cancer-registry__range">
-            <input type="date" value={from} onChange={(e) => setRange("from", e.target.value)} />
+            <DateInput type="date" value={from} onChange={(e) => setRange("from", e.target.value)} />
             〜
-            <input type="date" aria-label="発現日の終わり" value={to} onChange={(e) => setRange("to", e.target.value)} />
+            <DateInput type="date" aria-label="発現日の終わり" value={to} onChange={(e) => setRange("to", e.target.value)} />
           </span>
         </label>
         <label>

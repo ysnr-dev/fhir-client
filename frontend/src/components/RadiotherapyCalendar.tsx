@@ -18,6 +18,7 @@ import { addDays, formatDateLabel, today, weekDates, weekStart } from "../fhir/s
 import { minutesToTime } from "../fhir/surgeryConflictHelpers";
 import { useCardDrag, type DragState } from "../hooks/useCardDrag";
 import { clampGridRatio, readGridRatio, storeGridRatio } from "../surgeryCalendarLayout";
+import { DateInput } from "./DateInput";
 import { ErrorBanner } from "./ErrorBanner";
 import { TruncatedNotice } from "./TruncatedNotice";
 import { KarteSplitter } from "./KarteSplitter";
@@ -183,7 +184,7 @@ export function RadiotherapyCalendar({
           >
             &lt;
           </button>
-          <input
+          <DateInput
             type="date"
             value={date}
             onChange={(e) => onDateChange(e.target.value || today())}

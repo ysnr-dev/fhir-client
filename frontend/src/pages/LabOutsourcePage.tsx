@@ -8,6 +8,7 @@ import {
   type LabWorklistRow,
 } from "../api/queries";
 import { labOutsourceSlipUrl } from "../api/reportsClient";
+import { DateInput } from "../components/DateInput";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { TruncatedNotice } from "../components/TruncatedNotice";
 import { displayJapaneseName } from "../fhir/humanName";
@@ -156,11 +157,11 @@ export function LabOutsourcePage() {
         </label>
         <label>
           検査日(開始)
-          <input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+          <DateInput type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} />
         </label>
         <label>
           検査日(終了)
-          <input type="date" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} />
+          <DateInput type="date" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} />
         </label>
         <label>
           状況

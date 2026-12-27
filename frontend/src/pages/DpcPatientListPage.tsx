@@ -6,6 +6,7 @@ import {
   useDpcRecordsForEncounters,
   useInpatientEncounters,
 } from "../api/queries";
+import { DateInput } from "../components/DateInput";
 import { DpcPeriod2 } from "../components/DpcPeriod2";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { TruncatedNotice } from "../components/TruncatedNotice";
@@ -112,7 +113,7 @@ export function DpcPatientListPage() {
         {mode === "discharged" && (
           <label className="dpc-form1-export__month">
             退院月
-            <input
+            <DateInput
               type="month"
               value={month}
               max={today().slice(0, 7)}

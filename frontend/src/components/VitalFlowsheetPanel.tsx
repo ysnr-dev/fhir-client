@@ -68,6 +68,7 @@ import {
 } from "../karteUrl";
 import { useNow } from "../hooks/useNow";
 import { addDays, isDateOnly, localDay, toDateTimeInputValue, today } from "../lib/dates";
+import { DateInput } from "./DateInput";
 import { FlowsheetEventModal } from "./FlowsheetEventModal";
 import { InjectionInfusionModal } from "./InjectionInfusionModal";
 import { InjectionPerformModal } from "./InjectionPerformModal";
@@ -713,7 +714,7 @@ export function VitalFlowsheetPanel({
       <div className="lab-timeline__controls">
         <label className="lab-timeline__count">
           基準日
-          <input
+          <DateInput
             type="date"
             value={baseDate}
             onChange={(e) => {

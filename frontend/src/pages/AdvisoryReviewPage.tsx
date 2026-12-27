@@ -14,6 +14,7 @@ import {
   advisoryKey,
 } from "../fhir/advisoryHelpers";
 import { ADVISORY_RULE_KIND } from "../fhir/advisoryRuleHelpers";
+import { DateInput } from "../components/DateInput";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { HelpTip } from "../components/HelpTip";
 import { StatCell, StatTile, StatTiles } from "../components/StatSummary";
@@ -171,7 +172,7 @@ export function AdvisoryReviewPage() {
       <div className="advisory-review__range">
         <label>
           期間
-          <input
+          <DateInput
             type="month"
             value={range.from}
             max={range.to}
@@ -179,7 +180,7 @@ export function AdvisoryReviewPage() {
           />
         </label>
         <span>〜</span>
-        <input
+        <DateInput
           type="month"
           aria-label="期間の終わり"
           value={range.to}

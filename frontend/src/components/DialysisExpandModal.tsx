@@ -25,6 +25,7 @@ import { DAY_OF_WEEK_OPTIONS } from "../fhir/injectionHelpers";
 import { displayName } from "../fhir/patientHelpers";
 import { formatDateLabel } from "../fhir/scheduleHelpers";
 import { addDays, today } from "../lib/dates";
+import { DateInput } from "./DateInput";
 import { ErrorBanner } from "./ErrorBanner";
 import { Modal } from "./Modal";
 
@@ -165,7 +166,7 @@ export function DialysisExpandModal({ order, patient, onClose }: Props) {
         <div className="walk-in__fields">
           <label>
             開始日
-            <input
+            <DateInput
               type="date"
               value={from}
               min={summary.startDate || undefined}

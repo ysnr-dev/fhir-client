@@ -32,6 +32,7 @@ import { useKarteFullscreenTop } from "../hooks/useKarteFullscreenTop";
 import { useStoredToggle } from "../hooks/useStoredToggle";
 import { formatMatrixView, parseMatrixView, type KarteDetailTarget, type MatrixView } from "../karteUrl";
 import { addDays, today, WEEKDAY_LABELS, weekdayOf } from "../lib/dates";
+import { DateInput } from "./DateInput";
 import { ErrorBanner } from "./ErrorBanner";
 import { KarteKindIcon } from "./icons/karteKindIcons";
 import { KINDS_BY_SECTION, SECTION_LABELS, type KindSection } from "./karteKindSections";
@@ -308,7 +309,7 @@ export function KarteMatrixTab({ patientId, baseDate: defaultBaseDate, view, onV
           >
             ◀
           </button>
-          <input
+          <DateInput
             type="date"
             value={startDate}
             aria-label="開始日"

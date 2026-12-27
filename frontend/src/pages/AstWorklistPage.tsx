@@ -17,6 +17,7 @@ import {
   useTdmResults,
   useTeamActiveRequestPatientIds,
 } from "../api/queries";
+import { DateInput } from "../components/DateInput";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { HelpTip } from "../components/HelpTip";
 import { Modal } from "../components/Modal";
@@ -573,7 +574,7 @@ function SummaryTab() {
       <div className="patient-search-form">
         <label>
           月
-          <input type="month" value={month} max={thisMonth} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+          <DateInput type="month" value={month} max={thisMonth} onChange={(e) => e.target.value && setMonth(e.target.value)} />
         </label>
         <label>
           病棟

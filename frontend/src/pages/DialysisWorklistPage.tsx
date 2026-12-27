@@ -16,6 +16,7 @@ import {
   useSwapDialysisAppointments,
 } from "../api/queries";
 import { FhirError } from "../api/fhirClient";
+import { DateInput } from "../components/DateInput";
 import { DateStepper } from "../components/DateStepper";
 import {
   DialysisBoard,
@@ -580,7 +581,7 @@ function FilterForm({
             <button type="button" onClick={() => shiftMonth(-1)} aria-label="前の月">
               &lt;
             </button>
-            <input type="month" value={month} onChange={(e) => e.target.value && onMonthChange(e.target.value)} />
+            <DateInput type="month" value={month} onChange={(e) => e.target.value && onMonthChange(e.target.value)} />
             <button type="button" onClick={() => shiftMonth(1)} aria-label="次の月">
               &gt;
             </button>
@@ -602,7 +603,7 @@ function FilterForm({
             <button type="button" onClick={() => onDateChange(addDays(date, -7))} aria-label="前の週">
               &lt;
             </button>
-            <input type="date" value={date} onChange={(e) => onDateChange(e.target.value)} />
+            <DateInput type="date" value={date} onChange={(e) => onDateChange(e.target.value)} />
             <button type="button" onClick={() => onDateChange(addDays(date, 7))} aria-label="次の週">
               &gt;
             </button>

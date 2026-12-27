@@ -69,6 +69,7 @@ import { addDays, today } from "../lib/dates";
 import { ChartDefinitionEditorModal, type ChartDefinitionDraft } from "./ChartDefinitionEditorModal";
 import { ChartScatterModal } from "./ChartScatterModal";
 import { ChartStratifyModal } from "./ChartStratifyModal";
+import { DateInput } from "./DateInput";
 import { ErrorBanner } from "./ErrorBanner";
 import { TruncatedNotice } from "./TruncatedNotice";
 import { PatientChartGuide } from "./PatientChartGuide";
@@ -468,7 +469,7 @@ export function KarteChartTab({ patientId, view, onViewChange, onOpenDetail, bas
           >
             ◀
           </button>
-          <input
+          <DateInput
             type="date"
             value={baseDate}
             onChange={(e) => updateView({ ...parsed, baseDate: e.target.value })}

@@ -2,6 +2,7 @@ import { useMemo, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useVaccineTypes } from "../api/masterQueries";
 import { useImmunizationList, useOverdueNextDoses } from "../api/queries";
+import { DateInput } from "../components/DateInput";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { HelpTip } from "../components/HelpTip";
 import { StatCell, StatSection, StatSections, StatTile, StatTiles } from "../components/StatSummary";
@@ -57,11 +58,11 @@ export function ImmunizationListPage() {
       <form className="patient-search-form" onSubmit={(e: FormEvent) => e.preventDefault()}>
         <label>
           開始日
-          <input type="date" value={from} onChange={(e) => e.target.value && setRange({ from: e.target.value })} />
+          <DateInput type="date" value={from} onChange={(e) => e.target.value && setRange({ from: e.target.value })} />
         </label>
         <label>
           終了日
-          <input type="date" value={to} min={from} onChange={(e) => e.target.value && setRange({ to: e.target.value })} />
+          <DateInput type="date" value={to} min={from} onChange={(e) => e.target.value && setRange({ to: e.target.value })} />
         </label>
       </form>
 

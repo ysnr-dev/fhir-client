@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import type { IncidentReport, IncidentStatsCell } from "../api/masterClient";
 import { useIncidentReports, useIncidentStats } from "../api/masterQueries";
 import { usePatientsByIds } from "../api/queries";
+import { DateInput } from "../components/DateInput";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { HelpTip } from "../components/HelpTip";
 import { IncidentReviewModal } from "../components/IncidentReviewModal";
@@ -120,9 +121,9 @@ function PeriodFields({ from, to, setParams }: { from: string; to: string; setPa
     <label>
       発生日
       <span className="cancer-registry__range">
-        <input type="date" value={from} onChange={(e) => setParams({ from: e.target.value })} />
+        <DateInput type="date" value={from} onChange={(e) => setParams({ from: e.target.value })} />
         〜
-        <input type="date" aria-label="発生日の終わり" value={to} onChange={(e) => setParams({ to: e.target.value })} />
+        <DateInput type="date" aria-label="発生日の終わり" value={to} onChange={(e) => setParams({ to: e.target.value })} />
       </span>
     </label>
   );

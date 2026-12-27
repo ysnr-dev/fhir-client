@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useDeleteSlots, useSchedule, useSlotWeek, useUpdateSlotStatus } from "../api/queries";
+import { DateInput } from "../components/DateInput";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { SlotAddModal } from "../components/SlotAddModal";
 import { SlotCalendar } from "../components/SlotCalendar";
@@ -164,7 +165,7 @@ export function ScheduleSlotCalendarPage() {
           <button type="button" onClick={() => moveWeek(-7)}>
             ← 前の週
           </button>
-          <input
+          <DateInput
             type="date"
             value={week}
             onChange={(e) => {

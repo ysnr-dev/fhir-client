@@ -17,6 +17,7 @@ import {
 import { summarizeDialysisOrder } from "../fhir/dialysisOrderHelpers";
 import { activeDialysisBeds, dialysisBoardBedLabel } from "../fhir/dialysisUnitHelpers";
 import { displayName } from "../fhir/patientHelpers";
+import { DateInput } from "./DateInput";
 import { ErrorBanner } from "./ErrorBanner";
 import { Modal } from "./Modal";
 
@@ -130,7 +131,7 @@ export function DialysisBookModal({ order, patient, appointment, defaultDate, on
         <div className="walk-in__fields">
           <label>
             日付
-            <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+            <DateInput type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
           </label>
           <label>
             シフト

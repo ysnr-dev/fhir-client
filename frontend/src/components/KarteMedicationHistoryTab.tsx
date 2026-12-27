@@ -24,6 +24,7 @@ import {
 } from "../karteUrl";
 import { addDays, today, WEEKDAY_LABELS } from "../lib/dates";
 import { useHolidays } from "../api/masterQueries";
+import { DateInput } from "./DateInput";
 import { ErrorBanner } from "./ErrorBanner";
 import { LoadingSpinner } from "./LoadingSpinner";
 
@@ -180,7 +181,7 @@ export function KarteMedicationHistoryTab({ patientId, view, onViewChange, onOpe
           >
             ◀
           </button>
-          <input
+          <DateInput
             type="date"
             value={baseDate}
             onChange={(e) => updateView({ ...parsed, baseDate: e.target.value || undefined })}

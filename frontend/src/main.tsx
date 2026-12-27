@@ -8,6 +8,7 @@ import { SearchLimitError } from './api/queries/core'
 import { setUnauthorizedHandler } from './api/session'
 import App from './App.tsx'
 import './index.css'
+import { installDateInputYearLimit } from './lib/dateInputYear'
 import { installPrintTheme } from './theme'
 
 // 4xx は状態が変わらない限り何度投げても同じ結果なので再試行しない(上流の 401 は
@@ -50,6 +51,7 @@ setUnauthorizedHandler(() => {
 })
 
 installPrintTheme()
+installDateInputYearLimit()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
