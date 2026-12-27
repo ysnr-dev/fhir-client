@@ -32205,6 +32205,27 @@ input.nursing-picker__search {
   white-space: normal;
 }
 
+/* 自己血の採血記録は列をそろえると段に収まらないので、1 本ごとに項目の切れ目で折り返す。 */
+.karte-print .karte-perform__table,
+.karte-print .karte-perform__table tbody {
+  display: block;
+}
+
+.karte-print .karte-perform__table tr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.karte-print .karte-perform__table tr + tr {
+  margin-top: 4px;
+}
+
+.karte-print .karte-perform__table td {
+  padding: 0;
+  border: none;
+}
+
 /* 本文中の画像・シェーマは段の幅に収める。 */
 .karte-print img {
   max-width: 100%;
