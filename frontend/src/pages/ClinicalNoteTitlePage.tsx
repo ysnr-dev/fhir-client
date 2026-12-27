@@ -1,17 +1,24 @@
 import { useState, type FormEvent } from "react";
 import { useQuestionnaireOptions } from "../api/queries";
-import type { ClinicalNoteTitle, ClinicalNoteTitleMode } from "../api/masterClient";
+import type { ClinicalNoteTitle, ClinicalNoteTitleMode, ClinicalNoteTitleSection } from "../api/masterClient";
 import { useClinicalNoteTitleMutations, useClinicalNoteTitles } from "../api/masterQueries";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { Modal } from "../components/Modal";
 import { TemplateSelect } from "../components/TemplateSelect";
-import { CLINICAL_NOTE_MODE_OPTIONS, clinicalNoteModeLabel } from "../fhir/clinicalNoteHelpers";
+import { TrashIcon } from "../components/icons/TrashIcon";
+import {
+  CLINICAL_NOTE_MODE_OPTIONS,
+  clinicalNoteModeLabel,
+  FREE_TEXT_SECTION_CODE,
+  SECTION_OPTIONS,
+  sectionTitle,
+} from "../fhir/clinicalNoteHelpers";
 import { PRACTITIONER_ROLE_OPTIONS, practitionerRoleLabel } from "../fhir/practitionerRoleHelpers";
 import { questionnaireCanonical } from "../fhir/questionnaireResponseHelpers";
 import { MasterBackLink } from "../components/MasterBackLink";
 
 // 診療記録のタイトルのマスタ。タイトルごとに記載形式(テンプレートなら既定の
-// テンプレート)を決めておき、診療記録のフォームで選んだときに当てる。職種が
+// テンプレート、SOAP なら見出しの並び)と初期文を決めておき、診療記録のフォームで選んだときに当てる。職種が
 // ログイン中の医療従事者と一致するタイトルは、新規記録の初期値になる。
 export function ClinicalNoteTitlePage() {
   const [editing, setEditing] = useState<ClinicalNoteTitle | "new" | null>(null);
@@ -48,6 +55,7 @@ export function ClinicalNoteTitlePage() {
             <th>タイトル</th>
             <th className="rad-code__compact">記載形式</th>
             <th>テンプレート</th>
+            <th>見出し</th>
             <th className="rad-code__compact">職種</th>
             <th className="rad-code__compact">表示順</th>
           </tr>
@@ -58,13 +66,16 @@ export function ClinicalNoteTitlePage() {
               <td>{item.title}</td>
               <td className="rad-code__compact">{clinicalNoteModeLabel(item.mode)}</td>
               <td>{templateName(item.template_canonical)}</td>
+              <td>
+                {item.mode === "soap" ? item.sections.map((s) => s.title || sectionTitle(s.code)).join("・") : ""}
+              </td>
               <td className="rad-code__compact">{practitionerRoleLabel(item.role_code ?? undefined)}</td>
               <td className="rad-code__compact">{item.display_order ?? ""}</td>
             </tr>
           ))}
           {list.data && list.data.items.length === 0 && (
             <tr>
-              <td colSpan={5} className="master-search__empty">
+              <td colSpan={6} className="master-search__empty">
                 タイトルがありません。
               </td>
             </tr>
@@ -83,6 +94,10 @@ export function ClinicalNoteTitlePage() {
   );
 }
 
+interface SectionDraft extends ClinicalNoteTitleSection {
+  key: string;
+}
+
 interface TitleEditModalProps {
   // null は新規作成。
   item: ClinicalNoteTitle | null;
@@ -99,6 +114,10 @@ function TitleEditModal({ item, questionnaires, onClose }: TitleEditModalProps) 
     roleCode: item?.role_code ?? "",
     displayOrder: item?.display_order != null ? String(item.display_order) : "",
   });
+  const [sections, setSections] = useState<SectionDraft[]>(() =>
+    item?.mode === "soap" ? item.sections.map((s) => ({ ...s, key: crypto.randomUUID() })) : [],
+  );
+  const [freeText, setFreeText] = useState(item?.mode === "free" ? (item.sections[0]?.initial_text ?? "") : "");
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // マスタは canonical で持ち、TemplateSelect は Questionnaire.id で扱うので変換する。
@@ -120,6 +139,12 @@ function TitleEditModal({ item, questionnaires, onClose }: TitleEditModalProps) 
       template_canonical: draft.mode === "template" ? draft.templateCanonical : null,
       role_code: draft.roleCode || null,
       display_order: draft.displayOrder ? Number(draft.displayOrder) : null,
+      sections:
+        draft.mode === "soap"
+          ? sections.map(({ code, title, initial_text }) => ({ code, title, initial_text }))
+          : draft.mode === "free"
+            ? [{ code: FREE_TEXT_SECTION_CODE, title: "", initial_text: freeText }]
+            : [],
     };
     if (item === null) {
       await mutations.create.mutateAsync(payload);
@@ -138,7 +163,11 @@ function TitleEditModal({ item, questionnaires, onClose }: TitleEditModalProps) 
   }
 
   return (
-    <Modal title={item === null ? "タイトルを追加" : "タイトルを編集"} onClose={onClose}>
+    <Modal
+      title={item === null ? "タイトルを追加" : "タイトルを編集"}
+      onClose={onClose}
+      className="modal--wide"
+    >
       <form onSubmit={handleSubmit}>
         {validationError && (
           <div className="error-banner" role="alert">
@@ -208,6 +237,14 @@ function TitleEditModal({ item, questionnaires, onClose }: TitleEditModalProps) 
           </label>
         </div>
 
+        {draft.mode === "soap" && <SectionRows rows={sections} onChange={setSections} />}
+        {draft.mode === "free" && (
+          <label className="clinical-note-title__free">
+            初期文
+            <textarea rows={4} value={freeText} onChange={(e) => setFreeText(e.target.value)} />
+          </label>
+        )}
+
         <ErrorBanner
           error={mutations.create.error ?? mutations.update.error ?? mutations.remove.error}
         />
@@ -224,5 +261,112 @@ function TitleEditModal({ item, questionnaires, onClose }: TitleEditModalProps) 
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** 見出しの並び。行ごとに種別・見出し・初期文を決める。 */
+function SectionRows({ rows, onChange }: { rows: SectionDraft[]; onChange: (rows: SectionDraft[]) => void }) {
+  function update(key: string, patch: Partial<ClinicalNoteTitleSection>) {
+    onChange(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  }
+
+  function move(index: number, delta: -1 | 1) {
+    const next = [...rows];
+    [next[index], next[index + delta]] = [next[index + delta], next[index]];
+    onChange(next);
+  }
+
+  function add() {
+    onChange([...rows, { key: crypto.randomUUID(), code: SECTION_OPTIONS[0].code, title: "", initial_text: "" }]);
+  }
+
+  return (
+    <div className="clinical-note-title__sections">
+      <div className="clinical-note-title__sections-head">
+        <span>見出し</span>
+        <button type="button" className="rp-card__compact-button" onClick={add}>
+          追加
+        </button>
+      </div>
+      {rows.length > 0 && (
+        <table className="master-search__table">
+          <thead>
+            <tr>
+              <th className="rad-code__compact">種別</th>
+              <th>見出し</th>
+              <th>初期文</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => (
+              <tr key={row.key}>
+                <td className="rad-code__compact">
+                  <select
+                    value={row.code}
+                    onChange={(e) => update(row.key, { code: e.target.value })}
+                    aria-label="種別"
+                  >
+                    {SECTION_OPTIONS.map((option) => (
+                      <option key={option.code} value={option.code}>
+                        {option.title}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <input
+                    type="text"
+                    value={row.title}
+                    placeholder={sectionTitle(row.code)}
+                    onChange={(e) => update(row.key, { title: e.target.value })}
+                    aria-label="見出し"
+                  />
+                </td>
+                <td>
+                  <textarea
+                    rows={2}
+                    value={row.initial_text}
+                    onChange={(e) => update(row.key, { initial_text: e.target.value })}
+                    aria-label="初期文"
+                  />
+                </td>
+                <td className="master-search__actions">
+                  <button
+                    type="button"
+                    className="rp-card__icon-button"
+                    onClick={() => move(index, -1)}
+                    disabled={index === 0}
+                    title="上へ"
+                    aria-label="上へ"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className="rp-card__icon-button"
+                    onClick={() => move(index, 1)}
+                    disabled={index === rows.length - 1}
+                    title="下へ"
+                    aria-label="下へ"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    className="rp-card__icon-button"
+                    onClick={() => onChange(rows.filter((r) => r.key !== row.key))}
+                    title="見出しを削除"
+                    aria-label="見出しを削除"
+                  >
+                    <TrashIcon />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }

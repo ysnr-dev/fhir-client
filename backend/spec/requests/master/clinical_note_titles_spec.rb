@@ -45,4 +45,50 @@ RSpec.describe "Master::ClinicalNoteTitles", type: :request do
     expect(Master::ClinicalNoteTitle.find(body["id"]))
       .to have_attributes(template_canonical: nil, role_code: nil)
   end
+
+  describe "見出しの並び" do
+    def create_title(**params)
+      post "/master/clinical_note_titles", params: { title: "初診時記録", mode: "soap", **params }, as: :json
+    end
+
+    it "順序どおりに保存し、指定しない更新では変えず、空の並びで消せる" do
+      create_title(sections: [
+        { code: "61150-9", title: " 主訴 ", initial_text: "" },
+        { code: "61149-1", title: "身体所見", initial_text: "体温:\n血圧:" }
+      ])
+      expect(response).to have_http_status(:created)
+      id = body["id"]
+      sections = [{ "code" => "61150-9", "title" => "主訴", "initial_text" => "" },
+                  { "code" => "61149-1", "title" => "身体所見", "initial_text" => "体温:\n血圧:" }]
+      expect(body["sections"]).to eq(sections)
+
+      patch "/master/clinical_note_titles/#{id}", params: { display_order: 3 }, as: :json
+      expect(body["sections"]).to eq(sections)
+
+      patch "/master/clinical_note_titles/#{id}", params: { sections: [] }, as: :json
+      expect(body["sections"]).to eq([])
+    end
+
+    it "省いた見出しと初期文は空で持つ" do
+      create_title(sections: [{ code: "51848-0" }])
+      expect(body["sections"]).to eq([{ "code" => "51848-0", "title" => "", "initial_text" => "" }])
+    end
+
+    it "種別が無い・知らない種別は保存しない" do
+      create_title(sections: [{ title: "主訴" }])
+      expect(response).to have_http_status(:unprocessable_content)
+
+      create_title(sections: [{ code: "10154-3", title: "主訴" }])
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    it "自由記載は初期文だけ、テンプレートは何も持たない" do
+      rows = [{ code: "61150-9", title: "主訴", initial_text: "説明者:" }]
+      create_title(mode: "free", sections: rows)
+      expect(body["sections"]).to eq([{ "code" => "77599-9", "title" => "", "initial_text" => "説明者:" }])
+
+      create_title(mode: "template", template_canonical: "http://example.org/Questionnaire/x|1", sections: rows)
+      expect(body["sections"]).to eq([])
+    end
+  end
 end

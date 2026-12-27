@@ -28097,7 +28097,6 @@ button.chemo-calendar__cell[draggable="true"] {
   font-size: 13px;
 }
 
-/* 診療記録タイトルのマスタ。テンプレート名が読める幅を取る。 */
 /* 祝日・休診日マスタの年送り。 */
 .holiday-master__year {
   display: flex;
@@ -28107,8 +28106,42 @@ button.chemo-calendar__cell[draggable="true"] {
   font-weight: 600;
 }
 
+/* 診療記録タイトルのマスタ。テンプレート名が読める幅を取る。 */
 .clinical-note-title__template {
   min-width: 260px;
+}
+
+.clinical-note-title__sections {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.clinical-note-title__sections-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.clinical-note-title__sections td {
+  vertical-align: top;
+}
+
+.clinical-note-title__sections input,
+.clinical-note-title__sections textarea,
+.clinical-note-title__free textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.clinical-note-title__free {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  font-size: 13px;
 }
 
 .clinical-note-title__template .template-select__trigger {

@@ -1,7 +1,9 @@
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { fetchSchema } from "../api/masterClient";
 import {
+  customSectionTitle,
   newSectionDraft,
+  sectionTitle,
   templateHtml,
   type ClinicalNoteSectionDraft,
   type SectionOption,
@@ -29,6 +31,11 @@ const SchemaPaintModal = lazy(() => import("./SchemaPaintModal"));
 // 持ち、Modal は非ポータルなので、form の子孫に置くと入れ子になって送信が外へ漏れる。
 // 呼び出し側は sections を form の中に、modals を form の兄弟として描画する。
 
+/** 選択肢の値。同じ種別でも見出しが違えば別の選択肢になる。 */
+function headingKey(code: string, title: string): string {
+  return `${code}:${title}`;
+}
+
 interface NoteSectionsEditorProps {
   // テンプレート記入モーダルが患者リソースと初期値式コンテキストを引くのに使う。
   patientId: string;
@@ -51,8 +58,10 @@ export function useNoteSectionsEditor({
   items: Map<string, ReactNode>;
   modals: ReactNode;
 } {
-  // セクション追加セレクトの選択値(追加ボタンを押すまで反映しない)
-  const [addCode, setAddCode] = useState<string>(sectionOptions[0]?.code ?? "");
+  // セクション追加セレクトの選択値(追加ボタンを押すまで反映しない)。選択肢に無くなったら先頭に戻す。
+  const [addKey, setAddKey] = useState("");
+  const addOption =
+    sectionOptions.find((o) => headingKey(o.code, o.title) === addKey) ?? sectionOptions[0];
   // テンプレート記入モーダルを開いているセクションの uid。
   const [templateTarget, setTemplateTarget] = useState<string | null>(null);
   // シェーマ選択モーダルを開いているセクションの uid。
@@ -67,8 +76,13 @@ export function useNoteSectionsEditor({
   // ても追随するよう、callback ref で登録・解除する。
   const editorHandles = useRef(new Map<string, RichTextEditorHandle>());
 
-  function updateSection(uid: string, patch: Partial<{ code: string; html: string }>) {
+  function updateSection(uid: string, patch: Partial<Pick<ClinicalNoteSectionDraft, "code" | "title" | "html">>) {
     onChange(sections.map((s) => (s.uid === uid ? { ...s, ...patch } : s)));
+  }
+
+  function changeHeading(uid: string, key: string) {
+    const option = sectionOptions.find((o) => headingKey(o.code, o.title) === key);
+    if (option) updateSection(uid, { code: option.code, title: customSectionTitle(option.code, option.title) });
   }
 
   function removeSection(uid: string) {
@@ -122,6 +136,8 @@ export function useNoteSectionsEditor({
 
   const items = new Map<string, ReactNode>();
   sections.forEach((section, index) => {
+    const heading = section.title ?? sectionTitle(section.code);
+    const listed = sectionOptions.some((o) => o.code === section.code && o.title === heading);
     items.set(
       section.uid,
       (
@@ -173,13 +189,14 @@ export function useNoteSectionsEditor({
             leading={
               arrangeable ? (
                 <select
-                  value={section.code}
-                  onChange={(e) => updateSection(section.uid, { code: e.target.value })}
+                  value={headingKey(section.code, heading)}
+                  onChange={(e) => changeHeading(section.uid, e.target.value)}
                   aria-label="セクション種別"
                   tabIndex={-1}
                 >
+                  {!listed && <option value={headingKey(section.code, heading)}>{heading}</option>}
                   {sectionOptions.map((o) => (
-                    <option key={o.code} value={o.code}>
+                    <option key={headingKey(o.code, o.title)} value={headingKey(o.code, o.title)}>
                       {o.title}
                     </option>
                   ))}
@@ -238,14 +255,25 @@ export function useNoteSectionsEditor({
 
       {arrangeable && (
         <div className="clinical-note-form__add">
-          <select value={addCode} onChange={(e) => setAddCode(e.target.value)}>
+          <select
+            value={headingKey(addOption.code, addOption.title)}
+            onChange={(e) => setAddKey(e.target.value)}
+          >
             {sectionOptions.map((o) => (
-              <option key={o.code} value={o.code}>
+              <option key={headingKey(o.code, o.title)} value={headingKey(o.code, o.title)}>
                 {o.title}
               </option>
             ))}
           </select>
-          <button type="button" onClick={() => onChange([...sections, newSectionDraft(addCode)])}>
+          <button
+            type="button"
+            onClick={() =>
+              onChange([
+                ...sections,
+                { ...newSectionDraft(addOption.code), title: customSectionTitle(addOption.code, addOption.title) },
+              ])
+            }
+          >
             + セクション追加
           </button>
         </div>

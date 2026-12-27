@@ -1,6 +1,7 @@
 import {
   FREE_TEXT_SECTION_CODE,
   isEmptyNoteHtml,
+  isUntouchedSection,
   narrativePlainText,
   sectionResponseId,
   templateHtml,
@@ -24,6 +25,7 @@ export interface ClinicalNoteDraft {
 function sameSection(a: ClinicalNoteSectionDraft, b: ClinicalNoteSectionDraft): boolean {
   return (
     a.code === b.code &&
+    a.title === b.title &&
     a.template?.responseId === b.template?.responseId &&
     !a.template?.draft === !b.template?.draft &&
     a.template?.draft?.response.authored === b.template?.draft?.response.authored &&
@@ -47,11 +49,11 @@ export function sameNoteValues(a: ClinicalNoteFormValues, b: ClinicalNoteFormVal
 }
 
 /**
- * 残しておく書きかけがあるか。新規の記録で本文がまだ空なら、記載形式やタイトルを選んだだけなので数えない。
+ * 残しておく書きかけがあるか。新規の記録で本文がまだ空か初期文のままなら、記載形式やタイトルを選んだだけなので数えない。
  */
 export function hasNoteChanges(values: ClinicalNoteFormValues, opened: ClinicalNoteFormValues): boolean {
   if (sameNoteValues(values, opened)) return false;
-  return [...values.sections, ...opened.sections].some((s) => s.template || !isEmptyNoteHtml(s.html));
+  return [...values.sections, ...opened.sections].some((s) => !isUntouchedSection(s));
 }
 
 /** 記載形式「テンプレート」の回答を、記録の唯一のセクションに入れる。見出しはテンプレート名。 */

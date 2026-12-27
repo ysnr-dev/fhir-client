@@ -7,12 +7,11 @@ import {
   useQuestionnaireResponse,
 } from "../api/queries";
 import {
-  defaultSectionsForMode,
-  isEmptyNoteHtml,
-  SECTION_OPTIONS,
+  isUntouchedSection,
   type ClinicalNoteFormValues,
   type ClinicalNoteMode,
 } from "../fhir/clinicalNoteHelpers";
+import { hasHeadings, headingOptions, headingSections, replaceHeadings } from "../fhir/clinicalNoteHeadings";
 import { hasNoteChanges, withTemplateEntry, type ClinicalNoteDraft } from "../fhir/clinicalNoteDraft";
 import { refreshProblemDisplay } from "../fhir/conditionHelpers";
 import { questionnaireCanonical, type TemplateDraft } from "../fhir/questionnaireResponseHelpers";
@@ -38,6 +37,8 @@ interface ClinicalNoteFormProps {
   initialValues: ClinicalNoteFormValues;
   // 確定(final)・修正済み(amended)の編集ではステータス選択を出さない(保存で amended 固定)。
   statusLocked?: boolean;
+  /** 保存済みの記録の編集。タイトルを変えても見出しと初期文を当て直さない。 */
+  saved?: boolean;
   onSubmit: (values: ClinicalNoteFormValues) => void;
   submitting: boolean;
   submitError?: unknown;
@@ -60,6 +61,7 @@ export function ClinicalNoteForm({
   patientId,
   initialValues,
   statusLocked = false,
+  saved = false,
   onSubmit,
   submitting,
   submitError,
@@ -96,9 +98,10 @@ export function ClinicalNoteForm({
   const savedResponse = useQuestionnaireResponse(savedResponseId ?? undefined);
   const savedQuestionnaire = useQuestionnaireByCanonical(savedResponse.data?.data.questionnaire);
 
-  // タイトルのマスタ。選んだタイトルの記載形式・既定テンプレートをフォームへ当てる。
+  // タイトルのマスタ。選んだタイトルの記載形式・既定テンプレート・見出しをフォームへ当てる。
   const titles = useClinicalNoteTitles();
   const titleItems = titles.data?.items ?? [];
+  const titleItem = titleItems.find((t) => t.title === values.title);
 
   // 当てる予定のテンプレート(canonical)。候補が届いてから Questionnaire.id に解決する。
   // 版まで一致しなければ URL だけで拾う(版が上がっても指し先を見失わないように)。
@@ -132,7 +135,7 @@ export function ClinicalNoteForm({
     patientId,
     sections: values.sections,
     onChange: (sections) => update("sections", sections),
-    sectionOptions: SECTION_OPTIONS,
+    sectionOptions: headingOptions(titleItem),
     arrangeable: isSoap,
   });
 
@@ -140,16 +143,16 @@ export function ClinicalNoteForm({
   // 入力済みのときだけ確認する(誤クリックで長文を失わないため)。
   // テンプレートの記入途中は本文(sections)に現れないので、選択の有無で判定する。
   // 切り替えたら(または同じ形式なら) true、確認で取りやめたら false。
-  function changeMode(mode: ClinicalNoteMode): boolean {
+  function changeMode(mode: ClinicalNoteMode, title = titleItem): boolean {
     if (mode === values.mode) return true;
     const hasContent = isTemplate
       ? Boolean(questionnaireId || savedResponseId)
-      : values.sections.some((s) => !isEmptyNoteHtml(s.html));
+      : values.sections.some((s) => !isUntouchedSection(s));
     if (hasContent && !window.confirm("記載形式を切り替えると入力済みの本文は破棄されます。よろしいですか?")) {
       return false;
     }
     selectTemplate("");
-    setValues((v) => ({ ...v, mode, sections: defaultSectionsForMode(mode) }));
+    setValues((v) => ({ ...v, mode, sections: headingSections(mode, title) }));
     return true;
   }
 
@@ -172,7 +175,8 @@ export function ClinicalNoteForm({
 
   // タイトルの選択。マスタのタイトルなら記載形式を当て、テンプレートならまだ選んで
   // いないときだけ既定テンプレートを選ぶ(記入途中の別テンプレートを捨てないため)。
-  // 記載形式の切替を確認で取りやめたら、タイトルも変えない。
+  // 記載形式の切替を確認で取りやめたら、タイトルも変えない。記載形式が同じなら、
+  // 書いた欄は残して見出しだけをそのタイトルの並びにする。
   function changeTitle(title: string) {
     const item = titleItems.find((t) => t.title === title);
     if (!item) {
@@ -180,8 +184,14 @@ export function ClinicalNoteForm({
       return;
     }
     const switching = item.mode !== values.mode;
-    if (!changeMode(item.mode)) return;
-    update("title", title);
+    if (!changeMode(item.mode, item)) return;
+    const replacing =
+      !switching && !isTemplate && !saved && (hasHeadings(item, values.mode) || hasHeadings(titleItem, values.mode));
+    setValues((v) => ({
+      ...v,
+      title,
+      sections: replacing ? replaceHeadings(v.sections, headingSections(v.mode, item)) : v.sections,
+    }));
     if (
       item.mode === "template" &&
       item.template_canonical &&

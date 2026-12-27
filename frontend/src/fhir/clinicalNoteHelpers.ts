@@ -242,6 +242,12 @@ export function sectionTitle(code: string | undefined): string {
   return SECTION_OPTIONS.find((o) => o.code === code)?.title ?? "";
 }
 
+/** 種別の既定と違う見出しだけを返す。既定と同じか空なら undefined。 */
+export function customSectionTitle(code: string, title: string | undefined): string | undefined {
+  const trimmed = title?.trim();
+  return trimmed && trimmed !== sectionTitle(code) ? trimmed : undefined;
+}
+
 // ステータス。preliminary/final をユーザーが選び、確定後の編集保存は amended に遷移する。
 // entered-in-error はスコープ外(取り消しは削除で行う)。
 export const STATUS_LABELS: Record<string, string> = {
@@ -300,6 +306,8 @@ export interface ClinicalNoteSectionDraft {
   template?: TemplateBinding;
   // 保存するセクションの見出し。未指定なら種別の既定(sectionOptions の title)。
   title?: string;
+  // タイトルのマスタの初期文(HTML)。本文がこのままなら、まだ書いていない欄として扱う。FHIR には保存しない。
+  preset?: string;
 }
 
 export interface ClinicalNoteFormValues {
@@ -404,18 +412,28 @@ export function isEmptyNoteHtml(html: string): boolean {
   return !doc.body.textContent?.trim() && !doc.body.querySelector("img");
 }
 
+/** まだ何も書いていないセクションか(空か、マスタの初期文のまま)。 */
+export function isUntouchedSection(section: ClinicalNoteSectionDraft): boolean {
+  return !section.template && (isEmptyNoteHtml(section.html) || section.html === section.preset);
+}
+
+/** 平文を本文の HTML にする(1 行 1 段落)。 */
+export function plainTextHtml(text: string): string {
+  const escape = (s: string) =>
+    s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  return text
+    .split("\n")
+    .map((line) => `<p>${escape(line)}</p>`)
+    .join("");
+}
+
 // テンプレート回答の平文をセクション本文の HTML にする。
 // 既存の平文化(questionnaireResponsePlainText)の行をそのまま <p> に落とす。
 export function templateHtml(
   questionnaire: fhir4.Questionnaire,
   response: fhir4.QuestionnaireResponse,
 ): string {
-  const escape = (s: string) =>
-    s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  return questionnaireResponsePlainText(questionnaire, response)
-    .split("\n")
-    .map((line) => `<p>${escape(line)}</p>`)
-    .join("");
+  return plainTextHtml(questionnaireResponsePlainText(questionnaire, response));
 }
 
 // ---- build / parse / validate / summarize ----
@@ -429,7 +447,7 @@ export function validateClinicalNote(
   if (!values.title.trim()) return "タイトルを入力してください。";
   if (!values.date) return "記録日時を入力してください。";
   if (values.sections.length === 0) return "セクションを 1 件以上追加してください。";
-  if (values.sections.every((s) => isEmptyNoteHtml(s.html)))
+  if (values.sections.every((s) => isEmptyNoteHtml(s.html) || isUntouchedSection(s)))
     return "本文が空です。いずれかのセクションに本文を入力してください。";
   // Composition.author は 1..* の必須。administrator など Practitioner 未紐付けの
   // アカウントでは作成できない(編集は既存 author を引き継ぐため可能)。
@@ -813,7 +831,8 @@ export function parseClinicalNoteForm(composition: fhir4.Composition): ClinicalN
   const sections = noteBodySections(composition).map((section) => {
     const code = sectionCodeOf(section);
     // 未知コードは「自由記載」として編集を継続できるようにする(保存で正規化される)
-    return sectionDraftOf(section, knownCodes.has(code) ? code : FREE_TEXT_SECTION_CODE);
+    const draft = sectionDraftOf(section, knownCodes.has(code) ? code : FREE_TEXT_SECTION_CODE);
+    return { ...draft, title: customSectionTitle(draft.code, section.title) };
   });
 
   return {

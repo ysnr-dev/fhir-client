@@ -22,7 +22,6 @@ import {
 } from "../fhir/clinicalNoteDraft";
 import {
   buildClinicalNote,
-  defaultSectionsForMode,
   emptyClinicalNoteForm,
   isCountersignNote,
   isProxyEntryNote,
@@ -32,6 +31,7 @@ import {
   type ClinicalNoteFormValues,
   type ClinicalNoteProblem,
 } from "../fhir/clinicalNoteHelpers";
+import { headingSections } from "../fhir/clinicalNoteHeadings";
 import {
   NOTE_COUNTERSIGN_NOTE,
   NOTE_PROXY_APPROVAL_NOTE,
@@ -180,7 +180,7 @@ export function ClinicalNoteCreatePanel({
   if (defaultTitle) {
     initialValues.title = defaultTitle.title;
     initialValues.mode = defaultTitle.mode;
-    initialValues.sections = defaultSectionsForMode(defaultTitle.mode);
+    initialValues.sections = headingSections(defaultTitle.mode, defaultTitle);
   }
 
   return (
@@ -415,6 +415,7 @@ function EditForm({
         patientId={patientId}
         initialValues={initialValues}
         statusLocked={statusLocked}
+        saved
         onSubmit={handleSubmit}
         submitting={updateNote.isPending}
         submitError={isConflictError(updateNote.error) ? undefined : updateNote.error}
