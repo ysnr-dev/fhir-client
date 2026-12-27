@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { hasNoteChanges } from "./clinicalNoteDraft";
-import { headingOptions, headingSections, noteAssessmentText, replaceHeadings } from "./clinicalNoteHeadings";
+import { noteAssessmentText, replaceSections, titleSectionOptions, titleSections } from "./clinicalNoteTitleSections";
 import {
   buildClinicalNote,
   emptyClinicalNoteForm,
@@ -27,22 +27,22 @@ const first = {
 };
 
 function form(patch: Partial<ClinicalNoteFormValues> = {}): ClinicalNoteFormValues {
-  return { ...emptyClinicalNoteForm(), date: "2026-12-27T10:00", sections: headingSections("soap", first), ...patch };
+  return { ...emptyClinicalNoteForm(), date: "2026-12-27T10:00", sections: titleSections("soap", first), ...patch };
 }
 
-describe("headingSections", () => {
-  it("マスタの見出しと初期文を並べ、既定と同じ見出しは持たない", () => {
-    expect(headingSections("soap", first).map((s) => [s.code, s.title, s.html])).toEqual([
+describe("titleSections", () => {
+  it("マスタのセクションと初期文を並べ、既定と同じ見出しは持たない", () => {
+    expect(titleSections("soap", first).map((s) => [s.code, s.title, s.html])).toEqual([
       [S, "主訴", ""],
       [O, "身体所見", "<p>体温:</p><p>血圧 &amp; 脈拍:</p>"],
       [P, undefined, ""],
     ]);
   });
 
-  it("見出しを決めていないか記載形式が違えば、記載形式の既定にする", () => {
-    expect(headingSections("soap", { mode: "soap", sections: [] }).map((s) => s.code)).toEqual([S, O, A, P]);
-    expect(headingSections("free", first)).toHaveLength(1);
-    expect(headingSections("free", first)[0].html).toBe("");
+  it("セクションを決めていないか記載形式が違えば、記載形式の既定にする", () => {
+    expect(titleSections("soap", { mode: "soap", sections: [] }).map((s) => s.code)).toEqual([S, O, A, P]);
+    expect(titleSections("free", first)).toHaveLength(1);
+    expect(titleSections("free", first)[0].html).toBe("");
   });
 });
 
@@ -80,12 +80,12 @@ describe("parseClinicalNoteForm", () => {
   });
 });
 
-describe("replaceHeadings", () => {
-  it("書いた欄は同じ見出しの位置か先頭に残し、ほかは新しい並びにする", () => {
-    const current = headingSections("soap", undefined);
+describe("replaceSections", () => {
+  it("書いた欄は同じセクションの位置か先頭に残し、ほかは新しい並びにする", () => {
+    const current = titleSections("soap", undefined);
     current[0] = { ...current[0], html: "<p>頭痛</p>" };
     current[3] = { ...current[3], html: "<p>再診</p>" };
-    const next = replaceHeadings(current, headingSections("soap", first));
+    const next = replaceSections(current, titleSections("soap", first));
     expect(next.map((s) => [s.code, s.title, s.uid === current[0].uid || s.uid === current[3].uid])).toEqual([
       [S, undefined, true],
       [S, "主訴", false],
@@ -95,11 +95,11 @@ describe("replaceHeadings", () => {
   });
 });
 
-describe("headingOptions", () => {
-  it("マスタの見出しを既定の種別の前に、重ねずに並べる", () => {
+describe("titleSectionOptions", () => {
+  it("マスタのセクションを既定の種別の前に、重ねずに並べる", () => {
     const doubled = { ...first, sections: [...first.sections, first.sections[0]] };
-    expect(headingOptions(doubled).map((o) => o.title).slice(0, 3)).toEqual(["主訴", "身体所見", "主観的情報(S)"]);
-    expect(headingOptions(undefined)).toHaveLength(6);
+    expect(titleSectionOptions(doubled).map((o) => o.title).slice(0, 3)).toEqual(["主訴", "身体所見", "主観的情報(S)"]);
+    expect(titleSectionOptions(undefined)).toHaveLength(6);
   });
 });
 

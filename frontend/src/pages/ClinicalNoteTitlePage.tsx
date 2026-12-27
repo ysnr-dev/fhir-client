@@ -18,7 +18,7 @@ import { questionnaireCanonical } from "../fhir/questionnaireResponseHelpers";
 import { MasterBackLink } from "../components/MasterBackLink";
 
 // 診療記録のタイトルのマスタ。タイトルごとに記載形式(テンプレートなら既定の
-// テンプレート、SOAP なら見出しの並び)と初期文を決めておき、診療記録のフォームで選んだときに当てる。職種が
+// テンプレート、SOAP ならセクションの並び)と初期文を決めておき、診療記録のフォームで選んだときに当てる。職種が
 // ログイン中の医療従事者と一致するタイトルは、新規記録の初期値になる。
 export function ClinicalNoteTitlePage() {
   const [editing, setEditing] = useState<ClinicalNoteTitle | "new" | null>(null);
@@ -55,7 +55,7 @@ export function ClinicalNoteTitlePage() {
             <th>タイトル</th>
             <th className="rad-code__compact">記載形式</th>
             <th>テンプレート</th>
-            <th>見出し</th>
+            <th>セクション</th>
             <th className="rad-code__compact">職種</th>
             <th className="rad-code__compact">表示順</th>
           </tr>
@@ -264,7 +264,7 @@ function TitleEditModal({ item, questionnaires, onClose }: TitleEditModalProps) 
   );
 }
 
-/** 見出しの並び。行ごとに種別・見出し・初期文を決める。 */
+/** セクションの並び。行ごとに種別・見出し・初期文を決める。 */
 function SectionRows({ rows, onChange }: { rows: SectionDraft[]; onChange: (rows: SectionDraft[]) => void }) {
   function update(key: string, patch: Partial<ClinicalNoteTitleSection>) {
     onChange(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
@@ -283,7 +283,7 @@ function SectionRows({ rows, onChange }: { rows: SectionDraft[]; onChange: (rows
   return (
     <div className="clinical-note-title__sections">
       <div className="clinical-note-title__sections-head">
-        <span>見出し</span>
+        <span>セクション</span>
         <button type="button" className="rp-card__compact-button" onClick={add}>
           追加
         </button>
@@ -356,8 +356,8 @@ function SectionRows({ rows, onChange }: { rows: SectionDraft[]; onChange: (rows
                     type="button"
                     className="rp-card__icon-button"
                     onClick={() => onChange(rows.filter((r) => r.key !== row.key))}
-                    title="見出しを削除"
-                    aria-label="見出しを削除"
+                    title="セクションを削除"
+                    aria-label="セクションを削除"
                   >
                     <TrashIcon />
                   </button>

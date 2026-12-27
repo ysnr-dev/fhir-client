@@ -1,4 +1,4 @@
-import { noteAssessmentText } from "../fhir/clinicalNoteHeadings";
+import { noteAssessmentText } from "../fhir/clinicalNoteTitleSections";
 import {
   problemLabel,
   problemParentId,

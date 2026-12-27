@@ -31,7 +31,7 @@ import {
   type ClinicalNoteFormValues,
   type ClinicalNoteProblem,
 } from "../fhir/clinicalNoteHelpers";
-import { headingSections } from "../fhir/clinicalNoteHeadings";
+import { titleSections } from "../fhir/clinicalNoteTitleSections";
 import {
   NOTE_COUNTERSIGN_NOTE,
   NOTE_PROXY_APPROVAL_NOTE,
@@ -180,7 +180,7 @@ export function ClinicalNoteCreatePanel({
   if (defaultTitle) {
     initialValues.title = defaultTitle.title;
     initialValues.mode = defaultTitle.mode;
-    initialValues.sections = headingSections(defaultTitle.mode, defaultTitle);
+    initialValues.sections = titleSections(defaultTitle.mode, defaultTitle);
   }
 
   return (

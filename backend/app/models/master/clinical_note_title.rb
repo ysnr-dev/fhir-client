@@ -11,7 +11,7 @@ module Master
     SECTION_CODES = %w[61150-9 61149-1 51848-0 18776-5 51847-2 77599-9].freeze
     FREE_TEXT_CODE = "77599-9".freeze
     MAX_SECTIONS = 20
-    # 見出しの並び。title が空なら種別の既定の見出し、initial_text は書式なしの初期文。
+    # セクションの並び。title が空なら種別の既定の見出し、initial_text は書式なしの初期文。
     SECTIONS_SHAPE = {
       list: {
         fields: { "code" => { enum: SECTION_CODES }, "title" => :string, "initial_text" => :string },
@@ -55,7 +55,7 @@ module Master
     end
 
     def sections_shape
-      JsonShape.errors(SECTIONS_SHAPE, sections, "見出し").each { |message| errors.add(:base, message) }
+      JsonShape.errors(SECTIONS_SHAPE, sections, "セクション").each { |message| errors.add(:base, message) }
     end
   end
 end

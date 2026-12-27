@@ -14,10 +14,10 @@ import {
   type SectionOption,
 } from "./clinicalNoteHelpers";
 
-// 診療記録タイトルのマスタが持つ見出しの並びと初期文を、フォームのセクションに当てる
-// (docs/features/karte.md「診療記録のタイトルと見出し」)。
+// 診療記録タイトルのマスタが持つセクションの並びと初期文を、フォームに当てる
+// (docs/features/karte.md「診療記録のタイトルとセクション」)。
 
-type TitleHeadings = Pick<ClinicalNoteTitle, "mode" | "sections">;
+type TitleSections = Pick<ClinicalNoteTitle, "mode" | "sections">;
 
 /**
  * 初期文を本文の HTML にする。エディタは段落の前後と連続する空白を落とすので、同じ形にそろえておく
@@ -28,23 +28,23 @@ function presetHtml(text: string): string {
   return plainTextHtml(lines.join("\n"));
 }
 
-/** その記載形式で、タイトルが見出しの並びか初期文を決めているか。 */
-export function hasHeadings(title: TitleHeadings | undefined, mode: ClinicalNoteMode): boolean {
+/** その記載形式で、タイトルがセクションの並びか初期文を決めているか。 */
+export function hasTitleSections(title: TitleSections | undefined, mode: ClinicalNoteMode): boolean {
   return title?.mode === mode && title.sections.length > 0;
 }
 
 /** タイトルを選んで始める記録のセクション。タイトルが決めていなければ記載形式の既定。 */
-export function headingSections(
+export function titleSections(
   mode: ClinicalNoteMode,
-  title: TitleHeadings | undefined,
+  title: TitleSections | undefined,
 ): ClinicalNoteSectionDraft[] {
-  if (!title || !hasHeadings(title, mode)) return defaultSectionsForMode(mode);
-  return title.sections.map((heading) => {
-    const preset = heading.initial_text.trim() ? presetHtml(heading.initial_text) : undefined;
+  if (!title || !hasTitleSections(title, mode)) return defaultSectionsForMode(mode);
+  return title.sections.map((row) => {
+    const preset = row.initial_text.trim() ? presetHtml(row.initial_text) : undefined;
     return {
-      ...newSectionDraft(heading.code),
+      ...newSectionDraft(row.code),
       html: preset ?? "",
-      title: customSectionTitle(heading.code, heading.title),
+      title: customSectionTitle(row.code, row.title),
       preset,
     };
   });
@@ -52,9 +52,9 @@ export function headingSections(
 
 /**
  * 入力の途中でタイトルを変えたときのセクション。書いた欄は残し、書いていない欄だけを新しい並びに入れ替える。
- * 書いた欄は、新しい並びに同じ見出しがあればその位置に、無ければ先頭に置く。
+ * 書いた欄は、新しい並びに同じセクションがあればその位置に、無ければ先頭に置く。
  */
-export function replaceHeadings(
+export function replaceSections(
   current: ClinicalNoteSectionDraft[],
   next: ClinicalNoteSectionDraft[],
 ): ClinicalNoteSectionDraft[] {
@@ -66,13 +66,13 @@ export function replaceHeadings(
   return [...written, ...placed];
 }
 
-/** セクションの選択肢。タイトルが決めた見出しを、既定の種別の前に並べる。 */
-export function headingOptions(title: TitleHeadings | undefined): SectionOption[] {
+/** セクションの選択肢。タイトルが決めたセクションを、既定の種別の前に並べる。 */
+export function titleSectionOptions(title: TitleSections | undefined): SectionOption[] {
   const custom = new Map<string, SectionOption>();
-  for (const heading of title?.mode === "soap" ? title.sections : []) {
-    const name = customSectionTitle(heading.code, heading.title);
-    const kind = SECTION_OPTIONS.find((o) => o.code === heading.code);
-    if (name && kind) custom.set(`${heading.code}:${name}`, { ...kind, title: name });
+  for (const row of title?.mode === "soap" ? title.sections : []) {
+    const name = customSectionTitle(row.code, row.title);
+    const kind = SECTION_OPTIONS.find((o) => o.code === row.code);
+    if (name && kind) custom.set(`${row.code}:${name}`, { ...kind, title: name });
   }
   return [...custom.values(), ...SECTION_OPTIONS];
 }

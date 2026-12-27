@@ -12,7 +12,7 @@ module Master
 
     private
 
-    # BaseController の permit は jsonb のネストを落とすので、見出しの並びは項目を挙げて受け取る。
+    # BaseController の permit は jsonb のネストを落とすので、セクションの並びは項目を挙げて受け取る。
     def record_params
       super.merge(params.permit(sections: %i[code title initial_text]))
     end

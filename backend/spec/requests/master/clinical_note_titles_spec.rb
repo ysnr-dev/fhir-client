@@ -46,7 +46,7 @@ RSpec.describe "Master::ClinicalNoteTitles", type: :request do
       .to have_attributes(template_canonical: nil, role_code: nil)
   end
 
-  describe "見出しの並び" do
+  describe "セクションの並び" do
     def create_title(**params)
       post "/master/clinical_note_titles", params: { title: "初診時記録", mode: "soap", **params }, as: :json
     end

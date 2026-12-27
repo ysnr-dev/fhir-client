@@ -6,7 +6,7 @@ import { buildError, masterFetch, type MasterSearchResult } from "./core";
 
 export type ClinicalNoteTitleMode = "soap" | "free" | "template";
 
-/** タイトルを選んだときに並べる見出し。 */
+/** タイトルを選んだときに並べるセクション。 */
 export interface ClinicalNoteTitleSection {
   /** セクションの種別(clinicalNoteHelpers の SECTION_OPTIONS)。 */
   code: string;
@@ -25,7 +25,7 @@ export interface ClinicalNoteTitle {
   /** PractitionerRole.code(practitionerRoleHelpers の職種)。null は職種を問わない。 */
   role_code: string | null;
   display_order: number | null;
-  /** 見出しの並び。空なら記載形式の既定。自由記載は初期文だけの 1 件。 */
+  /** セクションの並び。空なら記載形式の既定。自由記載は初期文だけの 1 件。 */
   sections: ClinicalNoteTitleSection[];
 }
 
