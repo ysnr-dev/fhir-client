@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import { useFacilitySettings } from "../api/queries";
 import type { ProblemRef } from "../fhir/conditionHelpers";
-import { isOrderKind, ORDER_KINDS, type OrderKind } from "../fhir/orderKinds";
+import { ORDER_KINDS, type OrderKind } from "../fhir/orderKinds";
 import { AppointmentCreatePanel, AppointmentReschedulePanel } from "./AppointmentPanels";
 import { ClinicalNoteCreatePanel, ClinicalNoteEditPanel } from "./ClinicalNotePanels";
 import { DischargeSummaryCreatePanel, DischargeSummaryEditPanel } from "./DischargeSummaryPanels";
@@ -65,34 +65,17 @@ import { IntakeReviewPanel } from "./IntakeReviewPanel";
 import { KartePaneMenu } from "./KartePaneMenu";
 import { Modal } from "./Modal";
 import { dateTimeInputOn, toFhirDateTime, today } from "../lib/dates";
+import { guardUnsaved } from "../unsavedGuard";
+import {
+  isOrderCreateState,
+  isOrderEditState,
+  kartePaneKey,
+  switchKartePane,
+  type OrderCreateState,
+  type OrderEditState,
+} from "./kartePaneSwitch";
 
 // カルテ画面の右ペイン。登録・編集 UI は既存ページと共通のパネルを使う。
-
-/**
- * 部門オーダー(fhir/orderKinds.ts の種別)の登録。DO(sourceSrId あり)では対象プロブレムも
- * DO 元から引き継ぐので problem は使わない。startDate は食事の暦・マトリックスビューで選んだ日。
- */
-interface OrderCreateState {
-  kind: `${OrderKind}-create`;
-  sourceSrId?: string;
-  problem?: ProblemRef;
-  startDate?: string;
-  /** チーム依頼の宛先を選択済みで開く(スクリーニング一覧・褥瘡管理からのリンク)。 */
-  teamId?: string;
-}
-
-interface OrderEditState {
-  kind: `${OrderKind}-edit`;
-  srId: string;
-}
-
-function isOrderCreateState(state: KartePaneState): state is OrderCreateState {
-  return state.kind.endsWith("-create") && isOrderKind(state.kind.slice(0, -"-create".length));
-}
-
-function isOrderEditState(state: KartePaneState): state is OrderEditState {
-  return state.kind.endsWith("-edit") && isOrderKind(state.kind.slice(0, -"-edit".length));
-}
 
 export type KartePaneState =
   | { kind: "empty" }
@@ -349,83 +332,6 @@ const PANE_TITLES: Record<KartePaneState["kind"], string> = {
   "regimen-header": "化学療法(適用の編集)",
 };
 
-// 対象が切り替わったらフォームを作り直すためのキー。各フォームは初期値を useState の
-// 初期値としてのみ読むため、同じ種類の別リソースへ切り替えるにはリマウントが要る。
-function paneKey(state: KartePaneState): string {
-  if (isOrderEditState(state)) return `${state.kind}:${state.srId}`;
-  // 別のプロブレムを選んで登録し直したときに初期値を反映させる(選択を変えただけでは
-  // state が変わらないので、入力中のフォームが勝手に作り直されることはない)。
-  // 食事は暦の別の日を押したときも開始日が変わるので、日付もキーに入れる。
-  if (isOrderCreateState(state)) {
-    return `${state.kind}:${state.sourceSrId ?? ""}:${state.problem?.conditionId ?? ""}:${state.startDate ?? ""}:${state.teamId ?? ""}`;
-  }
-  switch (state.kind) {
-    case "note-edit":
-    case "summary-edit":
-    case "nursing-summary-edit":
-      return `${state.kind}:${state.noteId}`;
-    case "nursing-summary-create":
-    case "admission-plan-create":
-      return `${state.kind}:${state.encounterId ?? ""}`;
-    case "summary-create":
-    case "dpc-form1-create":
-      return `${state.kind}:${state.encounterId ?? ""}`;
-    case "intake-review":
-      return `${state.kind}:${state.responseId}`;
-    case "dpc-form1-edit":
-      return `${state.kind}:${state.responseId}`;
-    case "prescription-edit":
-    case "injection-edit":
-      return `${state.kind}:${state.srId}`;
-    case "qr-edit":
-      return `${state.kind}:${state.qrId}`;
-    case "nursing-problem-edit":
-      return `${state.kind}:${state.carePlanId}`;
-    case "nursing-problem-create":
-      return `${state.kind}:${state.entry}`;
-    case "nursing-profile":
-      return `${state.kind}:${state.encounterId ?? ""}:${state.templateUrl ?? ""}`;
-    case "appointment-reschedule":
-      return `${state.kind}:${state.appointmentId}`;
-    case "vital-edit":
-      return `${state.kind}:${state.entryId}`;
-    case "line-drain-edit":
-    case "implant-edit":
-      return `${state.kind}:${state.procedureId}`;
-    case "adverse-event-edit":
-      return `${state.kind}:${state.observationId}`;
-    // 別のセットを選び直したらフォームを作り直す(初期値は初回描画時のみ反映される)。
-    case "order-set":
-      return `${state.kind}:${state.setId ?? ""}:${state.problem?.conditionId ?? ""}`;
-    case "regimen-apply":
-      return `${state.kind}:${state.regimenId ?? ""}:${state.problem?.conditionId ?? ""}`;
-    case "pathway-apply":
-      return `${state.kind}:${state.pathwayId ?? ""}`;
-    case "regimen-header":
-      return `${state.kind}:${state.regimenSrId}`;
-    case "prescription-create":
-      return `${state.kind}:${state.sourceSrId ?? ""}:${state.problem?.conditionId ?? ""}:${(state.broughtIds ?? []).join(",")}:${state.startDate ?? ""}`;
-    // 注射は暦の別の日を押したときも初期値(開始日)が変わるので、日付もキーに入れる。
-    case "injection-create":
-      return `${state.kind}:${state.sourceSrId ?? ""}:${state.problem?.conditionId ?? ""}:${state.startDate ?? ""}:${state.endDate ?? ""}`;
-    case "qr-create":
-      return `${state.kind}:${state.problem?.conditionId ?? ""}:${state.templateCanonical ?? ""}:${state.encounterId ?? ""}:${state.startDate ?? ""}`;
-    case "note-create":
-    case "vital-create":
-      return `${state.kind}:${state.problem?.conditionId ?? ""}:${state.startDate ?? ""}`;
-    case "line-drain-create":
-    case "implant-create":
-    case "immunization-create":
-    case "adverse-event-create":
-      return `${state.kind}:${state.startDate ?? ""}`;
-    case "appointment-create":
-    case "nursing-order-create":
-      return `${state.kind}:${state.problem?.conditionId ?? ""}`;
-    default:
-      return state.kind;
-  }
-}
-
 /** 右ペイン・モーダルの見出し。日を選んで開いた登録は、その日を添える。 */
 function kartePaneTitle(state: KartePaneState): string {
   const title = PANE_TITLES[state.kind];
@@ -445,7 +351,7 @@ interface KartePaneFormProps {
  */
 function KartePaneForm(props: KartePaneFormProps) {
   return (
-    <div key={paneKey(props.state)}>
+    <div key={kartePaneKey(props.state)}>
       <PaneContent {...props} />
     </div>
   );
@@ -466,7 +372,7 @@ export function KartePaneModal({
 }) {
   const close = () => onStateChange({ kind: "empty" });
   return (
-    <Modal title={kartePaneTitle(state)} onClose={close} className="modal--lab-order-item">
+    <Modal title={kartePaneTitle(state)} onClose={() => guardUnsaved(close)} className="modal--lab-order-item">
       <KartePaneForm patientId={patientId} state={state} onSaved={close} onStateChange={onStateChange} />
     </Modal>
   );
@@ -499,7 +405,7 @@ export function KarteRightPane({
           <>
             <div className="karte-right__header">
               <h2>{kartePaneTitle(state)}</h2>
-              <button type="button" onClick={close}>
+              <button type="button" onClick={() => guardUnsaved(close)}>
                 閉じる
               </button>
             </div>
@@ -508,7 +414,11 @@ export function KarteRightPane({
         )}
       </div>
 
-      <KartePaneMenu patientId={patientId} selectedProblem={selectedProblem} onStateChange={onStateChange} />
+      <KartePaneMenu
+        patientId={patientId}
+        selectedProblem={selectedProblem}
+        onStateChange={(next) => switchKartePane(state, next, onStateChange)}
+      />
     </section>
   );
 }

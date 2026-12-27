@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type RefObject } from "react";
 import { encounterAdmissionDate, encounterDischargeDate } from "../fhir/encounterHelpers";
 import {
   NURSING_COURSE_SECTION,
@@ -20,6 +20,7 @@ import { ErrorBanner } from "./ErrorBanner";
 import { NursingProblemTree } from "./NursingProblemTree";
 import { Modal } from "./Modal";
 import { useNoteSectionsEditor } from "./NoteSectionsEditor";
+import { useUnsavedGuard } from "../unsavedGuard";
 
 export type NursingSummarySubmitMode = "draft" | "confirm" | "approve" | "approve-edited";
 
@@ -37,7 +38,8 @@ interface Props {
   onSubmit: (values: NursingSummaryFormValues, mode: NursingSummarySubmitMode) => void;
   submitting: boolean;
   submitError?: unknown;
-  validationError?: string;
+  validationError?: string | null;
+  validationErrorRef?: RefObject<HTMLDivElement | null>;
 }
 
 // 看護サマリーの入力(登録・編集共用)。上に入院・種別・期間の帯、下に固定のセクション。
@@ -55,8 +57,11 @@ export function NursingSummaryForm({
   submitting,
   submitError,
   validationError,
+  validationErrorRef,
 }: Props) {
   const [values, setValues] = useState(initialValues);
+  const [baseline] = useState(initialValues);
+  useUnsavedGuard(values === baseline ? null : values);
   const [importing, setImporting] = useState(false);
 
   const editor = useNoteSectionsEditor({
@@ -92,7 +97,7 @@ export function NursingSummaryForm({
       <form className="patient-form clinical-note-form" onSubmit={handleSubmit}>
         <ErrorBanner error={submitError} reveal />
         {validationError && (
-          <div className="error-banner" role="alert">
+          <div className="error-banner" role="alert" ref={validationErrorRef}>
             <p className="error-banner__line error-banner__line--error">{validationError}</p>
           </div>
         )}

@@ -13,6 +13,8 @@ import {
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { summarizeTeamRequest, teamRequestProblem } from "../fhir/teamRequestHelpers";
 import { useOrderContext } from "../hooks/useOrderContext";
+import { useValidationError } from "../hooks/useValidationError";
+import { guardUnsaved } from "../unsavedGuard";
 import { dateTimeLabel } from "../lib/dates";
 import { ClinicalNoteForm } from "./ClinicalNoteForm";
 import { ErrorBanner } from "./ErrorBanner";
@@ -40,7 +42,7 @@ export function TeamRoundModal({ order, task, team, patientId, patientName, onCl
   const rounds = useTeamRounds(patientId, order.id);
   const { practitionerId, practitioner } = useCurrentPractitioner();
   const orderContext = useOrderContext();
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const [validationError, setValidationError, validationErrorRef] = useValidationError();
   const [nextRoundDate, setNextRoundDate] = useState(summary.nextRoundDate);
   const roundTemplate = team ? careTeamRoundTemplate(team) : "";
 
@@ -80,8 +82,8 @@ export function TeamRoundModal({ order, task, team, patientId, patientName, onCl
   }
 
   return (
-    <Modal title={`回診記録${patientName ? ` - ${patientName}` : ""}`} onClose={onClose} className="modal--wide">
-      <ErrorBanner error={saveRound.error} />
+    <Modal title={`回診記録${patientName ? ` - ${patientName}` : ""}`} onClose={() => guardUnsaved(onClose)} className="modal--wide">
+      <ErrorBanner error={saveRound.error} reveal />
       <ErrorBanner error={rounds.error} />
 
       <TeamRequestDetailPanel serviceRequest={order} task={task} />
@@ -116,6 +118,7 @@ export function TeamRoundModal({ order, task, team, patientId, patientName, onCl
         onSubmit={handleSubmit}
         submitting={saveRound.isPending}
         validationError={validationError}
+        validationErrorRef={validationErrorRef}
         submitLabel="回診記録登録"
         defaultTemplateCanonical={roundTemplate || undefined}
       />

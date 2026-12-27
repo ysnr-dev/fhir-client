@@ -25,6 +25,7 @@ import type { KartePaneState } from "./KarteRightPane";
 import { DischargeSummaryForm } from "./DischargeSummaryForm";
 import { ErrorBanner } from "./ErrorBanner";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
+import { useValidationError } from "../hooks/useValidationError";
 
 // 退院時サマリーの登録・編集(カルテ右ペイン)。
 //
@@ -110,7 +111,7 @@ function CreateForm({
   const { practitionerId, practitioner } = useCurrentPractitioner();
   // 診療科は依頼科・依頼医の切替(ヘッダ)の値。診療記録・他科依頼回答と同じ扱い。
   const department = useOrderContext();
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const [validationError, setValidationError, validationErrorRef] = useValidationError();
 
   // 下書きは入院期間のデータが揃ってから作る(揃う前にフォームを出すと空のまま
   // 書き始めてしまい、あとから下書きが被さる)。
@@ -150,6 +151,7 @@ function CreateForm({
           submitting={save.isPending}
           submitError={save.error}
           validationError={validationError}
+          validationErrorRef={validationErrorRef}
         />
       )}
     </>
@@ -208,8 +210,8 @@ function EditForm({
   onSaved: () => void;
 }) {
   const [initialValues] = useState(() => parseDischargeSummaryForm(note, encounter));
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState(false);
+  const [validationError, setValidationError, validationErrorRef] = useValidationError();
+  const [conflict, setConflict] = useState<Error | null>(null);
   const sources = useDischargeSummarySources(patientId, encounter);
   const dueTasks = useDocumentDueTasks(encounter.id);
   const save = useSaveDischargeSummary();
@@ -225,7 +227,7 @@ function EditForm({
       return;
     }
     setValidationError(null);
-    setConflict(false);
+    setConflict(null);
     save.mutate(
       {
         ...buildDischargeSummary(values, { patientId, practitioner, existing: note, encounter }),
@@ -235,7 +237,11 @@ function EditForm({
       {
         onSuccess: onSaved,
         onError: (err) => {
-          if (err instanceof FhirError && err.status === 412) setConflict(true);
+          if (err instanceof FhirError && err.status === 412) {
+            setConflict(
+              new Error("この退院時サマリーは他の操作によって更新されています。入力した内容を控えてから、開き直してください。"),
+            );
+          }
         },
       },
     );
@@ -243,13 +249,7 @@ function EditForm({
 
   return (
     <>
-      {conflict && (
-        <div className="error-banner" role="alert">
-          <p className="error-banner__line error-banner__line--error">
-            この退院時サマリーは他の操作によって更新されています。画面を再読込してから再度編集してください。
-          </p>
-        </div>
-      )}
+      <ErrorBanner error={conflict} reveal />
       {statusLocked && (
         <p className="clinical-note-edit__hint">
           確定済みの記録です。保存するとステータスは「修正済み」になります。
@@ -265,6 +265,7 @@ function EditForm({
         submitting={save.isPending}
         submitError={conflict ? undefined : save.error}
         validationError={validationError}
+        validationErrorRef={validationErrorRef}
         submitLabel="更新"
       />
     </>

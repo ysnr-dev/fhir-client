@@ -4,6 +4,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { Color, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
+import { flattenPastedTables } from "../fhir/pastedTable";
 import { normalizeImageFile } from "../fhir/schemaImage";
 import {
   isKarteLinkHref,
@@ -93,11 +94,12 @@ const TabToSiblingEditor = Extension.create({
   },
 });
 
-// SchemaPaintModal の PEN_COLORS と同じパレット(アプリ内で装飾色を統一する)。
+// SchemaPaintModal の PEN_COLORS と同じパレット(アプリ内で装飾色を統一する)。code は本文に保存する色で、
+// 紙(白地)で読める濃さ。暗い画面では index.css の --note-* に読み替えて描く(App.css の .rich-text)。
 const TEXT_COLORS = [
-  { code: "#d32f2f", label: "赤" },
-  { code: "#1565c0", label: "青" },
-  { code: "#2e7d32", label: "緑" },
+  { code: "#d32f2f", label: "赤", shown: "var(--note-red)" },
+  { code: "#1565c0", label: "青", shown: "var(--note-blue)" },
+  { code: "#2e7d32", label: "緑", shown: "var(--note-green)" },
 ] as const;
 
 const FONT_SIZES = [
@@ -123,7 +125,8 @@ export function RichTextEditor({
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ link: false }),
+      // 見出しは使わない(本文の文字の大きさは装飾で決める)。貼り付けた見出しは段落になる。
+      StarterKit.configure({ link: false, heading: false }),
       KarteLinkMark,
       TabToSiblingEditor,
       TextStyle,
@@ -134,9 +137,12 @@ export function RichTextEditor({
     ],
     content: initialHtml,
     editable,
+    // 「# 高血圧」「1. 」「> 」「---」などの記号を書式に置き換えず、打ったとおりの文字で残す。
+    enableInputRules: false,
+    enablePasteRules: false,
     editorProps: {
-      // 別患者のカルテからコピーしたリンクは文字だけにする。
-      transformPastedHTML: (html) => sanitizePastedKarteLinks(html, patientId),
+      // 別患者のカルテからコピーしたリンクは文字だけにし、表は行ごとの段落にする。
+      transformPastedHTML: (html) => flattenPastedTables(sanitizePastedKarteLinks(html, patientId)),
     },
     onUpdate: ({ editor }) => onChange(editor.getHTML()),
   });
@@ -255,8 +261,8 @@ export function RichTextEditor({
           <button
             type="button"
             className={`rich-text-editor__swatch${toolbarState.color === null ? " is-active" : ""}`}
-            style={{ backgroundColor: "#1f1f1f" }}
-            title="文字色: 黒(標準)"
+            style={{ backgroundColor: "var(--text)" }}
+            title="文字色: 標準"
             onClick={() => editor.chain().focus().unsetColor().run()}
           />
           {TEXT_COLORS.map((color) => (
@@ -264,7 +270,7 @@ export function RichTextEditor({
               key={color.code}
               type="button"
               className={`rich-text-editor__swatch${toolbarState.color === color.code ? " is-active" : ""}`}
-              style={{ backgroundColor: color.code }}
+              style={{ backgroundColor: color.shown }}
               title={`文字色: ${color.label}`}
               onClick={() => editor.chain().focus().setColor(color.code).run()}
             />

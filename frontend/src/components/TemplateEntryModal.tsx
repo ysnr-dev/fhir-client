@@ -21,6 +21,7 @@ import {
 } from "../fhir/questionnaireResponseHelpers";
 import { useLoginAutofillSource } from "../hooks/useLoginAutofillSource";
 import { useSelfInstitutionNumber } from "../hooks/useSelfInstitutionNumber";
+import { useValidationError } from "../hooks/useValidationError";
 import { ErrorBanner } from "./ErrorBanner";
 import { Modal } from "./Modal";
 import { QuestionnaireResponseForm } from "./QuestionnaireResponseForm";
@@ -70,6 +71,8 @@ interface TemplateEntryFormProps {
    */
   showHeader?: boolean;
   onSubmit: (draft: TemplateDraft) => void;
+  /** 記入が変わるたびに、いま登録したら保存する内容を渡す(入力途中の控え用)。 */
+  onProgress?: (draft: TemplateDraft) => void;
 }
 
 interface TemplateEntryModalProps extends TemplateEntryFormProps {
@@ -96,6 +99,7 @@ export function TemplateEntryForm({
   showToc = false,
   showHeader,
   onSubmit,
+  onProgress,
 }: TemplateEntryFormProps) {
   const { data: patientResult, error: patientError } = usePatient(patientId);
   const patient = patientResult?.data;
@@ -146,7 +150,7 @@ export function TemplateEntryForm({
       ? parseQuestionnaireResponseMeta(initialResponse)
       : { ...emptyQuestionnaireResponseMeta(selfInstitutionNumber), authorName: loginPractitionerName },
   );
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const [validationError, setValidationError, validationErrorRef] = useValidationError();
 
   useEffect(() => {
     if (!loginPractitionerName) return;
@@ -185,18 +189,12 @@ export function TemplateEntryForm({
     [patient, populate.isLoading, populate.sources],
   );
 
-  function handleSubmit(
+  function templateDraft(
     items: fhir4.QuestionnaireResponseItem[],
     imageEntries: fhir4.BundleEntry[],
-  ) {
-    if (!questionnaire || !patient) return;
-    const metaError = validateQuestionnaireResponseMeta(meta);
-    if (metaError) {
-      setValidationError(metaError);
-      return;
-    }
-    setValidationError(null);
-    onSubmit({
+  ): TemplateDraft | null {
+    if (!questionnaire || !patient) return null;
+    return {
       questionnaire,
       response: buildQuestionnaireResponse({
         questionnaire,
@@ -206,7 +204,30 @@ export function TemplateEntryForm({
         existing: initialResponse,
       }),
       imageEntries,
-    });
+    };
+  }
+
+  function handleSubmit(
+    items: fhir4.QuestionnaireResponseItem[],
+    imageEntries: fhir4.BundleEntry[],
+  ) {
+    const next = templateDraft(items, imageEntries);
+    if (!next) return;
+    const metaError = validateQuestionnaireResponseMeta(meta);
+    if (metaError) {
+      setValidationError(metaError);
+      return;
+    }
+    setValidationError(null);
+    onSubmit(next);
+  }
+
+  function handleProgress(
+    items: fhir4.QuestionnaireResponseItem[],
+    imageEntries: fhir4.BundleEntry[],
+  ) {
+    const next = templateDraft(items, imageEntries);
+    if (next) onProgress?.(next);
   }
 
   // テンプレートを選ばせるときは選択欄に名前と版が出ているので、記入フォームの見出しは省く。
@@ -225,7 +246,7 @@ export function TemplateEntryForm({
       <ErrorBanner error={savedQuestionnaire.error} />
       <ErrorBanner error={populate.error} />
       {validationError && (
-        <div className="error-banner" role="alert">
+        <div className="error-banner" role="alert" ref={validationErrorRef}>
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
         </div>
       )}
@@ -266,7 +287,9 @@ export function TemplateEntryForm({
               key={questionnaire.id}
               questionnaire={questionnaire}
               initialResponse={initialResponse}
+              initialImageEntries={draft?.imageEntries}
               onSubmit={handleSubmit}
+              onProgress={onProgress && handleProgress}
               submitLabel={submitLabel}
               submitting={submitting}
               expressionContext={initialResponse ? undefined : expressionContext}

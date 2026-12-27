@@ -52,6 +52,7 @@ export * from "./favoriteCondition";
 export * from "./patientFolder";
 export * from "./homeLayout";
 export * from "./kartePaneFavorite";
+export * from "./formDraft";
 export * from "./nursingAssignment";
 export * from "./nursingAcuity";
 export * from "./oralExam";

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { FhirError } from "../api/fhirClient";
+import { useMemo, useRef, useState } from "react";
+import { FhirError, readResource } from "../api/fhirClient";
 import { useCurrentPractitioner } from "../api/authQueries";
 import { useClinicalNoteTitles } from "../api/masterQueries";
 import {
@@ -9,8 +9,17 @@ import {
   useNoteTasks,
   useUpdateClinicalNote,
 } from "../api/queries";
+import { ClinicalNoteConflictPanel } from "./ClinicalNoteConflictPanel";
 import { ClinicalNoteForm } from "./ClinicalNoteForm";
 import { ErrorBanner } from "./ErrorBanner";
+import { FormDraftChoice } from "./FormDraftChoice";
+import {
+  clinicalNoteDraftExcerpt,
+  noteDraftValues,
+  parseClinicalNoteDraft,
+  rebaseNoteValues,
+  type ClinicalNoteDraft,
+} from "../fhir/clinicalNoteDraft";
 import {
   buildClinicalNote,
   defaultSectionsForMode,
@@ -45,10 +54,20 @@ import { buildNoteProvenanceEntry } from "../fhir/provenanceHelpers";
 import { useLoginAutofillSource } from "../hooks/useLoginAutofillSource";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
+import { useFormDraft, type FormDraftHandle } from "../hooks/useFormDraft";
+import { useValidationError } from "../hooks/useValidationError";
 import { dateTimeInputOn } from "../lib/dates";
 
 // 診療記録の登録・編集 UI。ページ(/patients/:id/clinical-notes/new など)と
 // カルテ画面の右ペインの双方から使うため、保存後の遷移は onSaved に委ねる。
+
+const NOTE_DRAFT_FORM = "clinical-note";
+
+function NoteDraftChoice({ draft }: { draft: FormDraftHandle<ClinicalNoteDraft> }) {
+  if (!draft.found) return null;
+  const { value } = draft.found;
+  return <FormDraftChoice draft={draft} title={value.values.title} excerpt={clinicalNoteDraftExcerpt(value)} />;
+}
 
 interface ClinicalNoteCreatePanelProps {
   patientId: string;
@@ -74,7 +93,9 @@ export function ClinicalNoteCreatePanel({
   const orderContext = useOrderContext();
   // 研修医・学生の記録は印を付け、確定したら指導医あての承認待ちを同じ transaction で作る。
   const countersign = useCountersignContext();
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const [validationError, setValidationError, validationErrorRef] = useValidationError();
+
+  const autosave = useFormDraft({ form: NOTE_DRAFT_FORM, patientId, parse: parseClinicalNoteDraft });
 
   // 初期値のタイトルは、職種がログイン中の医療従事者と一致するマスタの先頭(表示順)。
   // 一致が無ければ既定(emptyClinicalNoteForm)のまま。フォームは初期値をマウント時に
@@ -140,10 +161,19 @@ export function ClinicalNoteCreatePanel({
         }),
       );
     }
-    createNote.mutate({ composition: save.composition, entries, fullUrl }, { onSuccess: onSaved });
+    createNote.mutate(
+      { composition: save.composition, entries, fullUrl },
+      {
+        onSuccess: () => {
+          autosave.clear();
+          onSaved();
+        },
+      },
+    );
   }
 
-  if (titles.isLoading || !login.ready) return <p>読み込み中...</p>;
+  if (titles.isLoading || !login.ready || autosave.phase === "loading") return <p>読み込み中...</p>;
+  if (autosave.phase === "choice") return <NoteDraftChoice draft={autosave} />;
 
   const initialValues = emptyClinicalNoteForm(defaultProblem ?? null);
   if (startDate) initialValues.date = dateTimeInputOn(startDate);
@@ -162,6 +192,8 @@ export function ClinicalNoteCreatePanel({
       submitting={createNote.isPending}
       submitError={createNote.error}
       validationError={validationError}
+      validationErrorRef={validationErrorRef}
+      autosave={autosave}
     />
   );
 }
@@ -178,15 +210,24 @@ export function ClinicalNoteEditPanel({ patientId, noteId, onSaved }: ClinicalNo
   const proxy = isProxyNoteRoleCode(login.source?.role ? parsePractitionerRole(login.source.role).roleCode : "");
   const note = result?.data;
   const patientMismatch = isPatientMismatch(patientId, note?.subject);
+  const autosave = useFormDraft({
+    form: NOTE_DRAFT_FORM,
+    patientId,
+    targetId: noteId,
+    targetVersion: result?.etag ?? "",
+    parse: parseClinicalNoteDraft,
+  });
 
   return (
     <>
       <ErrorBanner error={error} />
 
-      {isLoading || !login.ready ? (
+      {isLoading || !login.ready || autosave.phase === "loading" ? (
         <p>読み込み中...</p>
       ) : patientMismatch ? (
         <p className="patient-table__empty">指定された診療記録は別の患者のものです。</p>
+      ) : autosave.phase === "choice" ? (
+        <NoteDraftChoice draft={autosave} />
       ) : (
         note && (
           <EditForm
@@ -194,6 +235,7 @@ export function ClinicalNoteEditPanel({ patientId, noteId, onSaved }: ClinicalNo
             note={note}
             etag={result?.etag ?? ""}
             proxy={proxy}
+            autosave={autosave}
             onSaved={onSaved}
           />
         )
@@ -202,24 +244,41 @@ export function ClinicalNoteEditPanel({ patientId, noteId, onSaved }: ClinicalNo
   );
 }
 
+function isConflictError(error: unknown): boolean {
+  return error instanceof FhirError && error.status === 412;
+}
+
 // フォーム初期値を読み込み済みリソースから作るため、読込完了後にマウントする。
 function EditForm({
   patientId,
-  note,
-  etag,
+  note: openedNote,
+  etag: openedEtag,
   proxy,
+  autosave,
   onSaved,
 }: {
   patientId: string;
+  /** 編集を開いたときの版。 */
   note: fhir4.Composition;
   etag: string;
   /** 事務系の職種のログイン(代行入力)。 */
   proxy: boolean;
+  autosave: FormDraftHandle<ClinicalNoteDraft>;
   onSaved: () => void;
 }) {
-  const [initialValues] = useState(() => parseClinicalNoteForm(note));
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState(false);
+  const [initialValues] = useState(() => parseClinicalNoteForm(openedNote));
+  const [validationError, setValidationError, validationErrorRef] = useValidationError();
+  // 保存のもとにする版。ほかの人の更新と重なったら最新の版に替え、差分を見せてから保存し直してもらう。
+  const [base, setBase] = useState({ note: openedNote, etag: openedEtag });
+  const { note, etag } = base;
+  const restoredVersion = autosave.restored?.targetVersion;
+  const restoredStale = Boolean(restoredVersion) && restoredVersion !== openedEtag;
+  // 版違いになった回数。0 なら重なっていない。
+  const [conflicts, setConflicts] = useState(restoredStale ? 1 : 0);
+  const [conflictError, setConflictError] = useState<unknown>(null);
+  const draftRef = useRef<ClinicalNoteDraft | null>(null);
+  const [draft, setDraft] = useState<ClinicalNoteDraft | null>(null);
+  const conflicting = conflicts > 0;
   const updateNote = useUpdateClinicalNote();
   // 署名(確定者)を修正した本人に更新するために使う。紐付けの無いアカウントでは
   // undefined になり、その場合は既存の署名をそのまま残す。
@@ -240,7 +299,7 @@ function EditForm({
       return;
     }
     setValidationError(null);
-    setConflict(false);
+    setConflictError(null);
     // 編集でも医療従事者を渡す。作成者(author)は既存を保つが、確定の署名は
     // 「今その内容に責任を負う人」なので、修正した本人に更新する。
     const actor = countersign.enterer;
@@ -248,7 +307,12 @@ function EditForm({
     // 事務系の職種の編集は代行入力。記録は作成者(指示医師)の承認待ちに戻る。
     const proxyEdit =
       proxy && Boolean(actor && author?.reference) && author?.reference !== `Practitioner/${actor?.practitionerId}`;
-    const save = buildClinicalNote(values, { patientId, practitioner, existing: note, proxy: proxyEdit });
+    const save = buildClinicalNote(conflicting ? rebaseNoteValues(values, note) : values, {
+      patientId,
+      practitioner,
+      existing: note,
+      proxy: proxyEdit,
+    });
     let composition = save.composition;
     const entries = [...save.entries];
     const authorId = noteAuthorId(note);
@@ -298,24 +362,46 @@ function EditForm({
     updateNote.mutate(
       { composition, entries, etag },
       {
-        onSuccess: onSaved,
+        onSuccess: () => {
+          autosave.clear();
+          onSaved();
+        },
         onError: (err) => {
-          if (err instanceof FhirError && err.status === 412) {
-            setConflict(true);
-          }
+          if (isConflictError(err)) void takeLatest();
         },
       },
     );
   }
 
+  // 最新の版を読み、以後はそれをもとに保存する。入力はフォームに残す。
+  async function takeLatest() {
+    try {
+      const latest = await readResource<fhir4.Composition>("Composition", openedNote.id as string);
+      setBase({ note: latest.data, etag: latest.etag ?? "" });
+      setDraft(draftRef.current);
+      setConflicts((n) => n + 1);
+      updateNote.reset();
+    } catch (e) {
+      setConflictError(e);
+    }
+  }
+
+  const mine = useMemo(() => {
+    if (!conflicting) return null;
+    const values = rebaseNoteValues(draft ? noteDraftValues(draft) : initialValues, note);
+    return buildClinicalNote(values, { patientId, practitioner, existing: note }).composition;
+  }, [conflicting, draft, initialValues, note, patientId, practitioner]);
+
   return (
     <>
-      {conflict && (
-        <div className="error-banner" role="alert">
-          <p className="error-banner__line error-banner__line--error">
-            この診療記録は他の操作によって更新されています。画面を再読込してから再度編集してください。
-          </p>
-        </div>
+      <ErrorBanner error={conflictError} reveal />
+      {mine && (
+        <ClinicalNoteConflictPanel
+          opened={restoredStale ? null : openedNote}
+          latest={note}
+          mine={mine}
+          shownAt={conflicts}
+        />
       )}
       {statusLocked && (
         <p className="clinical-note-edit__hint">
@@ -331,9 +417,15 @@ function EditForm({
         statusLocked={statusLocked}
         onSubmit={handleSubmit}
         submitting={updateNote.isPending}
-        submitError={conflict ? undefined : updateNote.error}
+        submitError={isConflictError(updateNote.error) ? undefined : updateNote.error}
         validationError={validationError}
+        validationErrorRef={validationErrorRef}
         submitLabel="更新"
+        autosave={autosave}
+        onDraftChange={(next) => {
+          draftRef.current = next;
+          if (conflicting) setDraft(next);
+        }}
       />
     </>
   );

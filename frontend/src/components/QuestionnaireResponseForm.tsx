@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from "react";
 import fhirpath from "fhirpath";
 // value[x] を "value" で参照できるようにする R4 のモデル情報。
 import fhirpathR4Model from "fhirpath/fhir-context/r4";
@@ -213,10 +213,15 @@ function collectResponseAnswers(
   answers: Answers,
   counts: Record<string, number>,
   annotations: Annotations,
+  // まだ保存していない描き込み画像(Bundle 内のプレースホルダ → data: URI)。
+  images: Map<string, string>,
 ): void {
   const restoreAnnotation = (key: string, r: fhir4.QuestionnaireResponseItem | undefined) => {
-    const binaryId = r ? binaryIdFromAttachment(annotationOf(r)) : null;
+    const attachment = r ? annotationOf(r) : undefined;
+    const binaryId = binaryIdFromAttachment(attachment);
+    const dataUrl = attachment?.url ? images.get(attachment.url) : undefined;
     if (binaryId) annotations[key] = { binaryId, dataUrl: null };
+    else if (dataUrl) annotations[key] = { binaryId: null, dataUrl };
   };
 
   for (const q of qItems ?? []) {
@@ -227,11 +232,11 @@ function collectResponseAnswers(
         if (matches.length) counts[key] = matches.length;
         matches.forEach((m, i) => {
           restoreAnnotation(`${key}#${i}`, m);
-          collectResponseAnswers(q.item, m.item, `${key}#${i}.`, answers, counts, annotations);
+          collectResponseAnswers(q.item, m.item, `${key}#${i}.`, answers, counts, annotations, images);
         });
       } else if (matches[0]) {
         restoreAnnotation(key, matches[0]);
-        collectResponseAnswers(q.item, matches[0].item, `${key}.`, answers, counts, annotations);
+        collectResponseAnswers(q.item, matches[0].item, `${key}.`, answers, counts, annotations, images);
       }
       continue;
     }
@@ -239,7 +244,7 @@ function collectResponseAnswers(
     if (q.type === "display") continue;
     // choice 配下の条件付きグループの回答は choice の response item の item に入る。
     if (q.item?.length) {
-      collectResponseAnswers(q.item, matches[0]?.item, `${key}.`, answers, counts, annotations);
+      collectResponseAnswers(q.item, matches[0]?.item, `${key}.`, answers, counts, annotations, images);
     }
     // 計算式項目の値は表示・保存時に再計算されるため復元しない。
     if (calculatedExpressionOf(q)) continue;
@@ -263,6 +268,7 @@ function buildInitialState(
   initialResponse: fhir4.QuestionnaireResponse | undefined,
   expressionContext: Record<string, unknown> | undefined,
   loginAutofill: LoginAutofillSource | undefined,
+  imageEntries: fhir4.BundleEntry[] | undefined,
 ): InitialState {
   if (!initialResponse) {
     const answers = collectInitialAnswers(questionnaire.item, "", {});
@@ -273,7 +279,14 @@ function buildInitialState(
   const answers: Answers = {};
   const counts: Record<string, number> = {};
   const annotations: Annotations = {};
-  collectResponseAnswers(questionnaire.item, initialResponse.item, "", answers, counts, annotations);
+  const images = new Map(
+    (imageEntries ?? []).flatMap(({ fullUrl, resource }) => {
+      if (!fullUrl || resource?.resourceType !== "Binary") return [];
+      const binary = resource as fhir4.Binary;
+      return [[fullUrl, `data:${binary.contentType};base64,${binary.data ?? ""}`] as const];
+    }),
+  );
+  collectResponseAnswers(questionnaire.item, initialResponse.item, "", answers, counts, annotations, images);
   return { answers, counts, annotations };
 }
 
@@ -428,6 +441,8 @@ interface QuestionnaireResponseFormProps {
   questionnaire: fhir4.Questionnaire;
   // 編集・表示時に回答を復元する保存済みリソース。
   initialResponse?: fhir4.QuestionnaireResponse;
+  // initialResponse がまだ保存していない記入のとき、一緒に保存する予定だった描き込み画像。
+  initialImageEntries?: fhir4.BundleEntry[];
   readOnly?: boolean;
   // 指定時は form として描画し、送信時に保存用の item ツリーを渡す。
   // imageEntries は新しく描き込んだシェーマ画像の Binary 作成エントリで、
@@ -438,6 +453,8 @@ interface QuestionnaireResponseFormProps {
     imageEntries: fhir4.BundleEntry[],
     options: { draft: boolean },
   ) => void;
+  // 記入が変わるたびに、いま登録したら保存する内容を渡す(入力途中の控え用)。開いただけでは呼ばない。
+  onProgress?: (items: fhir4.QuestionnaireResponseItem[], imageEntries: fhir4.BundleEntry[]) => void;
   submitLabel?: string;
   // 指定すると送信ボタンの左に下書き保存のボタンを出す(ボタンの名前)。
   draftLabel?: string;
@@ -468,8 +485,10 @@ interface QuestionnaireResponseFormProps {
 export function QuestionnaireResponseForm({
   questionnaire,
   initialResponse,
+  initialImageEntries,
   readOnly = false,
   onSubmit,
+  onProgress,
   submitLabel = "登録",
   draftLabel,
   submitting = false,
@@ -483,7 +502,7 @@ export function QuestionnaireResponseForm({
   formRef,
 }: QuestionnaireResponseFormProps) {
   const [initialState] = useState(() =>
-    buildInitialState(questionnaire, initialResponse, expressionContext, loginAutofill),
+    buildInitialState(questionnaire, initialResponse, expressionContext, loginAutofill, initialImageEntries),
   );
   const [answers, setAnswers] = useState<Answers>(initialState.answers);
   // 繰り返しグループのインスタンス数(キーはグループのインスタンスパス)。
@@ -575,9 +594,7 @@ export function QuestionnaireResponseForm({
     submit(true);
   }
 
-  function submit(draft: boolean) {
-    if (!onSubmit) return;
-
+  function collect(): { items: fhir4.QuestionnaireResponseItem[]; imageEntries: fhir4.BundleEntry[] } {
     // 未保存の描き込み(dataUrl のみ)は Binary 作成エントリにして、回答本体と
     // 同じ transaction Bundle で保存する。item 側にはいったん Bundle 内の
     // プレースホルダを入れ、実 ID への解決は上流に任せる。
@@ -590,16 +607,40 @@ export function QuestionnaireResponseForm({
       resolved[key] = { binaryId: placeholder, dataUrl: annotation.dataUrl };
     }
 
-    onSubmit(
-      buildResponseItems(questionnaire.item, "", answers, counts, {
+    return {
+      items: buildResponseItems(questionnaire.item, "", answers, counts, {
         enabledOnly: true,
         evaluate: evaluateCalculated,
         annotations: resolved,
       }),
       imageEntries,
-      { draft },
-    );
+    };
   }
+
+  function submit(draft: boolean) {
+    if (!onSubmit) return;
+    const { items, imageEntries } = collect();
+    onSubmit(items, imageEntries, { draft });
+  }
+
+  const reportProgress = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    reportProgress.current = () => {
+      if (!onProgress) return;
+      const { items, imageEntries } = collect();
+      onProgress(items, imageEntries);
+    };
+  });
+  useEffect(() => {
+    if (
+      answers === initialState.answers &&
+      counts === initialState.counts &&
+      annotations === initialState.annotations
+    ) {
+      return;
+    }
+    reportProgress.current();
+  }, [answers, counts, annotations, initialState]);
 
   function handleKeyDown(e: KeyboardEvent<HTMLFormElement>) {
     // input 上での Enter による暗黙の form submit を抑止する。

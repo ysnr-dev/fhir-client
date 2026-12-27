@@ -1,12 +1,13 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { ADMIN_SESSION_KEY } from './api/adminQueries'
 import { AUTH_SESSION_KEY } from './api/authQueries'
 import { SearchLimitError } from './api/queries/core'
 import { setUnauthorizedHandler } from './api/session'
 import App from './App.tsx'
+import { AppErrorPage } from './components/AppErrorPage'
 import './index.css'
 import { installDateInputYearLimit } from './lib/dateInputYear'
 import { installPrintTheme } from './theme'
@@ -50,15 +51,17 @@ setUnauthorizedHandler(() => {
   queryClient.invalidateQueries({ queryKey: ADMIN_SESSION_KEY })
 })
 
+// 画面の振り分けは App の <Routes> が持つ。ここをデータルーターにしているのは、入力途中のフォームから
+// 離れる移動を止める useBlocker(components/UnsavedGuardDialog)が BrowserRouter では使えないため。
+const router = createBrowserRouter([{ path: '*', element: <App />, errorElement: <AppErrorPage /> }])
+
 installPrintTheme()
 installDateInputYearLimit()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   </StrictMode>,
 )

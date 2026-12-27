@@ -6,11 +6,13 @@ interface ModalProps {
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  /** 見出しの左に置くアイコン。 */
+  titleIcon?: ReactNode;
   /** 見出しのすぐ右に置くもの(使い方を開くボタンなど)。 */
   titleAction?: ReactNode;
 }
 
-export function Modal({ title, onClose, children, className, titleAction }: ModalProps) {
+export function Modal({ title, onClose, children, className, titleIcon, titleAction }: ModalProps) {
   // Escape は × と同じ。重ねて開いたときは一番上から閉じる(useEscapeClose)。
   useEscapeClose(onClose);
   // 背景のクリックで閉じるのは、押し始めも背景だったときだけ(中の文字を選んで外で離しても閉じない)。
@@ -36,8 +38,9 @@ export function Modal({ title, onClose, children, className, titleAction }: Moda
         }}
       >
         <div className="modal__header">
-          {titleAction ? (
+          {titleIcon || titleAction ? (
             <div className="modal__title">
+              {titleIcon}
               <h2>{title}</h2>
               {titleAction}
             </div>

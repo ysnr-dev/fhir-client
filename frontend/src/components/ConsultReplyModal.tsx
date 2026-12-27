@@ -13,6 +13,8 @@ import { consultOrderProblem, summarizeConsultOrder } from "../fhir/consultOrder
 import { departmentOf } from "../fhir/orderHeader";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { useOrderContext } from "../hooks/useOrderContext";
+import { useValidationError } from "../hooks/useValidationError";
+import { guardUnsaved } from "../unsavedGuard";
 import { ClinicalNoteForm } from "./ClinicalNoteForm";
 import { ConsultOrderDetailPanel } from "./ConsultOrderDetailPanel";
 import { ErrorBanner } from "./ErrorBanner";
@@ -52,7 +54,7 @@ export function ConsultReplyModal({ order, task, patientId, patientName, onClose
   const { practitionerId, practitioner } = useCurrentPractitioner();
   // 回答した診療科。ヘッダーで選択中の科をそのまま「答えた科」として記録に焼き付ける。
   const orderContext = useOrderContext();
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const [validationError, setValidationError, validationErrorRef] = useValidationError();
 
   // 回答は 1 件の文章として書くことが多いので自由記載で開く(SOAP に切り替えられる)。
   // 対象プロブレムは依頼が指していたものを引き継ぐ。
@@ -93,10 +95,10 @@ export function ConsultReplyModal({ order, task, patientId, patientName, onClose
   return (
     <Modal
       title={`他科依頼の回答${patientName ? ` - ${patientName}` : ""}`}
-      onClose={onClose}
+      onClose={() => guardUnsaved(onClose)}
       className="modal--wide"
     >
-      <ErrorBanner error={saveReply.error} />
+      <ErrorBanner error={saveReply.error} reveal />
 
       {/* 何を聞かれているかを見ながら書けるよう、依頼内容を上に出す。 */}
       <ConsultOrderDetailPanel serviceRequest={order} />
@@ -114,6 +116,7 @@ export function ConsultReplyModal({ order, task, patientId, patientName, onClose
         onSubmit={handleSubmit}
         submitting={saveReply.isPending}
         validationError={validationError}
+        validationErrorRef={validationErrorRef}
         submitLabel="回答登録"
       />
     </Modal>

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_091000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -285,6 +285,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_091000) do
     t.datetime "updated_at", null: false
     t.index ["code"], name: "index_file_categories_on_code", unique: true
     t.index ["name"], name: "index_file_categories_on_name", unique: true
+  end
+
+  create_table "form_drafts", force: :cascade do |t|
+    t.string "practitioner_id", null: false
+    t.string "form", null: false
+    t.string "patient_id", null: false
+    t.string "target_id", default: "", null: false
+    t.string "target_version", default: "", null: false
+    t.text "payload", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["expires_at"], name: "index_form_drafts_on_expires_at"
+    t.index ["practitioner_id", "form", "patient_id", "target_id"], name: "index_form_drafts_on_owner_and_target", unique: true
   end
 
   create_table "home_layouts", force: :cascade do |t|

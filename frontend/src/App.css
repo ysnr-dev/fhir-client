@@ -8795,6 +8795,38 @@ button.populate-expression__option--active {
   margin: 0 0 0.5em;
 }
 
+/* 見出しのタグを持つ記録も、本文と同じ大きさの太字の行として出す。 */
+.rich-text :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0 0 0.5em;
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+/* 本文の文字色は inline style で保存されるので、テーマの色で上書きする。
+   貼り付けた本文では rgb() の形にもなる。 */
+.rich-text [style*="#d32f2f" i],
+.rich-text [style*="rgb(211, 47, 47)"],
+.rich-text-editor .ProseMirror [style*="#d32f2f" i],
+.rich-text-editor .ProseMirror [style*="rgb(211, 47, 47)"] {
+  color: var(--note-red) !important;
+}
+
+.rich-text [style*="#1565c0" i],
+.rich-text [style*="rgb(21, 101, 192)"],
+.rich-text-editor .ProseMirror [style*="#1565c0" i],
+.rich-text-editor .ProseMirror [style*="rgb(21, 101, 192)"] {
+  color: var(--note-blue) !important;
+}
+
+.rich-text [style*="#2e7d32" i],
+.rich-text [style*="rgb(46, 125, 50)"],
+.rich-text-editor .ProseMirror [style*="#2e7d32" i],
+.rich-text-editor .ProseMirror [style*="rgb(46, 125, 50)"] {
+  color: var(--note-green) !important;
+}
+
 /* カルテ内リンク(オーダー・レポート・ファイル・DICOM)。表示側は押すと開く。 */
 .rich-text__link,
 .rich-text-editor .ProseMirror a {
@@ -8810,6 +8842,54 @@ button.populate-expression__option--active {
 .rich-text__link:focus-visible {
   background: var(--accent-bg);
   outline: none;
+}
+
+/* 自動保存の時刻。登録ボタンの右(テンプレートの記入では記入フォームの下)に薄く出す。 */
+.clinical-note-form__autosave {
+  align-self: center;
+  font-size: 12px;
+  color: var(--text);
+}
+
+/* 入力途中の控えを復元するかの選択と、ほかの人の更新と重なったときの差分。 */
+.form-draft-choice h3,
+.note-conflict h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.form-draft-choice .prescription-form__submit {
+  margin-top: 16px;
+}
+
+.note-conflict {
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-panel);
+}
+
+.note-conflict .version-diff {
+  max-height: 40vh;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+
+.modal--unsaved-guard {
+  width: min(400px, 92vw);
+}
+
+.modal--unsaved-guard .modal__title > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--warning);
+}
+
+.unsaved-guard__actions {
+  display: flex;
+  gap: 8px;
 }
 
 /* 本文を書き込む画面なので、.patient-form 既定の max-width(480px)では狭すぎる。

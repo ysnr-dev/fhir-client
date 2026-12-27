@@ -10,5 +10,7 @@ Rails.application.config.filter_parameters += [
   # 文書テンプレートの様式のページ画像(/admin/document_templates)。base64 を書き出さない。
   :pages,
   # Web 問診の生年月日の照合(/intake/public/verify)。
-  :birth_date
+  :birth_date,
+  # 入力途中のフォームの控え(/master/form_draft)。診療記録の本文を含む。
+  :payload
 ]

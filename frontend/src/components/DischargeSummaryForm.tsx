@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type RefObject } from "react";
 import {
   DISCHARGE_DISPOSITION_OPTIONS,
   encounterAdmissionDate,
@@ -18,6 +18,7 @@ import {
 import { today } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { useNoteSectionsEditor } from "./NoteSectionsEditor";
+import { useUnsavedGuard } from "../unsavedGuard";
 
 // 退院時サマリーの入力フォーム(Create/Edit 共用)。上に入院情報の帯(入院日・退院日・
 // 在院日数・診療科・主治医・転帰)、下に固定の 8 セクションを並べる。参照を持つ
@@ -35,6 +36,7 @@ interface DischargeSummaryFormProps {
   submitting: boolean;
   submitError?: unknown;
   validationError?: string | null;
+  validationErrorRef?: RefObject<HTMLDivElement | null>;
   submitLabel?: string;
 }
 
@@ -48,9 +50,12 @@ export function DischargeSummaryForm({
   submitting,
   submitError,
   validationError,
+  validationErrorRef,
   submitLabel = "登録",
 }: DischargeSummaryFormProps) {
   const [values, setValues] = useState<DischargeSummaryFormValues>(initialValues);
+  const [baseline] = useState(initialValues);
+  useUnsavedGuard(values === baseline ? null : values);
 
   function toggleEntry(code: EntrySectionCode, reference: string, selected: boolean) {
     setValues((v) => ({
@@ -91,7 +96,7 @@ export function DischargeSummaryForm({
       <form className="patient-form clinical-note-form" onSubmit={handleSubmit}>
         <ErrorBanner error={submitError} reveal />
         {validationError && (
-          <div className="error-banner" role="alert">
+          <div className="error-banner" role="alert" ref={validationErrorRef}>
             <p className="error-banner__line error-banner__line--error">{validationError}</p>
           </div>
         )}

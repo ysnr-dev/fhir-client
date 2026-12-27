@@ -1,5 +1,5 @@
 import { makeFieldUpdater } from "../lib/form";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import { useClinicalNoteTitles } from "../api/masterQueries";
 import {
   useQuestionnaireByCanonical,
@@ -8,16 +8,18 @@ import {
 } from "../api/queries";
 import {
   defaultSectionsForMode,
-  FREE_TEXT_SECTION_CODE,
   isEmptyNoteHtml,
   SECTION_OPTIONS,
-  templateHtml,
   type ClinicalNoteFormValues,
   type ClinicalNoteMode,
 } from "../fhir/clinicalNoteHelpers";
+import { hasNoteChanges, withTemplateEntry, type ClinicalNoteDraft } from "../fhir/clinicalNoteDraft";
 import { refreshProblemDisplay } from "../fhir/conditionHelpers";
 import { questionnaireCanonical, type TemplateDraft } from "../fhir/questionnaireResponseHelpers";
+import type { FormDraftHandle } from "../hooks/useFormDraft";
 import { useProblemOptions } from "../hooks/useProblemOptions";
+import { clockTime } from "../lib/dates";
+import { useUnsavedGuard } from "../unsavedGuard";
 import { ErrorBanner } from "./ErrorBanner";
 import { useNoteSectionsEditor } from "./NoteSectionsEditor";
 import { ProblemSelect } from "./ProblemSelect";
@@ -40,12 +42,18 @@ interface ClinicalNoteFormProps {
   submitting: boolean;
   submitError?: unknown;
   validationError?: string | null;
+  /** 入力エラーのバナーへ付ける ref(useValidationError)。 */
+  validationErrorRef?: RefObject<HTMLDivElement | null>;
   submitLabel?: string;
   /**
    * 記載形式がテンプレートで開くときに最初から選んでおくテンプレートの canonical
    * (タイトルのマスタの既定テンプレート)。
    */
   defaultTemplateCanonical?: string;
+  /** 入力途中の控え(useFormDraft)。渡すと書きかけを自動で保存し、復元した控えから始める。 */
+  autosave?: FormDraftHandle<ClinicalNoteDraft>;
+  /** 書きかけの内容が変わった。開いたときの内容に戻ったら null。 */
+  onDraftChange?: (draft: ClinicalNoteDraft | null) => void;
 }
 
 export function ClinicalNoteForm({
@@ -56,10 +64,16 @@ export function ClinicalNoteForm({
   submitting,
   submitError,
   validationError,
+  validationErrorRef,
   submitLabel = "登録",
   defaultTemplateCanonical,
+  autosave,
+  onDraftChange,
 }: ClinicalNoteFormProps) {
-  const [values, setValues] = useState<ClinicalNoteFormValues>(initialValues);
+  const restored = autosave?.restored?.value;
+  const [values, setValues] = useState<ClinicalNoteFormValues>(restored?.values ?? initialValues);
+  // 書きかけかどうかは、開いたときの内容と比べて決める。
+  const [baseline] = useState(initialValues);
 
   // 対象プロブレムの候補。POMR の「#1 糖尿病についての S/O/A/P」を記録 1 件で表す
   // (複数のプロブレムを扱うときは記録を分けて登録する)。
@@ -73,7 +87,11 @@ export function ClinicalNoteForm({
   // テンプレートモードの唯一のセクションが保存済み QR を指していれば、その再編集
   // (テンプレートは固定)。無ければ新規記入で、テンプレートをここで選ぶ。
   const savedResponseId = isTemplate ? (values.sections[0]?.template?.responseId ?? null) : null;
-  const [questionnaireId, setQuestionnaireId] = useState("");
+  const [questionnaireId, setQuestionnaireId] = useState(restored?.questionnaireId ?? "");
+  // 記載形式「テンプレート」の記入途中の回答。登録するまで本文(sections)には入らない。
+  const [templateEntry, setTemplateEntry] = useState<TemplateDraft | null>(restored?.templateEntry ?? null);
+  // 記入フォームを始めるときの内容(復元した控え)。別のテンプレートを選んだら使わない。
+  const [templateStart, setTemplateStart] = useState(restored?.templateEntry ?? null);
   const templateOptions = useQuestionnaireOptions({ status: "active" });
   const savedResponse = useQuestionnaireResponse(savedResponseId ?? undefined);
   const savedQuestionnaire = useQuestionnaireByCanonical(savedResponse.data?.data.questionnaire);
@@ -84,7 +102,7 @@ export function ClinicalNoteForm({
 
   // 当てる予定のテンプレート(canonical)。候補が届いてから Questionnaire.id に解決する。
   // 版まで一致しなければ URL だけで拾う(版が上がっても指し先を見失わないように)。
-  const [pendingCanonical, setPendingCanonical] = useState(defaultTemplateCanonical ?? "");
+  const [pendingCanonical, setPendingCanonical] = useState(restored ? "" : (defaultTemplateCanonical ?? ""));
   useEffect(() => {
     if (!pendingCanonical || templateOptions.questionnaires.length === 0) return;
     const url = pendingCanonical.split("|")[0];
@@ -94,6 +112,22 @@ export function ClinicalNoteForm({
     if (found?.id) setQuestionnaireId(found.id);
     setPendingCanonical("");
   }, [pendingCanonical, templateOptions.questionnaires]);
+
+  const draft = useMemo<ClinicalNoteDraft | null>(
+    () =>
+      templateEntry || hasNoteChanges(values, baseline) ? { values, questionnaireId, templateEntry } : null,
+    [values, questionnaireId, templateEntry, baseline],
+  );
+  const onDraft = useRef<(next: ClinicalNoteDraft | null) => void>(() => undefined);
+  useEffect(() => {
+    onDraft.current = (next) => {
+      autosave?.change(next);
+      onDraftChange?.(next);
+    };
+  });
+  useEffect(() => onDraft.current(draft), [draft]);
+  useUnsavedGuard(draft, autosave?.available ? { keep: autosave.flush, discard: autosave.clear } : {});
+
   const editor = useNoteSectionsEditor({
     patientId,
     sections: values.sections,
@@ -114,9 +148,26 @@ export function ClinicalNoteForm({
     if (hasContent && !window.confirm("記載形式を切り替えると入力済みの本文は破棄されます。よろしいですか?")) {
       return false;
     }
-    setQuestionnaireId("");
+    selectTemplate("");
     setValues((v) => ({ ...v, mode, sections: defaultSectionsForMode(mode) }));
     return true;
+  }
+
+  function selectTemplate(id: string) {
+    setQuestionnaireId(id);
+    setTemplateEntry(null);
+    setTemplateStart(null);
+  }
+
+  // 記入を始めたテンプレートを別のものに替えると、記入した内容は残らない。
+  function changeTemplate(id: string) {
+    if (
+      templateEntry &&
+      !window.confirm("テンプレートを切り替えると入力済みの内容は破棄されます。よろしいですか?")
+    ) {
+      return;
+    }
+    selectTemplate(id);
   }
 
   // タイトルの選択。マスタのタイトルなら記載形式を当て、テンプレートならまだ選んで
@@ -156,24 +207,24 @@ export function ClinicalNoteForm({
   }
 
   // テンプレートモードの登録。回答の平文を唯一のセクションの本文にし、記録ごと保存する。
-  // 見出しはテンプレート名(「自由記載」ではなく何を記入したかが分かるように)。
-  function handleTemplateSubmit(draft: TemplateDraft) {
-    const current = values.sections[0];
-    const next: ClinicalNoteFormValues = {
-      ...values,
-      sections: [
-        {
-          uid: current?.uid ?? crypto.randomUUID(),
-          code: FREE_TEXT_SECTION_CODE,
-          html: templateHtml(draft.questionnaire, draft.response),
-          template: { responseId: current?.template?.responseId ?? null, draft },
-          title: draft.questionnaire.title ?? draft.questionnaire.name,
-        },
-      ],
-    };
+  function handleTemplateSubmit(entry: TemplateDraft) {
+    const next = withTemplateEntry(values, entry);
+    setTemplateEntry(entry);
     setValues(next);
     submitValues(next);
   }
+
+  const autosaveStatus = autosave && (
+    <span className="clinical-note-form__autosave" role="status">
+      {!draft
+        ? ""
+        : autosave.state.failed || !autosave.available
+          ? "自動保存できません"
+          : autosave.state.savedAt
+            ? `${clockTime(autosave.state.savedAt.toISOString())} 自動保存`
+            : ""}
+    </span>
+  );
 
   return (
     <>
@@ -183,7 +234,7 @@ export function ClinicalNoteForm({
     >
       <ErrorBanner error={submitError} reveal />
       {validationError && (
-        <div className="error-banner" role="alert">
+        <div className="error-banner" role="alert" ref={validationErrorRef}>
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
         </div>
       )}
@@ -244,7 +295,7 @@ export function ClinicalNoteForm({
                 <TemplateSelect
                   questionnaires={templateOptions.questionnaires}
                   value={questionnaireId}
-                  onChange={setQuestionnaireId}
+                  onChange={changeTemplate}
                 />
               )}
             </div>
@@ -321,6 +372,7 @@ export function ClinicalNoteForm({
             <button type="submit" disabled={submitting}>
               {submitting ? "送信中..." : submitLabel}
             </button>
+            {autosaveStatus}
           </div>
         </>
       )}
@@ -333,7 +385,7 @@ export function ClinicalNoteForm({
         {savedResponseId || questionnaireId ? (
           <TemplateEntryForm
             patientId={patientId}
-            draft={null}
+            draft={templateStart}
             responseId={savedResponseId}
             questionnaireId={questionnaireId}
             extractsObservations
@@ -342,10 +394,12 @@ export function ClinicalNoteForm({
             submitLabel={submitLabel}
             submitting={submitting}
             onSubmit={handleTemplateSubmit}
+            onProgress={setTemplateEntry}
           />
         ) : (
           <ErrorBanner error={templateOptions.error} />
         )}
+        {autosaveStatus}
       </div>
     )}
 

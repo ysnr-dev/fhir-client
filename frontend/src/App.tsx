@@ -7,6 +7,7 @@ import { CurrentUserBadge } from "./components/CurrentUserBadge";
 import { HoverMenu } from "./components/HoverMenu";
 import { OrderContextPicker } from "./components/OrderContextPicker";
 import { SubMenu } from "./components/SubMenu";
+import { UnsavedGuardDialog } from "./components/UnsavedGuardDialog";
 import { WakeButton } from "./components/WakeButton";
 import { ConnectionSettingsPage } from "./pages/ConnectionSettingsPage";
 import { DocumentTemplatesPage } from "./pages/DocumentTemplatesPage";
@@ -662,6 +663,7 @@ function App() {
           <Route path="/document-templates" element={<DocumentTemplatesPage />} />
         </Routes>
       </main>
+      <UnsavedGuardDialog />
       </div>
     </AuthGate>
   );

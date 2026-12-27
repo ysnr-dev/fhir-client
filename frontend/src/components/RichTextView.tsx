@@ -17,10 +17,11 @@ const LINK_REFERENCE_ATTR = "data-karte-ref";
 
 // 診療記録エディタ(Tiptap + StarterKit)が生成しうるタグに限定する。
 const ALLOWED_TAGS = [
+  "h1", "h2", "h3", "h4", "h5", "h6",
   "div", "p", "br", "strong", "b", "em", "i", "s", "u", "span",
   "img", "ul", "ol", "li", "blockquote", "pre", "code", "hr", "a",
 ];
-const ALLOWED_ATTR = ["style", "src", "alt", "width", "height", "href", KARTE_LINK_ATTR];
+const ALLOWED_ATTR = ["style", "src", "alt", "width", "height", "href", "start", KARTE_LINK_ATTR];
 // img の src は data: の画像、a の href は FHIR の相対参照(カルテ内リンク)に限定する。
 // 外部 URL(トラッキング・混在コンテンツ)と javascript: 等の危険スキームをまとめて遮断できる。
 const ALLOWED_URI_REGEXP =
@@ -77,6 +78,8 @@ export function RichTextView({ html }: RichTextViewProps) {
       ALLOWED_TAGS,
       ALLOWED_ATTR,
       ALLOWED_URI_REGEXP,
+      // 番号付きリストの開始番号は URI ではないので、上の規則で値を見ない。
+      ADD_URI_SAFE_ATTR: ["start"],
       RETURN_DOM_FRAGMENT: true,
     });
     // 解析できない入力は何も描かない。

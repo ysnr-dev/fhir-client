@@ -41,6 +41,7 @@ import { KarteProblemSummary } from "../components/KarteProblemSummary";
 import { KarteDetailModal } from "../components/KarteCardModals";
 import { KarteLinkContext, type KarteLinkActions } from "../components/KarteLinkContext";
 import { KartePaneModal, KarteRightPane, type KartePaneState } from "../components/KarteRightPane";
+import { switchKartePane } from "../components/kartePaneSwitch";
 import { KarteSplitter } from "../components/KarteSplitter";
 import { KarteTodayPane } from "../components/KarteTodayPane";
 import { KarteImportantDayModal } from "../components/KarteImportantDayModal";
@@ -115,6 +116,7 @@ import { isAdverseEventCause } from "../fhir/adverseEventHelpers";
 import { questionnaireResponseFocusExtension } from "../fhir/questionnaireResponseHelpers";
 import { useKarteTimelineFeed } from "../hooks/useKarteTimelineFeed";
 import { useKarteReturnTo } from "../returnTo";
+import { guardUnsaved } from "../unsavedGuard";
 import {
   clampLeftWidthRatio,
   clampTodayMainRatio,
@@ -382,6 +384,12 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
   );
 
   const [pane, setPane] = useState<KartePaneState>({ kind: "empty" });
+  // 別のフォームに替えるときは、書きかけがあれば確かめてから替える。
+  const paneRef = useRef(pane);
+  useEffect(() => {
+    paneRef.current = pane;
+  }, [pane]);
+  const switchPane = useCallback((next: KartePaneState) => switchKartePane(paneRef.current, next, setPane), []);
   // 右ペインを覆う全画面のタブを開いている間は、フォームをモーダルで出す。
   const [formInModal, setFormInModal] = useState(false);
   // 治療の記録(有害事象・放射線治療の週次レビュー)のモーダル。カードのメニュー・通知のリンクから開く。
@@ -392,12 +400,12 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
   const openForm = useCallback(
     (next: KartePaneState) => {
       if (!detached) {
-        setPane(next);
+        switchPane(next);
         return;
       }
       if (patientId) requestKarteForm(patientId, next);
     },
-    [detached, patientId],
+    [detached, patientId, switchPane],
   );
 
   // 別タブに、いまカルテで開いている患者を知らせる。カルテを離れたら患者未指定に戻す。
@@ -411,10 +419,10 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
   useEffect(() => {
     if (detached || !patientId) return;
     return subscribeKarteFormRequest(patientId, (state) => {
-      setPane(state);
+      switchPane(state);
       window.focus();
     });
-  }, [detached, patientId]);
+  }, [detached, patientId, switchPane]);
 
   // 一覧・通知のリンクから右ペインのフォームを開く(退院時サマリー、DPC 様式1、
   // 入退院文書の作成状況からの看護サマリー・入院診療計画書)。放射線治療の週次レビューはモーダルで開く。
@@ -1289,7 +1297,7 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
             <button
               type="button"
               disabled={updateExam.isPending || examOrders.isFetching}
-              onClick={handleFinishExam}
+              onClick={() => guardUnsaved(() => void handleFinishExam())}
             >
               診察終了
             </button>
@@ -1390,7 +1398,7 @@ export function KartePage({ detached = false, patientId: followedPatientId }: Ka
             problemsById={problemsById}
             onEditOrder={(kind, srId) => {
               closeDetail();
-              setPane({ kind: kind === "injection" ? "injection-edit" : "prescription-edit", srId });
+              switchPane({ kind: kind === "injection" ? "injection-edit" : "prescription-edit", srId });
             }}
             onClose={closeDetail}
           />

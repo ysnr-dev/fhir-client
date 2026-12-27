@@ -45,6 +45,7 @@ import {
 import { useCardDrag, type DragState } from "../hooks/useCardDrag";
 import { useUndoableState } from "../hooks/useUndoableState";
 import { useWardMapViewport } from "../hooks/useWardMapViewport";
+import { useUnsavedGuard } from "../unsavedGuard";
 
 // 病棟マップの編集。設備・病室・ベッドをキャンバスに置いて、レイアウト全体を
 // backend(master_ward_maps)に保存する。
@@ -449,16 +450,8 @@ function WardMapEditor({
     };
   }, [duplicateSelected, redo, removeSelected, rotateSelected, selectedIds, set, undo]);
 
-  // 保存していない変更があるときは、タブを閉じる・リロードする前に止める。
-  // (画面内の遷移は BrowserRouter なので止められない。)
-  useEffect(() => {
-    if (!dirty) return;
-    function handleBeforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-    }
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [dirty]);
+  // 保存していない変更があるときは、ほかの画面への移動とタブを閉じる・リロードの前に確かめる。
+  useUnsavedGuard(dirty ? layout : null);
 
   // ---- 描画 ----
 

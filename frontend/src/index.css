@@ -44,6 +44,10 @@
   --diff-removed-strong: rgba(192, 57, 43, 0.3);
   --diff-added-bg: rgba(46, 139, 87, 0.12);
   --diff-added-strong: rgba(46, 139, 87, 0.35);
+  /* 診療記録の本文の文字色。保存する色(RichTextEditor の TEXT_COLORS)を、地の上で読める色に読み替える。 */
+  --note-red: #d32f2f;
+  --note-blue: #1565c0;
+  --note-green: #2e7d32;
   /* 印刷する紙面の地と、その上の文字(様式の入力欄)。テーマによらず紙は白、文字は墨。 */
   --paper: #ffffff;
   --paper-ink: #111111;
@@ -131,6 +135,9 @@
   --diff-removed-strong: rgba(239, 91, 79, 0.38);
   --diff-added-bg: rgba(63, 167, 108, 0.16);
   --diff-added-strong: rgba(63, 167, 108, 0.42);
+  --note-red: #ff8a80;
+  --note-blue: #82b1ff;
+  --note-green: #81c784;
   --paper: #ffffff;
   --paper-ink: #111111;
   --jtas-1: #3b7de0;

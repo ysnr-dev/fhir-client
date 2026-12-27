@@ -29,6 +29,7 @@ import {
 import { nursingSummaryReturnReason } from "../fhir/nursingSummaryTaskHelpers";
 import { isPatientMismatch } from "../fhir/patientHelpers";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
+import { useValidationError } from "../hooks/useValidationError";
 import { useIsNursingLogin } from "../hooks/useIsNursingLogin";
 import { ErrorBanner } from "./ErrorBanner";
 import type { KartePaneState } from "./KarteRightPane";
@@ -121,7 +122,7 @@ function CreateForm({
   const sources = useNursingSummarySources(patientId, encounter);
   const save = useSaveNursingSummary();
   const { practitionerId, practitioner } = useCurrentPractitioner();
-  const [validationError, setValidationError] = useState("");
+  const [validationError, setValidationError, validationErrorRef] = useValidationError();
   const initialValues = useMemo(
     () => (sources.data ? draftNursingSummaryForm(sources.data, kind) : null),
     [sources.data, kind],
@@ -129,7 +130,7 @@ function CreateForm({
 
   function handleSubmit(values: NursingSummaryFormValues, mode: NursingSummarySubmitMode) {
     const error = validateNursingSummary(values, practitionerId);
-    setValidationError(error);
+    setValidationError(error || null);
     if (error) return;
     save.mutate(
       {
@@ -162,6 +163,7 @@ function CreateForm({
           submitting={save.isPending}
           submitError={save.error}
           validationError={validationError}
+          validationErrorRef={validationErrorRef}
         />
       )}
     </>
@@ -221,8 +223,8 @@ function EditForm({
   onSaved: () => void;
 }) {
   const [initialValues] = useState(() => parseNursingSummaryForm(note));
-  const [validationError, setValidationError] = useState("");
-  const [conflict, setConflict] = useState(false);
+  const [validationError, setValidationError, validationErrorRef] = useValidationError();
+  const [conflict, setConflict] = useState<Error | null>(null);
   const sources = useNursingSummarySources(patientId, encounter);
   const returned = useReturnedTasks([note.id ?? ""]);
   const save = useSaveNursingSummary();
@@ -239,14 +241,16 @@ function EditForm({
   const approver = nursingSummaryApprover(note);
 
   function onError(err: unknown) {
-    if (err instanceof FhirError && err.status === 412) setConflict(true);
+    if (err instanceof FhirError && err.status === 412) {
+      setConflict(new Error("この看護サマリーは他の操作によって更新されています。入力した内容を控えてから、開き直してください。"));
+    }
   }
 
   function handleSubmit(values: NursingSummaryFormValues, mode: NursingSummarySubmitMode) {
     const error = validateNursingSummary(values, practitionerId);
-    setValidationError(error);
+    setValidationError(error || null);
     if (error) return;
-    setConflict(false);
+    setConflict(null);
     if (mode === "approve") {
       if (!practitioner) return;
       review.mutate({ original: note, next: buildApprovedNursingSummary(note, practitioner) }, { onSuccess: onSaved, onError });
@@ -270,13 +274,7 @@ function EditForm({
   if (!nursing.ready || returned.isLoading) return <p>読み込み中...</p>;
   return (
     <>
-      {conflict && (
-        <div className="error-banner" role="alert">
-          <p className="error-banner__line error-banner__line--error">
-            この看護サマリーは他の操作によって更新されています。画面を再読込してから再度編集してください。
-          </p>
-        </div>
-      )}
+      <ErrorBanner error={conflict} reveal />
       <NursingSummaryForm
         patientId={patientId}
         encounter={encounter}
@@ -293,6 +291,7 @@ function EditForm({
         submitting={save.isPending || review.isPending}
         submitError={conflict ? undefined : (save.error ?? review.error)}
         validationError={validationError}
+        validationErrorRef={validationErrorRef}
       />
     </>
   );
