@@ -35,12 +35,24 @@ import {
   type ImmunizationOrigin,
 } from "../fhir/immunizationHelpers";
 import { buildOrganization, emptyOrganizationForm } from "../fhir/organizationHelpers";
-import { buildInjectionBundle, emptyInjectionForm, emptyInjectionRp, methodForRoute } from "../fhir/injectionHelpers";
+import {
+  buildInjectionBundle,
+  emptyInjectionForm,
+  emptyInjectionRp,
+  isInjectionServiceRequest,
+  methodForRoute,
+} from "../fhir/injectionHelpers";
 import {
   buildInjectionPerformBundle,
   emptyInjectionPerformForm,
   performRecordOfForm,
 } from "../fhir/injectionPerformHelpers";
+import {
+  INJECTION_RECEIPT_TASK_CODE,
+  injectionReceiptEntry,
+  injectionReceiptsByOrderId,
+  injectionReceiptState,
+} from "../fhir/injectionReceiptHelpers";
 import type { InjectionPerformRecord } from "../fhir/injectionSlotHelpers";
 import { withInsulinUnit, type InsulinScaleRow } from "../fhir/insulinScaleHelpers";
 import {
@@ -83,6 +95,7 @@ import {
   emptyRoomForm,
   emptyWardForm,
 } from "../fhir/wardHelpers";
+import { resourcesOfType } from "../fhir/shared";
 import { addDays } from "../lib/dates";
 import {
   at,
@@ -605,6 +618,32 @@ export async function seedManualShots(env: SeedEnv): Promise<void> {
   }
   await ensureNursingRecords(env, doctor, nurse, ward);
   await ensureNursingInsulin(env, doctor, ward);
+  await ensureNursingInjectionReceipts(env, nurse);
+}
+
+/** 看護の患者の注射を、出した日時に指示受け済みにする。いまの指示を受けているオーダーはそのまま。 */
+async function ensureNursingInjectionReceipts(env: SeedEnv, nurse: Named): Promise<void> {
+  const patient = await findPatient(NURSING_PATIENT);
+  if (!patient?.id) return;
+  const { data: orderBundle } = await searchResource<fhir4.ServiceRequest>(
+    "ServiceRequest",
+    new URLSearchParams({ patient: patient.id, status: "active", _count: "500" }),
+  );
+  const orders = resourcesOfType<fhir4.ServiceRequest>(orderBundle, "ServiceRequest").filter(isInjectionServiceRequest);
+  const { data: taskBundle } = await searchResource<fhir4.Task>(
+    "Task",
+    new URLSearchParams({ patient: patient.id, code: INJECTION_RECEIPT_TASK_CODE.code, _count: "500" }),
+  );
+  const receipts = injectionReceiptsByOrderId(resourcesOfType<fhir4.Task>(taskBundle, "Task"));
+  const entries = orders.flatMap((order) => {
+    const receipt = receipts.get(order.id ?? "");
+    if (injectionReceiptState(order, receipt, undefined) === "accepted") return [];
+    const entry = injectionReceiptEntry(order, receipt, { practitionerId: nurse.id, display: nurse.name });
+    return stampTasks({ resourceType: "Bundle", type: "transaction", entry: [entry] }, order.authoredOn ?? "").entry ?? [];
+  });
+  if (entries.length === 0) return;
+  await post({ resourceType: "Bundle", type: "transaction", entry: entries });
+  env.log(`${NURSING_PATIENT.familyKanji} ${NURSING_PATIENT.givenKanji} の注射 ${entries.length} 件を指示受け済みに`);
 }
 
 /** 看護の患者の血糖スケールのインスリン。撮影日から始まる指示で、まだ無いときだけ作る。 */
