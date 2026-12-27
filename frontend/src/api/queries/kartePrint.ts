@@ -23,6 +23,7 @@ import {
   deletedStates,
   deletedVitalObservations,
   finalStates,
+  onceFinalizedNoteReferences,
   responseIdsReferencedBy,
   searchsetOf,
 } from "../../fhir/karteDeletedItems";
@@ -239,9 +240,10 @@ async function readKartePrintDeleted(patientId: string, from: string, to: string
     readTypeHistoryPages("Immunization", deletedOnly(criteria.immunizations)),
   ]);
 
-  // 確定前の下書きは記録になる前のものなので出さない。
-  const deletedNotes = deletedStates(finalStates(notes.versions)).filter(
-    (state) => (state.resource as fhir4.Composition).status !== "preliminary",
+  // 一度も確定していない下書きは記録になる前のものなので出さない。
+  const finalizedNotes = onceFinalizedNoteReferences(notes.versions);
+  const deletedNotes = deletedStates(finalStates(notes.versions)).filter((state) =>
+    finalizedNotes.has(state.reference),
   );
   const deletedHeaders = deletedStates(finalStates([...orders.versions, ...undatedOrders.versions]));
   const headerRefs = deletedHeaders.map((state) => state.reference);

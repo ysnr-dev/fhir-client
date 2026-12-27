@@ -41,6 +41,18 @@ export function deletedStates(states: Map<string, ResourceFinalState>): Resource
   return [...states.values()].filter((state) => state.deletedAt);
 }
 
+/**
+ * 一度でも確定した診療記録の参照。差戻しなどで下書きに戻ってから消えたものも、確定した記録の
+ * 削除として扱う(下書きのまま消えたものは記録になる前のもの)。
+ */
+export function onceFinalizedNoteReferences(versions: ResourceVersion[]): Set<string> {
+  return new Set(
+    versions
+      .filter((version) => version.resource && (version.resource as fhir4.Composition).status !== "preliminary")
+      .map((version) => version.reference),
+  );
+}
+
 function deletedBy(childDeletedAt: string | null, ownerDeletedAt: string): boolean {
   if (!childDeletedAt) return true;
   return Date.parse(childDeletedAt) >= Date.parse(ownerDeletedAt) - SAME_EDIT_GAP_MS;
