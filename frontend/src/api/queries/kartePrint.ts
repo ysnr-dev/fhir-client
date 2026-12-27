@@ -35,7 +35,7 @@ import {
   type KarteTimelineItem,
 } from "../../fhir/karteTimeline";
 import { DEFAULT_KARTE_CARD_ORDER, sortKarteDayItems } from "../../fhir/karteCardOrderHelpers";
-import { deleteRecordsByTarget, type DeleteRecord } from "../../fhir/provenanceHelpers";
+import { deleteRecordsByTarget, noteEditorsByTarget, type DeleteRecord } from "../../fhir/provenanceHelpers";
 import { VITAL_ENTRY_SYSTEM, vitalEntryId } from "../../fhir/vitalHelpers";
 import { readTypeHistory } from "../fhirClient";
 import { hasNextPage, searchAllPages } from "./core";
@@ -182,17 +182,17 @@ async function readQuestionnaires(responses: fhir4.QuestionnaireResponse[]): Pro
   return questionnaires;
 }
 
-async function readDeleteRecords(references: string[]): Promise<Map<string, DeleteRecord>> {
+async function readProvenancesOf(references: string[]): Promise<fhir4.Provenance[]> {
   const provenances: fhir4.Provenance[] = [];
   for (const chunk of chunks(references, HISTORY_ID_CHUNK)) {
     const result = await searchAllPages<fhir4.Provenance>(
       "Provenance",
       new URLSearchParams({ target: chunk.join(",") }),
-      { page: PRINT_PAGE, maxPages: PRINT_MAX_PAGES },
+      { page: PRINT_HISTORY_PAGE, maxPages: PRINT_HISTORY_MAX_PAGES, complete: true },
     );
     provenances.push(...result.matches);
   }
-  return deleteRecordsByTarget(provenances);
+  return provenances;
 }
 
 /** 型レベルの履歴を、いま削除されているリソースの版だけに絞る条件(上流の `_deleted=true`)。 */
@@ -299,7 +299,7 @@ async function readKartePrintDeleted(patientId: string, from: string, to: string
     ...deletedImplants,
     ...deletedImmunizations,
   ];
-  const records = deleted.length > 0 ? await readDeleteRecords(deleted.map((state) => state.reference)) : new Map();
+  const records = deleteRecordsByTarget(await readProvenancesOf(deleted.map((state) => state.reference)));
   const deletions = new Map<string, DeleteRecord>();
   for (const state of deleted) {
     deletions.set(state.reference, records.get(state.reference) ?? { at: state.deletedAt ?? "", name: "", reason: "" });
@@ -438,6 +438,8 @@ function itemDeletions(groups: KarteDayGroup[], byReference: Map<string, DeleteR
 /** カードごとの版(新しい順)。診療記録は Composition の版、それ以外は編集ごとに組み直したカード。 */
 export interface KartePrintHistory {
   notes: Map<string, fhir4.Composition[]>;
+  /** 診療記録の版ごとの編集者("Composition/abc" → 版番号 → 氏名)。 */
+  noteEditors: Map<string, Map<string, string>>;
   cards: Map<string, KarteCardVersion[]>;
 }
 
@@ -499,13 +501,17 @@ async function readKartePrintHistory(items: KarteTimelineItem[]): Promise<KarteP
     list.sort((a, b) => Number(b.meta?.versionId ?? 0) - Number(a.meta?.versionId ?? 0));
   }
 
+  // 差分を出すのは版が 2 つ以上ある記録だけなので、編集者もそのぶんだけ引く。
+  const editedNotes = [...notes].flatMap(([id, list]) => (list.length > 1 ? [`Composition/${id}`] : []));
+  const noteEditors = noteEditorsByTarget(await readProvenancesOf(editedNotes));
+
   const grouped = groupCardVersions(cardItems, versions);
   const cards = new Map<string, KarteCardVersion[]>();
   for (const item of cardItems) {
     const key = karteItemKey(item);
     cards.set(key, buildKarteCardVersions(item, grouped.get(key) ?? []));
   }
-  return { notes, cards };
+  return { notes, noteEditors, cards };
 }
 
 /** 印刷するカードの変更履歴。enabled のときだけ引く。 */

@@ -337,8 +337,49 @@ export function buildNoteProvenanceEntry(
   author: fhir4.Reference,
   activity: "CREATE" | "UPDATE",
   enterer: OrderEnterer,
+  /** 編集のもとにした版(meta.versionId)。変更履歴が次の版の編集者として読む。 */
+  baseVersionId?: string,
 ): fhir4.BundleEntry {
-  return provenanceEntry([compositionReference], author, activity, enterer);
+  const entry = provenanceEntry([compositionReference], author, activity, enterer);
+  if (baseVersionId) {
+    (entry.resource as fhir4.Provenance).entity = [
+      { role: "revision", what: { reference: `${compositionReference}/_history/${baseVersionId}` } },
+    ];
+  }
+  return entry;
+}
+
+/**
+ * 診療記録の版ごとの編集者。対象の参照("Composition/abc")→ 版番号 → 氏名。
+ *
+ * 登録・編集の来歴は中継が書き込みごとに添える(backend の FhirEditProvenance。代行入力だけは
+ * buildNoteProvenanceEntry)。登録は第 1 版、編集はもとにした版(entity の revision)の次の版を書いた
+ * 記録として読む。来歴の無い版・もとの版が分からない編集は入らない。
+ */
+export function noteEditorsByTarget(provenances: fhir4.Provenance[]): Map<string, Map<string, string>> {
+  const result = new Map<string, Map<string, string>>();
+  for (const provenance of provenances) {
+    const name = agentName(agentOfType(provenance, ENTERER));
+    const code = provenance.activity?.coding?.find((c) => c.system === ACTIVITY_SYSTEM)?.code;
+    if (!name || (code !== "CREATE" && code !== "UPDATE")) continue;
+    for (const { reference } of provenance.target ?? []) {
+      if (!reference) continue;
+      const version = code === "CREATE" ? "1" : revisedVersion(provenance, reference);
+      if (!version) continue;
+      const editors = result.get(reference) ?? new Map<string, string>();
+      result.set(reference, editors.set(version, name));
+    }
+  }
+  return result;
+}
+
+/** 編集でできた版。もとにした版の次の番号(上流の版は 1 ずつ進む)。 */
+function revisedVersion(provenance: fhir4.Provenance, reference: string): string | null {
+  const prefix = `${reference}/_history/`;
+  const base = provenance.entity
+    ?.find((entity) => entity.role === "revision" && entity.what?.reference?.startsWith(prefix))
+    ?.what?.reference?.slice(prefix.length);
+  return base && /^\d+$/.test(base) ? String(Number(base) + 1) : null;
 }
 
 /** 最後の活動の入力者。代行入力の記録の差戻し先。 */

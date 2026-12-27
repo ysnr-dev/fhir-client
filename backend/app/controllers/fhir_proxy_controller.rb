@@ -19,7 +19,8 @@ class FhirProxyController < ApplicationController
   # Encounter.location でベッドの Location を指す。
   # Provenance はオーダーの来歴(誰が代行入力し、誰の指示で、誰が承認したか)。読み出しは
   # オーダーと一緒の _revinclude=Provenance:target が主で、書き込みは登録の transaction に混ぜる。
-  # 削除の来歴(誰が・なぜ消したか)は中継自身が削除の transaction に足す(FhirDeleteProvenance)。
+  # 削除の来歴(誰が・なぜ消したか)と診療記録の登録・編集の来歴(誰が書いたか)は、中継自身が
+  # transaction に足す(FhirDeleteProvenance・FhirEditProvenance)。
   # Flag は患者の診療上の注意(転倒リスク・体内金属・DNAR など)。患者帯のピクトグラムと
   # カルテのプロファイルタブが患者ごとに引く。
   # MedicationDispense は調剤・払出の結果。書き込みは登録の transaction に混ぜるが、
@@ -61,7 +62,10 @@ class FhirProxyController < ApplicationController
     return relay_single_delete(path) if single_delete?(path)
 
     body = request.raw_post.presence
-    body = bundle_with_delete_provenance(body) if bundle_post?(path)
+    recorded = single_write_transaction(path, body)
+    return relay_single_write(recorded) if recorded
+
+    body = bundle_with_provenance(body) if bundle_post?(path)
     upstream = FhirGateway.new.forward(
       method: request.method_symbol,
       path: "/#{path}",
@@ -103,30 +107,72 @@ class FhirProxyController < ApplicationController
     head :no_content
   end
 
-  # transaction の削除に来歴を添えた本文。JSON でない・対象の削除が無いときは元のまま。
-  def bundle_with_delete_provenance(body)
+  # 診療記録の単体の登録・更新(POST /Type・PUT /Type/id)を、来歴付きの transaction にしたもの。
+  # 対象でないとき・本文が JSON でないときは nil(そのまま中継する)。
+  def single_write_transaction(path, body)
+    return nil if body.blank? || request.query_string.present?
+    return nil unless FhirEditProvenance.recorded_write?(request.method, path)
+
+    resource = JSON.parse(body)
+    return nil unless resource.is_a?(Hash)
+
+    edit_provenance.transaction_for(request.method, path, resource, if_match: request.headers["If-Match"])
+  rescue JSON::ParserError
+    nil
+  end
+
+  # transaction で書き、先頭の entry の結果を単体の書き込みと同じ形で返す。
+  def relay_single_write(bundle)
+    body = bundle.to_json
+    upstream = FhirGateway.new.forward(
+      method: :post, path: "/", body: body, headers: { "Content-Type" => FHIR_CONTENT_TYPE }
+    )
+    unless upstream.status.to_i.between?(200, 299)
+      return render body: upstream.body, status: upstream.status,
+                    content_type: upstream.headers["content-type"] || FHIR_CONTENT_TYPE
+    end
+
+    record_for_ssmix2("", upstream, request_body: body, method: :post)
+    written = JSON.parse(upstream.body).dig("entry", 0) || {}
+    result = written["response"] || {}
+    response.set_header("ETag", result["etag"]) if result["etag"].present?
+    response.set_header("Location", result["location"]) if result["location"].present?
+    render json: written["resource"], status: result["status"].to_i, content_type: FHIR_CONTENT_TYPE
+  end
+
+  # transaction の削除と診療記録の登録・編集に来歴を添えた本文。JSON でない・対象が無いときは元のまま。
+  def bundle_with_provenance(body)
     return body if body.blank?
 
     bundle = JSON.parse(body)
-    with_provenance = delete_provenance.bundle_with_provenance(bundle)
-    with_provenance ? with_provenance.to_json : body
+    with_delete = delete_provenance.bundle_with_provenance(bundle)
+    with_edit = edit_provenance.bundle_with_provenance(with_delete || bundle)
+    (with_edit || with_delete)&.to_json || body
   rescue JSON::ParserError
     body
   end
 
   def delete_provenance
     @delete_provenance ||= FhirDeleteProvenance.new(
-      actor: current_user_payload, reason: request.headers[FhirDeleteProvenance::REASON_HEADER]
+      operator: operator_provenance, reason: request.headers[FhirDeleteProvenance::REASON_HEADER]
     )
+  end
+
+  def edit_provenance
+    @edit_provenance ||= FhirEditProvenance.new(operator: operator_provenance)
+  end
+
+  def operator_provenance
+    @operator_provenance ||= FhirOperatorProvenance.new(actor: current_user_payload)
   end
 
   # 上流へ書けた transaction を SS-MIX2 出力の控えに残す(docs/ssmix2-export-design.md §4)。
   # 施設設定で無効なら何もしない。記録に失敗しても中継の応答は変えない。
-  def record_for_ssmix2(path, upstream, request_body:, status: upstream.status)
+  def record_for_ssmix2(path, upstream, request_body:, status: upstream.status, method: request.method_symbol)
     return if request.get? || request.head?
 
     Ssmix2::Recorder.record(
-      method: request.method_symbol,
+      method: method,
       path: "/#{path}",
       status: status,
       request_body: request_body,

@@ -21,6 +21,7 @@ import {
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
 import { localDay } from "../../lib/dates";
 import { transactionBundle } from "../../fhir/shared";
+import { noteEditorsByTarget, provenancesOf } from "../../fhir/provenanceHelpers";
 import {
   createResource,
   deleteResource,
@@ -308,8 +309,11 @@ export function useKarteConditions(patientId: string | undefined) {
   return { ...query, conditions };
 }
 
+const NO_EDITORS: ReadonlyMap<string, string> = new Map();
+
 /**
- * 診療記録の版履歴。「いつ誰が何を直したか」を辿るために使う。
+ * 診療記録の版履歴。「いつ誰が何を直したか」を辿るために使う。editors は版番号 → 編集者の氏名
+ * (来歴の無い版は入らない)。
  * クエリキーを ["Composition", id] 配下に置き、更新の invalidate が効くようにする。
  */
 export function useClinicalNoteHistory(id: string | undefined, enabled: boolean) {
@@ -318,12 +322,15 @@ export function useClinicalNoteHistory(id: string | undefined, enabled: boolean)
     queryFn: async () => {
       const params = new URLSearchParams();
       params.set("_count", String(HISTORY_COUNT));
-      const { data: bundle } = await readHistory<fhir4.Composition>(
-        "Composition",
-        id as string,
-        params,
-      );
-      return bundle;
+      // 来歴は新しい順に読み、版の一覧と同じだけ遡る(代行入力・警告の来歴が混ざっても足りるよう多めに取る)。
+      const reference = `Composition/${id}`;
+      const provenanceParams = new URLSearchParams({ target: reference, _sort: "-recorded" });
+      provenanceParams.set("_count", String(HISTORY_COUNT * 2));
+      const [{ data: bundle }, { data: provenances }] = await Promise.all([
+        readHistory<fhir4.Composition>("Composition", id as string, params),
+        searchResource<fhir4.Provenance>("Provenance", provenanceParams),
+      ]);
+      return { bundle, editors: noteEditorsByTarget(provenancesOf(provenances)).get(reference) };
     },
     enabled: Boolean(id) && enabled,
   });
@@ -331,7 +338,8 @@ export function useClinicalNoteHistory(id: string | undefined, enabled: boolean)
   return {
     ...query,
     // 上流の _history は新しい版から返す(回帰 spec で固定済み)。
-    versions: resourcesOfType<fhir4.Composition>(query.data, "Composition"),
+    versions: resourcesOfType<fhir4.Composition>(query.data?.bundle, "Composition"),
+    editors: query.data?.editors ?? NO_EDITORS,
   };
 }
 

@@ -89,7 +89,8 @@ RSpec.describe "FhirProxy の削除の来歴", type: :request do
       post "/fhir", params: transaction({ request: { method: "DELETE", url: "ServiceRequest/s1" } }), headers: fhir_json
 
       provenance = provenance_of(forwarded)
-      expect(provenance.dig("agent", 0, "who")).to eq("display" => "不明")
+      expect(provenance.dig("agent", 0, "who")).to eq("reference" => "#operator", "display" => "不明")
+      expect(provenance["contained"]).to eq([{ "resourceType" => "Practitioner", "id" => "operator", "name" => [{ "text" => "不明" }] }])
       expect(provenance).not_to have_key("reason")
     end
 

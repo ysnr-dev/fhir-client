@@ -21,7 +21,7 @@ function versionTime(note: fhir4.Composition): string {
 }
 
 export function ClinicalNoteHistoryModal({ noteId, onClose }: ClinicalNoteHistoryModalProps) {
-  const { versions, isLoading, error } = useClinicalNoteHistory(noteId, true);
+  const { versions, editors, isLoading, error } = useClinicalNoteHistory(noteId, true);
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   // 既定は最新版。読み込み前は versions が空なので選択は描画時に解決する。
   const selected =
@@ -42,6 +42,7 @@ export function ClinicalNoteHistoryModal({ noteId, onClose }: ClinicalNoteHistor
               const versionId = version.meta?.versionId ?? "";
               const isSelected = version === selected;
               const attestation = clinicalNoteAttestation(version);
+              const editor = editors.get(versionId);
               return (
                 <li key={versionId || index}>
                   <button
@@ -54,9 +55,10 @@ export function ClinicalNoteHistoryModal({ noteId, onClose }: ClinicalNoteHistor
                       第{versionId || index + 1}版{index === 0 && "(最新)"}
                     </span>
                     <span className="note-history__version-meta">{versionTime(version)}</span>
+                    {editor && <span className="note-history__version-meta">編集者 {editor}</span>}
                     <span className="note-history__version-meta">
                       {statusLabel(version.status)}
-                      {attestation?.name && ` / ${attestation.name}`}
+                      {attestation?.name && ` / 確定者 ${attestation.name}`}
                     </span>
                   </button>
                 </li>

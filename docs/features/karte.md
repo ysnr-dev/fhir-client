@@ -321,8 +321,16 @@
     ([orders-common.md](orders-common.md)「代行入力の記録と承認」)。
   - **変更履歴**はカードのケバブ「変更履歴」から開きます。上流の `_history` で版の一覧を取り、
     版を選ぶとその時点の内容をそのまま表示します(現在の記録と同じ描画を使います)。版ごとに
-    更新日時・ステータス・確定者が並ぶので、「いつ誰が何を直したか」を辿れます。
-    上流・backend プロキシとも対応済みで、サーバー側の変更は不要です。
+    更新日時・編集者・ステータス・確定者が並ぶので、「いつ誰が何を直したか」を辿れます。
+  - **編集者**は、その版を書いたログイン本人です。作成者・確定者とは別で、ほかの医師の下書きに書き足した人や、
+    確定済みの記録を直した administrator も残ります(医療従事者に紐付かないアカウントはログイン名で出します)。承認・差戻しで
+    できた版は、操作した医師が編集者になります。編集の理由は聞きません。
+    - 中継(`FhirProxyController`)が、診療記録(`Composition`。退院時サマリー・看護サマリー・他科依頼の回答も)の
+      登録・編集に来歴(Provenance、`activity` = `CREATE` / `UPDATE`、agent は `enterer`)を同じ transaction で添えます
+      (`backend/app/services/fhir_edit_provenance.rb`)。単体の POST / PUT も来歴付きの transaction にして送り、単体と同じ
+      応答を返します。代行入力の記録は画面が入れる来歴を使い、二重には付けません。
+    - 編集の来歴は、もとにした版を `entity`(`role` = `revision`、`Composition/<id>/_history/<版>`)に持ち、画面は
+      その次の版の編集者として読みます(`noteEditorsByTarget`)。来歴の無い版(この仕組みより前のもの)には編集者を出しません。
 - **SS-MIX2 拡張ストレージへの出力**: 施設設定で拡張ストレージの出力先が決まっていると、確定した診療記録(経過記録・他科依頼回答)は
   HL7 CDA R2(JAHIS 経過記録構造化記述規約)で拡張ストレージに写されます。下書きは出ず、削除や下書きへの戻しは写しを無効にします
   (`docs/ssmix2-export-design.md` §12)。
@@ -442,7 +450,7 @@
     印刷用のページ(`pages/KartePrintPage.tsx`)と `window.print` で出しています。画面はダークテーマですが、紙面は白地(ライト)で描きます。
   - 読み込みはタイムラインと同じ検索条件(`api/queries/karte.ts` の `karte*Params`)を期間で切って全件読み、
     `buildKarteTimeline` でカードにします(`api/queries/kartePrint.ts`)。上限で欠けたときは欠けていることを出します。
-  - 「履歴を印刷」では、編集された記録の下に新しい編集から順に「第n版 → 第m版 日時」と 1 つ前の版との差分を添えます
+  - 「履歴を印刷」では、編集された記録の下に新しい編集から順に「第n版 → 第m版 日時」(診療記録は編集者・確定者も)と 1 つ前の版との差分を添えます
     (変更履歴の差分と同じ比べ方。変わった行の前後 1 行と見出しだけを残し、間は「…」に畳みます)。白黒でも分かるよう、
     消えた行は取り消し線、増えた行は下線、変わった文字は太字です。版は 1 件ずつではなく型レベルの `_history` を
     `_id` / `based-on` / `identifier` のカンマ区切りでまとめて引き、カードごとに振り分けます(`groupCardVersions`)。
@@ -459,7 +467,8 @@
     コンパートメント内に限る)。本番は fhir-server を先にデプロイしてください。
 - **削除の記録**: 上流は論理削除で、削除の版に直前の内容と日時を残しますが、操作した人は残しません(上流には
   backend のトークンしか届かない)。そこで中継(`FhirProxyController`)が、診療記録の削除に「誰が・いつ・なぜ」の
-  来歴(Provenance、`activity` = v3-DataOperation `DELETE`、agent はログイン本人の `enterer`、`reason` に理由)を
+  来歴(Provenance、`activity` = v3-DataOperation `DELETE`、agent はログイン本人の `enterer`、`reason` に理由。医療従事者に紐付かない
+  アカウントは、ログイン名だけの Practitioner を `contained` に持たせて指す)を
   同じ transaction で添えます(`backend/app/services/fhir_delete_provenance.rb`)。対象は患者の記録になる型で、
   進捗・通知の Task、マスタ、来歴そのものは対象外です。単体の `DELETE /<型>/<id>` も来歴付きの transaction にして送り、
   成功すれば 204 を返します。条件付き削除(`<型>?…`)は対象が決まらないので来歴を付けません。どの画面から消しても

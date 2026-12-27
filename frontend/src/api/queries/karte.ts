@@ -143,7 +143,7 @@ export function karteNoteParams(patientId: string | undefined): URLSearchParams 
   return params;
 }
 
-/** 代行入力の記録の入力者(来歴)を、記録と同じレスポンスで添えてもらう。来歴を持つのは代行入力の記録だけ。 */
+/** 代行入力の記録の入力者(来歴)を、記録と同じレスポンスで添えてもらう。 */
 export function appendKarteNoteIncludes(params: URLSearchParams): void {
   params.append("_revinclude", "Provenance:target");
 }

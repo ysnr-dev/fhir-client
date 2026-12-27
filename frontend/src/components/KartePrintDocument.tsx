@@ -160,14 +160,17 @@ interface HistoryStep {
 function historySteps(item: KarteTimelineItem, history: KartePrintHistory): HistoryStep[] {
   if (item.kind === "note") {
     const versions = history.notes.get(item.id) ?? [];
+    const editors = history.noteEditors.get(`Composition/${item.id}`);
     return versions.slice(0, -1).map((version, index) => {
       const previous = versions[index + 1];
-      const author = clinicalNoteAttestation(version)?.name || version.author?.[0]?.display;
+      const editor = editors?.get(version.meta?.versionId ?? "");
+      const attester = clinicalNoteAttestation(version)?.name;
       return {
         label: [
           `第${previous.meta?.versionId}版 → 第${version.meta?.versionId}版`,
           dateTimeLabel(version.meta?.lastUpdated),
-          author,
+          editor && `編集者 ${editor}`,
+          attester && `確定者 ${attester}`,
         ]
           .filter(Boolean)
           .join(" "),

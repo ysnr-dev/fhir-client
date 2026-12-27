@@ -245,10 +245,14 @@ export function useOrderProvenance(serviceRequestId: string | undefined) {
   });
 }
 
-/** 診療記録の来歴(代行入力の入力者)。代行入力の記録の詳細を開いたときだけ引く。 */
+/**
+ * 診療記録の代行入力の来歴(入力者と指示医師)。代行入力の記録の詳細を開いたときだけ引く。
+ * 中継が書き込みごとに添える来歴(編集者だけを持つ)は、指示医師(author)が居るものに絞って除く。
+ */
 export function useNoteProvenance(compositionId: string | undefined) {
   const params = new URLSearchParams();
   if (compositionId) params.set("target", `Composition/${compositionId}`);
+  params.set("agent-type", "author");
   params.set("_sort", "recorded");
   params.set("_count", "50");
 

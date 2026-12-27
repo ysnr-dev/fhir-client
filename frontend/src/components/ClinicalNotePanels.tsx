@@ -319,7 +319,7 @@ function EditForm({
     const tasks = noteTasks.data ?? [];
     if (proxyEdit && actor && author) {
       // 代行入力の編集。入力者を来歴に残し、確定していれば前の承認待ち・差戻しを閉じて出し直す。
-      entries.push(buildNoteProvenanceEntry(`Composition/${note.id}`, author, "UPDATE", actor));
+      entries.push(buildNoteProvenanceEntry(`Composition/${note.id}`, author, "UPDATE", actor, note.meta?.versionId));
       if (composition.status !== "preliminary") {
         entries.push(...closeNoteReturnedEntries(tasks, actor));
         entries.push(...closeNoteCountersignEntries(tasks, actor, NOTE_PROXY_APPROVAL_NOTE));
