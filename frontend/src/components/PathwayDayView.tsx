@@ -20,6 +20,7 @@ import { eventDayStepLabel, taskCategoryLabel } from "../fhir/pathwayHelpers";
 import type { OrderProgress } from "../fhir/orderProgressHelpers";
 import { isOrderDrivenTask, pathwayTaskPerformedOn } from "../fhir/pathwaySheetHelpers";
 import { majorEventLabel, type PathwayMajorEvent } from "../fhir/pathwayMajorEventHelpers";
+import type { PathwayVarianceReasonRef } from "../fhir/pathwayVarianceReasonHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { dateTimeLabel, recordDateTimeOn, toDateTimeInputValue, toFhirDateTime } from "../lib/dates";
 import { staysOnPathwayDay } from "../karteUrl";
@@ -30,6 +31,7 @@ import { useOrderContext } from "../hooks/useOrderContext";
 import { ErrorBanner } from "./ErrorBanner";
 import { ObservationInput } from "./NursingPerformModal";
 import { AssessmentJudgeMark } from "./PathwayEvaluatePanel";
+import { PathwayVarianceReasonSelect } from "./PathwayVarianceReasonSelect";
 
 // パスタブの「日めくり」。1 病日(分けた日はステップごと)をめくりながら、その日のアウトカムを縦に並べて
 // まとめて記録する。達成状態・観察項目の実績・タスクの実施と、病日の総合評価はここで入れ、記載(SOAP・自由記載)は
@@ -37,11 +39,12 @@ import { AssessmentJudgeMark } from "./PathwayEvaluatePanel";
 // 未達成にしたアウトカムに記載が無ければ、記録の前に件数を出して確かめる(ePath の「バリアンス記録を促す」)。
 // 設計は docs/clinical-pathway-design.md §6(日めくり)・§7.12。
 
-/** アウトカム 1 件ぶんの入力中の値(達成状態・実績・タスクの実施)。 */
+/** アウトカム 1 件ぶんの入力中の値(達成状態・未達成の理由・実績・タスクの実施)。 */
 interface UnitDraft {
   achievement: Achievement | "";
   /** 達成状態を人が選んでいない(実績値を基準に当てた提案を入れてよい)。 */
   achievementAuto: boolean;
+  varianceReason: PathwayVarianceReasonRef | null;
   results: Map<string, [string, string]>;
   tasksDone: Map<string, boolean>;
 }
@@ -71,6 +74,7 @@ interface PathwayDayViewProps {
 
 function sameDraft(a: UnitDraft, b: UnitDraft): boolean {
   if (a.achievement !== b.achievement) return false;
+  if (a.achievement === "2" && a.varianceReason?.code !== b.varianceReason?.code) return false;
   for (const [id, value] of a.results) {
     const other = b.results.get(id) ?? ["", ""];
     if (value[0] !== other[0] || value[1] !== other[1]) return false;
@@ -133,6 +137,7 @@ export function PathwayDayView({
     return {
       achievement: values.achievement,
       achievementAuto: !values.achievement,
+      varianceReason: values.varianceReason,
       results: values.results,
       tasksDone: values.tasksDone,
     };
@@ -171,7 +176,13 @@ export function PathwayDayView({
   function draftOf(unitId: string): UnitDraft {
     return (
       drafts.get(unitId) ??
-      initialOf(unitId) ?? { achievement: "", achievementAuto: true, results: new Map(), tasksDone: new Map() }
+      initialOf(unitId) ?? {
+        achievement: "",
+        achievementAuto: true,
+        varianceReason: null,
+        results: new Map(),
+        tasksDone: new Map(),
+      }
     );
   }
 
@@ -255,6 +266,7 @@ export function PathwayDayView({
         {
           ...base,
           achievement: draft.achievement,
+          varianceReason: draft.varianceReason,
           results: draft.results,
           tasksDone: draft.tasksDone,
           recordedAt: recordedAtOf(unitEvent),
@@ -391,6 +403,14 @@ export function PathwayDayView({
                 ))}
                 {draft.achievementAuto && draft.achievement && <span className="pathway-evaluate__proposed">提案</span>}
               </div>
+              {draft.achievement === "2" && (
+                <PathwayVarianceReasonSelect
+                  aria-label={`${unit.name} の理由`}
+                  emptyLabel="理由"
+                  value={draft.varianceReason}
+                  onChange={(varianceReason) => patchDraft(unit.id, (d) => ({ ...d, varianceReason }))}
+                />
+              )}
               <button
                 type="button"
                 className="pathway-sheet__close-button"

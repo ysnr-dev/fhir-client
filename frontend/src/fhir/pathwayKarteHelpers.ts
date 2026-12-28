@@ -12,6 +12,7 @@ import {
   type Achievement,
 } from "./pathwayEvaluationHelpers";
 import { eventDayStepLabel } from "./pathwayHelpers";
+import { varianceReasonOfObservation } from "./pathwayVarianceReasonHelpers";
 
 // カルテのタイムラインに出す「パス評価」のカード。記載(S/O/A/P・自由記載・コメント)のある
 // アウトカムの評価だけを、どのパスのどの病日のどのアウトカムかと一緒にカードの形にする。
@@ -30,6 +31,8 @@ export interface PathwayEvaluationCard {
   unitName: string;
   achievement: Achievement | "";
   achievementLabel: string;
+  /** 未達成の理由の名称。無ければ空。 */
+  varianceReason: string;
   /** SOAP のうち書いた欄(書いていない欄は含まない)。 */
   soap: { code: "S" | "O" | "A" | "P"; text: string }[];
   freeText: string;
@@ -50,7 +53,15 @@ function refId(reference: string | undefined): string {
 
 type EvaluationContent = Pick<
   PathwayEvaluationCard,
-  "observation" | "achievement" | "achievementLabel" | "soap" | "freeText" | "comment" | "performerName" | "recordedAt"
+  | "observation"
+  | "achievement"
+  | "achievementLabel"
+  | "varianceReason"
+  | "soap"
+  | "freeText"
+  | "comment"
+  | "performerName"
+  | "recordedAt"
 >;
 
 /** 評価の Observation そのものから読める部分(判定・記載・記録者)。 */
@@ -72,6 +83,7 @@ function evaluationContent(observation: fhir4.Observation): EvaluationContent {
     observation,
     achievement,
     achievementLabel: achievementLabel(achievement),
+    varianceReason: varianceReasonOfObservation(observation)?.name ?? "",
     soap: soap.sort((a, b) => order[a.code] - order[b.code]),
     freeText,
     comment: observation.note?.[0]?.text?.trim() ?? "",

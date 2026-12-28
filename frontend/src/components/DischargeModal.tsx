@@ -53,7 +53,9 @@ import {
   buildPathwayCloseBundle,
   CLOSING_TYPE_OPTIONS,
   emptyPathwayCloseValues,
+  lacksStopReason,
   pendingPathwayOutcomes,
+  type PathwayCloseValues,
   type PathwayClosingType,
 } from "../fhir/pathwayCloseHelpers";
 import { buildEvaluationState } from "../fhir/pathwayEvaluationHelpers";
@@ -64,6 +66,7 @@ import { ErrorBanner } from "./ErrorBanner";
 import { MealSyncSummary } from "./MealSyncSummary";
 import { Modal } from "./Modal";
 import { PathwayOrderStopList } from "./PathwayOrderStopList";
+import { PathwayVarianceReasonSelect } from "./PathwayVarianceReasonSelect";
 
 // 退院。入院取消(誤登録)と違って退院日時を残すので、日時だけ聞く小さなモーダルにする。
 //
@@ -80,6 +83,11 @@ import { PathwayOrderStopList } from "./PathwayOrderStopList";
 //
 // 進行中のクリニカルパスは退院日で終了(または中止)にし、上の種別に入らないパスのオーダー(検査・処方など)も
 // 退院の後に残るぶんを中止にする(docs/clinical-pathway-design.md §7.17)。
+
+/** パスごとの終了・中止の区分と中止理由の入力。 */
+type PathwayClosingDraft = Pick<PathwayCloseValues, "closing" | "varianceReason" | "reason">;
+
+const DEFAULT_PATHWAY_CLOSING: PathwayClosingDraft = { closing: "1", varianceReason: null, reason: "" };
 
 interface DischargeModalProps {
   encounter: fhir4.Encounter;
@@ -159,9 +167,7 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
   // 進行中のクリニカルパス。
   const [closePathways, setClosePathways] = useState(true);
   const [stopPathwayOrders, setStopPathwayOrders] = useState(true);
-  const [pathwayClosings, setPathwayClosings] = useState<Map<string, { closing: PathwayClosingType; reason: string }>>(
-    new Map(),
-  );
+  const [pathwayClosings, setPathwayClosings] = useState<Map<string, PathwayClosingDraft>>(new Map());
   const pathways = useDischargePathways(patientId, encounter.id);
   const pathwayObservations = usePathwayObservations(pathways.trees.length > 0 ? patientId : undefined);
   const closingPathways = pathways.trees.flatMap((tree) => {
@@ -177,13 +183,13 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
         apply,
         pending: evaluation ? pendingPathwayOutcomes(application, evaluation, dischargeDate).length : 0,
         stops: pathwayStopsAtDischarge({ ...tree, application }, dischargeDate),
-        ...(pathwayClosings.get(application.id) ?? { closing: "1" as PathwayClosingType, reason: "" }),
+        draft: pathwayClosings.get(application.id) ?? DEFAULT_PATHWAY_CLOSING,
       },
     ];
   });
   const pathwayStops = closingPathways.flatMap((p) => p.stops);
 
-  function setPathwayClosing(id: string, value: { closing: PathwayClosingType; reason: string }) {
+  function setPathwayClosing(id: string, value: PathwayClosingDraft) {
     setPathwayClosings((prev) => new Map(prev).set(id, value));
   }
 
@@ -200,7 +206,7 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
       setValidationError(error);
       return;
     }
-    if (closePathways && closingPathways.some((p) => p.closing === "2" && !p.reason.trim())) {
+    if (closePathways && closingPathways.some((p) => lacksStopReason(p.draft))) {
       setValidationError("パスの中止の理由を入力してください");
       return;
     }
@@ -222,10 +228,10 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
           ...(dueEntry ? [dueEntry] : []),
           ...(closePathways && patientId
             ? closingPathways.flatMap(
-                ({ application, apply, closing, reason }) =>
+                ({ application, apply, draft }) =>
                   buildPathwayCloseBundle(
                     { patientId, apply, applyId: application.applyId, goal: undefined },
-                    { ...emptyPathwayCloseValues(), closing, reason, endDate: dischargeDate },
+                    { ...emptyPathwayCloseValues(), ...draft, endDate: dischargeDate },
                   ).entry ?? [],
               )
             : []),
@@ -475,17 +481,17 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
               クリニカルパスを退院日で終了する
             </label>
             <ul className="discharge__meal-list">
-              {closingPathways.map(({ application, pending, closing, reason }) => (
+              {closingPathways.map(({ application, pending, draft }) => (
                 <li key={application.id}>
                   <span className="discharge__pathway">
                     {application.title}
                     {pending > 0 && <span className="discharge__pathway-pending">{`未評価 ${pending}`}</span>}
                     <select
                       aria-label={`${application.title} の区分`}
-                      value={closing}
+                      value={draft.closing}
                       disabled={!closePathways}
                       onChange={(e) =>
-                        setPathwayClosing(application.id, { closing: e.target.value as PathwayClosingType, reason })
+                        setPathwayClosing(application.id, { ...draft, closing: e.target.value as PathwayClosingType })
                       }
                     >
                       {CLOSING_TYPE_OPTIONS.map((option) => (
@@ -494,15 +500,24 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
                         </option>
                       ))}
                     </select>
-                    {closing === "2" && (
-                      <input
-                        type="text"
-                        aria-label="中止理由"
-                        placeholder="中止理由"
-                        value={reason}
-                        disabled={!closePathways}
-                        onChange={(e) => setPathwayClosing(application.id, { closing, reason: e.target.value })}
-                      />
+                    {draft.closing === "2" && (
+                      <>
+                        <PathwayVarianceReasonSelect
+                          aria-label={`${application.title} の中止理由`}
+                          emptyLabel="理由"
+                          value={draft.varianceReason}
+                          disabled={!closePathways}
+                          onChange={(varianceReason) => setPathwayClosing(application.id, { ...draft, varianceReason })}
+                        />
+                        <input
+                          type="text"
+                          aria-label="中止理由"
+                          placeholder="中止理由"
+                          value={draft.reason}
+                          disabled={!closePathways}
+                          onChange={(e) => setPathwayClosing(application.id, { ...draft, reason: e.target.value })}
+                        />
+                      </>
                     )}
                   </span>
                 </li>

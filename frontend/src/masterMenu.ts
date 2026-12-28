@@ -66,10 +66,14 @@ export const MASTER_MENU: MasterMenuGroup[] = [
     label: "化学療法",
     items: [{ label: "レジメン", to: "/regimens" }],
   },
-  // クリニカルパス(施設パス)の定義。承認制の施設共通マスタ(docs/clinical-pathway-design.md)。
+  // クリニカルパス(施設パス)の定義(承認制の施設共通マスタ)と、未達成・中止のときに選ぶ理由
+  // (docs/clinical-pathway-design.md)。
   {
     label: "クリニカルパス",
-    items: [{ label: "パス定義", to: "/pathways" }],
+    items: [
+      { label: "パス定義", to: "/pathways" },
+      { label: "バリアンス理由マスタ", to: "/pathway-variance-reasons" },
+    ],
   },
   {
     label: "検体検査",

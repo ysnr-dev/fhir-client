@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_091000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_090000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -2469,6 +2469,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_091000) do
     t.index ["pathway_code", "task_key"], name: "index_master_pathway_tasks_on_pathway_code_and_task_key"
     t.index ["unit_id", "task_key"], name: "index_master_pathway_tasks_on_unit_id_and_task_key", unique: true
     t.index ["unit_id"], name: "index_master_pathway_tasks_on_unit_id"
+  end
+
+  create_table "master_pathway_variance_reasons", force: :cascade do |t|
+    t.string "code", null: false
+    t.string "name", null: false
+    t.string "category", null: false
+    t.boolean "enabled", default: true, null: false
+    t.integer "display_order"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["code"], name: "index_master_pathway_variance_reasons_on_code", unique: true
   end
 
   create_table "master_pathways", force: :cascade do |t|

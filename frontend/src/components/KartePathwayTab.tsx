@@ -722,12 +722,16 @@ export function KartePathwayTab({ patientId, view, onViewChange, onOpenOrder, ba
                       const openCellTask = (task: SheetTaskCell) => openTask(task.orderIds, task.procedureId, day.date);
                       if (row.kind === "unit") {
                         const unit = cell as SheetUnitCell;
-                        const recordTitle =
+                        const recordTitle = [
+                          unit.varianceReason,
                           unit.recordCount > 1
                             ? `${unit.recordCount} 回目 ${unit.recordedAt.slice(11, 16)} ${unit.performerName}`.trim()
-                            : undefined;
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join("\n");
                         return (
-                          <td key={day.eventId} className={`${classes} pathway-sheet__cell--unit`} title={recordTitle}>
+                          <td key={day.eventId} className={`${classes} pathway-sheet__cell--unit`} title={recordTitle || undefined}>
                             <button type="button" className="pathway-sheet__cell-button" onClick={openUnit}>
                               <PathwaySeriesLink fromPrev={fromPrev} toNext={toNext}>
                                 <span

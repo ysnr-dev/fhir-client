@@ -141,6 +141,7 @@ import { NursingAcuityPage } from "./pages/NursingAcuityPage";
 import { PressureUlcerPage } from "./pages/PressureUlcerPage";
 import { LineDrainPage } from "./pages/LineDrainPage";
 import { PathwayWorklistPage } from "./pages/PathwayWorklistPage";
+import { PathwayVarianceReasonPage } from "./pages/PathwayVarianceReasonPage";
 import { NursingWorksheetPage } from "./pages/NursingWorksheetPage";
 import { BulkVitalEntryPage } from "./pages/BulkVitalEntryPage";
 import { NursingSummaryApprovalPage } from "./pages/NursingSummaryApprovalPage";
@@ -540,6 +541,7 @@ function App() {
           <Route path="/regimens" element={<RegimenListPage />} />
           <Route path="/regimens/new" element={<RegimenEditorPage />} />
           <Route path="/regimens/:regimenId" element={<RegimenEditorPage />} />
+          <Route path="/pathway-variance-reasons" element={<PathwayVarianceReasonPage />} />
           <Route path="/pathways" element={<PathwayListPage />} />
           <Route path="/pathways/new" element={<PathwayEditorPage />} />
           <Route path="/pathways/:pathwayId" element={<PathwayEditorPage />} />

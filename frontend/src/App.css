@@ -24515,6 +24515,17 @@ button.nursing-worksheet__mark {
 }
 
 /* 実績値から入れた達成状態の印。人が選ぶと消える。 */
+/* バリアンスの理由の選択欄。日めくりの見出しと終了・中止の表では行の高さに合わせる。 */
+.pathway-variance-reason {
+  max-width: 240px;
+}
+
+.pathway-day__unit-head .pathway-variance-reason,
+.pathway-close__table .pathway-variance-reason {
+  --control-height: 26px;
+  font-size: 12px;
+}
+
 .pathway-evaluate__proposed {
   align-self: center;
   padding: 0 6px;

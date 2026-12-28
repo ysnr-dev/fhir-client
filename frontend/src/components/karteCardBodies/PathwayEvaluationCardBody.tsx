@@ -13,6 +13,7 @@ export function PathwayEvaluationCardBody({ evaluation }: { evaluation: PathwayE
         {evaluation.achievement === "2" && (
           <span className="karte-pathway-eval__variance">{evaluation.achievementLabel}</span>
         )}
+        {evaluation.varianceReason && <span>{evaluation.varianceReason}</span>}
       </p>
       {evaluation.soap.map((item) => (
         <div className="karte-card__section" key={item.code}>

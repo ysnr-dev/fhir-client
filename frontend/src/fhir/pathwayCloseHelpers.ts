@@ -1,6 +1,11 @@
 import { today } from "../lib/dates";
 import type { PathwayApplicationRecord, PathwayEventRecord, PathwayOatUnitRecord } from "./pathwayApplyHelpers";
 import type { PathwayEvaluationState } from "./pathwayEvaluationHelpers";
+import {
+  varianceReasonOfGoal,
+  withGoalVarianceReason,
+  type PathwayVarianceReasonRef,
+} from "./pathwayVarianceReasonHelpers";
 
 // クリニカルパスの終了・中止。ePath の「パス適用情報 目標・評価情報」(EPath Goal EPathApply)に倣う。
 // React に依存しない。設計は docs/clinical-pathway-design.md §7.5。
@@ -8,7 +13,8 @@ import type { PathwayEvaluationState } from "./pathwayEvaluationHelpers";
 //   CarePlan(適用)  status = completed(終了)/ revoked(中止)、period.end = 終了日
 //   Goal(適用)      identifier apply-goal-id = 適用の識別子、lifecycleStatus = completed / cancelled、
 //                   拡張 EPathGoalStatusReason = パス終了区分(1 終了 / 2 中止)、statusDate = 終了日、
-//                   description.text = 施設パス名、note = 中止理由・総合評価
+//                   description.text = 施設パス名、note = 中止理由(自由文)・総合評価、
+//                   拡張 pathway-variance-reason・statusReason = 中止理由(マスタから選んだもの)
 //
 // ［決定］終了しても未実施のタスクはそのままにする(その日に何をする予定だったかは残す)。
 // ［決定］取り消し(進行中に戻す)は CarePlan を active に戻して period.end を落とし、Goal を消す
@@ -47,14 +53,16 @@ export interface PathwayCloseValues {
   closing: PathwayClosingType;
   /** 終了日(YYYY-MM-DD)。CarePlan.period.end と Goal.statusDate に入る。 */
   endDate: string;
-  /** 中止理由。中止のときだけ入れる。 */
+  /** 中止理由(バリアンス理由マスタから選んだもの)。中止のときだけ入れる。 */
+  varianceReason: PathwayVarianceReasonRef | null;
+  /** 中止理由(自由文)。中止のときだけ入れる。 */
   reason: string;
   /** 総合評価(自由文)。 */
   comment: string;
 }
 
 export function emptyPathwayCloseValues(): PathwayCloseValues {
-  return { closing: "1", endDate: today(), reason: "", comment: "" };
+  return { closing: "1", endDate: today(), varianceReason: null, reason: "", comment: "" };
 }
 
 /** 保存済みの終了・中止を入力値に戻す。まだ終わっていなければ既定値。 */
@@ -70,9 +78,15 @@ export function pathwayCloseValuesOf(
   return {
     closing,
     endDate: apply.period?.end?.slice(0, 10) || goal?.statusDate || today(),
+    varianceReason: varianceReasonOfGoal(goal),
     reason: notes.find((n) => n.text?.startsWith(REASON_PREFIX))?.text?.slice(REASON_PREFIX.length) ?? "",
     comment: notes.find((n) => !n.text?.startsWith(REASON_PREFIX))?.text ?? "",
   };
+}
+
+/** 中止には理由が要る。マスタから選ぶか自由文のどちらかがあればよい。 */
+export function lacksStopReason(values: Pick<PathwayCloseValues, "closing" | "varianceReason" | "reason">): boolean {
+  return values.closing === "2" && !values.varianceReason && !values.reason.trim();
 }
 
 /** 中止理由と総合評価はどちらも note なので、理由の側に印を付けて見分ける。 */
@@ -110,7 +124,7 @@ export function buildPathwayCloseBundle(
     period: { ...(ctx.apply.period ?? {}), end: values.endDate },
   };
 
-  const goal: fhir4.Goal = {
+  const base: fhir4.Goal = {
     ...(ctx.goal ?? {}),
     resourceType: "Goal",
     identifier: [{ system: PATHWAY_APPLY_GOAL_ID_SYSTEM, value: ctx.applyId }],
@@ -134,7 +148,8 @@ export function buildPathwayCloseBundle(
     ],
     ...(notes.length > 0 ? { note: notes } : {}),
   };
-  if (notes.length === 0) delete goal.note;
+  if (notes.length === 0) delete base.note;
+  const goal = withGoalVarianceReason(base, values.closing === "2" ? values.varianceReason : null);
 
   const goalEntry: fhir4.BundleEntry = ctx.goal?.id
     ? put({ ...goal, id: ctx.goal.id })

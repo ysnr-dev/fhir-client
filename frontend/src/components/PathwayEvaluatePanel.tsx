@@ -42,6 +42,7 @@ import { usePathwayVarianceNotice } from "../hooks/usePathwayVarianceNotice";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { ErrorBanner } from "./ErrorBanner";
 import { ObservationInput } from "./NursingPerformModal";
+import { PathwayVarianceReasonSelect } from "./PathwayVarianceReasonSelect";
 import { TemplateEntryModal } from "./TemplateEntryModal";
 import { TemplateTextField } from "./TemplateTextField";
 
@@ -335,6 +336,17 @@ export function PathwayEvaluatePanel({ patientId, applyId, unitId, onSaved }: Pa
           ))}
           {!achievementTouched && values.achievement && <span className="pathway-evaluate__proposed">提案</span>}
         </div>
+        {values.achievement === "2" && (
+          <div className="lab-order-item__fields">
+            <label>
+              理由
+              <PathwayVarianceReasonSelect
+                value={values.varianceReason}
+                onChange={(reason) => update("varianceReason", reason)}
+              />
+            </label>
+          </div>
+        )}
         <div className="pathway-evaluate__mode" role="radiogroup" aria-label="記載形式">
           <label className="pathway-apply__check">
             <input
@@ -408,6 +420,7 @@ export function PathwayEvaluatePanel({ patientId, applyId, unitId, onSaved }: Pa
                     <td>{record.recordNo} 回目</td>
                     <td>{dateTimeLabel(record.recordedAt)}</td>
                     <td>{achievementLabel(record.achievement)}</td>
+                    <td>{record.varianceReason?.name}</td>
                     <td>{record.performerName}</td>
                     <td className="pathway-evaluate__history-text" title={writing || record.comment}>
                       {writing || record.comment}

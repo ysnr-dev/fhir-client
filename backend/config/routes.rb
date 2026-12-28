@@ -376,6 +376,8 @@ Rails.application.routes.draw do
     resources :radiotherapy_devices, only: %i[index show create update destroy]
     resources :radiotherapy_stop_reasons, only: %i[index show create update destroy]
 
+    # クリニカルパスのバリアンスの理由(docs/clinical-pathway-design.md §7.20)。
+    resources :pathway_variance_reasons, only: %i[index show create update destroy]
     # 警告(判断支援)の確認理由マスタ、発火・無視の台帳、施設の規則(docs/advisory-design.md)。
     resources :advisory_override_reasons, only: %i[index show create update destroy]
     resources :advisory_events, only: :create

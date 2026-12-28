@@ -1651,6 +1651,7 @@ simple_csv_masters = [
   [Master::RadiotherapyStopReason, "radiotherapy_stop_reasons.csv", %w[name kind]],
   [Master::AdvisoryOverrideReason, "advisory_override_reasons.csv", %w[name]],
   [Master::PharmacistInterventionType, "pharmacist_intervention_types.csv", %w[name]],
+  [Master::PathwayVarianceReason, "pathway_variance_reasons.csv", %w[name category]],
   [Master::LineDrainType, "line_drain_types.csv", %w[name kind warn_days]],
   [Master::ImplantType, "implant_types.csv", %w[name kind default_mri_safety jmdn_codes]],
   [Master::VaccineType, "vaccine_types.csv", %w[name program route seasonal live]]

@@ -21,6 +21,12 @@ import { NURSING_OBSERVATION_CODE_SYSTEM } from "./nursingOrderHelpers";
 import { buildBloodPressureComponents } from "./vitalHelpers";
 import { departmentExtension, type DepartmentRef } from "./orderHeader";
 import { pathwayVarianceTaskEntries, type PathwayVarianceNotice } from "./pathwayVarianceHelpers";
+import {
+  varianceReasonComponent,
+  varianceReasonOfObservation,
+  withGoalVarianceReason,
+  type PathwayVarianceReasonRef,
+} from "./pathwayVarianceReasonHelpers";
 import { LOINC_SYSTEM } from "./shared";
 
 // クリニカルパスの日次評価(1 病日 × 1 OAT ユニット)の FHIR 構造。ePath の適用後パスデータに倣う。
@@ -28,7 +34,8 @@ import { LOINC_SYSTEM } from "./shared";
 //
 //   Goal(アウトカム)            identifier outcome-goal-id、achievementStatus = 1 達成 / 2 未達成 / 3 未評価、
 //                              outcomeReference → 評価の Observation。CarePlan(OAT ユニット).goal がこれを指す
-//   Observation(評価)           code = judgement、value = 達成状態、component = S/O/A/P、basedOn → CarePlan(OAT ユニット)
+//   Observation(評価)           code = judgement、value = 達成状態、component = S/O/A/P とバリアンスの理由(未達成のとき)、
+//                              basedOn → CarePlan(OAT ユニット)
 //   Observation(観察項目の実績) code = 観察項目のコード、value = 実績値、basedOn → CarePlan(観察項目)
 //   Procedure(タスク)           status = completed(実施)/ preparation(未実施)、performedDateTime、performer
 //   Observation(病日の総合評価)  code = comp-assessment、valueString = 本文、basedOn → CarePlan(病日)。病日に 1 件(上書き)
@@ -122,6 +129,8 @@ export interface EvaluationRecord {
   /** 記録番号(識別子の末尾。無印は 1)。 */
   recordNo: number;
   achievement: Achievement | "";
+  /** 未達成のときに選んだ理由。 */
+  varianceReason: PathwayVarianceReasonRef | null;
   /** 記載形式。自由記載(総合評価)の component があれば free。 */
   mode: EvaluationMode;
   soap: Record<"S" | "O" | "A" | "P", string>;
@@ -160,7 +169,7 @@ export interface PathwayEvaluationState {
   days: Map<string, DayAssessment>;
 }
 
-/** 記載(S/O/A/P・自由記載・コメント)があるか。バリアンスの記載の有無の判定に使う。 */
+/** 記載(S/O/A/P・自由記載・コメント)があるか。バリアンスの記載の有無の判定に使う(理由を選んだだけでは記載ありにしない)。 */
 export function hasEvaluationWriting(
   evaluation: Pick<UnitEvaluation, "soap" | "freeText" | "comment"> | undefined,
 ): boolean {
@@ -212,6 +221,7 @@ function evaluationRecordOf(observation: fhir4.Observation | null): EvaluationRe
     recordNo: observation ? recordNoOf(observation) : 0,
     achievement: (observation?.valueCodeableConcept?.coding?.find((c) => c.system === ACHIEVEMENT_SYSTEM)?.code ??
       "") as Achievement | "",
+    varianceReason: varianceReasonOfObservation(observation),
     mode,
     soap,
     freeText,
@@ -360,6 +370,8 @@ export function resultValueLabel(observation: fhir4.Observation | undefined): st
 
 export interface PathwayEvaluationValues {
   achievement: Achievement | "";
+  /** 未達成の理由。未達成以外で記録したときは残さない。 */
+  varianceReason: PathwayVarianceReasonRef | null;
   /** 記載形式。切り替えても両方の入力は state に残し、保存するのは選んでいる方だけ。 */
   mode: EvaluationMode;
   soap: Record<"S" | "O" | "A" | "P", string>;
@@ -475,6 +487,7 @@ export function evaluationValuesOf(
   }
   return {
     achievement: evaluation?.achievement ?? "",
+    varianceReason: evaluation?.varianceReason ?? null,
     mode: evaluation?.mode ?? "soap",
     soap: { ...(evaluation?.soap ?? { S: "", O: "", A: "", P: "" }) },
     freeText: evaluation?.freeText ?? "",
@@ -598,6 +611,7 @@ export function buildPathwayEvaluationBundle(
 
   // 評価(達成状態・記載・コメント)。どれか 1 つでも入っていれば記録する。
   const hasEvaluation = Boolean(values.achievement) || written.length > 0 || Boolean(values.comment.trim());
+  const varianceReason = values.achievement === "2" ? values.varianceReason : null;
 
   // テンプレートから書いた欄の回答(QuestionnaireResponse)を同じ transaction に積む。
   // 先に単独で保存すると「評価を保存しなかったときに回答だけが残る」ため(オーダーと同じ作り)。
@@ -640,20 +654,23 @@ export function buildPathwayEvaluationBundle(
             },
           }
         : {}),
-      component: written.map((item) => {
-        const reference = templateRefs.get(item.field) ?? "";
-        return {
-          code: { coding: [{ system: EVALUATION_ITEM_SYSTEM, code: item.code }] },
-          valueString: item.text,
-          ...(reference
-            ? {
-                extension: [
-                  { url: PATHWAY_EVALUATION_TEMPLATE_EXT_URL, valueReference: { reference } },
-                ],
-              }
-            : {}),
-        };
-      }),
+      component: [
+        ...written.map((item) => {
+          const reference = templateRefs.get(item.field) ?? "";
+          return {
+            code: { coding: [{ system: EVALUATION_ITEM_SYSTEM, code: item.code }] },
+            valueString: item.text,
+            ...(reference
+              ? {
+                  extension: [
+                    { url: PATHWAY_EVALUATION_TEMPLATE_EXT_URL, valueReference: { reference } },
+                  ],
+                }
+              : {}),
+          };
+        }),
+        ...(varianceReason ? [varianceReasonComponent(varianceReason)] : []),
+      ],
       note: values.comment.trim() ? [{ text: values.comment.trim(), time: recordedAt }] : undefined,
     };
     if (ctx.department?.departmentId) {
@@ -666,7 +683,7 @@ export function buildPathwayEvaluationBundle(
     entry.push({ fullUrl: url, resource: observation, request: { method: "POST", url: "Observation" } });
 
     const goal: fhir4.Goal = {
-      ...(existing?.goal ?? {}),
+      ...withGoalVarianceReason(existing?.goal ?? ({} as fhir4.Goal), varianceReason),
       resourceType: "Goal",
       identifier: [{ system: PATHWAY_OUTCOME_GOAL_ID_SYSTEM, value: unit.unitId }],
       // 評価が済んだアウトカムは completed、未評価のままなら active(ePath: 設定できなければ completed)。

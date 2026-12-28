@@ -15,6 +15,7 @@ import {
   buildPathwayCloseBundle,
   buildPathwayReopenBundle,
   closingTypeLabel,
+  lacksStopReason,
   pathwayCloseValuesOf,
   pendingPathwayOutcomes,
   type PathwayClosingType,
@@ -33,6 +34,7 @@ import {
   type PathwayContinuation,
 } from "../fhir/pathwayOrderStopHelpers";
 import { pathwayStatusLabel } from "../fhir/pathwaySheetHelpers";
+import type { PathwayVarianceReasonRef } from "../fhir/pathwayVarianceReasonHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { usePathwayVarianceNotice } from "../hooks/usePathwayVarianceNotice";
@@ -40,6 +42,7 @@ import { useValidationError } from "../hooks/useValidationError";
 import { localDay, recordDateTimeOn } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { ORDER_SET_TYPE_LABELS } from "./orderSetRegistry";
+import { PathwayVarianceReasonSelect } from "./PathwayVarianceReasonSelect";
 
 // パスの終了・中止。パスシートの見出しから開き、適用の CarePlan と Goal、残ったオーダーの中止・終了、
 // 未評価だったアウトカムの評価を 1 回で書く。終わったパスを開くと記録した内容が出て、「終了取消」で取り消せる。
@@ -88,6 +91,8 @@ export function PathwayClosePanel({ patientId, applyId, onSaved }: PathwayCloseP
   // 残ったオーダーのチェック(オーダーの id → 止めるか)と、未評価のアウトカムに選んだ達成状態。触ったものだけ持つ。
   const [stopChecks, setStopChecks] = useState<Map<string, boolean>>(new Map());
   const [achievements, setAchievements] = useState<Map<string, Achievement>>(new Map());
+  // 未達成にしたアウトカムの理由。
+  const [varianceReasons, setVarianceReasons] = useState<Map<string, PathwayVarianceReasonRef | null>>(new Map());
 
   const evaluation = useMemo(
     () =>
@@ -152,7 +157,11 @@ export function PathwayClosePanel({ patientId, applyId, onSaved }: PathwayCloseP
             department: orderContext,
             variance: variance.noticeFor(event),
           },
-          { ...evaluationValuesOf(unit, evaluation, recordDateTimeOn(event.date)), achievement },
+          {
+            ...evaluationValuesOf(unit, evaluation, recordDateTimeOn(event.date)),
+            achievement,
+            varianceReason: varianceReasons.get(unit.id) ?? null,
+          },
         ).entry ?? []
       );
     });
@@ -164,7 +173,7 @@ export function PathwayClosePanel({ patientId, applyId, onSaved }: PathwayCloseP
       setValidationError("終了日を入力してください");
       return;
     }
-    if (values.closing === "2" && !values.reason.trim()) {
+    if (lacksStopReason(values)) {
       setValidationError("中止の理由を入力してください");
       return;
     }
@@ -240,8 +249,18 @@ export function PathwayClosePanel({ patientId, applyId, onSaved }: PathwayCloseP
       {values.closing === "2" && (
         <fieldset className="regimen-apply__fields">
           <legend>中止理由</legend>
+          <div className="lab-order-item__fields">
+            <label>
+              理由
+              <PathwayVarianceReasonSelect
+                value={values.varianceReason}
+                onChange={(varianceReason) => setValues((v) => ({ ...v, varianceReason }))}
+              />
+            </label>
+          </div>
           <textarea
             rows={2}
+            aria-label="中止理由"
             value={values.reason}
             onChange={(e) => setValues((v) => ({ ...v, reason: e.target.value }))}
           />
@@ -320,7 +339,10 @@ export function PathwayClosePanel({ patientId, applyId, onSaved }: PathwayCloseP
             <button
               type="button"
               className="rp-card__compact-button"
-              onClick={() => setAchievements(new Map())}
+              onClick={() => {
+                setAchievements(new Map());
+                setVarianceReasons(new Map());
+              }}
               disabled={achievements.size === 0}
             >
               クリア
@@ -356,6 +378,16 @@ export function PathwayClosePanel({ patientId, applyId, onSaved }: PathwayCloseP
                           </label>
                         ))}
                       </span>
+                    </td>
+                    <td>
+                      {achievements.get(unit.id) === "2" && (
+                        <PathwayVarianceReasonSelect
+                          aria-label={`${unit.name} の理由`}
+                          emptyLabel="理由"
+                          value={varianceReasons.get(unit.id) ?? null}
+                          onChange={(reason) => setVarianceReasons((prev) => new Map(prev).set(unit.id, reason))}
+                        />
+                      )}
                     </td>
                   </tr>
                 ))}

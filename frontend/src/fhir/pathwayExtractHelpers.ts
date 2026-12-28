@@ -15,6 +15,7 @@ import {
 } from "./pathwayCloseHelpers";
 import { ACHIEVEMENT_SYSTEM, PATHWAY_OUTCOME_GOAL_ID_SYSTEM } from "./pathwayEvaluationHelpers";
 import { pathwayStatusLabel } from "./pathwaySheetHelpers";
+import { varianceReasonOfGoal } from "./pathwayVarianceReasonHelpers";
 
 // クリニカルパスの適用の抽出(docs/data-extract-design.md §14)。適用 1 件(CarePlan の木の根)を 1 行にし、
 // 期間・日数・入院・終了区分と、アウトカムの評価(達成・バリアンス)の件数とバリアンスの内容を列にする。
@@ -52,6 +53,12 @@ function achievementOf(goal: fhir4.Goal): string {
 
 function identifierOf(goal: fhir4.Goal, system: string): string {
   return goal.identifier?.find((i) => i.system === system)?.value ?? "";
+}
+
+/** 「評価日 アウトカム(理由)」。 */
+function varianceLabel(goal: fhir4.Goal): string {
+  const reason = varianceReasonOfGoal(goal);
+  return `${goal.statusDate ?? ""} ${goal.description?.text ?? ""}${reason ? `(${reason.name})` : ""}`.trim();
 }
 
 /** 開始日から終了日(無ければ今日)までの日数(両端を含む)。 */
@@ -125,8 +132,8 @@ export function pathwayExtractRows(
         application.title ?? "",
         pathwayCodeOf(application),
         pathwayVersionOf(application),
-        variances.map((g) => `${g.statusDate ?? ""} ${g.description?.text ?? ""}`.trim()).join("、"),
-        closed ? close.reason : "",
+        variances.map(varianceLabel).join("、"),
+        closed ? [close.varianceReason?.name, close.reason].filter(Boolean).join(" ") : "",
         closed ? close.comment : "",
       ],
     };

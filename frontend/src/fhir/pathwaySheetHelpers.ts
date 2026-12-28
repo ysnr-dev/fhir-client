@@ -72,6 +72,8 @@ export interface SheetUnitCell {
   /** 評価済みなら達成状態(1 達成 / 2 未達成 / 3 未評価)。 */
   achievement: Achievement | "";
   achievementLabel: string;
+  /** 未達成の理由の名称。無ければ空。 */
+  varianceReason: string;
   /** 記載(S/O/A/P・自由記載・コメント)があるか。 */
   written: boolean;
   /** 評価を記録した回数(同じ日の再評価を全部残す。設計 §7.16)。 */
@@ -166,6 +168,7 @@ export function buildPathwaySheet(
         unplanned: unit.unplanned,
         achievement,
         achievementLabel: achievementLabel(achievement),
+        varianceReason: achievement === "2" ? (unitEvaluation?.varianceReason?.name ?? "") : "",
         written: hasEvaluationWriting(unitEvaluation),
         recordCount: unitEvaluation?.history.length ?? 0,
         recordedAt: unitEvaluation?.recordedAt ?? "",

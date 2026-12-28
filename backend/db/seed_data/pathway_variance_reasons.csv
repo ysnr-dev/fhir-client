@@ -1,0 +1,15 @@
+code,name,category,display_order
+complication,合併症・症状の悪化,patient,10
+delayed-recovery,回復の遅れ,patient,20
+comorbidity,併存疾患の影響,patient,30
+patient-wish,患者の意向,patient,40
+understanding,理解・習得の遅れ,patient,50
+clinical-decision,治療方針の変更,staff,110
+omission,指示・実施の漏れ,staff,120
+communication,職種間の連絡・調整不足,staff,130
+schedule-change,検査・手術の日程変更,system,210
+holiday,休日・祝日の影響,system,220
+facility-capacity,病床・設備の都合,system,230
+transfer-wait,転院・入所先の調整待ち,social,310
+home-care-wait,在宅サービスの調整待ち,social,320
+family,家族の都合・介護体制,social,330

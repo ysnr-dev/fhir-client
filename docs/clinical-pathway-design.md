@@ -93,7 +93,7 @@ PlanDefinition EP02(施設パス)
 | 付随 | Encounter Admission, Condition, Procedure MajorEvent(手術 / 入院 / 退院と病日) | | |
 
 - ［事実］タスクは FHIR の Task ではなく **Procedure** で表す(ePath のタスクは複数ステップを含みうるため)。
-- ［事実］バリアンス = アウトカム未達成(achievementStatus = 2)。理由・対応は評価 Observation の S/O/A/P と statusReason に書く。
+- ［事実］バリアンス = アウトカム未達成(achievementStatus = 2)。理由・対応は評価 Observation の S/O/A/P と statusReason に書く(理由のコードは §7.20)。
 - ［事実］予定外 OAT ユニット(UnplannedKind = Y)と繰り返し(RepeatNo)で、パス外の出来事やアウトカムの再評価を表す。
 
 ---
@@ -691,7 +691,7 @@ Goal(適用)      identifier apply-goal-id = 適用の識別子(施設コード.
 
 - ［事実］IG では終了区分の ValueSet(`EPathPathClosingTypeVS`)が拡張 `EPathGoalStatusReason`(名前は「パス中止理由」)に
   束縛されている。区分のコードはこの拡張に載せ、`lifecycleStatus` は FHIR 側の語(completed / cancelled)で同じことを表す。
-- ［決定］**中止理由と総合評価はどちらも `Goal.note`**。ePath は理由をコードで持たせる作りではないので自由文にし、
+- ［決定］**中止理由の自由文と総合評価はどちらも `Goal.note`**(マスタから選んだ理由は §7.20 の拡張)。ePath は理由をコードで持たせる作りではないので、
   理由の側は「中止理由: 」で始めて見分ける(読み戻しも同じ規則)。
 - ［決定］**未実施のタスクはそのまま残す**。その日に何をする予定だったかはパスシートの記録なので、終了で消さない。
   タスクから出したオーダーの中止と、未評価のアウトカムの評価は、同じモーダルで一緒に行う(§7.17)。
@@ -1098,6 +1098,41 @@ Observation(病日の総合評価)   病日に 1 件(上書き)のまま(ePath �
 
 検証したこと(2026-12-29、開発環境): 900005 を病日 3 = 今日で適用 → 一覧に「次のフェーズ待ち」で出る → 一覧から適用 → 行が
 待ちから外れ、オーダー 17 件の開始日がすべて病日と一致。退院済みの患者の進行中のパスが「退院済み」で出る。一覧からの終了で行が消える。
+
+### 7.20 バリアンスの理由(2026-12-29)
+
+未達成(バリアンス)と中止の理由を、施設のマスタから 1 つ選んで残す(マスタメンテ > クリニカルパス > バリアンス理由マスタ、
+`/pathway-variance-reasons`)。後の集計(バックログ E-1)の材料になる。組み立てと解釈は `fhir/pathwayVarianceReasonHelpers.ts`、
+選択欄は `components/PathwayVarianceReasonSelect.tsx`。
+
+- マスタ(`master_pathway_variance_reasons`)は `code`(unique)・`name`・`category`・`enabled`・`display_order` の単純編集型。
+  初期値 14 件は `db/seed_data/pathway_variance_reasons.csv`(本番には migration で入れる)。
+- ［決定］**理由は施設のマスタ、大分類は 4 つに固定**(患者 `patient` / 医療者 `staff` / 病院システム `system` / 社会 `social`)。
+  BOM にも ePath の出力形式にもバリアンスの理由のコードは無く、取り込める標準のコード表も見つからなかった(2026-12-29 の Web 検索。
+  学会・ePath の資料の原本までは確認していない)。大分類は集計の軸なので施設では変えられない。
+- ［決定］**選べる理由は主なもの 1 つ**。詳しい内容は S/O/A/P・自由記載に書く。
+- ［決定］**選ばなくても記録できる**。理由を選んだだけでは「記載あり」にしない(§7.12 の記載の促しはそのまま出る)。
+- 中止は、選んだ理由か自由文のどちらかがあればよい(`lacksStopReason`)。
+- 入口: 評価モーダル、日めくり、「終了・中止」の中止理由と未評価のアウトカム、退院モーダルの中止。未達成・中止のときだけ欄が出る。
+
+```text
+Observation(評価)  component.code = pathway-evaluation-item|variance-reason、
+                  component.valueCodeableConcept = 理由(pathway-variance-reason)+ 大分類(pathway-variance-category)
+Goal(アウトカム)   拡張 pathway-variance-reason(同じ CodeableConcept)、statusReason = 理由の名称
+Goal(適用)        中止のとき、アウトカムと同じ拡張と statusReason
+```
+
+- ［決定］**Goal にも最新の理由を載せる**。集計とデータ抽出は Goal だけで数えられ、Observation を読まずに済む。
+  記録ごとの理由は Observation に残る(§7.16)。未達成・中止でなくなったら Goal から消す。
+- ［決定］**名称と大分類は記録した時点のものを残す**。マスタを直しても過去の記録と集計は変わらない。無効・削除にした理由も、
+  記録済みなら選択欄に残る。
+- 表示: オーバービューのセルのツールチップ、評価モーダルの履歴、カルテの「パス評価」カード、データ抽出の「バリアンスの内容」と
+  「中止理由」。理由だけではカードを出さない(§6)。
+- ePath メッセージ(§7.14)の `variance` は S/O/A/P しか持たないので、理由は出力しない。
+
+検証したこと(2026-12-29、開発環境、山田 太郎の 900002): 評価モーダルで未達成 + 理由を記録 → Observation と Goal に理由と大分類が
+入り、日めくり・カルテのカードに出る。日めくりで理由だけを変えると新しい記録になり、達成に直すと Goal から消える。中止は理由が
+どちらも無いと止まり、選べば自由文なしで通る。読み戻しとデータ抽出の列にも出る。退院モーダルは欄の表示までで、退院の保存は試していない。
 
 ## 8. 実装の段階
 

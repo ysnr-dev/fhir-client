@@ -329,6 +329,7 @@ flowchart TD
 - 「記録(n 件)」で保存されるのは、変えたアウトカムだけです。
 - 記録日時は、過ぎた病日ならその日の日時が最初から入ります。違うときは、見出しの右の「記録日時」を直します。
 - 記録する前にオーバービューや別のタブへ移ろうとすると、入力を破棄してよいかを確かめます。
+- 未達成にすると理由の欄が出ます。バリアンス理由マスタから 1 つ選びます(選ばなくても記録できます)。
 - 記載の無い未達成があると、「記載なしのバリアンスが n 件」と出ます。「記載を書く」か「このまま記録」を選びます。
 - 記載は評価モーダルで書きます。SOAP か自由記載で、テンプレートも使えます。コメントも評価モーダルで書きます。
 
@@ -486,7 +487,7 @@ flowchart TD
   cancelCheck -- "いいえ" --> cancelOk --> gone
 ```
 
-- **終了と中止**: 終了は予定どおり終えたとき、中止は途中でやめたときです。「終了・中止」で、終了日・区分・中止理由・総合評価を入れます。
+- **終了と中止**: 終了は予定どおり終えたとき、中止は途中でやめたときです。「終了・中止」で、終了日・区分・中止理由・総合評価を入れます。中止理由は、バリアンス理由マスタから選ぶか、自由文で書きます。
 - **残ったオーダー**: 「終了・中止」に、パスから出して残っているオーダーが並びます。終了日より後と日付未定のものは初めからチェックが入り、登録でまとめて中止します。当日以前の未実施と退院処方は、選んだものだけを中止します。部門が作業を始めたものは、部門で中止します。
 - **食事・安静度**: 先の食事・安静度を中止すると、今の食事・安静度が続きます。続くものは「継続」と出ます。
 - **未評価のアウトカム**: 終了日までの未評価を、同じ画面で達成・未達成にできます。「すべて達成」でまとめて選べます。
@@ -681,7 +682,9 @@ flowchart TD
 | `Goal`(終了・中止) | `lifecycleStatus` | `completed` / `cancelled` |
 | `Goal`(終了・中止) | 拡張 `EPathGoalStatusReason` | `EPathPathClosingTypeCS` の 1 終了 / 2 中止 |
 | `Goal`(終了・中止) | `statusDate` | 終了日 |
-| `Goal`(終了・中止) | `note` | 中止理由(「中止理由: 」で始める)と総合評価 |
+| `Goal`(終了・中止) | `note` | 中止理由の自由文(「中止理由: 」で始める)と総合評価 |
+| `Goal`(アウトカム、終了・中止) | 拡張 `pathway-variance-reason`・`statusReason` | 未達成・中止の理由(マスタのコードと大分類)と、その名称 |
+| `Observation`(評価) | `component`(`variance-reason`) | 未達成の理由(マスタのコードと大分類) |
 | `Task`(バリアンスの通知) | `code` | `task-code\|pathway-variance` |
 | `Task`(バリアンスの通知) | `priority` | `urgent`。運用フローの「通知の強度は「注意」」に当たる |
 | `Task`(バリアンスの通知) | `focus` | 評価の `Observation` |
@@ -782,6 +785,7 @@ flowchart TD
 | 評価の組み立て | `fhir/pathwayEvaluationHelpers.ts` |
 | 日程の変更の組み立て | `fhir/pathwayScheduleHelpers.ts` |
 | 終了・中止の組み立て | `fhir/pathwayCloseHelpers.ts` |
+| 未達成・中止の理由 | `fhir/pathwayVarianceReasonHelpers.ts`・`components/PathwayVarianceReasonSelect.tsx` |
 | 残ったオーダーの中止・終了と、食事・安静度の継続 | `fhir/pathwayOrderStopHelpers.ts` |
 | 指示簿 | `fhir/pathwayWorklistHelpers.ts` |
 | パス一覧 | `fhir/pathwayListHelpers.ts` |
