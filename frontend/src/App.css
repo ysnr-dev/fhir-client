@@ -31210,6 +31210,11 @@ input.nursing-picker__search {
   color: var(--text-h);
 }
 
+/* 小計の行の下に並べる内訳の行の見出し。 */
+.stat-table .stat-table__label--child {
+  padding-left: 28px;
+}
+
 /* 罫線まで薄くならないよう、文字の色だけを薄くする。 */
 .stat-table .stat-table__zero {
   color: color-mix(in srgb, var(--text) 40%, transparent);
@@ -31345,7 +31350,8 @@ input.nursing-picker__search {
 }
 
 /* 件数のボタン。全体共通の button の見た目(枠・背景)のまま、カード内の補助ボタンの大きさにする。 */
-.record-deficiency__cell {
+.record-deficiency__cell,
+.stat-table__open {
   --control-height: 26px;
   min-width: 40px;
   justify-content: flex-end;
@@ -31358,7 +31364,8 @@ input.nursing-picker__search {
   background: var(--accent-bg);
 }
 
-.modal--record-deficiency {
+.modal--record-deficiency,
+.modal--pathway-stats {
   width: min(960px, calc(100vw - 32px));
 }
 

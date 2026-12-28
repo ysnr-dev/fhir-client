@@ -648,6 +648,11 @@ export function staysOnPathwayDay(search: string, applyId: string): boolean {
   return params.get(KARTE_TAB_PARAM) === "pathway" && view.mode === "day" && view.applyId === applyId;
 }
 
+/** カルテのパスタブを、その適用で開くリンク(表示はパスタブの既定のオーバービュー)。 */
+export function pathwayTabLink(patientId: string, applicationId: string): string {
+  return `/patients/${patientId}/karte?${KARTE_TAB_PARAM}=pathway&${KARTE_VIEW_PARAM}=${encodeURIComponent(applicationId)}`;
+}
+
 export function formatPathwaySheetView(view: PathwaySheetView): string | null {
   if (!view.applyId && !view.mode && !view.eventId && !view.fullscreen) return null;
   return [

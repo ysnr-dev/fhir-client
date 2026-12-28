@@ -414,6 +414,7 @@ flowchart TD
 - 「診療業務 > パス一覧」で「次のフェーズ待ち」に絞ると、適用済みの最終病日が明日までの患者(過ぎた患者も含む)が並びます。
 - 行の「次のフェーズ」で、カルテを開かずに 1 人ずつ続けて適用できます。まとめての適用と自動の適用はありません。
 - 退院したのに進行中のパスと、最終病日を過ぎたパスも絞れ、行の「終了」で終えられます。
+- 「集計」タブでは、期間に終了・中止したパスの未達成率・理由・日数を見られます。件数を押すと患者ごとの内訳が出ます。
 
 **次のフェーズの適用**
 
@@ -521,7 +522,7 @@ flowchart TD
 | カルテの時系列 | パスから出たオーダーのカードに「パス」のバッジが出る。評価は「パス評価」のカードになる |
 | 病棟の指示簿 | 看護指示の表の下に「パスのタスク」が出る |
 | 入院患者一覧・患者ヘッダ | 進行中のパス名が出る。押すとパスタブが開く |
-| パス一覧 | 進行中のパスが病棟ごとに並ぶ。次のフェーズの適用と終了ができる |
+| パス一覧 | 進行中のパスが病棟ごとに並ぶ。次のフェーズの適用と終了ができる。「集計」タブに終わったパスのバリアンスの集計が出る |
 | 通知 | 「パスのバリアンス」が入院の主治医に届く |
 | 経過表 | 経過表の値が、実績値の候補に出る |
 | 部門の一覧(検査・放射線・リハビリなど) | パスから出たオーダーが通常どおり並ぶ |
@@ -752,6 +753,7 @@ flowchart TD
 | タスクの実施 | `PathwayTaskPanel.tsx` | `buildPathwayTaskBundle` | – |
 | オーダーの詳細 | `PathwayOrderModal.tsx` | – | – |
 | パス一覧 | `pages/PathwayWorklistPage.tsx` | `pathwayListRow` | `useActivePathways`・`usePathwayListTrees`・`usePathwaysByCode` |
+| パスの集計 | `PathwayStats.tsx` | `pathwayStatCases` | `usePathwayStats` |
 | 指示簿のパスのタスク | `PathwayWardTasks.tsx` | `parsePathwayWardTasks` | `usePathwayWardTasks` |
 | 日程の変更 | `PathwaySchedulePanel.tsx` | `planPathwayShift`・`buildPathwayShiftBundle` | `useShiftPathwaySchedule` |
 | 終了・中止と、その取り消し | `PathwayClosePanel.tsx` | `buildPathwayCloseBundle`・`buildPathwayReopenBundle` | `useClosePathway` |
@@ -789,6 +791,7 @@ flowchart TD
 | 残ったオーダーの中止・終了と、食事・安静度の継続 | `fhir/pathwayOrderStopHelpers.ts` |
 | 指示簿 | `fhir/pathwayWorklistHelpers.ts` |
 | パス一覧 | `fhir/pathwayListHelpers.ts` |
+| パスの集計 | `fhir/pathwayStatsHelpers.ts` + `api/queries/pathwayStats.ts` |
 | 入院患者一覧・患者ヘッダのパス名 | `PathwayNameLinks.tsx` |
 | カルテのカード | `fhir/pathwayKarteHelpers.ts` |
 | データ抽出 | `fhir/pathwayExtractHelpers.ts` |

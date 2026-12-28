@@ -9,6 +9,7 @@ import { Modal } from "../components/Modal";
 import { PathwayClosePanel } from "../components/PathwayClosePanel";
 import { PathwayNameLinks } from "../components/PathwayNameLinks";
 import { PathwayNextPhaseFlow } from "../components/PathwayNextPhaseFlow";
+import { PathwayStats } from "../components/PathwayStats";
 import { TruncatedNotice } from "../components/TruncatedNotice";
 import {
   DISCHARGED_STATUS,
@@ -34,6 +35,7 @@ import { useReturnLinkState } from "../returnTo";
 
 // パス一覧(docs/clinical-pathway-design.md §7.19)。進行中のパスを 1 件 1 行で並べ、次のフェーズ待ち・終了漏れ・
 // 未評価・バリアンスで絞る。次のフェーズの適用と終了は、カルテへ移らずにこの画面のモーダルで行う。
+// 「集計」タブは、終わったパスのバリアンスの集計(§7.21、components/PathwayStats.tsx)。
 
 /** 病棟の選択肢「すべて」の値。 */
 const ALL_WARDS = "all";
@@ -58,18 +60,16 @@ type Dialog =
   | { kind: "next"; row: PatientPathwayRow; pathway: PathwayDetail }
   | { kind: "close"; row: PatientPathwayRow };
 
+type Tab = "active" | "stats";
+
+const TABS: { key: Tab; label: string }[] = [
+  { key: "active", label: "進行中" },
+  { key: "stats", label: "集計" },
+];
+
 export function PathwayWorklistPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const wardId = searchParams.get("ward") ?? "";
-  const attendingId = searchParams.get("attending") ?? "";
-  const filter = FILTERS.find((f) => f.key === searchParams.get("filter"))?.key ?? null;
-  const [dialog, setDialog] = useState<Dialog | null>(null);
-  const returnLinkState = useReturnLinkState();
-  const todayValue = today();
-
-  const wardOptions = useWardOptions();
-  const bedWard = useBedWardIndex();
-  const active = useActivePathways();
+  const tab: Tab = searchParams.get("tab") === "stats" ? "stats" : "active";
 
   useEffect(() => {
     document.body.classList.add("page-wide");
@@ -84,6 +84,54 @@ export function PathwayWorklistPage() {
     }
     setSearchParams(params, { replace });
   }
+
+  return (
+    <div className="page">
+      <div className="page__header">
+        <h1>パス一覧</h1>
+      </div>
+
+      <div className="order-select__tabs" role="tablist">
+        {TABS.map(({ key, label }) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            className={tab === key ? "order-select__tab is-active" : "order-select__tab"}
+            onClick={() => setParams({ tab: key === "active" ? "" : key })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "stats" ? (
+        <PathwayStats searchParams={searchParams} setParams={setParams} />
+      ) : (
+        <ActivePathways searchParams={searchParams} setParams={setParams} />
+      )}
+    </div>
+  );
+}
+
+function ActivePathways({
+  searchParams,
+  setParams,
+}: {
+  searchParams: URLSearchParams;
+  setParams: (next: Record<string, string>, replace?: boolean) => void;
+}) {
+  const wardId = searchParams.get("ward") ?? "";
+  const attendingId = searchParams.get("attending") ?? "";
+  const filter = FILTERS.find((f) => f.key === searchParams.get("filter"))?.key ?? null;
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const returnLinkState = useReturnLinkState();
+  const todayValue = today();
+
+  const wardOptions = useWardOptions();
+  const bedWard = useBedWardIndex();
+  const active = useActivePathways();
 
   // 病棟が未指定なら先頭の病棟を開く(入院患者一覧と同じ)。
   const initialized = useRef(false);
@@ -162,11 +210,7 @@ export function PathwayWorklistPage() {
   const patientLabel = (row: PatientPathwayRow) => `${row.patientName}(${row.bedLabel})`;
 
   return (
-    <div className="page">
-      <div className="page__header">
-        <h1>パス一覧</h1>
-      </div>
-
+    <>
       <form className="patient-search-form" onSubmit={(e: FormEvent) => e.preventDefault()}>
         <label>
           病棟
@@ -322,6 +366,6 @@ export function PathwayWorklistPage() {
           />
         </Modal>
       )}
-    </div>
+    </>
   );
 }
