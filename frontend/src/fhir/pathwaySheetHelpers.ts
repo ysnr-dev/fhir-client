@@ -8,7 +8,7 @@ import {
 } from "./pathwayEvaluationHelpers";
 import { TASK_CATEGORY_LV1_OPTIONS } from "./pathwayHelpers";
 import { isNursingServiceRequest } from "./nursingOrderHelpers";
-import { orderPerformedOn, type OrderProgress } from "./orderProgressHelpers";
+import { orderCancelled, orderPerformedOn, type OrderProgress } from "./orderProgressHelpers";
 import { displayOf } from "./shared";
 
 // パスシート(病日 × OAT ユニット)の行と列。適用 1 件の木(parsePathwayApplication)を、
@@ -342,8 +342,8 @@ export function pathwayTaskPerformedOn(
 }
 
 /**
- * その病日の「未実施」に数えるか。［決定］記録が付かないのが普通のもの(頓用・食事)と、「与薬せず」を
- * 記録した日の処方は、実施ではないが未実施にも数えない。
+ * その病日の「未実施」に数えるか。［決定］中止したオーダー、記録が付かないのが普通のもの(頓用・食事)、
+ * 「与薬せず」を記録した日の処方は、実施ではないが未実施にも数えない。
  */
 export function pathwayTaskUndoneOn(
   task: { orderIds: string[]; done: boolean },
@@ -357,7 +357,7 @@ export function pathwayTaskUndoneOn(
   if (linked.length === 0) return true;
   return !linked.every((id) => {
     const progress = orderProgress?.get(id);
-    return Boolean(progress?.optional || progress?.notDoneDates?.has(date));
+    return Boolean(progress && (orderCancelled(progress) || progress.optional || progress.notDoneDates?.has(date)));
   });
 }
 

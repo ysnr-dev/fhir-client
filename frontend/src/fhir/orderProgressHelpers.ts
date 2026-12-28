@@ -89,6 +89,14 @@ export function orderHasPerformed(progress: OrderProgress): boolean {
   return progress.completed || (progress.performedDates?.size ?? 0) > 0 || (progress.notDoneDates?.size ?? 0) > 0;
 }
 
+/** 実施しないことになったオーダーの状態(取り下げ・誤登録と、進捗の Task の中止)。 */
+const CANCELLED_STATUSES = new Set(["revoked", "entered-in-error", "cancelled"]);
+
+/** 中止したオーダーか。 */
+export function orderCancelled(progress: OrderProgress): boolean {
+  return CANCELLED_STATUSES.has(progress.status);
+}
+
 /** 種別ごとの Task の束ね方・状態・表示名(どれも createTaskHelpers で作った同じ形)。 */
 interface TaskKind {
   byOrderId: (tasks: fhir4.Task[]) => Map<string, fhir4.Task>;

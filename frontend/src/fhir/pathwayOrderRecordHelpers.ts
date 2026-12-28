@@ -97,6 +97,7 @@ export function withPathwayOrderRecords(
     result.set(id, {
       ...base,
       label,
+      status: status === "cancelled" ? status : base.status,
       performedDates,
       notDoneDates,
       dispensed: timing === "none" && (status === "in-progress" || status === "completed"),
