@@ -1,7 +1,7 @@
 # 検体ラベル
 
 検体検査一覧(部門ワークリスト)の「ラベル発行」で刷る、採取管に貼るラベル。
-1 ページ = 採取管 1 本(オーダー内の検体・採取管グループ 1 つ)。
+1 ページ = 採取管 1 本(オーダー内の検体・採取管・外注先のグループ 1 つ)。
 設計は `docs/lab-label-design.md` を参照。
 
 | ファイル | 帳票 |
@@ -34,7 +34,7 @@
 | `label_number` | text-block | 番号の目視用文字列(11 桁) |
 | `pt_id` | text-block | 患者番号 |
 | `pt_name` | text-block | 漢字氏名(既定レイアウトでは未使用) |
-| `pt_kana` | text-block | カナ氏名 |
+| `pt_kana` | text-block | カナ氏名(カナの無い患者は漢字氏名) |
 | `pt_gender` | text-block | 性別(男性/女性) |
 | `pt_birthdate` | text-block | 生年月日(YYYY/MM/DD) |
 | `order_date` | text-block | 検査日(オーダー開始日 = occurrenceDateTime。無ければ authoredOn の日付) |

@@ -21,7 +21,7 @@ module Master
       end
 
       # 配布ファイルの掲載順(未設定は末尾)。
-      render json: paginate(scope.order(Arel.sql("display_order NULLS LAST")))
+      render json: paginate(scope.order(Arel.sql("display_order NULLS LAST")), max_per: 500)
     end
 
     # 検体分類の一覧(絞り込みプルダウン用)。配布ファイルの掲載順で返す。

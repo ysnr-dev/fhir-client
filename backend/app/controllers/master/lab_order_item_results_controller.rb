@@ -15,8 +15,8 @@ module Master
       end
 
       # expand_panels=true は、対応が無いオーダー項目をパネル構成でたどって結果項目まで解決する。
-      # セットの中のパネル(生化学セットの中の「ナトリウム及びクロール」など)はオーダーの明細に
-      # 展開されないため、結果登録画面はこれを使って結果の行に展開する。
+      # 構成項目を持たないパネルの明細(展開せずに登録されたオーダーのセットの中のパネルなど)を、
+      # 結果登録画面が結果の行に展開するのに使う。
       if params[:expand_panels] == "true" && params[:order_item_code].present?
         render json: expanded_result(params[:order_item_code].split(","))
         return
@@ -40,10 +40,6 @@ module Master
 
     private
 
-    # パネルをたどれる深さの上限。マスタの入れ子は「セット → セット → パネル」程度だが、
-    # 相互参照が登録されても止まるように上限を置く(同じ経路の再訪も visited で防ぐ)。
-    MAX_PANEL_DEPTH = 10
-
     # 要求されたオーダー項目ごとに、解決した対応表の行を並べて返す。並びは
     # 「要求の順 → パネル構成の表示順 → 対応表の表示順」で、行には要求元のコードを添える
     # (画面がオーダーの項目順に結果の行を並べ、対応が無い項目を名前で挙げるため)。
@@ -62,22 +58,12 @@ module Master
       { total: json.size, page: 1, per: json.size, items: json }
     end
 
-    # パネル構成(パネル → 構成項目)を、たどれなくなるまで階層ぶん引く。
+    # パネル構成(パネル → 構成項目)を、入れ子の階層ぶん引く。
     def panel_members_for(codes)
-      members = {}
-      pending = codes.uniq
-      MAX_PANEL_DEPTH.times do
-        break if pending.empty?
-
-        found = Master::LabPanelItem.where(panel_item_code: pending)
-                                    .order(Arel.sql("display_order NULLS LAST"), :id)
-                                    .group_by(&:panel_item_code)
-        break if found.empty?
-
-        found.each { |panel, list| members[panel] ||= list.map(&:member_item_code) }
-        pending = found.values.flatten.map(&:member_item_code).uniq - members.keys
-      end
-      members
+      Master::LabPanelItem.where(panel_item_code: Master::LabPanelItem.nested_panel_codes(codes))
+                          .order(Arel.sql("display_order NULLS LAST"), :id)
+                          .group_by(&:panel_item_code)
+                          .transform_values { |list| list.map(&:member_item_code) }
     end
 
     def mappings_for(codes)
@@ -89,7 +75,7 @@ module Master
 
     # 対応表があればそれを使い、無ければパネル構成の順に構成項目をたどる。
     def resolve_mappings(code, members, mappings, visited, depth)
-      return [] if depth > MAX_PANEL_DEPTH || visited.include?(code)
+      return [] if depth > Master::LabPanelItem::MAX_DEPTH || visited.include?(code)
 
       visited = visited + [code]
       return mappings[code] if mappings[code].present?

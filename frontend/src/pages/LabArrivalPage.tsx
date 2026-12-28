@@ -11,9 +11,10 @@ import {
   useUpdateLabArrival,
 } from "../api/queries";
 import { displayJapaneseName } from "../fhir/humanName";
-import { groupBySpecimen, labOrderItems, specimenGroupLabel } from "../fhir/labOrderHelpers";
+import { labOrderItems, specimenGroupLabel } from "../fhir/labOrderHelpers";
 import {
   isValidLabelNumber,
+  labTubeGroups,
   specimenArrived,
   specimenOrderIdOf,
   specimenTypeCodeOf,
@@ -102,7 +103,7 @@ async function labArrivalProgress(specimen: fhir4.Specimen, entry: ScanEntry): P
   const { order, itemRequests, patient, task, specimens } = context;
   setPatient(entry, patient);
 
-  const groups = groupBySpecimen(labOrderItems(order, itemRequests));
+  const groups = labTubeGroups(labOrderItems(order, itemRequests), [...specimens, specimen]);
   const scannedCode = specimenTypeCodeOf(specimen);
   const group = groups.find((g) => tubeMatchesGroup(specimen, g));
   entry.specimenLabel = group ? specimenGroupLabel(group) : scannedCode || "検体未設定";

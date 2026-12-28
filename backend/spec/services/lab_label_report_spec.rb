@@ -75,7 +75,12 @@ RSpec.describe LabLabelReport do
 
   let(:search_path) do
     "#{base_url}/ServiceRequest?_id=o1&_count=100&_include=ServiceRequest%3Asubject" \
-      "&_revinclude=ServiceRequest%3Abased-on&_revinclude=Specimen%3Arequest"
+      "&_revinclude%3Aiterate=ServiceRequest%3Abased-on&_revinclude=Specimen%3Arequest"
+  end
+
+  # 管の鍵を条件にした conditional create。
+  def key_condition(*parts)
+    "identifier=#{CGI.escape("#{described_class::TUBE_KEY_SYSTEM}|#{parts.join('/')}")}"
   end
 
   def searchset(resources)
@@ -145,8 +150,8 @@ RSpec.describe LabLabelReport do
         bodies = bundle["entry"].map { |e| e["resource"] }
         bundle["type"] == "batch" &&
           requests == [
-            { "method" => "POST", "url" => "Specimen", "ifNoneExist" => "request=ServiceRequest/o1&type=212&identifier:missing=true" },
-            { "method" => "POST", "url" => "Specimen", "ifNoneExist" => "request=ServiceRequest/o1&type=250&identifier:missing=true" }
+            { "method" => "POST", "url" => "Specimen", "ifNoneExist" => key_condition("o1", "212", "T03", "") },
+            { "method" => "POST", "url" => "Specimen", "ifNoneExist" => key_condition("o1", "250", "T01", "") }
           ] &&
           bodies.all? do |body|
             # 番号は送らない(上流が作成時に採番する)。
@@ -183,7 +188,7 @@ RSpec.describe LabLabelReport do
     expect(
       a_request(:post, "#{base_url}/").with { |req|
         JSON.parse(req.body)["entry"].map { |e| e.dig("request", "ifNoneExist") } ==
-          ["request=ServiceRequest/o1&type=212&identifier:missing=true"]
+          [key_condition("o1", "212", "T03", "")]
       }
     ).to have_been_made.once
   end
@@ -191,7 +196,6 @@ RSpec.describe LabLabelReport do
   describe "外注に出す管" do
     let(:serum) { { code: "250", name: "血清", container: "T01", container_name: "分離剤管" } }
     let(:lab) { { "reference" => "Organization/lab1", "display" => "検査センター" } }
-    let(:destination) { "#{described_class::TUBE_DESTINATION_SYSTEM}|lab1" }
 
     def capture_labels
       captured = nil
@@ -221,11 +225,13 @@ RSpec.describe LabLabelReport do
         a_request(:post, "#{base_url}/").with { |req|
           entries = JSON.parse(req.body)["entry"]
           entries.map { |e| e.dig("request", "ifNoneExist") } == [
-            "request=ServiceRequest/o1&type=250&identifier:missing=true",
-            "request=ServiceRequest/o1&type=250&identifier=#{CGI.escape(destination)}"
+            key_condition("o1", "250", "T01", ""),
+            key_condition("o1", "250", "T01", "lab1")
           ] &&
             entries.map { |e| e.dig("resource", "identifier") } == [
-              nil, [{ "system" => described_class::TUBE_DESTINATION_SYSTEM, "value" => "lab1" }]
+              [{ "system" => described_class::TUBE_KEY_SYSTEM, "value" => "o1/250/T01/" }],
+              [{ "system" => described_class::TUBE_KEY_SYSTEM, "value" => "o1/250/T01/lab1" },
+               { "system" => described_class::TUBE_DESTINATION_SYSTEM, "value" => "lab1" }]
             ]
         }
       ).to have_been_made.once
@@ -248,9 +254,89 @@ RSpec.describe LabLabelReport do
       expect(
         a_request(:post, "#{base_url}/").with { |req|
           JSON.parse(req.body)["entry"].map { |e| e.dig("request", "ifNoneExist") } ==
-            ["request=ServiceRequest/o1&type=250&identifier=#{CGI.escape(destination)}"]
+            [key_condition("o1", "250", "T01", "lab1")]
         }
       ).to have_been_made.once
+    end
+  end
+
+  describe "セットの管" do
+    let(:serum) { { code: "250", name: "血清", container: "T01", container_name: "分離剤管" } }
+    let(:plasma) { { code: "245", name: "血漿", container: "T06", container_name: "血糖管" } }
+    let(:blood) { { code: "212", name: "全血", container: "T03", container_name: "EDTA管" } }
+
+    def member(id, parent, **options)
+      item(id, **options).merge("basedOn" => [{ "reference" => "ServiceRequest/#{parent}" }])
+    end
+
+    def labels_of(items, specimens: [])
+      captured = nil
+      allow(Reports::LabLabelRenderer).to receive(:new) do |args|
+        captured = args
+        instance_double(Reports::LabLabelRenderer, render: "%PDF")
+      end
+      stub_search(items, specimens: specimens)
+      stub_specimen_batch
+      described_class.new("o1", gateway: gateway).generate
+      captured[:labels].map { |l| [l[:group].specimen_code, l[:group].outsource_id, l[:group].item_labels, l[:number]] }
+    end
+
+    # 術前セット ← 血算(全血) ← WBC、生化セット ← TP(血清)・血糖(血漿)
+    let(:nested_set) do
+      [
+        item("set", number: 1, name: "術前セット"),
+        member("cbc", "set", number: 2, name: "血算", specimen: blood),
+        member("wbc", "cbc", number: 3, name: "WBC", specimen: blood),
+        member("chem", "set", number: 4, name: "生化セット"),
+        member("tp", "chem", number: 5, name: "TP", specimen: serum),
+        member("glu", "chem", number: 6, name: "血糖", specimen: plasma)
+      ]
+    end
+
+    it "splits a set by the specimens of its members, down to nested sets" do
+      expect(labels_of(nested_set).map { |l| l.first(3) })
+        .to eq([["212", "", ["血算"]], ["245", "", ["血糖"]], ["250", "", ["TP"]]])
+    end
+
+    it "prints the panel name when all members go into one tube" do
+      items = [item("liver", number: 1, name: "肝機能セット"),
+               member("ast", "liver", number: 2, name: "AST", specimen: serum),
+               member("alt", "liver", number: 3, name: "ALT", specimen: serum)]
+
+      expect(labels_of(items).map { |l| l.first(3) }).to eq([["250", "", ["肝機能セット"]]])
+    end
+
+    it "splits the outsourced members of a set into their own tube" do
+      items = [item("anemia", number: 1, name: "貧血セット"),
+               member("fe", "anemia", number: 2, name: "Fe", specimen: serum),
+               member("b12", "anemia", number: 3, name: "VB12", specimen: serum)
+                 .merge("performer" => [{ "reference" => "Organization/lab1", "display" => "検査センター" }])]
+
+      expect(labels_of(items).map { |l| l.first(3) }).to eq([["250", "", ["Fe"]], ["250", "lab1", ["VB12"]]])
+    end
+
+    it "splits the same specimen by container" do
+      items = [item("a", number: 1, name: "TP", specimen: serum),
+               item("b", number: 2, name: "遮光項目", specimen: serum.merge(container: "T10", container_name: "遮光管"))]
+
+      labels = labels_of(items)
+
+      expect(labels.map { |l| l[2] }).to eq([["TP"], ["遮光項目"]])
+      expect(labels.map(&:last).uniq.length).to eq(2)
+    end
+
+    it "keeps the printed tube of an order whose set was issued as one unspecified tube" do
+      issued = label_specimen("s1", number: "00000000017", specimen_code: "250").except("type")
+
+      expect(labels_of(nested_set, specimens: [issued])).to eq([["", "", ["術前セット"], "00000000017"]])
+      expect(a_request(:post, "#{base_url}/")).not_to have_been_made
+    end
+
+    it "does not take a tube of an item without a specimen for the tube of a set" do
+      issued = label_specimen("s1", number: "00000000017", specimen_code: "250").except("type")
+      items = nested_set + [item("other", number: 9, name: "検体なし項目")]
+
+      expect(labels_of(items, specimens: [issued]).map(&:first)).to eq(["212", "245", "250", ""])
     end
   end
 
@@ -362,7 +448,7 @@ RSpec.describe LabLabelReport do
       expect(
         a_request(:post, "#{base_url}/").with { |req|
           JSON.parse(req.body)["entry"].map { |e| e.dig("request", "ifNoneExist") } ==
-            ["request=ServiceRequest/o2&type=212&identifier:missing=true", "request=ServiceRequest/o1&type=250&identifier:missing=true"]
+            [key_condition("o2", "212", "T03", ""), key_condition("o1", "250", "T01", "")]
         }
       ).to have_been_made.once
     end

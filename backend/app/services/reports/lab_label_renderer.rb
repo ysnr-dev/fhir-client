@@ -52,7 +52,8 @@ module Reports
       {
         "pt_id" => PatientMeta.identifier(patient),
         "pt_name" => PatientMeta.display_name(patient),
-        "pt_kana" => PatientMeta.display_kana(patient),
+        # カナ氏名の無い患者は漢字氏名を刷る(氏名の無いラベルにしない)。
+        "pt_kana" => PatientMeta.display_kana(patient).presence || PatientMeta.display_name(patient),
         "pt_gender" => PatientMeta.gender_label(patient),
         "pt_birthdate" => PatientMeta.format_date(patient["birthDate"]),
         # 検査日(オーダー開始日 = occurrenceDateTime)。

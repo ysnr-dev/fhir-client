@@ -1,6 +1,13 @@
 import { nowFhirDateTime } from "../lib/dates";
 import { toDateTimeInput, toFhirDateTime } from "./clinicalNoteHelpers";
-import type { LabSpecimenGroup } from "./labOrderHelpers";
+import {
+  LAB_CONTAINER_SYSTEM,
+  groupByPanelSpecimen,
+  groupBySpecimen,
+  isSameSpecimenGroup,
+  type LabOrderItemLine,
+  type LabSpecimenGroup,
+} from "./labOrderHelpers";
 import {
   JLAC11_SPECIMEN_SYSTEM,
   LAB_LABEL_NUMBER_SYSTEM,
@@ -68,12 +75,49 @@ export function specimenOrderIdOf(specimen: fhir4.Specimen): string {
   return reference.match(/^ServiceRequest\/(.+)$/)?.[1] ?? "";
 }
 
-/** 管が検体グループのものか(検体と行き先が同じ)。 */
+/** 採取管のコード。採取管の決まっていない管は空。 */
+function specimenContainerCodeOf(specimen: fhir4.Specimen): string {
+  return codingBySystem(specimen.container?.[0]?.type?.coding, LAB_CONTAINER_SYSTEM)?.code ?? "";
+}
+
+/** 管が検体グループのものか(検体・採取管・行き先が同じ)。採取管は、どちらかに無ければ問わない。 */
 export function tubeMatchesGroup(specimen: fhir4.Specimen, group: LabSpecimenGroup): boolean {
+  if (
+    specimenTypeCodeOf(specimen) !== group.specimenCode ||
+    tubeDestinationOf(specimen) !== group.outsourceOrganizationId
+  ) {
+    return false;
+  }
+  const container = specimenContainerCodeOf(specimen);
   return (
-    specimenTypeCodeOf(specimen) === group.specimenCode &&
-    tubeDestinationOf(specimen) === group.outsourceOrganizationId
+    Boolean(group.anyContainer) ||
+    !container ||
+    !group.containerCode ||
+    container === group.containerCode
   );
+}
+
+/**
+ * オーダーの管。ふだんは項目ごとの検体でまとめたもの(groupBySpecimen)。セットを 1 本の管にまとめて
+ * ラベルを発行してあるオーダーは、刷ったラベルと合うよう groupByPanelSpecimen のまとめ方で扱う。
+ * ラベルの発行・到着を見る画面はこちらを使う。backend の LabLabelReport#tube_groups と同じ規則。
+ */
+export function labTubeGroups(items: LabOrderItemLine[], specimens: fhir4.Specimen[]): LabSpecimenGroup[] {
+  const groups = groupBySpecimen(items);
+  const panelGroups = groupByPanelSpecimen(items);
+  const splitOnly = groups.filter((group) => !panelGroups.some((g) => isSameSpecimenGroup(g, group)));
+  if (splitOnly.length === 0) return groups;
+  if (splitOnly.some((group) => tubeOfGroup(specimens, group))) return groups;
+
+  const issuedByPanel = specimens.some(
+    (specimen) =>
+      panelGroups.some((group) => tubeMatchesGroup(specimen, group)) &&
+      !groups.some(
+        (group) =>
+          group.entries.some((entry) => !entry.partial) && tubeMatchesGroup(specimen, group),
+      ),
+  );
+  return issuedByPanel ? panelGroups : groups;
 }
 
 /** 検体グループに対応する管(ラベル発行が作った Specimen)。未発行なら無い。 */

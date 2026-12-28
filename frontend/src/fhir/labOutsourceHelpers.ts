@@ -5,12 +5,11 @@
 // 決めていない外注項目は施設設定の既定の外注先に出す。
 
 import {
-  groupBySpecimen,
   labOrderItems,
   memberSummary,
   type LabSpecimenGroup,
 } from "./labOrderHelpers";
-import { specimenShippedAt, tubeOfGroup } from "./labSpecimenHelpers";
+import { labTubeGroups, specimenShippedAt, tubeOfGroup } from "./labSpecimenHelpers";
 import { labTaskStatus } from "./labTaskHelpers";
 
 /** 施設設定 lab_outsource(backend の DEFAULT_LAB_OUTSOURCE と同じ形)。 */
@@ -95,7 +94,7 @@ export function labOutsourceTubes<R extends OutsourceSourceRow>(rows: R[]): LabO
         .flatMap((observation) => observation.specimen?.reference?.split("/").pop() ?? []),
     );
 
-    return groupBySpecimen(labOrderItems(row.order, row.itemRequests))
+    return labTubeGroups(labOrderItems(row.order, row.itemRequests), row.specimens)
       .filter((group) => group.outsourceOrganizationId)
       .map((group) => {
         const specimen = tubeOfGroup(row.specimens, group);

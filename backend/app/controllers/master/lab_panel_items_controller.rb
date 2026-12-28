@@ -7,8 +7,11 @@ module Master
       scope = Master::LabPanelItem.all
       # どちらもカンマ区切りで複数指定可(オーダー画面が選択中のパネルの構成を
       # まとめて引くため)。
+      # nested=true は、構成項目がパネルならその構成もたどって一緒に返す。
       if params[:panel_item_code].present?
-        scope = scope.where(panel_item_code: params[:panel_item_code].split(","))
+        codes = params[:panel_item_code].split(",")
+        codes = Master::LabPanelItem.nested_panel_codes(codes) if params[:nested] == "true"
+        scope = scope.where(panel_item_code: codes)
       end
       if params[:member_item_code].present?
         scope = scope.where(member_item_code: params[:member_item_code].split(","))
@@ -24,7 +27,7 @@ module Master
           "master_lab_order_items.short_name AS member_short_name",
         )
 
-      render json: paginate(scope.order(Arel.sql("display_order NULLS LAST")))
+      render json: paginate(scope.order(Arel.sql("display_order NULLS LAST")), max_per: 500)
     end
 
     def create

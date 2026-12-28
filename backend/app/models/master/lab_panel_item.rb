@@ -12,6 +12,23 @@ module Master
     validates :member_type, inclusion: { in: MEMBER_TYPES }
     validate :member_is_not_panel_itself
 
+    # パネルをたどれる深さの上限。マスタの入れ子は「セット → セット → パネル」程度だが、
+    # 深く登録されても止まるように置く(相互参照は、たどったコードを除くことで止まる)。
+    MAX_DEPTH = 10
+
+    # 渡したコードと、そこからパネル構成をたどって届くコード。
+    def self.nested_panel_codes(codes)
+      reached = codes.uniq
+      pending = reached
+      MAX_DEPTH.times do
+        pending = where(panel_item_code: pending).distinct.pluck(:member_item_code) - reached
+        break if pending.empty?
+
+        reached += pending
+      end
+      reached
+    end
+
     private
 
     def member_is_not_panel_itself

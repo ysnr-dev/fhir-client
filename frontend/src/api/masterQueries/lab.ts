@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ANTIBODY_SCREEN_RESULT_ITEM_CODES, BLOOD_TYPE_ANALYTES } from "../../fhir/bloodTypeHelpers";
+import type { LabPanelMember } from "../../fhir/labOrderSelection";
 import { jlac11AliasKey } from "../../fhir/labResultHelpers";
 import {
   createLabContainer,
@@ -344,12 +345,29 @@ export function useLabSpecimenCategories() {
   });
 }
 
+// 1 ページの上限。backend の max_per と同じ。
+const MAX_PER = 500;
+
+// 上限を超える件数でも欠けないよう、最後のページまで読む。
+async function fetchAllPages<T>(
+  fetchPage: (params: { page: number; per: number }) => Promise<MasterSearchResult<T>>,
+): Promise<MasterSearchResult<T>> {
+  const first = await fetchPage({ page: 1, per: MAX_PER });
+  const items = [...first.items];
+  for (let page = 2; items.length < first.total; page += 1) {
+    const next = await fetchPage({ page, per: MAX_PER });
+    if (next.items.length === 0) break;
+    items.push(...next.items);
+  }
+  return { ...first, items };
+}
+
 // 検体の選択プルダウン用(掲載順の全件)。取込・編集後は invalidate で引き直す。
 export function useLabSpecimenOptions() {
   return useQuery({
     queryKey: [...LAB_SPECIMENS_KEY, "options"],
     staleTime: Infinity,
-    queryFn: () => searchLabSpecimens({ per: 500 }),
+    queryFn: () => fetchAllPages((page) => searchLabSpecimens(page)),
   });
 }
 
@@ -429,7 +447,8 @@ export function useLabOrderItemsByCodes(codes: string[]) {
   return useQuery({
     queryKey: [...LAB_ORDER_ITEMS_KEY, "by_codes", sorted],
     staleTime: Infinity,
-    queryFn: () => searchLabOrderItems({ order_item_code: sorted.join(","), per: 200 }),
+    queryFn: () =>
+      fetchAllPages((page) => searchLabOrderItems({ order_item_code: sorted.join(","), ...page })),
     enabled: sorted.length > 0,
   });
 }
@@ -437,17 +456,18 @@ export function useLabOrderItemsByCodes(codes: string[]) {
 // select はモジュールスコープに置く。ここで無名関数を渡すと呼び出しのたびに
 // 別の関数になり、react-query が結果を再利用できず data が毎回別オブジェクトに
 // なってしまう(それを依存に持つ effect が回り続ける)。
-function toPanelMemberMap(result: MasterSearchResult<LabPanelItem>): Map<string, string[]> {
-  const members = new Map<string, string[]>();
-  for (const member of result.items) {
-    const list = members.get(member.panel_item_code);
-    if (list) list.push(member.member_item_code);
-    else members.set(member.panel_item_code, [member.member_item_code]);
+function toPanelMemberMap(result: MasterSearchResult<LabPanelItem>): Map<string, LabPanelMember[]> {
+  const members = new Map<string, LabPanelMember[]>();
+  for (const { panel_item_code: panel, member_item_code: code, member_type: type } of result.items) {
+    const member = { code, required: type === "required" };
+    const list = members.get(panel);
+    if (list) list.push(member);
+    else members.set(panel, [member]);
   }
   return members;
 }
 
-// パネルの構成。「パネルコード → 構成項目の項目コード」で返す。
+// パネルの構成。「パネルコード → 構成項目」で、パネルの中のパネルの構成まで返す。
 // オーダー画面でパネルを選んだときに、その構成項目もオーダーに入れるために引く。
 // パネルでない項目コードを混ぜても結果が増えないだけなので、呼ぶ側で選別しない。
 export function useLabPanelMembers(panelCodes: string[]) {
@@ -455,7 +475,10 @@ export function useLabPanelMembers(panelCodes: string[]) {
 
   return useQuery({
     queryKey: [...LAB_ORDER_ITEMS_KEY, "panel_members", sorted],
-    queryFn: () => searchLabPanelItems({ panel_item_code: sorted.join(","), per: 500 }),
+    queryFn: () =>
+      fetchAllPages((page) =>
+        searchLabPanelItems({ panel_item_code: sorted.join(","), nested: true, ...page }),
+      ),
     select: toPanelMemberMap,
     enabled: sorted.length > 0,
   });

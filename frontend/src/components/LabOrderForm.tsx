@@ -1,6 +1,5 @@
 import { makeFieldUpdater } from "../lib/form";
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -26,16 +25,30 @@ import {
   entryOutsourceOrganizations,
   groupBySpecimen,
   specimenGroupLabel,
-  topLevelItems,
   type LabOrderFormValues,
   type LabOrderItemLine,
   type LabOrderPriority,
 } from "../fhir/labOrderHelpers";
-import { DEFAULT_LAB_OUTSOURCE, outsourceOrganizationIdOf } from "../fhir/labOutsourceHelpers";
+import {
+  dropCoveredPanels,
+  expandLabPanels,
+  isOrderableLabItem,
+  labLineOf,
+  labPanelFor,
+  optionalLabItems,
+  removeLabItem,
+  resolveLabLines,
+  settledPanelCodes,
+  unorderableLabLines,
+  type LabLineMaster,
+  type LabPanelMembers,
+} from "../fhir/labOrderSelection";
+import { DEFAULT_LAB_OUTSOURCE } from "../fhir/labOutsourceHelpers";
 import { SETTING_OPTIONS, type PrescriptionSetting } from "../fhir/prescriptionHelpers";
 import { useBulkStartDate } from "../hooks/useBulkStartDate";
 import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
+import { today } from "../lib/dates";
 import type { ValidationFailure } from "../lib/validation";
 import { ErrorBanner } from "./ErrorBanner";
 import { OrderCommonComment } from "./OrderCommonComment";
@@ -47,12 +60,16 @@ import { ProblemSelect } from "./ProblemSelect";
 // 個別検索から項目を選び、選んだ内容を検体ごとにまとめて確認してから登録する。
 //
 // パネル検査を選ぶと、その構成項目もマスタから引いてオーダーに入れる(FHIR には
-// パネルとその構成項目を親子で保存する)。構成項目が伝票にも載っていればチェックが
-// 連動し、外せばそのパネルからその項目だけを除いてオーダーできる。同じ項目が
+// パネルとその構成項目を親子で保存する)。パネルの中のパネルも末端まで入れる。構成項目が
+// 伝票にも載っていればチェックが連動し、外せばそのパネルからその項目だけを除いて
+// オーダーできる。任意の構成項目は入れず、「任意の項目」に候補として並べる。同じ項目が
 // 「パネルの構成項目」と「単独の項目」で二重に入ることはない。
 //
 // 選んだ項目は、オーダー時点のマスタの内容(名称・JLAC コード・検体・採取管)を
 // 写して持つ。マスタを直しても過去のオーダーの中身が変わらないようにするため。
+// 選択の規則(展開・取り外し・写す値)は fhir/labOrderSelection.ts。
+
+const NO_PANELS: LabPanelMembers = new Map();
 
 /** 必須チェックで弾いた項目の鍵。ラベルの印(FieldAlert)の宛先になる。 */
 type LabField = "items" | "startDate";
@@ -64,9 +81,14 @@ type LabField = "items" | "startDate";
 function findValidationFailure(
   values: LabOrderFormValues,
   setMode: boolean,
+  unorderable: LabOrderItemLine[],
 ): ValidationFailure<LabField> | null {
   if (values.items.length === 0) {
     return { field: "items", message: "検査項目を 1 つ以上選択してください。" };
+  }
+  if (unorderable.length > 0) {
+    const names = unorderable.map((line) => line.name || line.code).join("・");
+    return { field: "items", message: `有効期間外の検査項目があります: ${names}` };
   }
   // セットの内容としての入力では検査日を持たない(適用時に入れる)。
   if (!setMode && !values.startDate) {
@@ -115,11 +137,8 @@ export function LabOrderForm({
     useValidationError<LabField>();
   const [active, setActive] = useState<ActiveTab | null>(null);
   const [searchCodes, setSearchCodes] = useState<string[]>([]);
-  // 構成項目を入れ終えたパネル。保存済みオーダーを開いたときは、登録時に外した
-  // 構成項目が復活しないよう、最初から入っているパネルを入れ終わり扱いにする。
-  const expandedPanels = useRef<Set<string>>(
-    new Set(topLevelItems(initialValues?.items ?? []).map((item) => item.code)),
-  );
+  // 構成項目を入れ終えたパネル。
+  const expandedPanels = useRef<Set<string>>(settledPanelCodes(initialValues?.items ?? []));
 
   const problemOptions = useProblemOptions(patientId);
   const layouts = labOrderItemLayoutHooks.useLayouts();
@@ -148,129 +167,79 @@ export function LabOrderForm({
         .map((cell) => cell.order_item_code as string),
     [layout.data],
   );
-  const catalogCodes = useMemo(
-    () => [...layoutCodes, ...searchCodes, ...values.items.map((item) => item.code)],
-    [layoutCodes, searchCodes, values.items],
-  );
-
-  const panelMembers = useLabPanelMembers(catalogCodes);
-  // 構成項目もオーダーに写すので、マスタ行は構成項目のぶんまで引く。
-  const memberCodes = useMemo(
-    () => Array.from(panelMembers.data?.values() ?? []).flat(),
-    [panelMembers.data],
-  );
-  const catalog = useLabOrderItemsByCodes([...catalogCodes, ...memberCodes]);
-  const catalogByCode = useMemo(() => {
-    const map = new Map<string, LabOrderItem>();
-    for (const item of catalog.data?.items ?? []) map.set(item.order_item_code, item);
-    return map;
-  }, [catalog.data]);
-
-  const specimens = useLabSpecimenOptions();
-  const containers = useLabContainers();
-
-  // マスタの検査オーダー項目を、オーダーに写す 1 行に変換する。採取管は項目の指定が
-  // 優先で、無ければ検体マスタの既定採取管を使う(マスタ画面と同じ決め方)。
-  const buildLine = useCallback(
-    (item: LabOrderItem, parentCode: string): LabOrderItemLine => {
-      const specimen = specimens.data?.items.find((s) => s.specimen_code === item.specimen_code);
-      const containerCode = item.container_code || specimen?.default_container_code || "";
-      const container = containers.data?.items.find((c) => c.container_code === containerCode);
-
-      return {
-        // 画面で足した項目は登録時に採番されるので、この時点では id を持たない。
-        id: "",
-        code: item.order_item_code,
-        name: item.name,
-        shortName: item.short_name ?? "",
-        jlacCode: item.jlac_code ?? "",
-        jlacCodeSystem: item.jlac_code_system ?? "",
-        specimenCode: item.specimen_code ?? "",
-        specimenName: specimen?.name ?? "",
-        containerCode,
-        containerName: container?.name ?? "",
-        parentCode,
-        outsourceOrganizationId: "",
-        outsourceOrganizationName: "",
-      };
-    },
-    [containers.data, specimens.data],
-  );
-
-  // 行き先(院内 / 外注先)は、新しく登録する明細に限り登録時点のマスタと施設設定で決める。
-  // セット・DO から来た明細も同じ。登録済みの明細(id あり)は焼き付けた行き先を保つ。
-  const facility = useFacilitySettings();
-  const clinicalLabs = useClinicalLabOptions();
-  const routingReady = Boolean(facility.data && clinicalLabs.data) && !catalog.isFetching;
-  const routedItems = useMemo(() => {
-    const settings = facility.data?.lab_outsource ?? DEFAULT_LAB_OUTSOURCE;
-    const labNames = new Map(
-      clinicalLabs.organizations.map((organization) => [organization.id ?? "", organization.name ?? ""]),
-    );
-    return values.items.map((line) => {
-      // パネルの構成項目は親と同じ管で出すので、行き先も親のパネルに合わせる。
-      const master = line.id ? undefined : catalogByCode.get(line.parentCode || line.code);
-      if (!master) return line;
-      const organizationId = outsourceOrganizationIdOf(master, settings);
-      return {
-        ...line,
-        outsourceOrganizationId: organizationId,
-        outsourceOrganizationName: labNames.get(organizationId) ?? "",
-      };
-    });
-    // organizations は描画のたびに別の配列になるので、元の data で見張る。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [values.items, catalogByCode, facility.data, clinicalLabs.data]);
-
-  const selectedCodes = useMemo(
-    () => new Set(values.items.map((item) => item.code)),
+  const itemCodes = useMemo(() => values.items.map((item) => item.code), [values.items]);
+  // 構成項目は単独で選んだパネルからたどれるので、パネルの構成は単独の項目だけで引く
+  // (展開のたびに引き直さない)。
+  const panelRoots = useMemo(
+    () => values.items.filter((item) => !item.parentCode).map((item) => item.code),
     [values.items],
   );
 
-  // パネルを選んだら構成項目も入れる。マスタ行が届くのを待つので効果で処理する。
-  // 一度入れたパネルは二度と自動で足さない(外した構成項目が復活しないように)。
-  //
-  // 組み立ては setValues の外で行う。更新関数の中で expandedPanels を書き換えると、
-  // StrictMode が更新関数を 2 回呼ぶときに 2 回目が「追加済み」と判断してしまう。
+  const panelMembers = useLabPanelMembers([...layoutCodes, ...searchCodes, ...panelRoots]);
+  const members = panelMembers.data ?? NO_PANELS;
+  // 構成項目もオーダーに写すので、マスタ行は構成項目のぶんまで引く。
+  const memberCodes = useMemo(
+    () => Array.from(members.values()).flatMap((list) => list.map((member) => member.code)),
+    [members],
+  );
+  const catalog = useLabOrderItemsByCodes([
+    ...layoutCodes,
+    ...searchCodes,
+    ...itemCodes,
+    ...memberCodes,
+  ]);
+
+  const specimens = useLabSpecimenOptions();
+  const containers = useLabContainers();
+  const facility = useFacilitySettings();
+  const clinicalLabs = useClinicalLabOptions();
+
+  // 明細に写す値(検体・採取管・外注先)を決めるマスタ。全部届くまでは項目を選べない。
+  const master = useMemo<LabLineMaster | null>(() => {
+    if (!specimens.data || !containers.data || !facility.data || !clinicalLabs.data) return null;
+    return {
+      items: new Map((catalog.data?.items ?? []).map((item) => [item.order_item_code, item])),
+      specimens: specimens.data.items,
+      containers: containers.data.items,
+      settings: facility.data.lab_outsource ?? DEFAULT_LAB_OUTSOURCE,
+      labNames: new Map(
+        clinicalLabs.organizations.map((organization) => [organization.id ?? "", organization.name ?? ""]),
+      ),
+    };
+    // organizations は描画のたびに別の配列になるので、元の data で見張る。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalog.data, specimens.data, containers.data, facility.data, clinicalLabs.data]);
+  const ready = Boolean(master && panelMembers.data && catalog.data) && !catalog.isFetching;
+  const day = today();
+
+  // 登録する明細。これから登録するものは、セット・DO から来たものも今のマスタの内容にそろえる。
+  const orderLines = useMemo(
+    () => (master ? dropCoveredPanels(resolveLabLines(values.items, master), members) : values.items),
+    [values.items, master, members],
+  );
+  const unorderable = useMemo(
+    () => (ready && master ? unorderableLabLines(values.items, master.items, day) : []),
+    [ready, values.items, master, day],
+  );
+  const optionalItems = useMemo(
+    () => (ready && master ? optionalLabItems(values.items, members, master.items, day) : []),
+    [ready, values.items, members, master, day],
+  );
+
+  const selectedCodes = useMemo(() => new Set(itemCodes), [itemCodes]);
+
+  // パネルを選んだら構成項目も入れる。マスタが届くのを待つので効果で処理する。
+  // 一度入れたパネルは、外すまで二度と自動で足さない(外した構成項目が復活しないように)。
   useEffect(() => {
-    const members = panelMembers.data;
-    if (!members) return;
+    if (!ready || !master) return;
+    const settled = expandedPanels.current;
+    for (const code of settled) if (!selectedCodes.has(code)) settled.delete(code);
 
-    const pending = topLevelItems(values.items).filter(
-      (item) => !expandedPanels.current.has(item.code) && (members.get(item.code)?.length ?? 0) > 0,
-    );
-    if (pending.length === 0) return;
-
-    const items = [...values.items];
-    const expanded: string[] = [];
-    let changed = false;
-
-    for (const panel of pending) {
-      const memberCodesOfPanel = members.get(panel.code) ?? [];
-      const memberRows = memberCodesOfPanel
-        .map((code) => catalogByCode.get(code))
-        .filter((row): row is LabOrderItem => Boolean(row));
-      // マスタ行がまだ揃っていないパネルは次の描画に回す。
-      if (memberRows.length !== memberCodesOfPanel.length) continue;
-
-      expanded.push(panel.code);
-      for (const row of memberRows) {
-        const index = items.findIndex((item) => item.code === row.order_item_code);
-        if (index < 0) {
-          items.push(buildLine(row, panel.code));
-          changed = true;
-        } else if (!items[index].parentCode) {
-          // 単独で選んでいた項目は、二重に入らないようパネルの構成項目に寄せる。
-          items[index] = { ...items[index], parentCode: panel.code };
-          changed = true;
-        }
-      }
-    }
-
+    const { lines, expanded } = expandLabPanels(values.items, members, settled, master, day);
     if (expanded.length === 0) return;
-    for (const code of expanded) expandedPanels.current.add(code);
-    if (changed) setValues((current) => ({ ...current, items }));
-  }, [buildLine, catalogByCode, panelMembers.data, values.items]);
+    for (const code of expanded) settled.add(code);
+    setValues((current) => ({ ...current, items: lines }));
+  }, [ready, master, members, values.items, selectedCodes, day]);
 
   const update = makeFieldUpdater(setValues);
 
@@ -280,54 +249,44 @@ export function LabOrderForm({
   // チェックの ON/OFF。パネルを外すと構成項目も一緒に外れ、構成項目だけを外すと
   // そのパネルからその項目を除いたオーダーになる。
   function toggle(item: LabOrderItem) {
+    if (!master) return;
     const code = item.order_item_code;
-    setValues((current) => {
-      const selected = current.items.find((line) => line.code === code);
-      if (selected) {
-        expandedPanels.current.delete(code);
-        return {
-          ...current,
-          items: current.items.filter((line) => line.code !== code && line.parentCode !== code),
-        };
-      }
-      // 選択済みのパネルの構成項目なら、単独ではなくそのパネルにぶら下げて戻す。
-      const parent = topLevelItems(current.items).find((line) =>
-        (panelMembers.data?.get(line.code) ?? []).includes(code),
-      );
-      return { ...current, items: [...current.items, buildLine(item, parent?.code ?? "")] };
-    });
+    setValues((current) => ({
+      ...current,
+      items: current.items.some((line) => line.code === code)
+        ? removeLabItem(current.items, members, code)
+        : [...current.items, labLineOf(item, labPanelFor(current.items, members, code), master)],
+    }));
   }
 
   function remove(code: string) {
-    setValues((current) => {
-      expandedPanels.current.delete(code);
-      return {
-        ...current,
-        items: current.items.filter((line) => line.code !== code && line.parentCode !== code),
-      };
-    });
+    setValues((current) => ({ ...current, items: removeLabItem(current.items, members, code) }));
   }
 
   // 弾いた項目が直されたら(同じ規則が通るようになったら)、バナーと印を消す。
-  const liveFailure = useMemo(() => findValidationFailure(values, setMode), [values, setMode]);
+  const liveFailure = useMemo(
+    () => findValidationFailure(values, setMode, unorderable),
+    [values, setMode, unorderable],
+  );
   const shownError = shownValidationError(validationError, invalidField, liveFailure);
   const fieldAlert = useFieldAlert<LabField>(invalidField, shownError);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    const failure = findValidationFailure(values, setMode);
+    const failure = findValidationFailure(values, setMode, unorderable);
     if (failure) {
       setValidationError(failure.message, failure.field);
       return;
     }
-    if (!routingReady) {
+    // 展開していないパネルが残っているあいだも、まだ登録できる内容になっていない。
+    if (!ready || values.items.some((line) => members.has(line.code) && !expandedPanels.current.has(line.code))) {
       setValidationError("検査項目のマスタを読み込み中です。");
       return;
     }
     setValidationError(null);
     onSubmit({
       ...values,
-      items: routedItems,
+      items: orderLines,
       problem: refreshProblemDisplay(values.problem, problemOptions),
     });
   }
@@ -352,6 +311,8 @@ export function LabOrderForm({
           layouts.error ??
           panelMembers.error ??
           catalog.error ??
+          specimens.error ??
+          containers.error ??
           facility.error ??
           clinicalLabs.error
         }
@@ -448,20 +409,29 @@ export function LabOrderForm({
         <LayoutSelectGrid
           layout={layout.data}
           error={layout.error}
-          catalogByCode={catalogByCode}
+          catalog={ready ? master?.items : undefined}
+          day={day}
           selectedCodes={selectedCodes}
           onToggle={toggle}
         />
       )}
       {active?.kind === "search" && (
         <ItemSearchTab
+          ready={ready}
           selectedCodes={selectedCodes}
           onToggle={toggle}
           onResults={setSearchCodes}
         />
       )}
 
-      <SelectionPreview items={routedItems} onRemove={remove} alert={fieldAlert.icon("items")} />
+      <SelectionPreview
+        items={orderLines}
+        optionalItems={optionalItems}
+        ready={ready}
+        onAdd={toggle}
+        onRemove={remove}
+        alert={fieldAlert.icon("items")}
+      />
 
       {!hideSubmit && (
         <div className="prescription-form__submit">
@@ -484,13 +454,16 @@ interface SelectProps {
 function LayoutSelectGrid({
   layout,
   error,
-  catalogByCode,
+  catalog,
+  day,
   selectedCodes,
   onToggle,
 }: SelectProps & {
   layout: ReturnType<typeof labOrderItemLayoutHooks.useLayout>["data"];
   error: unknown;
-  catalogByCode: Map<string, LabOrderItem>;
+  /** 検査項目マスタ。揃うまでは無い(検体が空のまま入らないよう、押せないようにする)。 */
+  catalog: ReadonlyMap<string, LabOrderItem> | undefined;
+  day: string;
 }) {
   if (!layout) {
     return <ErrorBanner error={error} />;
@@ -523,17 +496,17 @@ function LayoutSelectGrid({
                   );
                 }
                 const code = cell.order_item_code ?? "";
-                const master = catalogByCode.get(code);
+                const item = catalog?.get(code);
+                const checked = selectedCodes.has(code);
                 return (
                   <td key={column} className="order-select__cell">
                     <label>
                       <input
                         type="checkbox"
-                        checked={selectedCodes.has(code)}
-                        // マスタ行が届く前に押されると検体が空のまま入ってしまうので、
-                        // 揃うまでは押せないようにする。
-                        disabled={!master}
-                        onChange={() => master && onToggle(master)}
+                        checked={checked}
+                        // 有効期間外の項目は選べない(選んであるものは外せる)。
+                        disabled={!item || (!checked && !isOrderableLabItem(item, day))}
+                        onChange={() => item && onToggle(item)}
                       />
                       {cell.display_name ?? cell.item_name ?? code}
                     </label>
@@ -550,10 +523,11 @@ function LayoutSelectGrid({
 
 // 伝票に載っていない項目を個別に探して選ぶ。
 function ItemSearchTab({
+  ready,
   selectedCodes,
   onToggle,
   onResults,
-}: SelectProps & { onResults: (codes: string[]) => void }) {
+}: SelectProps & { ready: boolean; onResults: (codes: string[]) => void }) {
   const [name, setName] = useState("");
   const [page, setPage] = useState(1);
   // 期限切れの項目を出しても選べないだけなので、有効期間内に絞る。
@@ -588,6 +562,7 @@ function ItemSearchTab({
                   <input
                     type="checkbox"
                     checked={selectedCodes.has(item.order_item_code)}
+                    disabled={!ready}
                     onChange={() => onToggle(item)}
                   />
                   {item.name}
@@ -631,10 +606,18 @@ function ItemSearchTab({
 // 確かめる形に合わせる。パネルの構成項目は親の下にぶら下げ、個別に外せるようにする。
 function SelectionPreview({
   items,
+  optionalItems,
+  ready,
+  onAdd,
   onRemove,
   alert,
 }: {
   items: LabOrderItemLine[];
+  /** 選択中のパネルの、まだ選んでいない任意の項目。 */
+  optionalItems: ReturnType<typeof optionalLabItems>;
+  /** マスタが揃っているか(揃うまでは増減できない)。 */
+  ready: boolean;
+  onAdd: (item: LabOrderItem) => void;
   onRemove: (code: string) => void;
   /** 検査項目が無いまま登録しようとしたときの印。見出しの横に出す。 */
   alert: ReactNode;
@@ -660,6 +643,7 @@ function SelectionPreview({
                 <button
                   type="button"
                   className="order-select__remove"
+                  disabled={!ready}
                   onClick={() => onRemove(entry.item.code)}
                   aria-label={`${entry.item.name} を外す`}
                 >
@@ -673,6 +657,7 @@ function SelectionPreview({
                         <button
                           type="button"
                           className="order-select__remove"
+                          disabled={!ready}
                           onClick={() => onRemove(member.code)}
                           aria-label={`${member.name} をこのパネルから外す`}
                         >
@@ -687,6 +672,22 @@ function SelectionPreview({
           </ul>
         </div>
       ))}
+      {optionalItems.length > 0 && (
+        <div className="order-select__group">
+          <h4>任意の項目</h4>
+          {optionalItems.map(({ panel, options }) => (
+            <div key={panel.code} className="order-select__options">
+              <span>{panel.shortName || panel.name}</span>
+              {options.map((item) => (
+                <label key={item.order_item_code}>
+                  <input type="checkbox" checked={false} onChange={() => onAdd(item)} />
+                  {item.name}
+                </label>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

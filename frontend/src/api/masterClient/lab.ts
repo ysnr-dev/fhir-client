@@ -329,12 +329,15 @@ export async function searchLabPanelItems(params: {
   /** パネルの項目コード。カンマ区切りで複数指定できる。 */
   panel_item_code?: string;
   member_item_code?: string;
+  /** true なら、構成項目がパネルのときその構成もたどって一緒に返す。 */
+  nested?: boolean;
   page?: number;
   per?: number;
 }): Promise<MasterSearchResult<LabPanelItem>> {
   const search = new URLSearchParams();
   if (params.panel_item_code) search.set("panel_item_code", params.panel_item_code);
   if (params.member_item_code) search.set("member_item_code", params.member_item_code);
+  if (params.nested) search.set("nested", "true");
   if (params.page) search.set("page", String(params.page));
   if (params.per) search.set("per", String(params.per));
 

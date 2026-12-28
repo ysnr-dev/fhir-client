@@ -1,14 +1,13 @@
 import type { LabWorklistRow } from "../api/queries";
 import {
   entryOutsourceOrganizations,
-  groupBySpecimen,
   labOrderComment,
   labOrderItems,
   memberSummary,
   specimenGroupLabel,
   summarizeLabOrder,
 } from "../fhir/labOrderHelpers";
-import { labelNumberOf, specimenArrived, tubeOfGroup } from "../fhir/labSpecimenHelpers";
+import { labelNumberOf, labTubeGroups, specimenArrived, tubeOfGroup } from "../fhir/labSpecimenHelpers";
 import { labTaskStatus, labTaskStatusDisplay } from "../fhir/labTaskHelpers";
 import { displayName } from "../fhir/patientHelpers";
 import { orderContextSummary, orderRequester } from "../fhir/orderHeader";
@@ -38,7 +37,7 @@ export function TubeBadge({ specimen }: { specimen?: fhir4.Specimen }) {
 export function LabOrderViewModal({ row, onClose }: { row: LabWorklistRow; onClose: () => void }) {
   const { order, patient } = row;
   const summary = summarizeLabOrder(order);
-  const groups = groupBySpecimen(labOrderItems(order, row.itemRequests));
+  const groups = labTubeGroups(labOrderItems(order, row.itemRequests), row.specimens);
   const comment = labOrderComment(order);
   const status = labTaskStatus(row.task);
 

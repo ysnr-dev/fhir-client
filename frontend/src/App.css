@@ -13236,6 +13236,31 @@ fieldset.lab-order-item__section label.dose-conversion__checkbox {
   color: var(--text);
 }
 
+/* 選択中のパネルの任意の構成項目。パネルごとに 1 行で並べ、チェックで足す。 */
+.order-select__options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  padding: 2px 0 2px 14px;
+  font-size: 12px;
+}
+
+.order-select__options label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.order-select__options input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+  padding: 0;
+}
+
 /* 放射線検査マスタ ------------------------------------------------------- */
 
 /* 一覧の短い値の列(コード・Ver・区分など)。折り返すと読みにくいので抑える。 */

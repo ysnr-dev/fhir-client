@@ -49,6 +49,18 @@ RSpec.describe Reports::LabLabelRenderer do
     expect(page).to include("2026/08/19")
   end
 
+  it "prints the kana name, or the kanji name when the patient has no kana" do
+    kana = { "family" => "ケンサ", "given" => ["タロウ"],
+             "extension" => [{ "url" => Reports::PatientMeta::KANA_REPRESENTATION_URL, "valueCode" => "SYL" }] }
+    with_kana = patient.merge("name" => patient["name"] + [kana])
+    pages = PDF::Inspector::Page.analyze(render([label, label(label_patient: with_kana)]))
+                                .pages.map { |page| page[:strings].join }
+
+    expect(pages[0]).to include("検査 太郎")
+    expect(pages[1]).to include("ケンサ タロウ")
+    expect(pages[1]).not_to include("検査 太郎")
+  end
+
   it "prints one page per tube" do
     one = render([label])
     two = render([label, label(number: "12345678902")])

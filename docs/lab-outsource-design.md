@@ -78,20 +78,21 @@
 
 ## 6. 採取管の分割(段階 3)
 
-採取管 1 本 = 検体グループ(GP)1 つ。グループのキーは「検体 + 行き先」で、同じ検体でも院内で測る分と
+採取管 1 本 = 検体グループ(GP)1 つ。グループのキーは「検体 + 採取管 + 行き先」で、同じ検体でも院内で測る分と
 外注に出す分、外注先が違う分は別の GP・別の管・別のラベルになる。
 
 - **グルーピング**は frontend の `groupBySpecimen` と backend の `LabLabelReport#build_groups` が同じ規則で行う。
-  行き先は単独で選んだ明細(パネルならパネル自身)の `performer` で決める。並びは検体コード順、同じ検体は
+  行き先は末端の明細の `performer` で決める(規則の全体は `docs/lab-label-design.md` §2)。並びは検体コード順、同じ検体は
   院内の管が先、外注は外注先の id 順。
-- **パネルの構成項目**は親と同じ管で出すので、登録時の行き先も親のパネルに合わせる(`LabOrderForm`)。
+- **パネルの構成項目**は項目ごとの行き先を持つ。外注に出すパネルの構成項目だけは、パネルの外注先に合わせる
+  (`labOrderSelection` の `resolveLabLines`)。
 - **管の行き先**は管(ラベルの `Specimen`)の `identifier`
   (`http://fhir-client.local/IdSystem/lab-tube-destination`、値は外注先の Organization.id)に持つ。
   院内の管には付けない。識別子の無い既存の管は院内の管として読める(移行は要らない)。
-- **二重発行の防止**は `If-None-Exist: request=…&type=…` に行き先の条件を足す。外注の管は
-  `identifier={system}|{外注先 id}`、院内の管は `identifier:missing=true`
-  (上流の `:missing` と条件付き作成での合流は 2026-11-23 に開発の上流で確認)。
-- **発行済み・到着の判定**は検体と行き先の両方で管を突き合わせる(`tubeMatchesGroup`)。到着確認で
+- **二重発行の防止**は管の鍵(`identifier` の `http://fhir-client.local/IdSystem/lab-tube-key`、値は
+  「オーダー id/検体/採取管/外注先 id」)を `If-None-Exist` の条件にする。上流は `Specimen` を採取管で検索できないため、
+  鍵を管に持たせる。
+- **発行済み・到着の判定**は検体・採取管・行き先で管を突き合わせる(`tubeMatchesGroup`)。到着確認で
   実施済へ進むのは、院内の管も外注の管も全部そろったとき。
 - **ラベル**は外注の管に「外注」の印を刷り、項目の並びの頭に外注先の名称を付ける
   (`docs/report-mappings/lab-label-01.md`)。

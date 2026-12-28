@@ -17,6 +17,7 @@ import {
   useTreatmentSetMembers,
 } from "../api/masterQueries";
 import { refreshProblemDisplay } from "../fhir/conditionHelpers";
+import { releaseItems } from "../fhir/orderItemSelection";
 import { SETTING_OPTIONS, type PrescriptionSetting } from "../fhir/prescriptionHelpers";
 import {
   emptyTreatmentOrderForm,
@@ -352,6 +353,8 @@ export function TreatmentOrderForm({
     if (changed) setValues((current) => ({ ...current, items }));
   }, [buildLine, catalogByCode, setMembers.data, values.items]);
 
+  const memberCodesOf = (code: string) => setMembers.data?.get(code) ?? [];
+
   const update = makeFieldUpdater(setValues);
 
   function updateItem(code: string, patch: Partial<TreatmentOrderItemLine>) {
@@ -361,8 +364,8 @@ export function TreatmentOrderForm({
     }));
   }
 
-  // 処置項目の選択・解除。セットを外すと構成項目も一緒に外れ、構成項目だけを外すと
-  // そのセットからその処置を除いたオーダーになる。
+  // 処置項目の選択・解除。セットを外すと構成項目も一緒に外れる(残っているセットの構成項目は残す)。
+  // 構成項目だけを外すと、そのセットからその処置を除いたオーダーになる。
   function toggle(item: TreatmentItem) {
     const code = item.item_code;
     // 解除なら予約(未登録の選択)も捨てる。選択かどうかは setValues の外で判定すると
@@ -381,7 +384,7 @@ export function TreatmentOrderForm({
         expandedSets.current.delete(code);
         return {
           ...current,
-          items: current.items.filter((line) => line.code !== code && line.parentCode !== code),
+          items: releaseItems(current.items, [code], memberCodesOf),
         };
       }
       // 選択済みのセットの構成項目なら、単独ではなくそのセットにぶら下げて戻す。
@@ -395,14 +398,11 @@ export function TreatmentOrderForm({
   // 処置項目を外す。セットを外すと構成項目も一緒に外れる。
   // オーダー枠ごと外すときは、その枠の GP をまとめて渡す。
   function removeCodes(codes: string[]) {
-    const targets = new Set(codes);
     setValues((current) => {
       for (const code of codes) expandedSets.current.delete(code);
       return {
         ...current,
-        items: current.items.filter(
-          (line) => !targets.has(line.code) && !targets.has(line.parentCode),
-        ),
+        items: releaseItems(current.items, codes, memberCodesOf),
       };
     });
     // 外した項目の予約(未登録の選択)も一緒に捨てる。

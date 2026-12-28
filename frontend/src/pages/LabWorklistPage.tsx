@@ -31,13 +31,13 @@ import {
 } from "../components/PatientRowCells";
 import { RowPictograms } from "../components/PatientListRowParts";
 import {
-  groupBySpecimen,
   isOutsourcedItem,
   labOrderItems,
   outsourceOrganizationsOf,
   summarizeLabOrder,
   type LabSpecimenGroup,
 } from "../fhir/labOrderHelpers";
+import { labTubeGroups } from "../fhir/labSpecimenHelpers";
 import {
   LAB_TASK_STATUS_OPTIONS,
   labTaskActions,
@@ -496,7 +496,7 @@ function WorklistRow({
   const { order, patient } = row;
   const summary = summarizeLabOrder(order);
   const items = labOrderItems(order, row.itemRequests);
-  const groups = groupBySpecimen(items);
+  const groups = labTubeGroups(items, row.specimens);
   const requester = orderRequester(order);
   const status = labTaskStatus(row.task);
 

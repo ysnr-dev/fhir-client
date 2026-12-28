@@ -19,7 +19,7 @@ module Master
         scope = flexible_name_match(scope, params[:name], %w[search_name search_short_name search_kana])
       end
 
-      render json: paginate(scope.order(Arel.sql("display_order NULLS LAST")))
+      render json: paginate(scope.order(Arel.sql("display_order NULLS LAST")), max_per: 500)
     end
 
     # 検体・採取管・パネル構成・結果項目の対応をまとめて返す。詳細画面が1リクエストで開けるようにする。

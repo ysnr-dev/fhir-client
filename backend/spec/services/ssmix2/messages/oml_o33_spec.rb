@@ -55,6 +55,22 @@ RSpec.describe Ssmix2::Messages::OmlO33 do
     expect(obxs[2]).to eq("OBX|2||3J010000002327101^総ビリルビン^JC10^TBIL^TBIL^99X03||||||||O")
   end
 
+  it "splits a set by the specimens of its members, down to nested panels" do
+    set = item("s1", "SET", "術前セット", "", "").except("contained", "specimen")
+    nested = item("n1", "NACL", "Na・Cl", "", "023", parent: "ServiceRequest/s1")
+    members = [nested, item("n2", "NA", "Na", "3H010000002326101", "023", parent: "ServiceRequest/n1"),
+               item("n3", "CL", "Cl", "3H020000002326101", "023", parent: "ServiceRequest/n1"),
+               item("p1", "PT", "ＰＴ", "2B030000002231101", "022", parent: "ServiceRequest/s1")]
+    items.replace([set, *members])
+    transaction = ssmix2_transaction(method: "PUT", path: "/ServiceRequest/lab1", request: header, response: header)
+    written = Ssmix2::Dispatcher.written_resources(transaction).first
+
+    result = described_class.new(context: context, transaction: transaction, written: written).build
+
+    expect(segments(result, "SPM").map { |spm| spm.split("|")[4] }).to eq(%w[022^血漿^JC11 023^血清^JC11])
+    expect(segments(result, "OBX").map { |obx| obx.split("|")[3].split("^")[3] }).to eq(%w[PT NA CL])
+  end
+
   it "sends the CA control record as DEL when the order is revoked" do
     revoked = header.merge("status" => "revoked")
     transaction = ssmix2_transaction(method: "PUT", path: "/ServiceRequest/lab1", request: revoked, response: revoked)

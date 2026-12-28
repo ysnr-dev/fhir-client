@@ -1,6 +1,6 @@
 import { useIssueLabLabels, type LabWorklistRow } from "../api/queries";
-import { groupBySpecimen, labOrderItems } from "../fhir/labOrderHelpers";
-import { hasLabLabelTarget, type LabLabelScope } from "../fhir/labSpecimenHelpers";
+import { labOrderItems } from "../fhir/labOrderHelpers";
+import { hasLabLabelTarget, labTubeGroups, type LabLabelScope } from "../fhir/labSpecimenHelpers";
 import { labTaskStatus } from "../fhir/labTaskHelpers";
 import { wardOf } from "../fhir/orderHeader";
 import { WardBatchIssueModal } from "./WardBatchIssueModal";
@@ -16,7 +16,7 @@ function labelTargets(rows: LabWorklistRow[], wardIds: string[], scope: LabLabel
     const status = labTaskStatus(row.task);
     if (status !== "requested" && status !== "accepted") return false;
     if (!wardIds.includes(wardOf(row.order).wardId)) return false;
-    const groups = groupBySpecimen(labOrderItems(row.order, row.itemRequests));
+    const groups = labTubeGroups(labOrderItems(row.order, row.itemRequests), row.specimens);
     return hasLabLabelTarget(groups, row.specimens, scope);
   });
 }

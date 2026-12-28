@@ -28,7 +28,9 @@ import {
 // 検体検査オーダー。処方・注射と同じくオーダーヘッダは ServiceRequest で、
 // 明細(検査項目)も 1 件ずつ独立した ServiceRequest にする。
 //
-//   ヘッダ ← basedOn ── 明細(単独の項目・パネル) ← basedOn ── パネルの構成項目
+//   ヘッダ ← basedOn ── 明細(単独の項目・パネル) ← basedOn ── パネルの構成項目 ← basedOn ── …
+//
+// パネルの中にパネルを入れ子にでき、段数は決まっていない。
 //
 // カルテのタイムラインは患者の ServiceRequest を 1 本のページングで読むので、
 // 明細がカードとして紛れ込まないよう `based-on:missing=true` でヘッダだけを
@@ -45,7 +47,7 @@ export const LAB_ORDER_TYPE = { code: "lab", display: "検体検査" };
 // 検査項目コード(検体検査オーダー項目マスタの独自コード)。
 export const LAB_ORDER_ITEM_SYSTEM = "http://fhir-client.local/CodeSystem/lab-order-item";
 // 採取管。施設ごとのマスタなのでローカル URI。
-const CONTAINER_SYSTEM = "http://fhir-client.local/CodeSystem/lab-container";
+export const LAB_CONTAINER_SYSTEM = "http://fhir-client.local/CodeSystem/lab-container";
 
 // 明細の ServiceRequest に添える検体。採る検体そのものを表す情報なので Specimen
 // リソースにして、明細に contained して ServiceRequest.specimen で指す。採取管は
@@ -84,6 +86,7 @@ export interface LabOrderItemLine {
   containerName: string;
   /**
    * パネル検査の構成項目としてオーダーした場合、その親(パネル)の項目コード。
+   * 入れ子のパネルでは、すぐ上のパネルの項目コード。
    * 空ならオーダー画面で単独で選んだ項目。同じ項目がパネルの構成項目としても
    * 単独としても入ることはない(選択時にどちらか一方へ寄せる)。
    */
@@ -121,23 +124,31 @@ export function emptyLabOrderForm(
 
 // ---- 親子・検体ごとのまとめ ----
 //
-// 採血の現場は「どの容器に何を採るか」の単位で動くので、オーダー内容は
-// 採取管(検体と行き先の組)ごとにまとめて見せる(オーダー画面のプレビュー・カルテの
-// カード・詳細で共用)。同じ検体でも院内で測る分と外注に出す分は別の管にする。
-// パネル検査の構成項目は、検体でばらさず親のパネルにぶら下げて見せる。
+// 採血の現場は「どの容器に何を採るか」の単位で動くので、オーダー内容は採取管(検体・採取管・
+// 行き先の組)ごとにまとめて見せる(オーダー画面のプレビュー・カルテのカード・詳細で共用)。
+// 管は末端の項目で決める。同じ検体でも院内で測る分と外注に出す分は別の管にする。
+// 中身が 1 本の管に収まるパネルはばらさず親の名前で見せ、検体がまたがるセットは、
+// 管ごとにその管のぶんの構成項目をぶら下げて見せる。
 
 /** オーダーの 1 単位。パネルなら members にその構成項目が入る。 */
 export interface LabOrderEntry {
+  /** 単独で選んだ項目(パネルを含む)。 */
   item: LabOrderItemLine;
+  /** 構成項目。検体がまたがるセットでは、この管に採るものだけ。 */
   members: LabOrderItemLine[];
+  /** 検体がまたがるセットの一部か(残りは別の管にある)。 */
+  partial: boolean;
 }
 
 export interface LabSpecimenGroup {
-  /** グループの鍵(検体コードと行き先)。一覧の key に使う。 */
+  /** グループの鍵(検体・採取管・行き先)。一覧の key に使う。 */
   key: string;
   specimenCode: string;
   specimenName: string;
+  containerCode: string;
   containerName: string;
+  /** 管を突き合わせるときに採取管を問わない(labTubeGroups を参照)。 */
+  anyContainer?: boolean;
   /** 管の行き先(外注先の Organization.id)。院内で測る管は空。 */
   outsourceOrganizationId: string;
   outsourceOrganizationName: string;
@@ -154,41 +165,135 @@ export function membersOf(items: LabOrderItemLine[], panelCode: string): LabOrde
   return items.filter((item) => item.parentCode === panelCode);
 }
 
+type TubeOfLine = Pick<
+  LabOrderItemLine,
+  | "specimenCode"
+  | "specimenName"
+  | "containerCode"
+  | "containerName"
+  | "outsourceOrganizationId"
+  | "outsourceOrganizationName"
+>;
+
+function tubeKey(tube: TubeOfLine): string {
+  return `${tube.specimenCode}|${tube.containerCode}|${tube.outsourceOrganizationId}`;
+}
+
+// 同じ管に採る項目のまとまりに分ける。中身が 1 本の管に収まるならそれ自身、またがるなら
+// 構成項目ごとのまとまり。検体の無い項目は親の検体に従う。
+function tubeUnits(
+  items: LabOrderItemLine[],
+  item: LabOrderItemLine,
+  inherited?: TubeOfLine,
+): { item: LabOrderItemLine; tube: TubeOfLine }[] {
+  const { outsourceOrganizationId, outsourceOrganizationName } = item;
+  const tube: TubeOfLine =
+    !item.specimenCode && inherited
+      ? { ...inherited, outsourceOrganizationId, outsourceOrganizationName }
+      : item;
+  const units = membersOf(items, item.code).flatMap((member) => tubeUnits(items, member, tube));
+  if (units.length === 0) return [{ item, tube }];
+  const keys = new Set(units.map((unit) => tubeKey(unit.tube)));
+  return keys.size === 1 ? [{ item, tube: units[0].tube }] : units;
+}
+
+/**
+ * オーダーを採取管ごとにまとめる。検体が決まっていないもの(マスタで検体未設定の項目)は最後に置き、
+ * 同じ検体は院内の管を先にする。backend の LabLabelReport#build_groups と同じ規則。
+ */
 export function groupBySpecimen(items: LabOrderItemLine[]): LabSpecimenGroup[] {
   const groups = new Map<string, LabSpecimenGroup>();
 
   for (const item of topLevelItems(items)) {
-    const entry: LabOrderEntry = { item, members: membersOf(items, item.code) };
-    // 行き先は単独で選んだ項目(パネルならパネル自身)で決める。
-    const key = `${item.specimenCode}|${item.outsourceOrganizationId ?? ""}`;
-    const group = groups.get(key);
-    if (group) {
-      group.entries.push(entry);
-      // 同じ検体で採取管が食い違うことは無い想定だが、先に入った空を埋める。
-      if (!group.containerName) group.containerName = item.containerName;
-    } else {
-      groups.set(key, {
-        key,
-        specimenCode: item.specimenCode,
-        specimenName: item.specimenName,
-        containerName: item.containerName,
-        outsourceOrganizationId: item.outsourceOrganizationId ?? "",
-        outsourceOrganizationName: item.outsourceOrganizationName ?? "",
-        entries: [entry],
-      });
+    const units = tubeUnits(items, item);
+    const partial = units[0].item !== item;
+    for (const unit of units) {
+      const key = tubeKey(unit.tube);
+      const group = groups.get(key) ?? emptyGroup(key, unit.tube);
+      groups.set(key, group);
+      if (!partial) {
+        group.entries.push({ item, members: membersOf(items, item.code), partial });
+        continue;
+      }
+      const entry = group.entries.find((e) => e.item === item);
+      if (entry) entry.members.push(unit.item);
+      else group.entries.push({ item, members: [unit.item], partial });
     }
   }
 
-  // 検体が決まっていないもの(マスタで検体未設定の項目)は最後に置く。同じ検体は
-  // 院内の管を先にする(backend の LabLabelReport と同じ並び)。
-  return Array.from(groups.values()).sort((a, b) => {
+  return sortGroups(mergeMissingContainers(Array.from(groups.values())));
+}
+
+/**
+ * 単独で選んだ項目(パネルならパネル自身)の検体と行き先でまとめる。セットを 1 本の管にまとめて
+ * ラベルを発行してあるオーダーの管を読むのに使う(labTubeGroups)。
+ */
+export function groupByPanelSpecimen(items: LabOrderItemLine[]): LabSpecimenGroup[] {
+  const groups = new Map<string, LabSpecimenGroup>();
+
+  for (const item of topLevelItems(items)) {
+    const key = `${item.specimenCode}|${item.outsourceOrganizationId}`;
+    const group = groups.get(key) ?? { ...emptyGroup(key, item), anyContainer: true };
+    groups.set(key, group);
+    group.entries.push({ item, members: membersOf(items, item.code), partial: false });
+    if (!group.containerCode) {
+      group.containerCode = item.containerCode;
+      group.containerName = item.containerName;
+    }
+  }
+
+  return sortGroups(Array.from(groups.values()));
+}
+
+function emptyGroup(key: string, tube: TubeOfLine): LabSpecimenGroup {
+  return {
+    key,
+    specimenCode: tube.specimenCode,
+    specimenName: tube.specimenName,
+    containerCode: tube.containerCode,
+    containerName: tube.containerName,
+    outsourceOrganizationId: tube.outsourceOrganizationId,
+    outsourceOrganizationName: tube.outsourceOrganizationName,
+    entries: [],
+  };
+}
+
+/** 検体と行き先が同じか。 */
+export function isSameSpecimenGroup(a: LabSpecimenGroup, b: LabSpecimenGroup): boolean {
+  return a.specimenCode === b.specimenCode && a.outsourceOrganizationId === b.outsourceOrganizationId;
+}
+
+// 採取管の決まっていない項目は、同じ検体・行き先の管に入れる。
+function mergeMissingContainers(groups: LabSpecimenGroup[]): LabSpecimenGroup[] {
+  const settled = groups.filter((group) => group.containerCode);
+  for (const group of groups) {
+    if (group.containerCode) continue;
+    const target = settled.find((other) => isSameSpecimenGroup(other, group));
+    if (!target) {
+      settled.push(group);
+      continue;
+    }
+    for (const entry of group.entries) {
+      const same = target.entries.find((e) => e.item === entry.item);
+      if (same) same.members.push(...entry.members);
+      else target.entries.push(entry);
+    }
+  }
+  return settled;
+}
+
+function sortGroups(groups: LabSpecimenGroup[]): LabSpecimenGroup[] {
+  const compare = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1);
+  return groups.sort((a, b) => {
     if (a.specimenCode !== b.specimenCode) {
       if (!a.specimenCode) return 1;
       if (!b.specimenCode) return -1;
-      return a.specimenCode < b.specimenCode ? -1 : 1;
+      return compare(a.specimenCode, b.specimenCode);
     }
-    if (a.outsourceOrganizationId === b.outsourceOrganizationId) return 0;
-    return a.outsourceOrganizationId < b.outsourceOrganizationId ? -1 : 1;
+    return (
+      compare(a.outsourceOrganizationId, b.outsourceOrganizationId) ||
+      compare(a.containerCode, b.containerCode)
+    );
   });
 }
 
@@ -356,7 +461,7 @@ function buildItemSpecimen(item: LabOrderItemLine, patientId: string): fhir4.Spe
         type: {
           coding: [
             {
-              system: CONTAINER_SYSTEM,
+              system: LAB_CONTAINER_SYSTEM,
               code: item.containerCode,
               display: item.containerName || undefined,
             },
@@ -397,7 +502,7 @@ function parseItemRequest(request: fhir4.ServiceRequest, parentCode: string): La
     codingBySystem(contained?.type?.coding, JLAC11_SPECIMEN_SYSTEM) ??
     request.extension?.find((e) => e.url === SPECIMEN_EXT_URL)?.valueCodeableConcept?.coding?.[0];
   const container =
-    codingBySystem(contained?.container?.[0]?.type?.coding, CONTAINER_SYSTEM) ??
+    codingBySystem(contained?.container?.[0]?.type?.coding, LAB_CONTAINER_SYSTEM) ??
     request.extension?.find((e) => e.url === CONTAINER_EXT_URL)?.valueCodeableConcept?.coding?.[0];
   const performer = outsourcePerformerOf(request);
 
@@ -454,10 +559,11 @@ function buildItemEntries(
     return fullUrl;
   };
 
-  for (const item of topLevelItems(items)) {
-    const itemReference = pushEntry(item, headerReference);
-    for (const member of membersOf(items, item.code)) pushEntry(member, itemReference);
-  }
+  const pushTree = (item: LabOrderItemLine, parentReference: string) => {
+    const reference = pushEntry(item, parentReference);
+    for (const member of membersOf(items, item.code)) pushTree(member, reference);
+  };
+  for (const item of topLevelItems(items)) pushTree(item, headerReference);
 
   for (const id of originalItemIds) {
     if (!kept.has(id)) entries.push({ request: { method: "DELETE", url: `ServiceRequest/${id}` } });
@@ -729,9 +835,11 @@ export function labOrderItemRequests(
   headerId: string,
 ): fhir4.ServiceRequest[] {
   const descendants = new Set([headerId]);
-  // ヘッダ → 明細 → 構成項目の 2 段。親が先に入っていないと孫を拾えないので、
-  // 増えなくなるまで繰り返す(件数は数十なので素朴に回してよい)。
-  for (let depth = 0; depth < 2; depth += 1) {
+  // ヘッダ → 明細 → 構成項目 → … と、パネルの入れ子の段数だけ続く。親が先に入っていないと
+  // 子を拾えないので、増えなくなるまで繰り返す(件数は数十なので素朴に回してよい)。
+  let size = 0;
+  while (descendants.size !== size) {
+    size = descendants.size;
     for (const request of serviceRequests) {
       const parentId = parentRequestId(request);
       if (parentId && descendants.has(parentId) && request.id) descendants.add(request.id);

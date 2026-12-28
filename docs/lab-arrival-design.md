@@ -146,7 +146,7 @@ Task の進捗の必要条件にはしない。
   (`completed` = 到着済のバッジ・絞り込みは実装済み)
 - 1 オーダーの文脈取得: `ServiceRequest?_id=` + revinclude(§4-1。fetchLabWorklist と
   同じ振り分けロジックを単一オーダー向けに使う)
-- グルーピング: `groupBySpecimen`(到着判定の「今のオーダーの検体グループ」に使う)
+- グルーピング: `labTubeGroups`(到着判定の「今のオーダーの検体グループ」に使う)
 
 ## 6. 未決事項・申し送り
 
