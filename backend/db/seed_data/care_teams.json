@@ -28,5 +28,29 @@
     "extension": [
       { "url": "http://fhir-client.local/StructureDefinition/care-team-round-template", "valueCanonical": "http://fhir-client.local/Questionnaire/ast-round-01|1.0.0" }
     ]
+  },
+  {
+    "resourceType": "CareTeam",
+    "status": "active",
+    "category": [
+      { "coding": [{ "system": "http://fhir-client.local/CodeSystem/care-team-kind", "code": "radiology", "display": "放射線部" }] }
+    ],
+    "name": "放射線部"
+  },
+  {
+    "resourceType": "CareTeam",
+    "status": "active",
+    "category": [
+      { "coding": [{ "system": "http://fhir-client.local/CodeSystem/care-team-kind", "code": "pharmacy", "display": "薬剤部" }] }
+    ],
+    "name": "薬剤部"
+  },
+  {
+    "resourceType": "CareTeam",
+    "status": "active",
+    "category": [
+      { "coding": [{ "system": "http://fhir-client.local/CodeSystem/care-team-kind", "code": "medical-office", "display": "医事課" }] }
+    ],
+    "name": "医事課"
   }
 ]

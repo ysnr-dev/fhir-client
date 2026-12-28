@@ -28,10 +28,13 @@ CareTeam
   extension[care-team-round-template] = valueCanonical(回診記録に挿入する既定テンプレート。任意)
 ```
 
-- **［設計］** `db/seeds.rb` が `db/seed_data/care_teams.json` の 3 チーム(nst / pressure-ulcer / ast)を上流に POST する。
+- **［設計］** `db/seed_data/care_teams.json` の 6 チームを上流に POST する(`CareTeamPresets`。`db:seed` と migration の
+  両方から呼ぶ)。チーム依頼の宛先になる nst / pressure-ulcer / ast と、部門への通知の宛先になる
+  radiology(放射線部)/ pharmacy(薬剤部)/ medical-office(医事課)。
   nst と ast には回診記録の既定テンプレート(標準テンプレートの `NST_ROUND_01`・`AST_ROUND_01`)を付けておく。
-  同じ category のチームがあれば飛ばす。participant は環境ごとの Practitioner を指すので持たせず、managingOrganization は
-  自院が設定済みのときだけ付ける。
+  同じ category のチームがあれば飛ばす。上流に届かないときは起動を止めずに飛ばすので、その環境では画面から登録する。
+  participant は環境ごとの Practitioner を指すので持たせず、managingOrganization は自院が設定済みのときだけ付ける。
+  部門への通知はメンバーの一覧に並ぶので、部門のチームには運用の前に画面でメンバーを登録する。
 - **［設計］** マスタ画面はマスタメンテ > 共通 >「チーム医療」(`/care-teams`、`pages/CareTeamPage.tsx`)。指導医グループと
   同じ作りで、メンバーの追加・役割の変更・削除は CareTeam の PUT(読んだ版を If-Match に添える)。
 - 採らなかった案: 診療科と同じ Organization(type=team)+ PractitionerRole。診療科・連携先の一覧は `partof` の有無で見分けて

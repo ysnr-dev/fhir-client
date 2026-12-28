@@ -107,4 +107,17 @@ RSpec.describe ChartDefinitionPresets do
     expect { load(presets) }.not_to raise_error
     expect(ChartDefinition.where(scope: "facility").pluck(:name)).to include("糖尿病")
   end
+
+  it "単位が空の検査の行にだけ、結果項目マスタの単位を写す" do
+    coding = [{ "system" => described_class::RESULT_ITEM_SYSTEM, "code" => "160010010" }]
+    lab = { "key" => "lab:160010010", "source" => "lab", "name" => "HbA1c", "unit" => "", "codings" => coding }
+    unknown = lab.merge("key" => "lab:999", "name" => "マスタに無い項目")
+    blank = ChartDefinition.create!(scope: "facility", name: "単位なし", definition: { "schema_version" => 1, "items" => [lab, unknown] })
+    kept = ChartDefinition.create!(scope: "facility", name: "単位あり", definition: { "schema_version" => 1, "items" => [lab.merge("unit" => "mmol/mol")] })
+
+    expect(described_class.fill_missing_lab_units!).to eq(1)
+    expect(blank.reload.definition["items"].map { |item| item["unit"] }).to eq(["%", ""])
+    expect(kept.reload.definition["items"].first["unit"]).to eq("mmol/mol")
+    expect(described_class.fill_missing_lab_units!).to eq(0)
+  end
 end

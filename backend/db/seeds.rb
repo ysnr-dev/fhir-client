@@ -183,29 +183,10 @@ derivation = Master::LabResultItemDerivation.call
 puts "master_lab_result_items: csv #{derivation.csv_items} items / #{derivation.csv_mappings} mappings, " \
      "derived #{derivation.created} items / #{derivation.mapped} mappings (kept #{derivation.kept})"
 
-# 基準値を入れる結果項目の単位。1:1 派生で作った結果項目のうち、配布マスタに JLAC が無くて
-# 単位が入らなかったものを埋める(基準値は単位が無いと読めないため)。未設定のときだけ入れる。
-lab_result_item_units_csv = Rails.root.join("db/seed_data/lab_result_item_units.csv")
-if File.exist?(lab_result_item_units_csv)
-  loaded = 0
-  skipped = 0
-  CSV.foreach(lab_result_item_units_csv, headers: true) do |row|
-    item = Master::LabResultItem.find_by(result_item_code: row["result_item_code"].to_s.strip)
-    if item.nil? || item.display_unit.present?
-      skipped += 1
-      next
-    end
-
-    item.update!(
-      display_unit: row["display_unit"].to_s.strip.presence,
-      ucum_unit: row["ucum_unit"].to_s.strip.presence
-    )
-    loaded += 1
-  end
-  puts "master_lab_result_items(unit): filled #{loaded} rows (kept #{skipped})"
-else
-  puts "master_lab_result_items(unit): #{lab_result_item_units_csv} not found, skipped"
-end
+# 派生したままの結果項目に、データ型・単位・選択肢の初期値を入れる(配布の JLAC マスタが無い環境でも
+# 単位と選択肢がそろう)。施設で直した行は触らない(migration からも同じ処理を呼ぶ)。
+result_item_defaults = Master::LabResultItemDefaults.fill!
+puts "master_lab_result_items(defaults): filled #{result_item_defaults.filled} rows (kept #{result_item_defaults.kept})"
 
 # 結果項目の基準値。JCCLS 共用基準範囲を初期値として同梱する(施設の測定系で値は変わるので、
 # 運用前に画面で確認・修正する前提)。同じ項目・性別・年齢帯の行があれば上書きしない。
@@ -1792,44 +1773,26 @@ else
   puts "master_nursing_terms: #{nursing_care_json} not found, skipped"
 end
 
-# チーム医療のチーム(db/seed_data/care_teams.json、docs/care-team-design.md §1)。上流の CareTeam に入れる。
-# 種別(category)が同じチームが上流に既にあれば入れない。メンバーは環境ごとの Practitioner を指すので持たせず、
-# 管理組織は自院の Organization が設定済みのときだけ付ける。上流に届かなければ飛ばす。
-care_teams_json = Rails.root.join("db/seed_data/care_teams.json")
-if File.exist?(care_teams_json)
-  begin
-    gateway = FhirGateway.new
-    self_organization_id = FacilitySettings.self_organization_id
-    loaded = 0
-    kept = 0
-    JSON.parse(File.read(care_teams_json)).each do |team|
-      coding = team.dig("category", 0, "coding", 0)
-      query = URI.encode_www_form(category: "#{coding['system']}|#{coding['code']}", _summary: "count")
-      found = gateway.forward(method: :get, path: "/CareTeam", query: query, headers: { "Prefer" => "handling=strict" })
-      raise "CareTeam?category=#{coding['code']}: #{found.status}" unless found.success?
-      if JSON.parse(found.body)["total"].to_i.positive?
-        kept += 1
-        next
-      end
-
-      team = team.merge("managingOrganization" => [{ "reference" => "Organization/#{self_organization_id}" }]) if self_organization_id
-      created = gateway.forward(
-        method: :post,
-        path: "/CareTeam",
-        body: team.to_json,
-        headers: { "Content-Type" => "application/fhir+json" }
-      )
-      raise "CareTeam #{team['name']}: #{created.status} #{created.body}" unless created.success?
-
-      loaded += 1
-    end
-    puts "CareTeam: seeded #{loaded} teams (kept #{kept})"
-  rescue Faraday::Error, RuntimeError => e
-    puts "CareTeam: skipped (#{e.message})"
+# 国民の祝日(db/seed_data/holidays.csv、docs/features/master-data.md「祝日・休診日」)。スキーマから作った DB では
+# migration の投入が走らないので、祝日が 1 件も無いときにここで入れる。同じ日の休診日は残す。
+holidays_csv = Rails.root.join("db/seed_data/holidays.csv")
+if Master::Holiday.exists?(kind: "national")
+  puts "master_holidays: already seeded, skipped"
+elsif File.exist?(holidays_csv)
+  rows = CSV.foreach(holidays_csv, headers: true).map do |row|
+    { holiday_date: row["date"], name: row["name"], kind: "national" }
   end
+  loaded = Master::Holiday.insert_all(rows, unique_by: :holiday_date).length
+  puts "master_holidays: seeded #{loaded} rows"
 else
-  puts "CareTeam: #{care_teams_json} not found, skipped"
+  puts "master_holidays: #{holidays_csv} not found, skipped"
 end
+
+# チーム医療のチーム(db/seed_data/care_teams.json、docs/care-team-design.md §1)。上流の CareTeam に入れる。
+# 種別が同じチームが上流に既にあれば入れない。上流に届かなければ飛ばす(migration からも同じ処理を呼ぶ)。
+care_teams = CareTeamPresets.load!
+puts "CareTeam: seeded #{care_teams.created} teams (kept #{care_teams.kept})"
+puts "CareTeam: skipped the rest (#{care_teams.error})" if care_teams.error
 
 # 約束処方のサンプル(db/seed_data/promised_prescriptions.json)。**開発とデモのためのサンプル**で、
 # 同じ code があれば上書きしない。構成薬は医薬品マスタのレセプト電算コードで持つので、医薬品マスタを

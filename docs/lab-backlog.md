@@ -47,7 +47,8 @@
 > - 初期投入は単項目オーダー項目からの 1:1 派生(`Master::LabResultItemDerivation`。migration と
 >   `db:seed` の両方から呼ぶ)。単項目なのに複数の結果を返す 6 件(尿沈渣 2 種・蛋白分画・血液ガス
 >   分析・精液一般・髄液一般)は分解した結果項目を `db/seed_data/lab_result_items.csv` /
->   `lab_order_item_results.csv` で同梱した。
+>   `lab_order_item_results.csv` で同梱した。派生したままの行のデータ型・単位・選択肢は
+>   `lab_result_item_defaults.csv` で補う(`Master::LabResultItemDefaults`)。
 > - 蓄積済みの結果(施設コード無し)は読み出し側で JLAC11 から読み替える。試薬単位の 17 桁は
 >   マスタの代表コードと下 5 桁が違うので、**測定物・識別・材料の 12 桁**で引き当てる
 >   (`jlac11AliasKey`)。材料コードまで違う旧結果(211 と 212 など)は読み替えられず別行のまま。

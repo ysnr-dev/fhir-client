@@ -37,6 +37,24 @@ class ChartDefinitionPresets
     new(JSON.parse(File.read(path))).load!
   end
 
+  # 単位が空のまま保存された検査の行に、結果項目マスタの単位を写す。直した定義の件数を返す。
+  # 結果項目に単位の初期値を入れる migration から呼ぶ。
+  def self.fill_missing_lab_units!
+    units = Master::LabResultItem.where(data_type: "PQ").where.not(display_unit: [nil, ""]).pluck(:result_item_code, :display_unit).to_h
+    ChartDefinition.find_each.count do |record|
+      items = Array(record.definition["items"])
+      filled = items.map do |item|
+        next item unless item["source"] == "lab" && item["unit"].blank? && item["options"].blank?
+
+        unit = units[item["key"].to_s.delete_prefix("lab:")]
+        unit ? item.merge("unit" => unit) : item
+      end
+      next false if filled == items
+
+      record.update!(definition: record.definition.merge("items" => filled))
+    end
+  end
+
   def initialize(presets)
     @presets = presets
   end

@@ -184,9 +184,9 @@
                 "items": [
                   {
                     "id": "",
-                    "code": "000001",
+                    "code": "160068410",
                     "date": "",
-                    "name": "心電図12誘導",
+                    "name": "心電図検査（１２誘導）",
                     "time": "",
                     "purpose": "",
                     "remarks": "",
@@ -310,7 +310,7 @@
                 "desiredDate": "",
                 "requestType": "consult",
                 "purposeTemplate": null,
-                "targetDepartmentId": "64c1c450-1a9c-45a0-b7b0-e91964524493",
+                "targetDepartmentId": "",
                 "targetDepartmentName": "麻酔科",
                 "targetPractitionerId": "",
                 "targetPractitionerName": ""
@@ -718,13 +718,7 @@
                     "reasonConditionId": ""
                   }
                 ],
-                "staff": [
-                  {
-                    "role": "surgeon",
-                    "practitionerId": "1faaa744-265d-41cd-b0f1-328bbf5bae98",
-                    "practitionerName": "医師 三郎"
-                  }
-                ],
+                "staff": [],
                 "roomId": "",
                 "comment": "クリニカルパス(鼠径ヘルニア 2泊3日)の雛形。左右は適用時に入れる。",
                 "problem": null,
@@ -1267,17 +1261,17 @@
               "category_lv1": "TP",
               "category_lv2": "TPTR",
               "order_type": "treatment-order",
-              "order_label": "創処置",
+              "order_label": "創処置100未満",
               "order_values": {
                 "items": [
                   {
                     "id": "",
-                    "code": "000001",
+                    "code": "140000610",
                     "date": "",
-                    "name": "創傷処置(100cm2未満)",
+                    "name": "創傷処置（１００ｃｍ２未満）",
                     "time": "",
                     "groupable": true,
-                    "shortName": "創処置",
+                    "shortName": "創処置100未満",
                     "parentCode": ""
                   }
                 ],

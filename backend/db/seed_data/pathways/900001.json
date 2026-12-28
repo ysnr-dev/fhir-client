@@ -189,9 +189,9 @@
                 "items": [
                   {
                     "id": "",
-                    "code": "000001",
+                    "code": "160068410",
                     "date": "",
-                    "name": "心電図12誘導",
+                    "name": "心電図検査（１２誘導）",
                     "time": "",
                     "purpose": "",
                     "remarks": "",
@@ -221,7 +221,7 @@
               "category_lv1": "TP",
               "category_lv2": "TPBT",
               "order_type": "transfusion-order",
-              "order_label": "Ir-RBC-LR 2単位",
+              "order_label": "Ir-RBC-LR-2 2単位",
               "order_values": {
                 "comment": "術前の血液型・不規則抗体スクリーニング(T&S)。",
                 "problem": null,
@@ -233,9 +233,9 @@
                     "note": "",
                     "units": "2",
                     "unitLabel": "単位",
-                    "productCode": "E3346V00",
+                    "productCode": "621772001",
                     "productName": "照射赤血球液-LR「日赤」2単位",
-                    "abbreviation": "Ir-RBC-LR"
+                    "abbreviation": "Ir-RBC-LR-2"
                   }
                 ],
                 "testType": "type-screen",
@@ -346,7 +346,7 @@
                 "desiredDate": "",
                 "requestType": "consult",
                 "purposeTemplate": null,
-                "targetDepartmentId": "64c1c450-1a9c-45a0-b7b0-e91964524493",
+                "targetDepartmentId": "",
                 "targetDepartmentName": "麻酔科",
                 "targetPractitionerId": "",
                 "targetPractitionerName": ""
@@ -743,7 +743,7 @@
                 "items": [
                   {
                     "id": "",
-                    "code": "000001",
+                    "code": "150254110",
                     "name": "腹腔鏡下胆嚢摘出術",
                     "approach": "laparoscopic",
                     "shortName": "ラパコレ",
@@ -754,13 +754,7 @@
                     "reasonConditionId": ""
                   }
                 ],
-                "staff": [
-                  {
-                    "role": "surgeon",
-                    "practitionerId": "1faaa744-265d-41cd-b0f1-328bbf5bae98",
-                    "practitionerName": "医師 三郎"
-                  }
-                ],
+                "staff": [],
                 "roomId": "",
                 "comment": "クリニカルパス(LC 4泊5日)の雛形",
                 "problem": null,
@@ -1966,17 +1960,17 @@
               "category_lv1": "TP",
               "category_lv2": "TPTR",
               "order_type": "treatment-order",
-              "order_label": "創処置",
+              "order_label": "創処置100未満",
               "order_values": {
                 "items": [
                   {
                     "id": "",
-                    "code": "000001",
+                    "code": "140000610",
                     "date": "",
-                    "name": "創傷処置(100cm2未満)",
+                    "name": "創傷処置（１００ｃｍ２未満）",
                     "time": "",
                     "groupable": true,
-                    "shortName": "創処置",
+                    "shortName": "創処置100未満",
                     "parentCode": ""
                   }
                 ],
