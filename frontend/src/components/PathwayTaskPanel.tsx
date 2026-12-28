@@ -5,7 +5,7 @@ import { buildPathwayTaskBundle } from "../fhir/pathwayEvaluationHelpers";
 import { eventDayStepLabel, taskCategoryLabel } from "../fhir/pathwayHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { useValidationError } from "../hooks/useValidationError";
-import { dateTimeLabel, nowFhirDateTime, toDateTimeInputValue, toFhirDateTime } from "../lib/dates";
+import { dateTimeLabel, recordDateTimeOn, toDateTimeInputValue, toFhirDateTime } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 
 // カルテ右ペインの「クリニカルパス(タスク)」。パスシートでオーダーを持たないタスクのセルを
@@ -25,7 +25,8 @@ export function PathwayTaskPanel({ applyId, procedureId, onSaved }: PathwayTaskP
   const { practitionerId, practitioner } = useCurrentPractitioner();
   const record = useRecordPathwayEvaluation();
   const [validationError, setValidationError, validationErrorRef] = useValidationError();
-  const [recordedAt, setRecordedAt] = useState(nowFhirDateTime());
+  // 入力した実施日時。触るまでは病日から決めた既定を使う。
+  const [enteredAt, setEnteredAt] = useState<string | null>(null);
 
   if (tree.isPending) return <p>読み込み中...</p>;
   if (tree.error || !tree.data?.application) return <ErrorBanner error={tree.error} />;
@@ -45,6 +46,7 @@ export function PathwayTaskPanel({ applyId, procedureId, onSaved }: PathwayTaskP
   const procedure = tree.data.procedures.get(procedureId);
   if (!located || !procedure) return <p className="order-set__empty">タスクが見つかりません。</p>;
   const { event, unit, task } = located;
+  const recordedAt = enteredAt ?? recordDateTimeOn(event.date);
 
   function save(done: boolean) {
     if (!procedure) return;
@@ -111,7 +113,7 @@ export function PathwayTaskPanel({ applyId, procedureId, onSaved }: PathwayTaskP
               <input
                 type="datetime-local"
                 value={toDateTimeInputValue(recordedAt)}
-                onChange={(e) => setRecordedAt(e.target.value ? toFhirDateTime(e.target.value) : "")}
+                onChange={(e) => setEnteredAt(e.target.value ? toFhirDateTime(e.target.value) : "")}
               />
             </label>
           </div>

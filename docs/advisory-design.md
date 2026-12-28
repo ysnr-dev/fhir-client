@@ -125,6 +125,9 @@ interface Advisory {
 - `AdvisoryNotice` … フォームの先頭に 1 件 1 行(`ul.advisory-notice`)。重いものから並べ、`info` は注意の橙、`warning`・`block` は危険色。
   `scope` を持つ警告は含めない(`unscopedAdvisories`)。
 - `AdvisoryInlineMarks` … 薬剤行の下の印(`.medicine-warning`、`warning`・`block` に `--high`)。`advisoriesOfScope(advisories, rp, line)` で引く。
+- `AdvisoryCountMark` … 積んだフォーム(オーダーセットの適用、パスの適用・次のフェーズ・予定外の追加)の行の見出しに出す件数。行は閉じて
+  始まるので、開かなくても気づけるようにする。`info` も数え、`warning`・`block` が 1 件でもあれば危険色。文言はホバーで読む。
+  各フォームの `useAdvisorySession` が、いま出ている警告を `AdvisoryReporterContext` へ届け、`useStackedOrderForms` が行ごとに持つ。
 - **［設計］** 旧 `PregnancyNotice`・`InfectionNotice`・`RadSafetyNotice`・`MedicineWarnings`(部品)と `.pregnancy-notice`・`.rad-safety-notice`・
   `.regimen-apply__allergy*` は削除。`MealAllergyNotice`(食事タブ)は `AdvisoryNotice` を描くだけの薄い部品として残す(登録の場面ではないので台帳には残さない)。
 

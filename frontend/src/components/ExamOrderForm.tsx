@@ -354,6 +354,11 @@ export interface ExamOrderFormProps<L = ExamOrderItemLine, P = ExamPerformFormVa
    */
   bulkStartDate?: string;
   /**
+   * 予約必須の項目を日付未定で始める(予約は登録後に部門の一覧から取る)。日程をまとめて展開する
+   * パスの適用で渡す。枠をここで選べば、その予約で登録する。
+   */
+  bookLater?: boolean;
+  /**
    * オーダーセットの内容として入力する(既定は患者に出すオーダー)。患者と日付に
    * 依存する入力を出さず、その検証も外す。値そのものは既定値のまま残り、保存時に
    * サニタイザが落とす(fhir/orderSetHelpers.ts)。
@@ -384,6 +389,7 @@ export function ExamOrderForm<
   editing = false,
   hasBooking = false,
   bulkStartDate,
+  bookLater = false,
   setMode = false,
   hideSubmit = false,
 }: ExamOrderFormProps<L, P> & { config: ExamOrderFormConfig<L, I, R, P> }) {
@@ -656,6 +662,21 @@ export function ExamOrderForm<
     })),
   );
 
+  // 予約必須かはマスタが届いて分かるので効果で入れる。項目ごとに 1 度だけ(外したチェックを戻さない)。
+  const undatedByDefault = useRef(new Set<string>());
+  useEffect(() => {
+    if (!bookLater) return;
+    const codes = topLevelItems(values.items)
+      .map((line) => line.code)
+      .filter((code) => requiresBooking(code) && !undatedByDefault.current.has(code));
+    if (codes.length === 0) return;
+    for (const code of codes) undatedByDefault.current.add(code);
+    setValues((v) => ({
+      ...v,
+      items: v.items.map((line) => (codes.includes(line.code) ? { ...line, undated: true } : line)),
+    }));
+  }, [bookLater, values.items, requiresBooking]);
+
   // 予約必須の検査は予約した日時に撮るものなので、登録と同時に実施済にはできない。
   // 至急・事後(予約なしのオーダー)なら可。判定はオーダー単位。
   const canPerformNow = useCallback(
@@ -804,6 +825,7 @@ export function ExamOrderForm<
       delete next[code];
       return next;
     });
+    if (bookLater) updateItem(code, { undated: true });
   }
 
   function commitBooking() {

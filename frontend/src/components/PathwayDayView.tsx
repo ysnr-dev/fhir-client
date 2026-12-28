@@ -21,7 +21,10 @@ import type { OrderProgress } from "../fhir/orderProgressHelpers";
 import { isOrderDrivenTask, pathwayTaskPerformedOn } from "../fhir/pathwaySheetHelpers";
 import { majorEventLabel, type PathwayMajorEvent } from "../fhir/pathwayMajorEventHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
-import { dateTimeLabel, nowFhirDateTime } from "../lib/dates";
+import { dateTimeLabel, recordDateTimeOn, toDateTimeInputValue, toFhirDateTime } from "../lib/dates";
+import { staysOnPathwayDay } from "../karteUrl";
+import { useUnsavedGuard } from "../unsavedGuard";
+import { useValidationError } from "../hooks/useValidationError";
 import { usePathwayVarianceNotice } from "../hooks/usePathwayVarianceNotice";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { ErrorBanner } from "./ErrorBanner";
@@ -107,6 +110,9 @@ export function PathwayDayView({
   const [drafts, setDrafts] = useState<Map<string, UnitDraft>>(new Map());
   // 病日の総合評価の入力中の値(病日 CarePlan の id → 本文)。
   const [dayDrafts, setDayDrafts] = useState<Map<string, string>>(new Map());
+  // 病日ごとに入力した記録日時(病日 CarePlan の id → 日時)。触るまでは病日から決めた既定を使う。
+  const [recordedAts, setRecordedAts] = useState<Map<string, string>>(new Map());
+  const [validationError, setValidationError, validationErrorRef] = useValidationError();
   // 記載の無いバリアンスを確かめている最中(該当するアウトカムの id)。
   const [confirmUnwritten, setConfirmUnwritten] = useState<string[] | null>(null);
 
@@ -153,6 +159,10 @@ export function PathwayDayView({
     .filter(([id, text]) => text.trim() !== (evaluation?.days.get(id)?.text ?? "").trim())
     .map(([id]) => id);
   const dirtyCount = dirtyUnitIds.length + dirtyDayIds.length;
+  const draftContent = useMemo(() => ({ drafts, dayDrafts }), [drafts, dayDrafts]);
+  useUnsavedGuard(dirtyCount > 0 ? draftContent : null, {
+    leavesOn: (search) => !staysOnPathwayDay(search, application.id),
+  });
 
   if (!event) return <p className="order-set__empty">病日がありません。</p>;
   const todayIndex = events.findIndex((e) => e.date === today);
@@ -187,7 +197,19 @@ export function PathwayDayView({
     );
   }
 
+  const recordedAtOf = (target: { id: string; date: string }) =>
+    recordedAts.get(target.id) ?? recordDateTimeOn(target.date);
+
   function handleRecord() {
+    const undated = events.find(
+      (e) => !recordedAtOf(e) && (dirtyDayIds.includes(e.id) || e.units.some((u) => dirtyUnitIds.includes(u.id))),
+    );
+    if (undated) {
+      setValidationError("記録日時を入力してください");
+      onEventChange(undated.id);
+      return;
+    }
+    setValidationError(null);
     const unwritten = unwrittenVariances();
     if (unwritten.length > 0 && !confirmUnwritten) {
       setConfirmUnwritten(unwritten);
@@ -205,7 +227,7 @@ export function PathwayDayView({
       const bundle = buildPathwayDayAssessmentBundle(
         { patientId, event: dayEvent, existing: evaluation?.days.get(dayId), performer, department: orderContext },
         dayDrafts.get(dayId) ?? "",
-        nowFhirDateTime(),
+        recordedAtOf(dayEvent),
       );
       entry.push(...(bundle.entry ?? []));
     }
@@ -235,7 +257,7 @@ export function PathwayDayView({
           achievement: draft.achievement,
           results: draft.results,
           tasksDone: draft.tasksDone,
-          recordedAt: nowFhirDateTime(),
+          recordedAt: recordedAtOf(unitEvent),
         },
       );
       entry.push(...(bundle.entry ?? []));
@@ -243,6 +265,7 @@ export function PathwayDayView({
     const reset = () => {
       setDrafts(new Map());
       setDayDrafts(new Map());
+      setRecordedAts(new Map());
       setConfirmUnwritten(null);
     };
     if (entry.length === 0) {
@@ -265,6 +288,11 @@ export function PathwayDayView({
 
   return (
     <div className="pathway-day">
+      {validationError && (
+        <div className="error-banner" role="alert" ref={validationErrorRef}>
+          <p className="error-banner__line error-banner__line--error">{validationError}</p>
+        </div>
+      )}
       <ErrorBanner error={record.error ?? masters.error ?? vitals.error ?? variance.error} />
 
       <div className="pathway-day__nav">
@@ -295,6 +323,17 @@ export function PathwayDayView({
             今日
           </button>
         )}
+        <label className="pathway-day__recorded-at">
+          記録日時
+          <input
+            type="datetime-local"
+            value={toDateTimeInputValue(recordedAtOf(event))}
+            onChange={(e) => {
+              const value = e.target.value ? toFhirDateTime(e.target.value) : "";
+              setRecordedAts((prev) => new Map(prev).set(event.id, value));
+            }}
+          />
+        </label>
       </div>
 
       {/* 病日ごとの医師の総合評価(ePath の compAssessment)。病日に 1 件で、書き直すと上書き。 */}

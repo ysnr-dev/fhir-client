@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { recordAdvisoryEvents, type AdvisoryEventPayload } from "../api/advisoryClient";
 import { useFacilitySettings } from "../api/queries";
 import {
@@ -13,6 +13,13 @@ import { nowFhirDateTime } from "../lib/dates";
 
 /** 警告を出す場面(台帳の context)。一覧は `ADVISORY_CONTEXTS`。 */
 export type { AdvisoryContext };
+
+/**
+ * いま出ている警告の届け先。フォームを積む画面(`useStackedOrderForms`)が渡し、閉じた行の見出しに件数を出す。
+ * セッションが外れるときは空で届ける。
+ */
+export type AdvisoryReporter = (sessionId: string, advisories: Advisory[]) => void;
+export const AdvisoryReporterContext = createContext<AdvisoryReporter | null>(null);
 
 export interface AdvisorySession {
   /** 施設設定(種別ごとの調整)を当てたあとの警告。画面はこれを描く。 */
@@ -54,6 +61,12 @@ export function useAdvisorySession(
   /** 表示した警告と、初めて表示した日時。 */
   const seen = useRef(new Map<string, { advisory: Advisory; at: string }>());
   const submitted = useRef(false);
+  const report = useContext(AdvisoryReporterContext);
+  useEffect(() => report?.(sessionId.current, advisories), [report, advisories]);
+  useEffect(() => {
+    const id = sessionId.current;
+    return () => report?.(id, []);
+  }, [report]);
   const contextRef = useRef(context);
   contextRef.current = context;
 

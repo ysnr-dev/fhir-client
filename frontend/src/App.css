@@ -22776,6 +22776,7 @@ button.nursing-worksheet__mark {
 }
 
 .order-set-stack__include {
+  flex: none;
   margin: 0;
 }
 
@@ -22792,6 +22793,26 @@ button.nursing-worksheet__mark {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 閉じた行でも、フォームの中の警告に気づけるように見出しへ出す件数。色は警告の重さ(表示のみ = 橙、確認・止める = 赤)。 */
+.order-set-stack__advisories {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--warning);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-h);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+}
+
+.order-set-stack__advisories--high {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
 }
 
 .order-set-stack__actions {
@@ -24300,6 +24321,14 @@ button.nursing-worksheet__mark {
 .pathway-day__nav button {
   font-size: 13px;
   padding: 0 10px;
+}
+
+.pathway-day__recorded-at {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 .pathway-day__title {

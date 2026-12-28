@@ -293,6 +293,16 @@ export function stackAdvisories<K>(pending: Iterable<readonly [K, Advisory[]]>):
   return [...rows.values()];
 }
 
+/** 同じ警告(key と重さ)が同じ順に並んでいるか。 */
+export function sameAdvisories(a: Advisory[], b: Advisory[]): boolean {
+  return a.length === b.length && a.every((advisory, i) => advisory.key === b[i].key && advisory.severity === b[i].severity);
+}
+
+/** 1 つのオーダーに出ている警告をまとめる。同じ警告は 1 件にし、重いものから並べる。 */
+export function mergeAdvisories(lists: Advisory[][]): Advisory[] {
+  return sortBySeverity([...new Map(lists.flat().map((advisory) => [advisory.key, advisory])).values()]);
+}
+
 /** まとめて選んだ理由のうち、そのオーダーに出た警告のもの。 */
 export function overridesOf(pending: Advisory[], overrides: AdvisoryOverride[]): AdvisoryOverride[] {
   const keys = new Set(pending.map((advisory) => advisory.key));

@@ -1,7 +1,16 @@
 import { useCallback, useRef, useState } from "react";
-import { overridesOf, stackAdvisories, type AdvisoryOverride, type StackedAdvisory } from "../fhir/advisoryHelpers";
+import {
+  mergeAdvisories,
+  overridesOf,
+  sameAdvisories,
+  stackAdvisories,
+  type Advisory,
+  type AdvisoryOverride,
+  type StackedAdvisory,
+} from "../fhir/advisoryHelpers";
 import { heldAdvisoriesDuring, type HeldAdvisories } from "../lib/advisoryOverrideStage";
 import { scrollIntoViewVisibly } from "../lib/scroll";
+import type { AdvisoryReporter } from "./useAdvisorySession";
 
 // 縦に積んだ複数のオーダーフォームを外から一括 submit して、各フォームが onSubmit に
 // 返した値を集めるフック。オーダーセットの登録画面(患者なし)と適用パネル(患者あり)が
@@ -63,6 +72,10 @@ export interface StackedOrderForms<K extends string | number> {
   ) => void;
   /** 開いている「警告の確認」。 */
   confirmation: StackedAdvisoryConfirmation<K> | null;
+  /** 各エントリのフォームを包む AdvisoryReporterContext に渡す値(key ごとに同じ関数)。 */
+  advisoryReporter: (key: K) => AdvisoryReporter;
+  /** エントリのフォームにいま出ている警告(閉じた行の見出しに件数を出す)。 */
+  advisoriesOf: (key: K) => Advisory[];
   /** 検証に落ちたエントリまでスクロールする。 */
   scrollTo: (key: K) => void;
 }
@@ -71,6 +84,25 @@ export function useStackedOrderForms<K extends string | number>(): StackedOrderF
   const containers = useRef(new Map<K, HTMLDivElement>());
   const received = useRef(new Map<K, Pick<SubmittedValues, "values" | "extra">>());
   const [confirmation, setConfirmation] = useState<StackedAdvisoryConfirmation<K> | null>(null);
+
+  const reporters = useRef(new Map<K, AdvisoryReporter>());
+  // エントリの key → 警告のセッション → 出ている警告(フォームの中のモーダルも自分のセッションを持つ)。
+  const [reported, setReported] = useState<Map<K, Map<string, Advisory[]>>>(new Map());
+
+  const advisoryReporter = useCallback((key: K): AdvisoryReporter => {
+    const existing = reporters.current.get(key);
+    if (existing) return existing;
+    const reporter: AdvisoryReporter = (sessionId, advisories) =>
+      setReported((prev) => {
+        // 同じ内容なら描き直さない(フォームが描画のたびに警告を組み直しても回り続けないように)。
+        if (sameAdvisories(prev.get(key)?.get(sessionId) ?? [], advisories)) return prev;
+        return new Map(prev).set(key, new Map(prev.get(key)).set(sessionId, advisories));
+      });
+    reporters.current.set(key, reporter);
+    return reporter;
+  }, []);
+
+  const advisoriesOf = (key: K) => mergeAdvisories([...(reported.get(key)?.values() ?? [])]);
 
   const registerContainer = useCallback(
     (key: K) => (el: HTMLDivElement | null) => {
@@ -121,5 +153,14 @@ export function useStackedOrderForms<K extends string | number>(): StackedOrderF
     scrollIntoViewVisibly(container?.closest(".order-set-stack__item") ?? container);
   }, []);
 
-  return { registerContainer, submitAll, collect, confirmAdvisories, confirmation, scrollTo };
+  return {
+    registerContainer,
+    submitAll,
+    collect,
+    confirmAdvisories,
+    confirmation,
+    advisoryReporter,
+    advisoriesOf,
+    scrollTo,
+  };
 }

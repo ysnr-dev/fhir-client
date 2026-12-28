@@ -28,8 +28,10 @@ import {
 import { withAdvisoryOverrides } from "../fhir/provenanceHelpers";
 import { useDefaultOrderSetting } from "../hooks/useDefaultOrderSetting";
 import { useOrderContext } from "../hooks/useOrderContext";
+import { AdvisoryReporterContext } from "../hooks/useAdvisorySession";
 import { useStackedOrderForms, type ConfirmedValues } from "../hooks/useStackedOrderForms";
 import { useValidationError } from "../hooks/useValidationError";
+import { AdvisoryCountMark } from "./AdvisoryNotice";
 import { ErrorBanner } from "./ErrorBanner";
 import { StackedAdvisoryConfirmModal } from "./StackedAdvisoryConfirmModal";
 import { ORDER_SET_TYPE_LABELS, ORDER_SET_TYPE_ORDER, ORDER_SET_TYPES } from "./orderSetRegistry";
@@ -394,6 +396,7 @@ function UnplannedForm({
                       </option>
                     ))}
                   </select>
+                  {def && <AdvisoryCountMark advisories={stack.advisoriesOf(task.key)} />}
                   <button
                     type="button"
                     className="rp-card__icon-button"
@@ -411,15 +414,17 @@ function UnplannedForm({
                     ref={stack.registerContainer(task.key)}
                     hidden={task.collapsed}
                   >
-                    {def.renderForm({
-                      patientId,
-                      initialValues: task.initialValues,
-                      onSubmit: (values, ...extra) => stack.collect(task.key, values, ...extra),
-                      submitting: add.isPending,
-                      mode: "order",
-                      bulkStartDate: task.bulkDate || undefined,
-                      conditions,
-                    })}
+                    <AdvisoryReporterContext.Provider value={stack.advisoryReporter(task.key)}>
+                      {def.renderForm({
+                        patientId,
+                        initialValues: task.initialValues,
+                        onSubmit: (values, ...extra) => stack.collect(task.key, values, ...extra),
+                        submitting: add.isPending,
+                        mode: "order",
+                        bulkStartDate: task.bulkDate || undefined,
+                        conditions,
+                      })}
+                    </AdvisoryReporterContext.Provider>
                   </div>
                 )}
               </section>

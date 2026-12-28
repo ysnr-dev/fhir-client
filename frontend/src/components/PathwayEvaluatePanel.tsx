@@ -36,7 +36,8 @@ import {
 } from "../fhir/pathwaySheetHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { useValidationError } from "../hooks/useValidationError";
-import { dateTimeLabel, toDateTimeInputValue, toFhirDateTime } from "../lib/dates";
+import { dateTimeLabel, recordDateTimeOn, toDateTimeInputValue, toFhirDateTime } from "../lib/dates";
+import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { usePathwayVarianceNotice } from "../hooks/usePathwayVarianceNotice";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { ErrorBanner } from "./ErrorBanner";
@@ -57,8 +58,9 @@ interface PathwayEvaluatePanelProps {
 }
 
 export function PathwayEvaluatePanel({ patientId, applyId, unitId, onSaved }: PathwayEvaluatePanelProps) {
-  const tree = usePathwayApplicationTree(applyId);
-  const observations = usePathwayObservations(patientId);
+  // 開いた時点の内容に固定する(窓に戻ったときの読み直しで書きかけを消さない)。
+  const tree = useEditSnapshot(usePathwayApplicationTree(applyId), unitId);
+  const observations = useEditSnapshot(usePathwayObservations(patientId), unitId);
   const nursingPerforms = useNursingPerformsOf(patientId);
   const performDates = useMemo(() => nursingPerformDates(nursingPerforms.data), [nursingPerforms.data]);
   const { practitionerId, practitioner } = useCurrentPractitioner();
@@ -106,16 +108,15 @@ export function PathwayEvaluatePanel({ patientId, applyId, unitId, onSaved }: Pa
   const [loadedFor, setLoadedFor] = useState("");
   useEffect(() => {
     if (!found || !evaluation) return;
-    const key = `${unitId}:${observations.dataUpdatedAt}:${tree.dataUpdatedAt}`;
-    if (loadedFor === key) return;
-    const loaded = evaluationValuesOf(found.unit, evaluation);
+    if (loadedFor === unitId) return;
+    const loaded = evaluationValuesOf(found.unit, evaluation, recordDateTimeOn(found.event.date));
     setValues(loaded);
     setAchievementTouched(Boolean(loaded.achievement));
-    setLoadedFor(key);
-  }, [found, evaluation, unitId, loadedFor, observations.dataUpdatedAt, tree.dataUpdatedAt]);
+    setLoadedFor(unitId);
+  }, [found, evaluation, unitId, loadedFor]);
 
-  if (tree.isPending || observations.isPending) return <p>読み込み中...</p>;
-  if (!tree.data?.application) return <ErrorBanner error={tree.error} />;
+  if (tree.isLoading || observations.isLoading) return <p>読み込み中...</p>;
+  if (!tree.data?.application || !observations.data) return <ErrorBanner error={tree.error ?? observations.error} />;
   if (!found || !values) return <p>この OAT ユニットは見つかりません。</p>;
   const { event, unit } = found;
   const unitCarePlan = tree.data.carePlans.get(unit.id);

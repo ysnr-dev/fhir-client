@@ -4,9 +4,10 @@ import { useCurrentPractitioner } from "../api/authQueries";
 import { buildEvaluationState, buildPathwayDayAssessmentBundle } from "../fhir/pathwayEvaluationHelpers";
 import { eventDayStepLabel } from "../fhir/pathwayHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
+import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { useValidationError } from "../hooks/useValidationError";
 import { useOrderContext } from "../hooks/useOrderContext";
-import { dateTimeLabel, nowFhirDateTime, toDateTimeInputValue, toFhirDateTime } from "../lib/dates";
+import { dateTimeLabel, recordDateTimeOn, toDateTimeInputValue, toFhirDateTime } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 
 // 「クリニカルパス(総合評価)」。オーバービューの最下段のセルからモーダルで開き、その病日の医師の
@@ -21,8 +22,9 @@ interface PathwayDayAssessmentPanelProps {
 }
 
 export function PathwayDayAssessmentPanel({ patientId, applyId, eventId, onSaved }: PathwayDayAssessmentPanelProps) {
-  const tree = usePathwayApplicationTree(applyId);
-  const observations = usePathwayObservations(patientId);
+  // 開いた時点の内容に固定する(窓に戻ったときの読み直しで書きかけを消さない)。
+  const tree = useEditSnapshot(usePathwayApplicationTree(applyId), eventId);
+  const observations = useEditSnapshot(usePathwayObservations(patientId), eventId);
   const { practitionerId, practitioner } = useCurrentPractitioner();
   const orderContext = useOrderContext();
   const record = useRecordPathwayEvaluation();
@@ -40,15 +42,14 @@ export function PathwayDayAssessmentPanel({ patientId, applyId, eventId, onSaved
 
   useEffect(() => {
     if (!event || !evaluation) return;
-    const key = `${eventId}:${observations.dataUpdatedAt}`;
-    if (loadedFor === key) return;
+    if (loadedFor === eventId) return;
     setText(saved?.text ?? "");
-    setRecordedAt(saved?.recordedAt || nowFhirDateTime());
-    setLoadedFor(key);
-  }, [event, evaluation, saved, eventId, loadedFor, observations.dataUpdatedAt]);
+    setRecordedAt(saved?.recordedAt || recordDateTimeOn(event.date));
+    setLoadedFor(eventId);
+  }, [event, evaluation, saved, eventId, loadedFor]);
 
-  if (tree.isPending || observations.isPending) return <p>読み込み中...</p>;
-  if (!tree.data?.application) return <ErrorBanner error={tree.error} />;
+  if (tree.isLoading || observations.isLoading) return <p>読み込み中...</p>;
+  if (!tree.data?.application || !observations.data) return <ErrorBanner error={tree.error ?? observations.error} />;
   if (!event) return <p>この病日は見つかりません。</p>;
 
   function handleSave() {

@@ -641,6 +641,13 @@ export function parsePathwaySheetView(value: string | undefined): PathwaySheetVi
   };
 }
 
+/** 移動先の URL の引数でも、この適用の日めくりを開いたままか(病日・全画面だけの移動)。 */
+export function staysOnPathwayDay(search: string, applyId: string): boolean {
+  const params = new URLSearchParams(search);
+  const view = parsePathwaySheetView(params.get(KARTE_VIEW_PARAM) ?? "");
+  return params.get(KARTE_TAB_PARAM) === "pathway" && view.mode === "day" && view.applyId === applyId;
+}
+
 export function formatPathwaySheetView(view: PathwaySheetView): string | null {
   if (!view.applyId && !view.mode && !view.eventId && !view.fullscreen) return null;
   return [

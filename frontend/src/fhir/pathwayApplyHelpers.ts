@@ -110,6 +110,12 @@ export const PATHWAY_LEVEL_SYSTEM = "http://fhir-client.local/CodeSystem/pathway
 // 並びを表す要素が無く、上流の id は uuid なので、無いとシートの行が定義と違う順になる。
 // EP12 出力では落とす。
 export const PATHWAY_DISPLAY_ORDER_EXT_URL = "http://fhir-client.local/StructureDefinition/pathway-display-order";
+/**
+ * 定義でオーダー雛形を持つタスクの、雛形の種別(ローカル拡張)。適用時に外したオーダーのタスクは
+ * basedOn にオーダーが無いので、もともとオーダーを持たないタスク(チェックリスト)とこれで見分ける。
+ */
+export const PATHWAY_TASK_ORDER_TYPE_EXT_URL =
+  "http://fhir-client.local/StructureDefinition/pathway-task-order-type";
 
 /**
  * 病日がどのフェーズのものか(valueCoding.code = phase_key、display = フェーズ名)。適用はフェーズ単位で
@@ -851,6 +857,7 @@ function buildTaskProcedure(
     extension: [
       { url: PATHWAY_EXT.taskPlannedDateTime, valueDate: ctx.date },
       { url: PATHWAY_DISPLAY_ORDER_EXT_URL, valueInteger: ctx.order },
+      ...(task.order_type ? [{ url: PATHWAY_TASK_ORDER_TYPE_EXT_URL, valueCode: task.order_type }] : []),
     ],
   };
 }

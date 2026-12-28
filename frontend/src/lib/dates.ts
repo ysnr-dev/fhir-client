@@ -157,6 +157,14 @@ export function dateTimeInputOn(day: string): string {
 }
 
 /**
+ * ある日の分として記録するときの日時の既定(FHIR dateTime)。過ぎた日はその日の今の時刻、
+ * 今日と先の日は今(まだ来ていない日時の記録は作らない)。
+ */
+export function recordDateTimeOn(day: string): string {
+  return day && day < today() ? toFhirDateTime(dateTimeInputOn(day)) : nowFhirDateTime();
+}
+
+/**
  * ローカル時刻の文字列(YYYY-MM-DDTHH:mm または YYYY-MM-DDTHH:mm:ss)に実行環境のオフセットを
  * 付けて FHIR dateTime にする("2026-09-01T10:30:00+09:00")。FHIR の dateTime は時刻を含むなら
  * タイムゾーン必須。分までの入力(datetime-local)には秒 :00 を補う。空文字とタイムゾーン付きの値は

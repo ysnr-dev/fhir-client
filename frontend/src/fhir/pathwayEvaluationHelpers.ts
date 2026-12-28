@@ -463,6 +463,8 @@ export function assessmentCandidate(
 export function evaluationValuesOf(
   unit: PathwayOatUnitRecord,
   state: PathwayEvaluationState | null,
+  // 記録は毎回新しい 1 件なので、日時は前の記録を引き継がない。
+  recordedAt: string = nowFhirDateTime(),
 ): PathwayEvaluationValues {
   const evaluation = state?.units.get(unit.id);
   const results = new Map<string, [string, string]>();
@@ -480,8 +482,7 @@ export function evaluationValuesOf(
     comment: evaluation?.comment ?? "",
     results,
     tasksDone,
-    // 記録は毎回新しい 1 件なので、日時は前の記録を引き継がず今にする。
-    recordedAt: nowFhirDateTime(),
+    recordedAt,
   };
 }
 

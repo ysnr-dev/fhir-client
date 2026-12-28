@@ -3,13 +3,15 @@ import {
   PATHWAY_DISPLAY_ORDER_EXT_URL,
   PATHWAY_EXT,
   PATHWAY_LEVEL_SYSTEM,
+  PATHWAY_TASK_ORDER_TYPE_EXT_URL,
   type PathwayLevel,
 } from "./pathwayApplyHelpers";
 import { eventDayStepLabel } from "./pathwayHelpers";
 
 // 病棟の指示簿に出す「パスのタスク」。その日の病日に置かれた、オーダーを持たないタスク
 // (チェックリスト: 観察・説明・文書など)を患者ごとに並べる。オーダー雛形から出したタスクは
-// 看護指示・各部門のオーダーとして別の画面に出るので含めない。React に依存しない。
+// 看護指示・各部門のオーダーとして別の画面に出るので含めない。適用時にオーダーを外したタスクも、
+// することにしなかった仕事なので含めない。React に依存しない。
 // 設計は docs/clinical-pathway-design.md §6(看護の指示簿)。
 
 export interface PathwayWardTask {
@@ -70,6 +72,7 @@ export function parsePathwayWardTasks(
   for (const procedure of procedures) {
     const refs = procedure.basedOn ?? [];
     if (refs.some((ref) => ref.reference?.startsWith("ServiceRequest/"))) continue;
+    if (procedure.extension?.some((e) => e.url === PATHWAY_TASK_ORDER_TYPE_EXT_URL)) continue;
     const assessment = byId.get(refs.find((ref) => ref.reference?.startsWith("CarePlan/"))?.reference?.split("/").pop() ?? "");
     if (!assessment || levelOf(assessment) !== "assessment") continue;
     const unit = byId.get(lastPartOfId(assessment));

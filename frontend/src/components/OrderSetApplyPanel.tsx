@@ -22,7 +22,9 @@ import {
 import { withAdvisoryOverrides } from "../fhir/provenanceHelpers";
 import { useDefaultOrderSetting } from "../hooks/useDefaultOrderSetting";
 import { useOrderContext } from "../hooks/useOrderContext";
+import { AdvisoryReporterContext } from "../hooks/useAdvisorySession";
 import { useStackedOrderForms, type ConfirmedValues } from "../hooks/useStackedOrderForms";
+import { AdvisoryCountMark } from "./AdvisoryNotice";
 import { ErrorBanner } from "./ErrorBanner";
 import { StackedAdvisoryConfirmModal } from "./StackedAdvisoryConfirmModal";
 import { ORDER_SET_TYPE_LABELS, ORDER_SET_TYPES } from "./orderSetRegistry";
@@ -405,6 +407,7 @@ function OrderSetApplyForms({
                   <span className="order-set-stack__type">{ORDER_SET_TYPE_LABELS[entry.orderType]}</span>
                 </label>
                 <span className="order-set-stack__label">{entry.label}</span>
+                {entry.included && <AdvisoryCountMark advisories={stack.advisoriesOf(entry.id)} />}
               </div>
               {settingMismatch && entry.included && (
                 <p className="order-set-stack__warning">
@@ -424,15 +427,17 @@ function OrderSetApplyForms({
                 {entry.unsupported || !def ? (
                   <p className="order-set-stack__unsupported">この種別はセットからの登録にまだ対応していません。</p>
                 ) : (
-                  def.renderForm({
-                    patientId,
-                    initialValues: entry.initialValues,
-                    onSubmit: (values, ...extra) => stack.collect(entry.id, values, ...extra),
-                    submitting: create.isPending,
-                    mode: "order",
-                    bulkStartDate: applyDate,
-                    conditions,
-                  })
+                  <AdvisoryReporterContext.Provider value={stack.advisoryReporter(entry.id)}>
+                    {def.renderForm({
+                      patientId,
+                      initialValues: entry.initialValues,
+                      onSubmit: (values, ...extra) => stack.collect(entry.id, values, ...extra),
+                      submitting: create.isPending,
+                      mode: "order",
+                      bulkStartDate: applyDate,
+                      conditions,
+                    })}
+                  </AdvisoryReporterContext.Provider>
                 )}
               </div>
             </section>

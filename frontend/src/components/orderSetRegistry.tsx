@@ -195,6 +195,8 @@ export interface OrderSetFormRenderProps {
   mode: "order" | "set";
   /** セット適用日。適用パネルが「開始日をまとめて入れる」ために渡す。 */
   bulkStartDate?: string;
+  /** 予約必須の検査を日付未定で始める(予約は登録後に部門の一覧から取る)。 */
+  bookLater?: boolean;
   /** 適用先患者の病名(病名エントリの親プロブレム候補)。セット登録画面では無し。 */
   conditions?: fhir4.Condition[];
 }
@@ -259,6 +261,7 @@ interface TypedDef<V, X extends unknown[]> {
     submitError?: unknown;
     setMode: boolean;
     bulkStartDate?: string;
+    bookLater?: boolean;
     conditions?: fhir4.Condition[];
   }) => ReactNode;
   emptyValues: (setting: PrescriptionSetting) => V;
@@ -449,6 +452,7 @@ const radOrder = defineOrderSetType<
       submitting={props.submitting}
       submitError={props.submitError}
       bulkStartDate={props.bulkStartDate}
+      bookLater={props.bookLater}
       setMode={props.setMode}
       hideSubmit
     />
@@ -481,6 +485,7 @@ const physioOrder = defineOrderSetType<
       submitting={props.submitting}
       submitError={props.submitError}
       bulkStartDate={props.bulkStartDate}
+      bookLater={props.bookLater}
       setMode={props.setMode}
       hideSubmit
     />
@@ -545,6 +550,7 @@ const endoscopyOrder = defineOrderSetType<
       submitting={props.submitting}
       submitError={props.submitError}
       bulkStartDate={props.bulkStartDate}
+      bookLater={props.bookLater}
       setMode={props.setMode}
       hideSubmit
     />

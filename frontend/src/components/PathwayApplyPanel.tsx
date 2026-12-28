@@ -48,9 +48,11 @@ import { withAdvisoryOverrides } from "../fhir/provenanceHelpers";
 import { useDefaultOrderSetting } from "../hooks/useDefaultOrderSetting";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { useSelfInstitutionNumber } from "../hooks/useSelfInstitutionNumber";
+import { AdvisoryReporterContext } from "../hooks/useAdvisorySession";
 import { useStackedOrderForms, type ConfirmedValues } from "../hooks/useStackedOrderForms";
 import { useValidationError } from "../hooks/useValidationError";
 import { today } from "../lib/dates";
+import { AdvisoryCountMark } from "./AdvisoryNotice";
 import { ErrorBanner } from "./ErrorBanner";
 import { PathwaySheetPreviewModal } from "./PathwaySheetPreviewModal";
 import { StackedAdvisoryConfirmModal } from "./StackedAdvisoryConfirmModal";
@@ -745,6 +747,7 @@ function PathwayApplyForm({
                         <span className="lab-order-item__code">{entry.plan.task.order_label}</span>
                       )}
                     </span>
+                    {entry.included && <AdvisoryCountMark advisories={stack.advisoriesOf(entry.key)} />}
                   </div>
                   {/* 除外・折りたたみはアンマウントせず隠すだけ(入力中の値を保つ)。 */}
                   <div
@@ -755,15 +758,18 @@ function PathwayApplyForm({
                     {entry.unsupported || !def ? (
                       <p className="order-set-stack__unsupported">この種別はパスからの登録にまだ対応していません。</p>
                     ) : (
-                      def.renderForm({
-                        patientId,
-                        initialValues: entry.initialValues,
-                        onSubmit: (values, ...extra) => stack.collect(entry.key, values, ...extra),
-                        submitting: apply.isPending,
-                        mode: "order",
-                        bulkStartDate: date || undefined,
-                        conditions,
-                      })
+                      <AdvisoryReporterContext.Provider value={stack.advisoryReporter(entry.key)}>
+                        {def.renderForm({
+                          patientId,
+                          initialValues: entry.initialValues,
+                          onSubmit: (values, ...extra) => stack.collect(entry.key, values, ...extra),
+                          submitting: apply.isPending,
+                          mode: "order",
+                          bookLater: true,
+                          bulkStartDate: date || undefined,
+                          conditions,
+                        })}
+                      </AdvisoryReporterContext.Provider>
                     )}
                   </div>
                 </section>
