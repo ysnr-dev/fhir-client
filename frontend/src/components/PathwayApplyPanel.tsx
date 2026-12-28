@@ -299,8 +299,13 @@ function PathwayApplyForm({
   }, [admission.data, planned.data]);
 
   const [encounterId, setEncounterId] = useState(phase?.application.encounterId ?? "");
-  // 次のフェーズでは、フェーズの最初の病日の日付(開始日)。
-  const [admissionDate, setAdmissionDate] = useState(phase?.defaultStartDate ?? "");
+  // 次のフェーズでは、フェーズの最初の病日の日付(開始日)。雛形のフォームは開始日が変わったときだけ
+  // 日付を取り込む(useBulkStartDate)ので、既定の日付は最初の描画では空にし、フォームを積んだ後に入れる。
+  const [admissionDate, setAdmissionDate] = useState("");
+  const phaseStartDate = phase?.defaultStartDate;
+  useEffect(() => {
+    if (phaseStartDate) setAdmissionDate(phaseStartDate);
+  }, [phaseStartDate]);
   const [comment, setComment] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [conditionIds, setConditionIds] = useState<string[] | null>(null);
