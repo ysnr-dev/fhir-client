@@ -387,7 +387,7 @@ export function isOrderDrivenTask(
 
 // ---- 進み具合 ----
 
-/** 見出し帯の集計の区分。未評価(今日まで)・バリアンス・未実施(今日まで)。 */
+/** 見出し帯の集計の区分。未評価・バリアンス・未実施(未評価と未実施は progressUntil まで)。 */
 export type SheetIssue = "pending" | "variance" | "undone";
 
 export interface SheetProgress {
@@ -399,13 +399,21 @@ export interface SheetProgress {
 }
 
 /**
- * 進み具合の集計。［決定］未評価と未実施は今日までの病日だけを数える(先の病日はまだ評価・実施しないので)。
+ * 未評価・未実施を数える最後の日付。今日まで、終了・中止したパスは終了日まで(その後の病日は行わない)。
+ */
+export function progressUntil(application: { periodEnd: string }, today: string): string {
+  const end = application.periodEnd.slice(0, 10);
+  return end && end < today ? end : today;
+}
+
+/**
+ * 進み具合の集計。［決定］未評価と未実施は until(progressUntil)までの病日だけを数える(先の病日はまだ評価・実施しないので)。
  * 未評価は達成状態が無いか「未評価」を記録したアウトカムのセル、バリアンスは「未達成」のセル(期間を問わない)、
  * 未実施はタスクのセルで pathwayTaskUndoneOn が真のもの。数はセルの数。
  */
 export function sheetProgress(
   sheet: PathwaySheet,
-  today: string,
+  until: string,
   orders: Map<string, fhir4.ServiceRequest> | undefined,
   performDates: Map<string, Set<string>>,
   orderProgress: Map<string, OrderProgress> | undefined,
@@ -423,11 +431,11 @@ export function sheetProgress(
           counts.variance++;
           rowKeys.variance.add(row.key);
           if (!(cell as SheetUnitCell).written) unwrittenVariance++;
-        } else if ((!achievement || achievement === "3") && date <= today) {
+        } else if ((!achievement || achievement === "3") && date <= until) {
           counts.pending++;
           rowKeys.pending.add(row.key);
         }
-      } else if (row.kind === "task" && date <= today) {
+      } else if (row.kind === "task" && date <= until) {
         if (pathwayTaskUndoneOn(cell as SheetTaskCell, date, orders, performDates, orderProgress)) {
           counts.undone++;
           rowKeys.undone.add(row.key);

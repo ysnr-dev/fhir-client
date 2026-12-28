@@ -3,7 +3,7 @@ import { buildLabTaskUpdate } from "./labTaskHelpers";
 import { LAB_ORDER_TYPE } from "./labOrderHelpers";
 import { ORDER_TYPE_SYSTEM } from "./orderHeader";
 import { orderProgressByOrderId } from "./orderProgressHelpers";
-import { pathwayTaskUndoneOn } from "./pathwaySheetHelpers";
+import { pathwayTaskUndoneOn, progressUntil, sheetProgress, type PathwaySheet } from "./pathwaySheetHelpers";
 
 const DAY = "2026-12-28";
 
@@ -37,5 +37,30 @@ describe("pathwayTaskUndoneOn", () => {
 
   it("中止していないオーダーが残っていれば数える", () => {
     expect(undone([order("a", "revoked"), order("b")])).toBe(true);
+  });
+});
+
+describe("sheetProgress", () => {
+  const days = ["2026-12-26", "2026-12-27", DAY, "2026-12-29"].map((date, i) => ({ eventId: `e${i}`, date }));
+  const cells = (cell: object) => new Map(days.map((day) => [day.eventId, cell]));
+  const sheet = {
+    days,
+    rows: [
+      { key: "u", kind: "unit", cells: cells({ achievement: "" }) },
+      { key: "t", kind: "task", cells: cells({ orderIds: [], done: false }) },
+    ],
+  } as unknown as PathwaySheet;
+  const countsOf = (periodEnd: string) => {
+    const { pending, undone } = sheetProgress(sheet, progressUntil({ periodEnd }, DAY), undefined, new Map(), undefined).counts;
+    return [pending, undone];
+  };
+
+  it("進行中のパスは今日までを数える", () => {
+    expect(countsOf("")).toEqual([3, 3]);
+  });
+
+  it("終わったパスは終了日までを数え、先の終了日でも今日は超えない", () => {
+    expect(countsOf("2026-12-27")).toEqual([2, 2]);
+    expect(countsOf("2026-12-29")).toEqual([3, 3]);
   });
 });

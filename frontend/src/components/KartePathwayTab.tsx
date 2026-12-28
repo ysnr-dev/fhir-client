@@ -20,6 +20,7 @@ import {
   nursingPerformDates,
   defaultDayEventId,
   pathwayTaskPerformedOn,
+  progressUntil,
   sheetProgress,
   type SheetIssue,
   pathwayStatusLabel,
@@ -254,7 +255,10 @@ export function KartePathwayTab({ patientId, view, onViewChange, onOpenOrder, ba
     return `${date === todayDate ? " pathway-sheet__day--today" : ""}${date < todayDate ? " pathway-sheet__day--past" : ""}`;
   }
 
-  const progress = sheet ? sheetProgress(sheet, todayDate, orders, performDates, orderProgress) : null;
+  const progress =
+    sheet && application
+      ? sheetProgress(sheet, progressUntil(application, todayDate), orders, performDates, orderProgress)
+      : null;
   const visibleRows =
     sheet && progress && issue
       ? filterSheetRows(sheet.rows, issue, progress)
