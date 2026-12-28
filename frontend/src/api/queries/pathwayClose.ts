@@ -5,10 +5,10 @@ import { transactionBundle } from "../../fhir/shared";
 import { postBundle } from "../fhirClient";
 import { invalidateAppointments } from "./appointment";
 import { invalidateConsult } from "./consult";
-import { NOTIFICATION_TASK_KEY, searchAllPages } from "./core";
+import { NOTIFICATION_TASK_KEY, PATHWAY_TREE_KEY_PREFIX, searchAllPages } from "./core";
 import { withInjectionChangeNotices } from "./injectionNotice";
 import { invalidateNursing } from "./nursing";
-import { fetchPathwayApplicationTree, PATHWAY_TREE_KEY_PREFIX, usePathwayApplications } from "./pathway";
+import { fetchPathwayApplicationTree, usePathwayApplications } from "./pathway";
 import { usePathwayOrderStopEntries } from "./pathwayOrderStop";
 import { invalidateProvenance, useOrderEnterer } from "./provenance";
 

@@ -167,6 +167,9 @@ export async function fetchDateCounts(
 /** 通知(Task)の queryKey。通知一覧と、通知を書き込む各機能の読み直しで共有する。 */
 export const NOTIFICATION_TASK_KEY = ["Task", "notification"];
 
+/** パスの適用の木の検索のキーの先頭。オーダーの実施を記録した各機能の読み直しで共有する。 */
+export const PATHWAY_TREE_KEY_PREFIX: string[] = ["CarePlan", "search", "pathway-tree"];
+
 // 版履歴の取得件数。1 つの記録がこれを超えて修正されることは想定していない。
 export const HISTORY_COUNT = 50;
 

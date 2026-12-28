@@ -318,6 +318,7 @@ export function nursingPerformDates(
 /**
  * その病日にタスクを実施したか。［決定］看護指示を結んだタスクは、その日の実施記録があれば実施とみなす
  * (続く病日にまたがる 1 件の指示を日ごとに記録するため)。リハビリ・栄養指導も同じくその日の実施記録で決める。
+ * 処方・食事は与薬・食事摂取量の記録か調剤済みで決める(pathwayOrderRecordHelpers.ts)。
  * その他のオーダーを結んだタスクは、オーダーが実施済みになれば実施(部門・病棟が実施を記録すると進捗の
  * Task が completed になる。orderProgress)。
  * どれでもなければタスクの Procedure の状態。
@@ -336,16 +337,38 @@ export function pathwayTaskPerformedOn(
     if (!sr) return false;
     if (isNursingServiceRequest(sr)) return Boolean(performDates.get(id)?.has(date));
     const progress = orderProgress?.get(id);
-    return progress ? orderPerformedOn(progress, date) : sr.status === "completed";
+    return progress ? Boolean(progress.dispensed) || orderPerformedOn(progress, date) : sr.status === "completed";
+  });
+}
+
+/**
+ * その病日の「未実施」に数えるか。［決定］記録が付かないのが普通のもの(頓用・食事)と、「与薬せず」を
+ * 記録した日の処方は、実施ではないが未実施にも数えない。
+ */
+export function pathwayTaskUndoneOn(
+  task: { orderIds: string[]; done: boolean },
+  date: string,
+  orders: Map<string, fhir4.ServiceRequest> | undefined,
+  performDates: Map<string, Set<string>>,
+  orderProgress: Map<string, OrderProgress> | undefined,
+): boolean {
+  if (pathwayTaskPerformedOn(task, date, orders, performDates, orderProgress)) return false;
+  const linked = task.orderIds.filter((id) => orders?.has(id));
+  if (linked.length === 0) return true;
+  return !linked.every((id) => {
+    const progress = orderProgress?.get(id);
+    return Boolean(progress?.optional || progress?.notDoneDates?.has(date));
   });
 }
 
 /**
  * タスクの実施がオーダーの側で決まるか(看護指示・リハビリ・栄養指導を結んでいる、またはオーダーが実施済み)。
+ * 処方・食事は記録のある日だけ(記録しない運用でも、タスクの側で実施を付けられるようにする)。
  * そのときは評価パネル・日めくりのチェックを押せなくする(実施は実施入力・部門で記録する)。
  */
 export function isOrderDrivenTask(
   task: { orderIds: string[] },
+  date: string,
   orders: Map<string, fhir4.ServiceRequest> | undefined,
   orderProgress: Map<string, OrderProgress> | undefined,
 ): boolean {
@@ -353,6 +376,7 @@ export function isOrderDrivenTask(
     const sr = orders?.get(id);
     if (!sr) return false;
     const progress = orderProgress?.get(id);
+    if (progress?.manualCheck) return Boolean(progress.dispensed) || orderPerformedOn(progress, date);
     return (
       isNursingServiceRequest(sr) ||
       Boolean(progress?.performedDates) ||
@@ -377,7 +401,7 @@ export interface SheetProgress {
 /**
  * 進み具合の集計。［決定］未評価と未実施は今日までの病日だけを数える(先の病日はまだ評価・実施しないので)。
  * 未評価は達成状態が無いか「未評価」を記録したアウトカムのセル、バリアンスは「未達成」のセル(期間を問わない)、
- * 未実施はタスクのセルで pathwayTaskPerformedOn が偽のもの。数はセルの数。
+ * 未実施はタスクのセルで pathwayTaskUndoneOn が真のもの。数はセルの数。
  */
 export function sheetProgress(
   sheet: PathwaySheet,
@@ -404,7 +428,7 @@ export function sheetProgress(
           rowKeys.pending.add(row.key);
         }
       } else if (row.kind === "task" && date <= today) {
-        if (!pathwayTaskPerformedOn(cell as SheetTaskCell, date, orders, performDates, orderProgress)) {
+        if (pathwayTaskUndoneOn(cell as SheetTaskCell, date, orders, performDates, orderProgress)) {
           counts.undone++;
           rowKeys.undone.add(row.key);
         }

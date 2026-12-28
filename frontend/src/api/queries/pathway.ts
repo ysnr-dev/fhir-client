@@ -18,14 +18,17 @@ import {
 } from "../../fhir/pathwayApplyHelpers";
 import { PATHWAY_APPLY_GOAL_ID_SYSTEM } from "../../fhir/pathwayCloseHelpers";
 import { parsePathwayWardTasks, type PathwayWardTask } from "../../fhir/pathwayWorklistHelpers";
+import { isMealServiceRequest, MEAL_ORDER_TYPE } from "../../fhir/mealOrderHelpers";
+import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
 import { type OrderProgress, orderProgressByOrderId } from "../../fhir/orderProgressHelpers";
+import { withPathwayOrderRecords } from "../../fhir/pathwayOrderRecordHelpers";
 import { PATHWAY_VARIANCE_TASK_CODE } from "../../fhir/pathwayVarianceHelpers";
 import { ADMISSION_CLASS_CODE, PLANNED_STATUS, sortPlannedAdmissions } from "../../fhir/encounterHelpers";
 import { TASK_CODE_SYSTEM } from "../../fhir/taskHelpers";
 import { postBundle, readResource, searchResource } from "../fhirClient";
 import { invalidateAppointments } from "./appointment";
 import { deleteConsultOrderRequest, invalidateConsult } from "./consult";
-import { NOTIFICATION_TASK_KEY, resourcesOfType, searchAllPages } from "./core";
+import { NOTIFICATION_TASK_KEY, PATHWAY_TREE_KEY_PREFIX, resourcesOfType, searchAllPages } from "./core";
 import { deleteEndoscopyOrderRequest } from "./endoscopy";
 import { deleteLabOrderRequest } from "./lab";
 import { deleteMealOrderRequest } from "./meal";
@@ -499,13 +502,27 @@ export interface PathwayApplicationTree {
   tasks: fhir4.Task[];
 }
 
-/** 適用の木の検索のキーの先頭。オーダーの実施入力などを閉じたときに読み直させるのに使う。 */
-export const PATHWAY_TREE_KEY_PREFIX: string[] = ["CarePlan", "search", "pathway-tree"];
-
 /** 適用の木の検索の 1 ページ(上流の _count の上限)。 */
 const PATHWAY_TREE_PAGE = 500;
 
-/** 適用の木を 1 回で読む(パスタブと ePath 出力が使う)。 */
+/**
+ * 食事オーダーの摂取量の記録。木の検索に Observation を添えるとパスの評価・実績まで付いてくるので、
+ * 食事のぶんだけを別に引く。
+ */
+async function fetchMealIntakesOf(meals: fhir4.ServiceRequest[]): Promise<fhir4.Observation[]> {
+  if (meals.length === 0) return [];
+  const params = new URLSearchParams();
+  params.set("based-on", meals.map((order) => `ServiceRequest/${order.id}`).join(","));
+  params.set("category", `${ORDER_TYPE_SYSTEM}|${MEAL_ORDER_TYPE.code}`);
+  const { matches } = await searchAllPages<fhir4.Observation>("Observation", params, {
+    page: 500,
+    maxPages: 4,
+    complete: true,
+  });
+  return matches;
+}
+
+/** 適用の木を読む(パスタブと ePath 出力が使う)。 */
 export async function fetchPathwayApplicationTree(applyId: string): Promise<PathwayApplicationTree> {
   const params = new URLSearchParams();
   params.set("part-of", `CarePlan/${applyId}`);
@@ -515,7 +532,8 @@ export async function fetchPathwayApplicationTree(applyId: string): Promise<Path
   params.append("_include", "CarePlan:goal");
   // オーダーの進み具合は ServiceRequest ではなく focus で指す進捗の Task にあるので、それも辿る。
   // リハビリ・栄養指導は日ごとの実施記録(オーダーを basedOn で指す Procedure)で実施を見るので、それも辿る。
-  params.append("_revinclude:iterate", "Task:focus,Procedure:based-on");
+  // 処方は用法で実施の見方が変わるので、薬剤行も辿る。
+  params.append("_revinclude:iterate", "Task:focus,Procedure:based-on,MedicationRequest:based-on");
   params.set("_count", String(PATHWAY_TREE_PAGE));
 
   const [{ data: apply }, { data: bundle }] = await Promise.all([
@@ -542,10 +560,12 @@ export async function fetchPathwayApplicationTree(applyId: string): Promise<Path
   const tasks: fhir4.Task[] = [];
   // オーダーの実施記録。パスのタスク(CarePlan を basedOn で指す Procedure)とは分けて持つ。
   const performs: fhir4.Procedure[] = [];
+  const medicationRequests: fhir4.MedicationRequest[] = [];
   for (const r of resources) {
     if (!r.id) continue;
     if (r.resourceType === "Task") tasks.push(r as fhir4.Task);
     if (r.resourceType === "ServiceRequest") orders.set(r.id, r as fhir4.ServiceRequest);
+    if (r.resourceType === "MedicationRequest") medicationRequests.push(r as fhir4.MedicationRequest);
     if (r.resourceType === "Goal") goals.set(r.id, r as fhir4.Goal);
     if (r.resourceType === "CarePlan") carePlans.set(r.id, r as fhir4.CarePlan);
     if (r.resourceType === "Procedure") {
@@ -556,13 +576,19 @@ export async function fetchPathwayApplicationTree(applyId: string): Promise<Path
   }
   if (apply.id) carePlans.set(apply.id, apply);
   const tree = [...carePlans.values(), ...procedures.values()].filter((r) => r.id !== apply.id);
+  const mealIntakes = await fetchMealIntakesOf([...orders.values()].filter(isMealServiceRequest));
   return {
     application: parsePathwayApplication([apply, ...tree], goals),
     orders,
     goals,
     carePlans,
     procedures,
-    orderProgress: orderProgressByOrderId(orders.values(), tasks, performs),
+    orderProgress: withPathwayOrderRecords(orderProgressByOrderId(orders.values(), tasks, performs), orders.values(), {
+      tasks,
+      performs,
+      medicationRequests,
+      mealIntakes,
+    }),
     performs,
     tasks,
   };

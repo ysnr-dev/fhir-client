@@ -156,7 +156,9 @@ export function planPathwayShift(ctx: PathwayRecordContext, fromEventId: string,
   for (const id of allOrderIds) {
     const order = ctx.orders.get(id);
     const progress = ctx.orderProgress.get(id);
-    const completed = order ? (progress ? orderHasPerformed(progress) : order.status === "completed") : false;
+    // 食事は看護指示と同じく日ごとの記録なので、下で起点より後ろの記録だけを見る。
+    const daily = order ? isMealServiceRequest(order) : false;
+    const completed = order && !daily ? (progress ? orderHasPerformed(progress) : order.status === "completed") : false;
     if (!order || completed || SETTLED_ORDER_STATUSES.has(order.status)) {
       if (completed && inRange.has(id)) {
         plan.blockers.push(`実施済みのオーダーがあります(${inRange.get(id)?.taskName})`);
@@ -165,8 +167,11 @@ export function planPathwayShift(ctx: PathwayRecordContext, fromEventId: string,
     }
     const continuous = isNursingServiceRequest(order) || isMealServiceRequest(order);
     if (continuous) {
-      const performed = [...(ctx.performDates.get(id) ?? [])].some((date) => date >= from.date);
-      if (performed) plan.blockers.push(`起点より後ろに看護指示の実施記録があります(${inRange.get(id)?.taskName ?? orderTitle(order)})`);
+      const performed = [...((daily ? progress?.performedDates : ctx.performDates.get(id)) ?? [])].some((date) => date >= from.date);
+      if (performed) {
+        const record = daily ? "食事摂取量の記録" : "看護指示の実施記録";
+        plan.blockers.push(`起点より後ろに${record}があります(${inRange.get(id)?.taskName ?? orderTitle(order)})`);
+      }
       const shifted = shiftContinuousOrder(order, days, from.date, threshold);
       if (shifted) plan.autoOrders.push(shifted);
       continue;

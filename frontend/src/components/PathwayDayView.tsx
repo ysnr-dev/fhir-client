@@ -461,7 +461,7 @@ export function PathwayDayView({
               <ul className="pathway-apply__conditions pathway-day__tasks">
                 {tasks.map((task) => {
                   const order = task.orderIds.map((id) => orders.get(id)).find(Boolean);
-                  const orderDriven = isOrderDrivenTask(task, orders, orderProgress);
+                  const orderDriven = isOrderDrivenTask(task, event.date, orders, orderProgress);
                   const checked = orderDriven
                     ? pathwayTaskPerformedOn(task, event.date, orders, performDates, orderProgress)
                     : (draft.tasksDone.get(task.id) ?? task.done);

@@ -59,7 +59,7 @@ import { buildOralPerformDeleteEntries, type OralPerformDisplay } from "../../fh
 import { addDays } from "../../fhir/scheduleHelpers";
 import { createResource, postBundle, searchResource } from "../fhirClient";
 import { fetchYakkaCodes } from "../masterClient";
-import { hasNextPage, NOTIFICATION_TASK_KEY, ORAL_LOOKBACK_DAYS, resourcesOfType, searchAllPages, setOrderPeriod } from "./core";
+import { hasNextPage, NOTIFICATION_TASK_KEY, ORAL_LOOKBACK_DAYS, PATHWAY_TREE_KEY_PREFIX, resourcesOfType, searchAllPages, setOrderPeriod } from "./core";
 import { fetchOpenEwsAlertTasks } from "./earlyWarning";
 import { fetchOrderAppointmentCancelEntries, invalidateAppointments } from "./appointment";
 import { dpcRecodingDueCancelEntries } from "./dpcCoding";
@@ -1049,6 +1049,7 @@ export function useRegisterOralPerform() {
   return useMutation({
     mutationFn: (bundle: fhir4.Bundle) => postBundle(bundle),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: PATHWAY_TREE_KEY_PREFIX });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "detail"] });
     },
@@ -1066,6 +1067,7 @@ export function useCancelOralPerforms() {
         entry: buildOralPerformDeleteEntries(performs),
       }),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: PATHWAY_TREE_KEY_PREFIX });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search"] });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "detail"] });
     },
@@ -1163,6 +1165,7 @@ export function useSaveMealIntake() {
   return useMutation({
     mutationFn: (bundle: fhir4.Bundle) => postBundle(bundle),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: PATHWAY_TREE_KEY_PREFIX });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search", "flowsheet-meal"] });
     },
   });
@@ -1242,6 +1245,7 @@ export function useSaveBulkVitals() {
       return postBundle(bundle);
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: PATHWAY_TREE_KEY_PREFIX });
       queryClient.invalidateQueries({ queryKey: NOTIFICATION_TASK_KEY });
       queryClient.invalidateQueries({ queryKey: ["Observation", "search"] });
       queryClient.invalidateQueries({ queryKey: ["ServiceRequest", "search", "flowsheet-meal"] });

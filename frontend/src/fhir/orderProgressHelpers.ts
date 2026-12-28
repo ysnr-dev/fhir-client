@@ -59,6 +59,15 @@ export interface OrderProgress {
   completed: boolean;
   /** 実施を積み上げる種別(リハビリ・栄養指導)だけ: 実施記録のある日("YYYY-MM-DD")。 */
   performedDates?: Set<string>;
+  // 以下はパスシートの処方・食事だけ(pathwayOrderRecordHelpers.ts)。
+  /** 「与薬せず」だけを記録した日("YYYY-MM-DD")。 */
+  notDoneDates?: Set<string>;
+  /** 調剤済み(病棟が与薬を記録しない退院・外来の処方、外用だけの処方)。 */
+  dispensed?: boolean;
+  /** 記録が無くても未実施に数えない(頓用・食事)。 */
+  optional?: boolean;
+  /** 記録の無い日は、タスクの実施を手で付けられる。 */
+  manualCheck?: boolean;
 }
 
 /** 実施を積み上げる種別。オーダー 1 件に実施記録が日ごとに付く。 */
@@ -75,9 +84,9 @@ export function orderPerformedOn(progress: OrderProgress, date: string): boolean
   return progress.performedDates ? progress.performedDates.has(date) : progress.completed;
 }
 
-/** 実施の記録が 1 件でもあるか(日程の変更・取り消しを止める判定)。 */
+/** 実施の記録(与薬せずを含む)が 1 件でもあるか(日程の変更・取り消しを止める判定)。 */
 export function orderHasPerformed(progress: OrderProgress): boolean {
-  return progress.completed || (progress.performedDates?.size ?? 0) > 0;
+  return progress.completed || (progress.performedDates?.size ?? 0) > 0 || (progress.notDoneDates?.size ?? 0) > 0;
 }
 
 /** 種別ごとの Task の束ね方・状態・表示名(どれも createTaskHelpers で作った同じ形)。 */

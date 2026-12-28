@@ -112,7 +112,7 @@ export async function exportAppliedPathwayXml(input: EpathExportInput): Promise<
     const done = pathwayTaskPerformedOn(task, date, tree.orders, performDates, tree.orderProgress);
     if (!done) return { done: false, at: "", performer: undefined };
     const procedure = tree.procedures.get(task.id);
-    if (!isOrderDrivenTask(task, tree.orders, tree.orderProgress) || task.done) {
+    if (!isOrderDrivenTask(task, date, tree.orders, tree.orderProgress) || task.done) {
       return { done: true, at: task.performedDateTime ?? "", performer: procedure?.performer?.[0]?.actor };
     }
     // オーダーの実施記録のうち、その日のもの(無ければ最初のもの)。看護指示は記録が Observation なので日時だけ。
