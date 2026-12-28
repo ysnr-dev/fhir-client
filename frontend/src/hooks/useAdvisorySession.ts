@@ -8,7 +8,7 @@ import {
   applySeverityOverrides,
   overrideReasonText,
 } from "../fhir/advisoryHelpers";
-import { clearStagedAdvisoryOverrides, stageAdvisoryOverrides } from "../lib/advisoryOverrideStage";
+import { clearStagedAdvisoryOverrides, holdAdvisories, stageAdvisoryOverrides } from "../lib/advisoryOverrideStage";
 import { nowFhirDateTime } from "../lib/dates";
 
 /** 警告を出す場面(台帳の context)。一覧は `ADVISORY_CONTEXTS`。 */
@@ -19,11 +19,12 @@ export interface AdvisorySession {
   advisories: Advisory[];
   /** 止める警告。1 件でもあれば登録できない。 */
   blocked: Advisory[];
-  /** 確認を要する警告。登録するときに理由を選ぶ。 */
+  /** 確認を要する警告。登録するときに理由を選ぶ。積んだフォームでは空(一括登録の画面が確認する)。 */
   pending: Advisory[];
   /**
    * 登録の直前に呼ぶ。無視した警告を来歴に載せる準備(`stageAdvisoryOverrides`)をし、
    * セッション中に出た警告の発火と無視を台帳に送る。確認が要る警告が無ければ空で呼ぶ。
+   * 積んだフォームでは何も記録せず、一括登録の画面に確認を預ける。
    */
   confirm(overrides: AdvisoryOverride[]): void;
 }
@@ -33,11 +34,15 @@ export interface AdvisorySession {
  * (docs/advisory-design.md §2.5)。発火 = セッション中に一度でも表示された警告(key で同一視)。
  * 登録せずに閉じたときは発火だけを送る。送信はサーバー側で冪等なので、StrictMode の
  * 二重 unmount や再送は数を増やさない。
+ *
+ * `stacked` は、確認モーダルを持つフォームが一括登録の画面(`useStackedOrderForms`)に積まれていること。
+ * 一括の submit は同期に値を集めるので、フォームごとに確認を挟めない。
  */
 export function useAdvisorySession(
   input: Advisory[],
   context: AdvisoryContext,
   enabled = true,
+  stacked = false,
 ): AdvisorySession {
   const settings = useFacilitySettings();
   const advisories = useMemo(
@@ -75,17 +80,16 @@ export function useAdvisorySession(
     () => () => {
       // 来歴に載せる準備をしたのがこのセッションのときだけ片付ける(患者帯のように確認の無い
       // セッションが外れても、開いているフォームの準備を消さない)。
-      if (submitted.current) clearStagedAdvisoryOverrides();
+      if (submitted.current && !stacked) clearStagedAdvisoryOverrides();
       if (submitted.current || seen.current.size === 0) return;
       recordAdvisoryEvents({ context: contextRef.current, session_id: sessionId.current, events: firedEvents() });
     },
-    [firedEvents],
+    [firedEvents, stacked],
   );
 
-  const confirm = useCallback(
+  const record = useCallback(
     (overrides: AdvisoryOverride[]) => {
       submitted.current = true;
-      stageAdvisoryOverrides(overrides);
       const now = nowFhirDateTime();
       const overridden: AdvisoryEventPayload[] = overrides.map((override) => ({
         key: override.advisory.key,
@@ -105,13 +109,18 @@ export function useAdvisorySession(
     [firedEvents],
   );
 
-  return useMemo(
-    () => ({
+  return useMemo<AdvisorySession>(() => {
+    const pending = advisories.filter((advisory) => advisory.severity === "warning");
+    return {
       advisories,
       blocked: advisories.filter((advisory) => advisory.severity === "block"),
-      pending: advisories.filter((advisory) => advisory.severity === "warning"),
-      confirm,
-    }),
-    [advisories, confirm],
-  );
+      pending: stacked ? [] : pending,
+      confirm: stacked
+        ? () => holdAdvisories({ pending, record })
+        : (overrides) => {
+            stageAdvisoryOverrides(overrides);
+            record(overrides);
+          },
+    };
+  }, [advisories, record, stacked]);
 }

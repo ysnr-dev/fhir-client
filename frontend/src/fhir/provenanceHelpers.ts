@@ -245,6 +245,19 @@ export function buildAdvisoryOverrideProvenanceEntry(
   return { fullUrl: `urn:uuid:${crypto.randomUUID()}`, resource: provenance, request: { method: "POST", url: "Provenance" } };
 }
 
+/**
+ * オーダー 1 件ぶんの Bundle に、警告を無視した来歴を添える。複数のオーダーを束ねて登録するときに
+ * 束ねる前に使い、来歴の target を警告の出たオーダーだけにする。
+ */
+export function withAdvisoryOverrides(
+  bundle: fhir4.Bundle,
+  enterer: OrderEnterer | null,
+  overrides: AdvisoryOverride[],
+): fhir4.Bundle {
+  const entry = enterer ? buildAdvisoryOverrideProvenanceEntry(bundle, enterer, overrides) : null;
+  return entry ? { ...bundle, entry: [...(bundle.entry ?? []), entry] } : bundle;
+}
+
 export function isAdvisoryOverrideProvenance(provenance: fhir4.Provenance): boolean {
   return Boolean(
     provenance.activity?.coding?.some(

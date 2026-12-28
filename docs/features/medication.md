@@ -499,6 +499,7 @@ JP Core の `JP_MedicationRequest_Injection` プロファイルを参考にし�
   (**毎日 / N日ごと(隔日など) / 曜日指定**)を指定すると、該当する日ぶんを 1 日 1 オーダー
   (`ServiceRequest` + `MedicationRequest`)に展開し、1 つの transaction で登録します
   (一度に 14 件・期間 90 日まで。上限超過は打ち切らず入力エラーにします)。
+  1 日だけの注射は、注射日を変えると終了日も同じ日になります。
   展開した各日は `requisition`(`.../Identifier/injection-series`、同じ uuid)で束ね、開始日を
   root 拡張 `.../StructureDefinition/injection-series-start`(valueDate)、実施パターンを
   `.../StructureDefinition/injection-series-schedule`(valueTiming。N日ごと=`period/periodUnit`、

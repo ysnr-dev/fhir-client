@@ -955,6 +955,24 @@ export function dayOfWeekCode(date: string): string {
   return DAY_OF_WEEK_OPTIONS[(new Date(y, m - 1, d).getDay() + 6) % 7].code;
 }
 
+/** 注射の期間。 */
+type InjectionPeriod = Pick<InjectionFormValues, "startDate" | "endDate">;
+
+/**
+ * フォームで注射日を選び直したあとの期間。1 日だけの注射は 1 日のまま動かす。複数日の注射は
+ * 終了日を残し、注射日が終了日を越えるときだけ注射日にそろえる。
+ */
+export function moveInjectionStart({ startDate, endDate }: InjectionPeriod, date: string): InjectionPeriod {
+  const keepsEnd = endDate > startDate && endDate >= date;
+  return { startDate: date, endDate: keepsEnd ? endDate : date };
+}
+
+/** 日数を変えずに期間を動かす。セット・パスの適用で、注射日を外からまとめて入れるときに使う。 */
+export function shiftInjectionPeriod({ startDate, endDate }: InjectionPeriod, date: string): InjectionPeriod {
+  const days = startDate && endDate > startDate ? diffDays(startDate, endDate) : 0;
+  return { startDate: date, endDate: days > 0 ? addDays(date, days) : date };
+}
+
 // 期間(注射日〜終了日)を実施パターンで間引いた、オーダーを立てる日付。開始日は
 // パターンの起点なので、毎日・N 日ごとでは必ず入る(曜日指定では曜日が合うときだけ)。
 // 曜日指定で期間に該当する日が無ければ空(フォームは登録前に NO_INJECTION_DATE_MESSAGE で弾く)。

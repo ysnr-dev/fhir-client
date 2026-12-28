@@ -1606,6 +1606,14 @@ button.encounter-history__row:hover:not(:disabled) {
   white-space: pre-line;
 }
 
+/* 一括登録で、その警告が出たオーダー。 */
+.advisory-confirm-modal__orders {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--text);
+}
+
 .advisory-confirm-modal__reason {
   display: flex;
   gap: 6px;

@@ -697,7 +697,7 @@ export function ExamOrderForm<
     () => [...departmentAdvisories, ...infection, ...ruleAdvisories],
     [departmentAdvisories, infection, ruleAdvisories],
   );
-  const session = useAdvisorySession(sessionInput, config.advisoryContext, !setMode);
+  const session = useAdvisorySession(sessionInput, config.advisoryContext, !setMode, hideSubmit && confirmsAdvisories);
   /** 確認を要する警告の理由を選んだあとに行う登録。 */
   const [confirmSubmit, setConfirmSubmit] = useState<(() => void) | null>(null);
 

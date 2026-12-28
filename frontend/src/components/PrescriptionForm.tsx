@@ -367,12 +367,12 @@ export function PrescriptionForm({
     () => [...medicationAdvisories, ...pregnancy, ...ruleAdvisories],
     [medicationAdvisories, pregnancy, ruleAdvisories],
   );
-  const session = useAdvisorySession(advisoryInput, "prescription", !setMode);
+  const session = useAdvisorySession(advisoryInput, "prescription", !setMode, hideSubmit);
   const masterReasons = useAdvisoryOverrideReasons();
   const feedback = useSendCdsFeedback();
 
   // 外部の判断支援(CDS Hooks の order-select / order-sign)。患者が決まらないオーダーセットの内容入力と、
-  // 外から一括 submit する画面(確認モーダルを挟めない)では呼ばない。
+  // 外から一括 submit する画面(登録の直前に応答を待てない)では呼ばない。
   const cdsEnabled = !setMode && !hideSubmit;
   const draftOrders = useMemo(
     () => buildPrescriptionDraftOrders(values, patientId, requester),

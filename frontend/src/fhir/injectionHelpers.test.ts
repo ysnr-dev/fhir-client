@@ -5,8 +5,10 @@ import {
   injectionDates,
   injectionDayOf,
   injectionExtensionDates,
+  moveInjectionStart,
   NO_INJECTION_DATE_MESSAGE,
   parseInjectionForm,
+  shiftInjectionPeriod,
 } from "./injectionHelpers";
 import { injectionValues, medicine, NO_REQUESTER, rpValues, savedInjection } from "./injectionTestSupport";
 
@@ -18,6 +20,34 @@ describe("injectionDates", () => {
     expect(dates({ kind: "daily" })).toHaveLength(7);
     expect(dates({ kind: "interval", intervalDays: 3 })).toEqual(["2026-12-28", "2026-12-31", "2027-01-03"]);
     expect(dates({ kind: "weekly", days: ["wed", "sat"] })).toEqual(["2026-12-30", "2027-01-02"]);
+  });
+});
+
+describe("注射日を動かしたときの期間", () => {
+  const oneDay = { startDate: "2026-12-28", endDate: "2026-12-28" };
+  const threeDays = { startDate: "2026-12-28", endDate: "2026-12-30" };
+
+  it("1 日だけの注射は、前に動かしても後ろに動かしても 1 日のまま", () => {
+    for (const date of ["2026-12-26", "2027-01-02"]) {
+      expect(moveInjectionStart(oneDay, date)).toEqual({ startDate: date, endDate: date });
+      expect(shiftInjectionPeriod(oneDay, date)).toEqual({ startDate: date, endDate: date });
+    }
+  });
+
+  it("フォームで選び直したときは終了日を残し、越えるときだけ注射日にそろえる", () => {
+    expect(moveInjectionStart(threeDays, "2026-12-26")).toEqual({ startDate: "2026-12-26", endDate: "2026-12-30" });
+    expect(moveInjectionStart(threeDays, "2026-12-30")).toEqual({ startDate: "2026-12-30", endDate: "2026-12-30" });
+    expect(moveInjectionStart(threeDays, "2027-01-02")).toEqual({ startDate: "2027-01-02", endDate: "2027-01-02" });
+  });
+
+  it("適用日でまとめて動かすときは日数を保つ", () => {
+    expect(shiftInjectionPeriod(threeDays, "2026-12-26")).toEqual({ startDate: "2026-12-26", endDate: "2026-12-28" });
+    expect(shiftInjectionPeriod(threeDays, "2027-01-02")).toEqual({ startDate: "2027-01-02", endDate: "2027-01-04" });
+  });
+
+  it("注射日を消して入れ直しても、1 日だけの注射は 1 日のまま", () => {
+    const cleared = moveInjectionStart(oneDay, "");
+    expect(moveInjectionStart(cleared, "2026-12-26")).toEqual({ startDate: "2026-12-26", endDate: "2026-12-26" });
   });
 });
 

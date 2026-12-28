@@ -2,7 +2,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { OrderSetDetail, OrderSetScope } from "../api/masterClient";
 import { useOrderSet, useOrderSets } from "../api/masterQueries";
-import { useActiveAllergies, useCreatePrescription, useKarteConditions, usePatient } from "../api/queries";
+import {
+  useActiveAllergies,
+  useCreatePrescription,
+  useKarteConditions,
+  useOrderEnterer,
+  usePatient,
+} from "../api/queries";
 import { nextProblemNumber, splitConditions, type ProblemRef } from "../fhir/conditionHelpers";
 import { mealAllergyRefsOf } from "../fhir/mealAllergyHelpers";
 import {
@@ -13,10 +19,12 @@ import {
   stampOrderSetInstance,
   type OrderSetOrderType,
 } from "../fhir/orderSetHelpers";
+import { withAdvisoryOverrides } from "../fhir/provenanceHelpers";
 import { useDefaultOrderSetting } from "../hooks/useDefaultOrderSetting";
 import { useOrderContext } from "../hooks/useOrderContext";
-import { useStackedOrderForms } from "../hooks/useStackedOrderForms";
+import { useStackedOrderForms, type ConfirmedValues } from "../hooks/useStackedOrderForms";
 import { ErrorBanner } from "./ErrorBanner";
+import { StackedAdvisoryConfirmModal } from "./StackedAdvisoryConfirmModal";
 import { ORDER_SET_TYPE_LABELS, ORDER_SET_TYPES } from "./orderSetRegistry";
 import { buildOrderSetTree, type OrderSetNode } from "./orderSetTree";
 import { findSettingDisplay } from "../fhir/shared";
@@ -222,6 +230,7 @@ function OrderSetApplyForms({
   onSaved: () => void;
 }) {
   const requester = useOrderContext();
+  const enterer = useOrderEnterer();
   const create = useCreatePrescription();
   const queryClient = useQueryClient();
   // 食事オーダーに写す食物アレルギー(セットの雛形は患者のものを持たない)。
@@ -311,15 +320,18 @@ function OrderSetApplyForms({
       }
     }
     setError(null);
+    stack.confirmAdvisories(collected, (confirmedValues) => register(included, confirmedValues));
+  }
 
+  function register(included: ApplyEntry[], confirmedValues: Map<number, ConfirmedValues>) {
     // プロブレム番号は既存の最大値 +1 から、この適用の中で順に振る。
     let nextNumber = nextProblemNumber(splitConditions(conditions).problems);
     const allocateProblemNumber = () => nextNumber++;
 
     const built = included.map((entry) => {
       const def = ORDER_SET_TYPES[entry.orderType]!;
-      const submitted = collected.get(entry.id)!;
-      return def.buildBundle({
+      const submitted = confirmedValues.get(entry.id)!;
+      const { bundle, invalidate } = def.buildBundle({
         values: submitted.values,
         extra: submitted.extra,
         patientId,
@@ -330,6 +342,7 @@ function OrderSetApplyForms({
         allocateProblemNumber,
         foodAllergies: mealAllergyRefsOf(allergies),
       });
+      return { bundle: withAdvisoryOverrides(bundle, enterer, submitted.overrides), invalidate };
     });
     // 全種別を 1 つの transaction にまとめ、ヘッダにどのセットから出したかの印を焼く。
     // 来歴(Provenance)は useCreatePrescription が付ける(16 種別すべてと同じ道)。
@@ -439,6 +452,14 @@ function OrderSetApplyForms({
           {create.isPending ? "送信中..." : `一括登録(${includedCount}件)`}
         </button>
       </div>
+
+      <StackedAdvisoryConfirmModal
+        confirmation={stack.confirmation}
+        orderLabel={(id) => {
+          const entry = entries.find((e) => e.id === id);
+          return entry ? `${ORDER_SET_TYPE_LABELS[entry.orderType]} ${entry.label}` : "";
+        }}
+      />
     </div>
   );
 }

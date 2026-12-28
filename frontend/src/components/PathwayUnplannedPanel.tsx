@@ -3,6 +3,7 @@ import {
   useActiveAllergies,
   useAddUnplannedUnit,
   useKarteConditions,
+  useOrderEnterer,
   usePathwayApplicationTree,
   usePatient,
 } from "../api/queries";
@@ -16,6 +17,7 @@ import {
   buildUnplannedUnitBundle,
   orderHeaderUrlsOf,
   stampPathwayOrders,
+  type PathwayEventRecord,
 } from "../fhir/pathwayApplyHelpers";
 import {
   TASK_CATEGORY_LV1_OPTIONS,
@@ -23,11 +25,13 @@ import {
   eventDayStepLabel,
   taskCategoryLv2Options,
 } from "../fhir/pathwayHelpers";
+import { withAdvisoryOverrides } from "../fhir/provenanceHelpers";
 import { useDefaultOrderSetting } from "../hooks/useDefaultOrderSetting";
 import { useOrderContext } from "../hooks/useOrderContext";
-import { useStackedOrderForms } from "../hooks/useStackedOrderForms";
+import { useStackedOrderForms, type ConfirmedValues } from "../hooks/useStackedOrderForms";
 import { useValidationError } from "../hooks/useValidationError";
 import { ErrorBanner } from "./ErrorBanner";
+import { StackedAdvisoryConfirmModal } from "./StackedAdvisoryConfirmModal";
 import { ORDER_SET_TYPE_LABELS, ORDER_SET_TYPE_ORDER, ORDER_SET_TYPES } from "./orderSetRegistry";
 import { TrashIcon } from "./icons/TrashIcon";
 
@@ -99,6 +103,7 @@ function UnplannedForm({
   const requester = useOrderContext();
   // 食事オーダーに写す食物アレルギー(パスの雛形は患者のものを持たない)。
   const { allergies } = useActiveAllergies(patientId);
+  const enterer = useOrderEnterer();
   const add = useAddUnplannedUnit();
   const stack = useStackedOrderForms<number>();
   const [validationError, setValidationError, validationErrorRef] = useValidationError();
@@ -195,13 +200,16 @@ function UnplannedForm({
       }
       return;
     }
+    stack.confirmAdvisories(result.collected, (confirmedValues) => register(selected, withOrder, confirmedValues));
+  }
 
+  function register(event: PathwayEventRecord, withOrder: TaskRow[], confirmedValues: Map<number, ConfirmedValues>) {
     const orderBundles: fhir4.Bundle[] = [];
     const invalidate = [];
     const orderUrlsByKey = new Map<number, string[]>();
     for (const row of withOrder) {
       const def = ORDER_SET_TYPES[row.orderType as OrderSetOrderType]!;
-      const submitted = result.collected.get(row.key)!;
+      const submitted = confirmedValues.get(row.key)!;
       const built = def.buildBundle({
         values: submitted.values,
         extra: submitted.extra,
@@ -214,26 +222,26 @@ function UnplannedForm({
         allocateProblemNumber: () => 0,
         foodAllergies: mealAllergyRefsOf(allergies),
       });
-      orderBundles.push(built.bundle);
+      orderBundles.push(withAdvisoryOverrides(built.bundle, enterer, submitted.overrides));
       invalidate.push(...built.invalidate);
       orderUrlsByKey.set(row.key, orderHeaderUrlsOf(built.bundle));
     }
 
-    const eventCarePlan = tree.data?.carePlans.get(selected.id);
+    const eventCarePlan = tree.data?.carePlans.get(event.id);
     const eventIdentifier =
       eventCarePlan?.identifier?.find((i) => i.system === PATHWAY_EVENT_ID_SYSTEM)?.value ?? "";
     const unit = buildUnplannedUnitBundle({
       patientId,
       encounterId: application.encounterId || undefined,
       applyCarePlanId: application.id,
-      eventCarePlanId: selected.id,
+      eventCarePlanId: event.id,
       eventId: eventIdentifier,
-      date: selected.date,
+      date: event.date,
       name: name.trim(),
       critical,
       assessments: assessments.map((a) => a.trim()).filter(Boolean),
       tasks: tasks.map((t) => ({ ...t, name: t.name.trim(), orderUrls: orderUrlsByKey.get(t.key) ?? [] })),
-      existingUnitCount: selected.units.length,
+      existingUnitCount: event.units.length,
     });
 
     // 予定外のオーダーも適用と同じ印を焼く(束ねる uuid は適用の識別子の後半)。
@@ -430,6 +438,14 @@ function UnplannedForm({
           {add.isPending ? "追加中..." : orderCount > 0 ? `追加(オーダー ${orderCount} 件)` : "追加"}
         </button>
       </div>
+
+      <StackedAdvisoryConfirmModal
+        confirmation={stack.confirmation}
+        orderLabel={(key) => {
+          const task = tasks.find((t) => t.key === key);
+          return task ? `${task.bulkDate} ${task.name}` : "";
+        }}
+      />
     </div>
   );
 }

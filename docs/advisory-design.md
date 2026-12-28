@@ -152,6 +152,14 @@ interface Advisory {
 - フォーム側の形は共通: `handleSubmit` で検証 → `session.blocked` があれば赤帯 → `session.pending` があればモーダル →
   `session.confirm(overrides)` → 今まで通りの `onSubmit`。放射線は `onSubmit` の引数が多いので、登録処理を閉包にして state に持ち、
   モーダルの「登録」で呼ぶ。表示のみの警告しか出さないフォーム(生理・内視鏡・放射線治療・食事)はモーダルを持たず `confirm([])` だけ呼ぶ。
+- **［設計］積んだフォームの一括登録**(オーダーセットの適用、パスの適用・次のフェーズ・予定外の追加)では、確認を画面が 1 回にまとめる。
+  一括の submit は同期に値を集めるので、フォームごとにモーダルを挟めない。
+  - 確認モーダルを持つ 4 フォーム(処方・注射・放射線・輸血)は `useAdvisorySession` の `stacked` に `hideSubmit` を渡す。このとき `pending` は空で、
+    `confirm([])` は台帳にも受け渡し場所にも書かず、確認を要する警告と台帳への記録を画面に預ける(`holdAdvisories` / `heldAdvisoriesDuring`)。
+  - 画面は `useStackedOrderForms` の `confirmAdvisories` に集めた値を通してから登録する。確認を要する警告が無ければそのまま進み、あれば
+    `StackedAdvisoryConfirmModal` を 1 回出す。同じ `key` の警告は 1 行にまとめて出たオーダーを並べ、選んだ理由をその全部に当てる。
+    「戻る」なら何も登録しない。
+  - 台帳はフォームごとのセッションで記録する(1 件ずつ登録したときと同じ数え方)。
 
 ### 2.7 CDS Hooks との統合
 
@@ -171,6 +179,8 @@ interface Advisory {
   フォームは `onSubmit(values)` しか呼ばず、Bundle と来歴は親(16 種別)にあるので、`onSubmit` の型を変えずに済ませる。
   `session.confirm` で置き、`useWithOrderProvenance` が Bundle を包むときに取り出して消す(来歴を付けない登録でも捨てる)。
   置いたセッションが unmount したときも消す(確認の無い患者帯のセッションが外れても、開いているフォームの準備は消さない)。
+- **［設計］** 積んだフォームの一括登録ではこの受け渡し場所を使わず、オーダーごとの Bundle を束ねる前に `withAdvisoryOverrides` で来歴を添える。
+  `target` は警告の出たオーダーだけになり、同時に登録したほかのオーダーの詳細には「警告の確認」が出ない。
 - **［事実］** 上流(fhir-server)は独自 system の `activity` と `reason` を受理した(2026-10-19 に処方で確認)。
 - `summarizeOrderProvenance` はこの来歴を登録・編集の要約から外し、`advisoryOverridesOf` で別に返す。オーダー詳細(`EnteredByRow`)に
   「警告の確認」行(誰が・いつ・どの警告をどの理由で)。
@@ -354,7 +364,8 @@ seed(`db/seed_data/advisory_rules.csv`、出す場所は「|」区切り)に記�
 | frontend | `fhir/advisoryHelpers.ts` | 型・レジストリ・重さの調整 |
 | frontend | `hooks/useAdvisorySession.ts`、`lib/advisoryOverrideStage.ts`、`api/advisoryClient.ts` | セッション・受け渡し・台帳の送信 |
 | frontend | `components/AdvisoryNotice.tsx`、`components/AdvisoryConfirmModal.tsx` | 表示・登録前の確認 |
-| frontend | `fhir/provenanceHelpers.ts`(`buildAdvisoryOverrideProvenanceEntry`、`advisoryOverridesOf`)、`api/queries/provenance.ts` | 来歴 |
+| frontend | `hooks/useStackedOrderForms.ts`、`components/StackedAdvisoryConfirmModal.tsx` | 積んだフォームの一括登録での確認 |
+| frontend | `fhir/provenanceHelpers.ts`(`buildAdvisoryOverrideProvenanceEntry`、`withAdvisoryOverrides`、`advisoryOverridesOf`)、`api/queries/provenance.ts` | 来歴 |
 | frontend | `fhir/medicationSafetyHelpers.ts`、`radSafetyHelpers.ts`、`regimenCheckHelpers.ts`、`regimenOrderHelpers.ts`、`pregnancyHelpers.ts`、`infectionHelpers.ts`、`cdsCardHelpers.ts` | アダプタ |
 | frontend | `hooks/usePatientStateAdvisories.ts`、`hooks/useRadSafetyAdvisories.ts`、`components/RadiotherapyPreCheck.tsx`、`components/MealAllergyNotice.tsx` | 患者の記録から警告を組む hook |
 | frontend | `pages/AdvisoryReviewPage.tsx`、`pages/AdvisoryMasterPages.tsx`、`pages/AdvisoryRulePage.tsx` | 管理画面・マスタ画面 |

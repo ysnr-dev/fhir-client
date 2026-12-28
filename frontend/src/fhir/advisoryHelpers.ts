@@ -273,6 +273,32 @@ export function unscopedAdvisories(advisories: Advisory[]): Advisory[] {
   return advisories.filter((advisory) => !advisory.scope);
 }
 
+/** 積んだフォームの一括登録で確認する警告 1 件。 */
+export interface StackedAdvisory<K> {
+  advisory: Advisory;
+  /** この警告が出たオーダー(積んだ順)。 */
+  owners: K[];
+}
+
+/** 積んだフォームの警告を並べる。複数のオーダーに出た同じ警告は 1 件にまとめ、理由を 1 回だけ選ばせる。 */
+export function stackAdvisories<K>(pending: Iterable<readonly [K, Advisory[]]>): StackedAdvisory<K>[] {
+  const rows = new Map<string, StackedAdvisory<K>>();
+  for (const [owner, advisories] of pending) {
+    for (const advisory of advisories) {
+      const row = rows.get(advisory.key);
+      if (!row) rows.set(advisory.key, { advisory, owners: [owner] });
+      else if (!row.owners.includes(owner)) row.owners.push(owner);
+    }
+  }
+  return [...rows.values()];
+}
+
+/** まとめて選んだ理由のうち、そのオーダーに出た警告のもの。 */
+export function overridesOf(pending: Advisory[], overrides: AdvisoryOverride[]): AdvisoryOverride[] {
+  const keys = new Set(pending.map((advisory) => advisory.key));
+  return overrides.filter((override) => keys.has(override.advisory.key));
+}
+
 /** 来歴(Provenance.reason.text)と台帳に残す文。種別と文言、補足があればそれも。 */
 export function overrideReasonText(override: AdvisoryOverride): string {
   const base = `${advisoryKindLabel(override.advisory.kind)}: ${override.advisory.message}`;

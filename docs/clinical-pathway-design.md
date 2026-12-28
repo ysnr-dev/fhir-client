@@ -323,7 +323,8 @@ master_pathway_events          + phase_key(NOT NULL)。一意性は (pathway_cod
 - 開始日は **入院日 + (病日 − 1)** を `bulkStartDate` で入れる(`pathwayEventDate`)。入院日を変えると追随する。予約必須の
   項目は動かない(オーダーセットと同じ)。入外区分の初期値はパスの `setting`(DO と同じ正規化 `buildDoValues`)。
   ［導出］雛形が外来で作られていると処方区分が空になるので、その行を開いて選び直す(オーダーセット §4.1 と同じ挙動)。
-- 検証に落ちた行があれば**何も登録しない**(その行を開いてスクロール)。
+- 検証に落ちた行があれば**何も登録しない**(その行を開いてスクロール)。確認を要する警告は全部のオーダーの分を 1 回にまとめて
+  確認し、「戻る」なら何も登録しない(次のフェーズ・予定外の追加も同じ。`docs/advisory-design.md` §2.6)。
 - 登録は**計画の木 + オーダー + 来歴 2 件を 1 つの transaction**にまとめる(`mergeTransactionBundles`)。オーダーの来歴
   (代行なら承認待ちの通知も)は `useWithOrderProvenance`、パスの来歴は適用の CarePlan を対象に 1 件。
 - ［決定］**印はオーダーセットと同型**(`stampPathwayOrders`): ヘッダ ServiceRequest に identifier `pathway-instance`

@@ -1,4 +1,6 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
+import { overridesOf, stackAdvisories, type AdvisoryOverride, type StackedAdvisory } from "../fhir/advisoryHelpers";
+import { heldAdvisoriesDuring, type HeldAdvisories } from "../lib/advisoryOverrideStage";
 import { scrollIntoViewVisibly } from "../lib/scroll";
 
 // 縦に積んだ複数のオーダーフォームを外から一括 submit して、各フォームが onSubmit に
@@ -14,11 +16,29 @@ import { scrollIntoViewVisibly } from "../lib/scroll";
 //
 // 折りたたんだ・除外したエントリもアンマウントせず hidden で隠すこと(アンマウント
 // すると入力中の値が消える)。display:none の form でも requestSubmit() は動く。
+//
+// 確認を要する警告は、フォームが submit の中で預けてくる(useAdvisorySession の stacked)。
+// 患者に出すオーダーを登録する画面は、集めた値を confirmAdvisories に通してから登録する。
 
 export interface SubmittedValues {
   values: unknown;
   /** onSubmit の 2 番目以降の引数(放射線などの即実施・予約)。 */
   extra: unknown[];
+  /** フォームが預けた警告の確認。確認モーダルを持たない種別は null。 */
+  advisories: HeldAdvisories | null;
+}
+
+/** 警告の確認まで済んだ値。 */
+export interface ConfirmedValues extends SubmittedValues {
+  /** このオーダーに出た警告と、無視した理由。 */
+  overrides: AdvisoryOverride[];
+}
+
+/** 一括登録の前の「警告の確認」(StackedAdvisoryConfirmModal に渡す)。 */
+export interface StackedAdvisoryConfirmation<K> {
+  rows: StackedAdvisory<K>[];
+  confirm: (overrides: AdvisoryOverride[]) => void;
+  cancel: () => void;
 }
 
 /** submitAll の結果。検証に落ちたエントリがあれば failedKey にその最初の 1 件。 */
@@ -33,13 +53,24 @@ export interface StackedOrderForms<K extends string | number> {
   submitAll: (keys: K[]) => SubmitAllResult<K>;
   /** 各フォームの onSubmit に仕込む収集口。 */
   collect: (key: K, values: unknown, ...extra: unknown[]) => void;
+  /**
+   * 全部のフォームの警告をまとめて確認してから register を呼ぶ。確認を要する警告が無ければその場で、
+   * あれば確認モーダルで理由を選んだあとに呼ぶ(「戻る」なら呼ばない)。
+   */
+  confirmAdvisories: (
+    collected: Map<K, SubmittedValues>,
+    register: (confirmed: Map<K, ConfirmedValues>) => void,
+  ) => void;
+  /** 開いている「警告の確認」。 */
+  confirmation: StackedAdvisoryConfirmation<K> | null;
   /** 検証に落ちたエントリまでスクロールする。 */
   scrollTo: (key: K) => void;
 }
 
 export function useStackedOrderForms<K extends string | number>(): StackedOrderForms<K> {
   const containers = useRef(new Map<K, HTMLDivElement>());
-  const collected = useRef(new Map<K, SubmittedValues>());
+  const received = useRef(new Map<K, Pick<SubmittedValues, "values" | "extra">>());
+  const [confirmation, setConfirmation] = useState<StackedAdvisoryConfirmation<K> | null>(null);
 
   const registerContainer = useCallback(
     (key: K) => (el: HTMLDivElement | null) => {
@@ -50,18 +81,37 @@ export function useStackedOrderForms<K extends string | number>(): StackedOrderF
   );
 
   const collect = useCallback((key: K, values: unknown, ...extra: unknown[]) => {
-    collected.current.set(key, { values, extra });
+    received.current.set(key, { values, extra });
   }, []);
 
   const submitAll = useCallback((keys: K[]): SubmitAllResult<K> => {
-    collected.current = new Map();
+    received.current = new Map();
+    const collected = new Map<K, SubmittedValues>();
     for (const key of keys) {
       const form = containers.current.get(key)?.querySelector("form");
+      const advisories = heldAdvisoriesDuring(() => form?.requestSubmit());
       // 入れ物が無い(描画されていない)エントリは検証できないので欠け扱いにする。
-      form?.requestSubmit();
-      if (!collected.current.has(key)) return { ok: false, failedKey: key };
+      const submitted = received.current.get(key);
+      if (!submitted) return { ok: false, failedKey: key };
+      collected.set(key, { ...submitted, advisories });
     }
-    return { ok: true, collected: collected.current };
+    return { ok: true, collected };
+  }, []);
+
+  const confirmAdvisories = useCallback<StackedOrderForms<K>["confirmAdvisories"]>((collected, register) => {
+    const rows = stackAdvisories([...collected].map(([key, { advisories }]) => [key, advisories?.pending ?? []] as const));
+    const confirm = (overrides: AdvisoryOverride[]) => {
+      setConfirmation(null);
+      const confirmed = new Map<K, ConfirmedValues>();
+      for (const [key, submitted] of collected) {
+        const own = overridesOf(submitted.advisories?.pending ?? [], overrides);
+        submitted.advisories?.record(own);
+        confirmed.set(key, { ...submitted, overrides: own });
+      }
+      register(confirmed);
+    };
+    if (rows.length === 0) confirm([]);
+    else setConfirmation({ rows, confirm, cancel: () => setConfirmation(null) });
   }, []);
 
   const scrollTo = useCallback((key: K) => {
@@ -71,5 +121,5 @@ export function useStackedOrderForms<K extends string | number>(): StackedOrderF
     scrollIntoViewVisibly(container?.closest(".order-set-stack__item") ?? container);
   }, []);
 
-  return { registerContainer, submitAll, collect, scrollTo };
+  return { registerContainer, submitAll, collect, confirmAdvisories, confirmation, scrollTo };
 }

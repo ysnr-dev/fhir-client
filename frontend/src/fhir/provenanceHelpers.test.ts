@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildNoteProvenanceEntry, noteEditorsByTarget } from "./provenanceHelpers";
+import {
+  buildNoteProvenanceEntry,
+  isAdvisoryOverrideProvenance,
+  noteEditorsByTarget,
+  withAdvisoryOverrides,
+} from "./provenanceHelpers";
 
 function relayed(code: string, name: string, base?: string): fhir4.Provenance {
   return {
@@ -43,5 +48,47 @@ describe("noteEditorsByTarget", () => {
     );
     const editors = noteEditorsByTarget([entry.resource as fhir4.Provenance]).get("Composition/n1");
     expect(editors?.get("4")).toBe("事務 花子");
+  });
+});
+
+describe("withAdvisoryOverrides", () => {
+  const enterer = { practitionerId: "doctor", display: "医師 一郎" };
+  const order: fhir4.Bundle = {
+    resourceType: "Bundle",
+    type: "transaction",
+    entry: [
+      {
+        fullUrl: "urn:uuid:order",
+        resource: {
+          resourceType: "ServiceRequest",
+          status: "active",
+          intent: "order",
+          subject: { reference: "Patient/p1" },
+          requester: { reference: "Practitioner/doctor" },
+        } as fhir4.ServiceRequest,
+        request: { method: "POST", url: "ServiceRequest" },
+      },
+    ],
+  };
+  const overrides = [
+    {
+      advisory: { key: "k", kind: "allergy" as const, severity: "warning" as const, message: "ペニシリン" },
+      reasonCode: "judged",
+      reasonName: "臨床判断",
+      text: "",
+    },
+  ];
+
+  it("無視した警告があれば、そのオーダーを指す来歴を 1 件添える", () => {
+    const added = withAdvisoryOverrides(order, enterer, overrides).entry?.slice(1) ?? [];
+    expect(added).toHaveLength(1);
+    const provenance = added[0].resource as fhir4.Provenance;
+    expect(isAdvisoryOverrideProvenance(provenance)).toBe(true);
+    expect(provenance.target).toEqual([{ reference: "urn:uuid:order" }]);
+  });
+
+  it("無視した警告が無いか、記録できるログインでなければ何も添えない", () => {
+    expect(withAdvisoryOverrides(order, enterer, [])).toBe(order);
+    expect(withAdvisoryOverrides(order, null, overrides)).toBe(order);
   });
 });

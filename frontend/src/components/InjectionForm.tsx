@@ -29,7 +29,9 @@ import {
   injectionInfusion,
   injectionLineDose,
   methodForRoute,
+  moveInjectionStart,
   rpDoseTotal,
+  shiftInjectionPeriod,
   type InjectionFormValues,
   type InjectionRpValues,
   type InjectionSchedule,
@@ -395,7 +397,7 @@ export function InjectionForm({
     () => [...duplicateAdvisories, ...medicationAdvisories, ...pregnancy, ...ruleAdvisories],
     [duplicateAdvisories, medicationAdvisories, pregnancy, ruleAdvisories],
   );
-  const session = useAdvisorySession(advisoryInput, "injection", !setMode);
+  const session = useAdvisorySession(advisoryInput, "injection", !setMode, hideSubmit);
   const [confirming, setConfirming] = useState(false);
 
   // 総投与量の計算に使う換算(製剤数・力価 → mL)と、単位の選択肢(力価・容量)。
@@ -449,19 +451,10 @@ export function InjectionForm({
 
   const update = makeFieldUpdater(setValues);
 
-  // セット適用で注射日をまとめて入れる(終了日も handleStartDate の規則で追従する)。
-  useBulkStartDate(bulkStartDate, (date) => handleStartDate(date));
+  // セット・パスの適用で注射日をまとめて入れる。
+  useBulkStartDate(bulkStartDate, (date) => setValues((v) => ({ ...v, ...shiftInjectionPeriod(v, date) })));
 
   const weekdays = values.schedule.kind === "weekly" ? values.schedule.days : [];
-
-  // 注射日を後ろにずらしたら終了日も連れて動かす(期間が逆転したままにしない)。
-  function handleStartDate(date: string) {
-    setValues((v) => ({
-      ...v,
-      startDate: date,
-      endDate: !v.endDate || v.endDate < date ? date : v.endDate,
-    }));
-  }
 
   // パターンを変えたときは、そのパターンの既定値で入れ直す(隔日・曜日は未選択だと
   // 展開できないので、隔日は 2 日ごと、曜日は注射日の曜日を初期選択にする)。
@@ -819,7 +812,7 @@ export function InjectionForm({
             <input
               type="date"
               value={values.startDate}
-              onChange={(e) => handleStartDate(e.target.value)}
+              onChange={(e) => setValues((v) => ({ ...v, ...moveInjectionStart(v, e.target.value) }))}
             />
           </label>
         )}

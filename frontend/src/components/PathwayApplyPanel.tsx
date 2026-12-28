@@ -5,6 +5,7 @@ import {
   useActiveAllergies,
   useApplyPathway,
   useKarteConditions,
+  useOrderEnterer,
   usePathwayApplicationTree,
   usePathwayApplications,
   usePatient,
@@ -43,14 +44,16 @@ import {
 } from "../fhir/pathwayApplyHelpers";
 import { phaseClosingEntries, planPhaseOrderClosings } from "../fhir/pathwayScheduleHelpers";
 import { PATHWAY_SETTING_OPTIONS, draftFromPathway, eventDayStepLabel, type PathwayDraft } from "../fhir/pathwayHelpers";
+import { withAdvisoryOverrides } from "../fhir/provenanceHelpers";
 import { useDefaultOrderSetting } from "../hooks/useDefaultOrderSetting";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { useSelfInstitutionNumber } from "../hooks/useSelfInstitutionNumber";
-import { useStackedOrderForms } from "../hooks/useStackedOrderForms";
+import { useStackedOrderForms, type ConfirmedValues } from "../hooks/useStackedOrderForms";
 import { useValidationError } from "../hooks/useValidationError";
 import { today } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { PathwaySheetPreviewModal } from "./PathwaySheetPreviewModal";
+import { StackedAdvisoryConfirmModal } from "./StackedAdvisoryConfirmModal";
 import { ORDER_SET_TYPE_LABELS, ORDER_SET_TYPES } from "./orderSetRegistry";
 import { displayOf } from "../fhir/shared";
 
@@ -268,6 +271,7 @@ function PathwayApplyForm({
   const requester = useOrderContext();
   // 食事オーダーに写す食物アレルギー(パスの雛形は患者のものを持たない)。
   const { allergies } = useActiveAllergies(patientId);
+  const enterer = useOrderEnterer();
   const apply = useApplyPathway();
   const [validationError, setValidationError, validationErrorRef] = useValidationError();
 
@@ -442,7 +446,10 @@ function PathwayApplyForm({
       }
       return;
     }
+    stack.confirmAdvisories(result.collected, (confirmedValues) => register(included, confirmedValues));
+  }
 
+  function register(included: TemplateEntry[], confirmedValues: Map<number, ConfirmedValues>) {
     // 次のフェーズのオーダーも同じ適用の印で束ねる(識別子は「医療機関番号.適用 uuid」)。
     const applyKey = phase ? phase.application.applyId.slice(phase.application.applyId.indexOf(".") + 1) : crypto.randomUUID();
     const orderBundles: fhir4.Bundle[] = [];
@@ -451,12 +458,12 @@ function PathwayApplyForm({
     // 継続するオーダーの終了は、入力し終えた開始(食事は開始の区切りまで)から決める。
     const plan = templates.map((t) => t.plan);
     const starts = templates.map((t) => {
-      const submitted = t.included && !t.unsupported ? result.collected.get(t.key) : undefined;
+      const submitted = confirmedValues.get(t.key);
       return submitted ? pathwayOrderStartOf(t.orderType, submitted.values) : null;
     });
     for (const entry of included) {
       const def = ORDER_SET_TYPES[entry.orderType]!;
-      const submitted = result.collected.get(entry.key)!;
+      const submitted = confirmedValues.get(entry.key)!;
       const end = pathwayOrderEnd(plan, entry.key, starts, eventDateOf);
       const built = def.buildBundle({
         values: withPathwayOrderEnd(entry.orderType, submitted.values, end),
@@ -471,7 +478,7 @@ function PathwayApplyForm({
         allocateProblemNumber: () => 0,
         foodAllergies: mealAllergyRefsOf(allergies),
       });
-      orderBundles.push(built.bundle);
+      orderBundles.push(withAdvisoryOverrides(built.bundle, enterer, submitted.overrides));
       invalidate.push(...built.invalidate);
       const urls = orderHeaderUrlsOf(built.bundle);
       for (const event of entry.plan.events) {
@@ -786,6 +793,13 @@ function PathwayApplyForm({
         </button>
       </div>
 
+      <StackedAdvisoryConfirmModal
+        confirmation={stack.confirmation}
+        orderLabel={(key) => {
+          const entry = templates.find((t) => t.key === key);
+          return entry ? `${entry.dayLabel} ${eventDateOf(entry.plan.events[0])} ${entry.plan.task.name}` : "";
+        }}
+      />
       {previewDraft && (
         <PathwaySheetPreviewModal
           draft={previewDraft}
