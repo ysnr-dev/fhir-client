@@ -388,6 +388,98 @@
         89
       ],
       "note": "CI 導入時点で既にあった警告。未精査"
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "0781612a209b935342e68035874d092253c1b11fc7a1724431c6348b95611321",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/services/medicine_name_search.rb",
+      "line": 110,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "Master::MedicineIngredient.from(\"master_medicine_ingredients i\").where(\"#{INGREDIENT_NAME_SQL} LIKE #{pattern}\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "MedicineNameSearch",
+        "method": "ingredient_sql"
+      },
+      "user_input": "pattern",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "pattern は sanitize_sql_like と connection.quote を通した値。ほかは固定の SQL 片"
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "1701157b4b60cb7119b255baf49924672444d1fb5e7e262c9634dc3c43315ddc",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/controllers/master/medicines_controller.rb",
+      "line": 107,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "scope.where(\"LEFT(master_medicines.#{code_column}, 7) = ?\", (similar_medicine.yakka_code or similar_medicine.generic_name_code).first(7))",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "Master::MedicinesController",
+        "method": "filter_by_similarity"
+      },
+      "user_input": "code_column",
+      "confidence": "Weak",
+      "cwe_id": [
+        89
+      ],
+      "note": "code_column はコントローラー内の固定値(yakka_code / generic_name_code)。値は bind で渡す"
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "531a0dc90d3bf911f2c22547bddd8bc57557f23f5a949678a3e21b9012663cd9",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/controllers/master/medicines_controller.rb",
+      "line": 259,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "scope.where(\"master_medicines.#{code_column} LIKE ?\", \"#{params[:yakko_code].to_s}%\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "Master::MedicinesController",
+        "method": "filter_by_yakko_code"
+      },
+      "user_input": "code_column",
+      "confidence": "Weak",
+      "cwe_id": [
+        89
+      ],
+      "note": "code_column はコントローラー内の固定値(yakka_code / generic_name_code)。値は bind で渡す"
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "fc7f8ad2a23ee7047a8987bf4a33fcab20e0d74653b0fb19941a6d6b05d5fbe5",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/services/medicine_name_search.rb",
+      "line": 69,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "Arel.sql(\"CASE WHEN #{\"#{base_sql((\"regexp_replace(COALESCE(master_medicines.search_generic, ''), '^\\u3010\\u822C\\u3011', '')\" or \"regexp_replace(COALESCE(master_medicines.search_name, ''), '^\\u6CE8\\u5C04\\u7528', '')\"))} = #{base_sql(quote(text.to_s.sub(/\\A(注射用|【般】)/, \"\")))}\"} AND #{\"#{maker_sql((\"regexp_replace(COALESCE(master_medicines.search_generic, ''), '^\\u3010\\u822C\\u3011', '')\" or \"regexp_replace(COALESCE(master_medicines.search_name, ''), '^\\u6CE8\\u5C04\\u7528', '')\"))} IS NOT DISTINCT FROM #{maker_sql(quote(text.to_s.sub(/\\A(注射用|【般】)/, \"\")))}\"} THEN 0 WHEN #{\"#{base_sql((\"regexp_replace(COALESCE(master_medicines.search_generic, ''), '^\\u3010\\u822C\\u3011', '')\" or \"regexp_replace(COALESCE(master_medicines.search_name, ''), '^\\u6CE8\\u5C04\\u7528', '')\"))} = #{base_sql(quote(text.to_s.sub(/\\A(注射用|【般】)/, \"\")))}\"} THEN 1 ELSE 2 END\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "MedicineNameSearch",
+        "method": "order_similar"
+      },
+      "user_input": "base_sql((\"regexp_replace(COALESCE(master_medicines.search_generic, ''), '^\\u3010\\u822C\\u3011', '')\" or \"regexp_replace(COALESCE(master_medicines.search_name, ''), '^\\u6CE8\\u5C04\\u7528', '')\"))",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "名称は connection.quote を通した値。ほかは固定の SQL 片"
     }
   ],
   "brakeman_version": "8.1.0"
