@@ -8,10 +8,12 @@ import {
   usePatientMedicationGuidanceOrders,
   usePatientInjectionsFrom,
   usePatientNursingOrders,
+  useDischargePathways,
   useDischargePatient,
   useDischargeSummaryFor,
   useDocumentDueTasks,
   useFacilitySettings,
+  usePathwayObservations,
 } from "../api/queries";
 import { DEFAULT_DOCUMENT_REMINDER, dischargeSummaryDueEntry } from "../fhir/documentDueHelpers";
 import {
@@ -47,11 +49,21 @@ import {
 } from "../fhir/medicationGuidanceOrderHelpers";
 import { dischargeInjectionLines, injectionsAfterDischarge } from "../fhir/injectionDischargeHelpers";
 import { nursingOrderNeedsStop, summarizeNursingOrder } from "../fhir/nursingOrderHelpers";
+import {
+  buildPathwayCloseBundle,
+  CLOSING_TYPE_OPTIONS,
+  emptyPathwayCloseValues,
+  pendingPathwayOutcomes,
+  type PathwayClosingType,
+} from "../fhir/pathwayCloseHelpers";
+import { buildEvaluationState } from "../fhir/pathwayEvaluationHelpers";
+import { pathwayStopsAtDischarge } from "../fhir/pathwayOrderStopHelpers";
 import { useMealSyncContext } from "../hooks/useMealSyncContext";
 import { nowDateTimeInput } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { MealSyncSummary } from "./MealSyncSummary";
 import { Modal } from "./Modal";
+import { PathwayOrderStopList } from "./PathwayOrderStopList";
 
 // 退院。入院取消(誤登録)と違って退院日時を残すので、日時だけ聞く小さなモーダルにする。
 //
@@ -65,6 +77,9 @@ import { Modal } from "./Modal";
 //
 // 注射は 1 日 1 オーダーなので、退院の後に残る日を中止にする。化学療法の投与日は外来で続ける
 // ことが多いので分けて出し、初めはチェックを入れない。
+//
+// 進行中のクリニカルパスは退院日で終了(または中止)にし、上の種別に入らないパスのオーダー(検査・処方など)も
+// 退院の後に残るぶんを中止にする(docs/clinical-pathway-design.md §7.17)。
 
 interface DischargeModalProps {
   encounter: fhir4.Encounter;
@@ -141,6 +156,37 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
     (s) => s.status === "active" || s.status === "on-hold",
   );
 
+  // 進行中のクリニカルパス。
+  const [closePathways, setClosePathways] = useState(true);
+  const [stopPathwayOrders, setStopPathwayOrders] = useState(true);
+  const [pathwayClosings, setPathwayClosings] = useState<Map<string, { closing: PathwayClosingType; reason: string }>>(
+    new Map(),
+  );
+  const pathways = useDischargePathways(patientId, encounter.id);
+  const pathwayObservations = usePathwayObservations(pathways.trees.length > 0 ? patientId : undefined);
+  const closingPathways = pathways.trees.flatMap((tree) => {
+    const application = tree.application;
+    const apply = application ? tree.carePlans.get(application.id) : undefined;
+    if (!application || !apply) return [];
+    const evaluation = pathwayObservations.data
+      ? buildEvaluationState(pathwayObservations.data, tree.goals, [...tree.carePlans.values()])
+      : null;
+    return [
+      {
+        application,
+        apply,
+        pending: evaluation ? pendingPathwayOutcomes(application, evaluation, dischargeDate).length : 0,
+        stops: pathwayStopsAtDischarge({ ...tree, application }, dischargeDate),
+        ...(pathwayClosings.get(application.id) ?? { closing: "1" as PathwayClosingType, reason: "" }),
+      },
+    ];
+  });
+  const pathwayStops = closingPathways.flatMap((p) => p.stops);
+
+  function setPathwayClosing(id: string, value: { closing: PathwayClosingType; reason: string }) {
+    setPathwayClosings((prev) => new Map(prev).set(id, value));
+  }
+
   // 退院時サマリーの督促。確定済みのサマリーが既にある入院と、未対応の督促がある入院には作らない。
   const facility = useFacilitySettings();
   const existingSummary = useDischargeSummaryFor(encounter.id);
@@ -152,6 +198,10 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
     const error = validateDischargeDate(encounter, dischargeAt);
     if (error) {
       setValidationError(error);
+      return;
+    }
+    if (closePathways && closingPathways.some((p) => p.closing === "2" && !p.reason.trim())) {
+      setValidationError("パスの中止の理由を入力してください");
       return;
     }
     setValidationError(null);
@@ -170,6 +220,15 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
         dischargeAt,
         extraEntries: [
           ...(dueEntry ? [dueEntry] : []),
+          ...(closePathways && patientId
+            ? closingPathways.flatMap(
+                ({ application, apply, closing, reason }) =>
+                  buildPathwayCloseBundle(
+                    { patientId, apply, applyId: application.applyId, goal: undefined },
+                    { ...emptyPathwayCloseValues(), closing, reason, endDate: dischargeDate },
+                  ).entry ?? [],
+              )
+            : []),
           ...(closeBrought
             ? [
                 ...buildBroughtMedicationCloseEntries(closingBrought),
@@ -187,6 +246,7 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
         nursingOrders: stopNursing ? stoppingNursing : [],
         injections: stopInjections ? stoppingInjections : [],
         regimenDays: stopRegimenDays ? stoppingRegimenDays : [],
+        pathwayStops: stopPathwayOrders ? pathwayStops : [],
       },
       { onSuccess: onClose },
     );
@@ -202,6 +262,7 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
       <ErrorBanner error={medicationGuidanceOrders.error} />
       <ErrorBanner error={nursingOrders.error} />
       <ErrorBanner error={injectionOrders.error} />
+      <ErrorBanner error={pathways.error ?? pathwayObservations.error} />
       {validationError && (
         <div className="error-banner" role="alert">
           <p className="error-banner__line error-banner__line--error">{validationError}</p>
@@ -403,6 +464,67 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
           </div>
         )}
 
+        {closingPathways.length > 0 && (
+          <div className="discharge__meal">
+            <label className="discharge__meal-toggle">
+              <input
+                type="checkbox"
+                checked={closePathways}
+                onChange={(e) => setClosePathways(e.target.checked)}
+              />
+              クリニカルパスを退院日で終了する
+            </label>
+            <ul className="discharge__meal-list">
+              {closingPathways.map(({ application, pending, closing, reason }) => (
+                <li key={application.id}>
+                  <span className="discharge__pathway">
+                    {application.title}
+                    {pending > 0 && <span className="discharge__pathway-pending">{`未評価 ${pending}`}</span>}
+                    <select
+                      aria-label={`${application.title} の区分`}
+                      value={closing}
+                      disabled={!closePathways}
+                      onChange={(e) =>
+                        setPathwayClosing(application.id, { closing: e.target.value as PathwayClosingType, reason })
+                      }
+                    >
+                      {CLOSING_TYPE_OPTIONS.map((option) => (
+                        <option key={option.code} value={option.code}>
+                          {option.display}
+                        </option>
+                      ))}
+                    </select>
+                    {closing === "2" && (
+                      <input
+                        type="text"
+                        aria-label="中止理由"
+                        placeholder="中止理由"
+                        value={reason}
+                        disabled={!closePathways}
+                        onChange={(e) => setPathwayClosing(application.id, { closing, reason: e.target.value })}
+                      />
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {pathwayStops.length > 0 && (
+          <div className="discharge__meal">
+            <label className="discharge__meal-toggle">
+              <input
+                type="checkbox"
+                checked={stopPathwayOrders}
+                onChange={(e) => setStopPathwayOrders(e.target.checked)}
+              />
+              退院後に残るパスのオーダーを中止する
+            </label>
+            <PathwayOrderStopList stops={pathwayStops} />
+          </div>
+        )}
+
         {closingBrought.length > 0 && (
           <div className="discharge__meal">
             <label className="discharge__meal-toggle">
@@ -437,6 +559,7 @@ export function DischargeModal({ encounter, patient, bedLabel, onClose }: Discha
               !nutritionGuidanceOrders.isSuccess ||
               !medicationGuidanceOrders.isSuccess ||
               !nursingOrders.isSuccess ||
+              !pathways.ready ||
               (dischargeDate !== "" && !injectionOrders.isSuccess)
             }
           >

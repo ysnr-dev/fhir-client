@@ -8,6 +8,7 @@ import {
   useManualInfections,
   usePatient,
   usePathwayApplications,
+  usePathwayLastDates,
   usePatientAdmission,
   usePatientEmergency,
   useRegimenApplications,
@@ -210,13 +211,14 @@ function CautionPictograms({ patientId, size, portal }: PictogramProps) {
 function Pathways({ patientId }: { patientId: string | undefined }) {
   const applications = usePathwayApplications(patientId);
   const running = (applications.data?.applications ?? []).filter((a) => a.status === "active");
+  const lastDates = usePathwayLastDates(running.map((a) => a.id));
   if (!patientId || running.length === 0) return null;
 
   return (
     <span className="patient-header__item">
       <span className="patient-header__label">パス</span>
       <span className="patient-header__value patient-header__pathways">
-        <PathwayNameLinks patientId={patientId} applications={running} />
+        <PathwayNameLinks patientId={patientId} applications={running} lastDates={lastDates.data} />
       </span>
     </span>
   );

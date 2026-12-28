@@ -1,4 +1,6 @@
 import { today } from "../lib/dates";
+import type { PathwayApplicationRecord, PathwayEventRecord, PathwayOatUnitRecord } from "./pathwayApplyHelpers";
+import type { PathwayEvaluationState } from "./pathwayEvaluationHelpers";
 
 // クリニカルパスの終了・中止。ePath の「パス適用情報 目標・評価情報」(EPath Goal EPathApply)に倣う。
 // React に依存しない。設計は docs/clinical-pathway-design.md §7.5。
@@ -151,4 +153,30 @@ export function buildPathwayReopenBundle(ctx: PathwayCloseContext): fhir4.Bundle
   const entry: fhir4.BundleEntry[] = [put(apply)];
   if (ctx.goal?.id) entry.push({ request: { method: "DELETE", url: `Goal/${ctx.goal.id}` } });
   return { resourceType: "Bundle", type: "transaction", entry };
+}
+
+/** まだ評価していないアウトカム 1 件。 */
+export interface PathwayPendingOutcome {
+  event: PathwayEventRecord;
+  unit: PathwayOatUnitRecord;
+}
+
+/** 終了日までの病日で、達成・未達成のどちらも記録していないアウトカム(見出しの「未評価」と同じ数え方)。 */
+export function pendingPathwayOutcomes(
+  application: PathwayApplicationRecord,
+  evaluation: PathwayEvaluationState | null,
+  endDate: string,
+): PathwayPendingOutcome[] {
+  return application.events
+    .filter((event) => event.date <= endDate)
+    .flatMap((event) => event.units.map((unit) => ({ event, unit })))
+    .filter(({ unit }) => {
+      const achievement = evaluation?.units.get(unit.id)?.achievement;
+      return !achievement || achievement === "3";
+    });
+}
+
+/** 適用した病日のうち最後の日付。病日が無ければ空。 */
+export function pathwayLastDate(application: Pick<PathwayApplicationRecord, "events">): string {
+  return application.events.reduce((last, event) => (event.date > last ? event.date : last), "");
 }

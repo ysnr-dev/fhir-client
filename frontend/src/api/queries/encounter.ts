@@ -65,6 +65,8 @@ import { fetchOrderAppointmentCancelEntries, invalidateAppointments } from "./ap
 import { dpcRecodingDueCancelEntries } from "./dpcCoding";
 import { splitLocationMatches } from "./location";
 import { withInjectionChangeNotices } from "./injectionNotice";
+import { usePathwayOrderStopEntries } from "./pathwayOrderStop";
+import type { PathwayOrderStop } from "../../fhir/pathwayOrderStopHelpers";
 import { invalidateProvenance, useOrderEnterer } from "./provenance";
 import { useRegimenDayStopEntries } from "./regimen";
 import { fetchNursingPerforms, nursingOrderParams, nursingOrderSetOf, nursingPerformParams } from "./nursing";
@@ -303,6 +305,7 @@ export function useAdmitPatient() {
 export function useDischargePatient() {
   const queryClient = useQueryClient();
   const regimenDayStopEntries = useRegimenDayStopEntries();
+  const pathwayOrderStopEntries = usePathwayOrderStopEntries();
   const enterer = useOrderEnterer();
   return useMutation({
     mutationFn: async ({
@@ -316,6 +319,7 @@ export function useDischargePatient() {
       nursingOrders = [],
       injections = [],
       regimenDays = [],
+      pathwayStops = [],
       extraEntries = [],
     }: {
       encounter: fhir4.Encounter;
@@ -339,6 +343,8 @@ export function useDischargePatient() {
       injections?: DischargeInjection[];
       /** 一緒に中止する化学療法の投与日(注射)。化学療法室の予約も取り消す。 */
       regimenDays?: DischargeInjection[];
+      /** 一緒に中止する、パスから出したその他のオーダー(検査・処方など)。 */
+      pathwayStops?: PathwayOrderStop[];
     }) => {
       const dischargeDate = dischargeAt.slice(0, 10);
       // 打ち切るリハビリ・透析・栄養指導の退院日より後の予約は取り消して枠を空ける(終了日を過ぎると
@@ -377,6 +383,7 @@ export function useDischargePatient() {
         ...buildNursingOrderStopEntries(nursingOrders, dischargeDate),
         ...injectionStopEntries(injections),
         ...regimenEntries,
+        ...(pathwayStops.length > 0 ? await pathwayOrderStopEntries(pathwayStops, [], dischargeDate) : []),
         ...extraEntries,
       ]);
       return postBundle(await withInjectionChangeNotices(bundle, enterer));
@@ -390,6 +397,9 @@ export function useDischargePatient() {
       queryClient.invalidateQueries({ queryKey: ["Task"] });
       // 持参薬を退院で終了にする。
       queryClient.invalidateQueries({ queryKey: ["MedicationStatement"] });
+      // 進行中のクリニカルパスを退院で終了にする。
+      queryClient.invalidateQueries({ queryKey: ["CarePlan"] });
+      queryClient.invalidateQueries({ queryKey: ["Goal"] });
       // 打ち切ったリハビリ・透析・栄養指導・化学療法の予約。
       invalidateAppointments(queryClient);
       // 化学療法の投与日の中止は来歴を残す。

@@ -9,6 +9,7 @@ import {
   useWardGrid,
   useNursingPendingCounts,
   useActivePathwaysByPatient,
+  usePathwayLastDates,
   useLatestEarlyWarningByPatient,
   useDpcRecordsForEncounters,
   useWardOptions,
@@ -415,6 +416,9 @@ export function InpatientListPage() {
     );
   }, [tab, grid.rooms, grid.bedsByRoom, byBed]);
   const activePathways = useActivePathwaysByPatient(columns.pathway ? wardPatientIds : []);
+  const pathwayLastDates = usePathwayLastDates(
+    [...(activePathways.data?.values() ?? [])].flatMap((list) => list.map((a) => a.id)),
+  );
   const latestEarlyWarnings = useLatestEarlyWarningByPatient(columns.ews ? wardPatientIds : []);
 
   // DPC 列(入院患者タブだけ)。病棟の床にいる入院の、今の診断群分類と期間Ⅱの末日。
@@ -826,6 +830,7 @@ export function InpatientListPage() {
                       nursingPending.countByPatientId.get(row.patient?.id ?? "") ?? 0
                     }
                     pathways={activePathways.data?.get(row.patient?.id ?? "") ?? []}
+                    pathwayLastDates={pathwayLastDates.data}
                     dpc={row.encounter?.id ? dpcByEncounter.get(row.encounter.id) : undefined}
                     earlyWarning={latestEarlyWarnings.data?.get(row.patient?.id ?? "")}
                     columns={columns}
@@ -1020,7 +1025,7 @@ export function InpatientListPage() {
       />
       <ErrorBanner error={cancelAdmission.error ?? cancelTransfer.error ?? updateEncounter.error} />
       <ErrorBanner error={nursingPending.error} />
-      <ErrorBanner error={activePathways.error ?? dpcRecords.error} />
+      <ErrorBanner error={activePathways.error ?? pathwayLastDates.error ?? dpcRecords.error} />
 
       {(tab === "planned" ? planned.data?.truncated : inpatients.data?.truncated) && (
         <p className="error-banner__line error-banner__line--error" role="status">
@@ -1204,6 +1209,7 @@ function InpatientTableRow({
   pendingNursingCount,
   nursingWorklistLink,
   pathways,
+  pathwayLastDates,
   dpc,
   earlyWarning,
   columns,
@@ -1222,6 +1228,7 @@ function InpatientTableRow({
   nursingWorklistLink: string;
   /** 進行中のパスの適用(無ければ空)。 */
   pathways: PathwayApplicationSummary[];
+  pathwayLastDates: Map<string, string> | undefined;
   /** 今の診断群分類と期間Ⅱ(DPC 列を出さないとき・読み込み前は undefined)。 */
   dpc?: DpcPatientRow;
   /** 直近 3 日の最新の NEWS2(NEWS2 列を出さないとき・測定が無いときは undefined)。 */
@@ -1264,7 +1271,12 @@ function InpatientTableRow({
           {columns.pathway && (
             <td>
               {pathways.length > 0 && patientId ? (
-                <PathwayNameLinks patientId={patientId} applications={pathways} returnLinkState={returnLinkState} />
+                <PathwayNameLinks
+                  patientId={patientId}
+                  applications={pathways}
+                  lastDates={pathwayLastDates}
+                  returnLinkState={returnLinkState}
+                />
               ) : (
                 "-"
               )}

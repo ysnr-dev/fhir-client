@@ -7,6 +7,7 @@ import {
   useNursingPerformsOn,
   PATHWAY_TREE_KEY_PREFIX,
   usePathwayApplicationTree,
+  useEncounter,
   usePathwayApplications,
   usePathwayObservations,
 } from "../api/queries";
@@ -43,6 +44,8 @@ import { PathwayPhasePanel } from "./PathwayApplyPanel";
 import { PathwayCancelPanel } from "./PathwayCancelPanel";
 import { PathwayNextPhaseModal } from "./PathwayNextPhaseModal";
 import { PathwayClosePanel } from "./PathwayClosePanel";
+import { DISCHARGED_STATUS } from "../fhir/encounterHelpers";
+import { pathwayLastDate } from "../fhir/pathwayCloseHelpers";
 import { PathwayDayAssessmentPanel } from "./PathwayDayAssessmentPanel";
 import { PathwayDayView } from "./PathwayDayView";
 import { PathwayEvaluatePanel } from "./PathwayEvaluatePanel";
@@ -174,6 +177,17 @@ export function KartePathwayTab({ patientId, view, onViewChange, onOpenOrder, ba
   }, [orderModalOpen, queryClient]);
   const observations = usePathwayObservations(patientId);
   const application = tree.data?.application ?? null;
+  // 終わっているはずなのに進行中のままのパス。見出し帯に印を出し、押すと終了・中止を開く。
+  const activeApplication = application?.status === "active" ? application : null;
+  const encounter = useEncounter(activeApplication?.encounterId || undefined);
+  const lastDate = activeApplication ? pathwayLastDate(activeApplication) : "";
+  const unclosedLabel = !activeApplication
+    ? ""
+    : encounter.data?.status === DISCHARGED_STATUS
+      ? "退院済み"
+      : lastDate && lastDate < today()
+        ? "最終病日超過"
+        : "";
   // 次のフェーズの候補は、適用済みの病日の印とパス定義の分岐から逆算する。
   const pathwayMaster = usePathway(application?.pathwayCode || null);
   const nextPhases = application && pathwayMaster.data ? nextPhasesOf(application, pathwayMaster.data) : null;
@@ -497,6 +511,16 @@ export function KartePathwayTab({ patientId, view, onViewChange, onOpenOrder, ba
               {pathwayStatusLabel(application.status)}
               {application.periodEnd && ` ${application.periodEnd}`}
             </span>
+            {unclosedLabel && (
+              <button
+                type="button"
+                className="pathway-sheet__issue pathway-sheet__issue--unclosed"
+                title={`最終病日 ${lastDate}`}
+                onClick={() => setCloseOpen(true)}
+              >
+                {unclosedLabel}
+              </button>
+            )}
             {/* 件数はオーバービューの行を絞るためのもので、日めくりでは出さない。 */}
             {mode === "sheet" &&
               progress &&

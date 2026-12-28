@@ -15580,6 +15580,24 @@ body.page-wide-md-toc .app__main {
   font-size: 12px;
 }
 
+/* 退院で終えるクリニカルパス。名前・未評価の件数・区分・中止理由を 1 行に並べる。 */
+.discharge__pathway {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.discharge__pathway select,
+.discharge__pathway input {
+  --control-height: 26px;
+  font-size: 12px;
+}
+
+.discharge__pathway-pending {
+  color: var(--warning);
+}
+
 /* 放射線器材マスタ ------------------------------------------------------- */
 
 /* 算定に使う特定器材の紐付け。名称・コード・操作を 1 行に並べる。 */
@@ -24276,6 +24294,12 @@ button.nursing-worksheet__mark {
   color: var(--text);
 }
 
+/* 終わっているはずの進行中のパス(最終病日の超過・退院済み)。押すと終了・中止を開く。 */
+.pathway-sheet__issue--unclosed {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
 .pathway-sheet__issue--variance:not(:disabled) {
   border-color: var(--danger);
   color: var(--danger);
@@ -24533,6 +24557,11 @@ button.nursing-worksheet__mark {
   vertical-align: bottom;
 }
 
+/* 最終病日を過ぎても進行中のパス。 */
+.pathway-name-link--overdue {
+  color: var(--warning);
+}
+
 .pathway-name-link + .pathway-name-link {
   margin-left: 8px;
 }
@@ -24574,6 +24603,48 @@ button.nursing-worksheet__mark {
   width: min(720px, 92vw);
   max-height: 90vh;
   overflow: auto;
+}
+
+/* 終了・中止で締めるもの(残ったオーダー・未評価のアウトカム)。長いパスでは件数が多いので、表の中で縦に送る。 */
+.pathway-close__scroll {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.pathway-close__table {
+  width: 100%;
+}
+
+.pathway-close__table td {
+  font-size: 13px;
+  padding: 3px 8px;
+}
+
+.pathway-close__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.pathway-close__date,
+.pathway-close__status {
+  white-space: nowrap;
+}
+
+.pathway-close__name {
+  width: 100%;
+}
+
+.pathway-close__choices {
+  display: inline-flex;
+  gap: 12px;
+}
+
+.pathway-close__tools {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
 /* 右ペインの評価入力(PathwayEvaluatePanel)。 */

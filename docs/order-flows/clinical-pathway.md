@@ -112,7 +112,7 @@ flowchart TD
 
 **注意すること**
 
-- 終了・中止は**手で記録**します。退院や最終病日の到来で、自動的には終わりません。
+- 終了・中止は**手で記録**します。退院のモーダルでも一緒に終了できます。最終病日が来ても自動的には終わらず、見出しとパス名の色で知らせます。
 - 「適用の取り消し」は、適用そのものを消します。状態が変わるのではなく、適用しなかったことになります。
 - 評価・実施・部門の受付が 1 つでもあれば、適用の取り消しはできません。そのときは中止にします。
 - 進み具合(未評価・バリアンス・未実施の件数)は、パスタブのオーバービューの見出しに出ます。
@@ -479,9 +479,12 @@ flowchart TD
 ```
 
 - **終了と中止**: 終了は予定どおり終えたとき、中止は途中でやめたときです。「終了・中止」で、終了日・区分・中止理由・総合評価を入れます。
-- **退院との関係**: 退院しても、パスは自動では終わりません。退院後に進行中のまま残らないよう、退院の前後に終了を記録する運用にします。
+- **残ったオーダー**: 「終了・中止」に、パスから出して残っているオーダーが並びます。終了日より後と日付未定のものは初めからチェックが入り、登録でまとめて中止します。当日以前の未実施と退院処方は、選んだものだけを中止します。部門が作業を始めたものは、部門で中止します。
+- **食事・安静度**: 先の食事・安静度を中止すると、今の食事・安静度が続きます。続くものは「継続」と出ます。
+- **未評価のアウトカム**: 終了日までの未評価を、同じ画面で達成・未達成にできます。「すべて達成」でまとめて選べます。
+- **退院との関係**: 退院のモーダルで、進行中のパスを退院日で終了(または中止)し、退院後に残るパスのオーダーを中止します。チェックを外して退院すると、パスは進行中のまま残り、パスタブに「退院済み」の印が出ます。
 - **終了・中止の後**: 「予定外を追加」「日程の変更」「次のフェーズを適用」は出なくなります。未実施のタスクは、そのまま残ります。同じ入院に、同じパスをもう一度適用できます。
-- **終了の記録の取り消し**: 間違えて閉じたときは、「終了の記録」から取り消して、進行中に戻せます。
+- **終了の記録の取り消し**: 間違えて閉じたときは、「終了の記録」から取り消して、進行中に戻せます。中止したオーダーは戻らないので、要るものはカルテのカードの「中止取消」で戻します。
 - **適用の取り消し**: パスシートと、パスから出たオーダーが消えます。誰が適用したかの記録は残ります。
 - **取り消しで消えるオーダー**: オーダーごとに、カルテのカードから削除したときと同じ結果になります(予約の取消、テンプレートの記入の削除など)。看護指示も、ふだんは中止で残しますが、適用の取り消しでは消えます。
 - **取り消しが途中で失敗したとき**: もう一度「適用の取り消し」を開くと、残ったオーダーから続けられます。
@@ -743,7 +746,7 @@ flowchart TD
 | バリアンスの通知 | `notifications/notificationRegistry.tsx` | `pathwayVarianceHelpers.ts` | `usePathwayVarianceNotice` |
 
 - 「–」は、専用の名前をこの表に載せていない所です。
-- 読み込みの hook は、`usePathwayApplications`・`usePathwayApplicationTree`・`usePathwayObservations`・`usePathwayApplyGoal`・`usePathwayVarianceTasks`・`useActivePathwaysByPatient`・`usePathwayWardTasks` です。
+- 読み込みの hook は、`usePathwayApplications`・`usePathwayApplicationTree`・`usePathwayObservations`・`usePathwayApplyGoal`・`usePathwayVarianceTasks`・`useActivePathwaysByPatient`・`usePathwayWardTasks`・`usePathwayLastDates`・`useDischargePathways` です。
 
 名前と置き場所が合わないもの:
 
@@ -768,6 +771,7 @@ flowchart TD
 | 評価の組み立て | `fhir/pathwayEvaluationHelpers.ts` |
 | 日程の変更の組み立て | `fhir/pathwayScheduleHelpers.ts` |
 | 終了・中止の組み立て | `fhir/pathwayCloseHelpers.ts` |
+| 残ったオーダーの中止・終了と、食事・安静度の継続 | `fhir/pathwayOrderStopHelpers.ts` |
 | 指示簿 | `fhir/pathwayWorklistHelpers.ts` |
 | 入院患者一覧・患者ヘッダのパス名 | `PathwayNameLinks.tsx` |
 | カルテのカード | `fhir/pathwayKarteHelpers.ts` |
@@ -1082,6 +1086,10 @@ sequenceDiagram
 |---|---|
 | PUT `CarePlan`(適用) | `status` = completed / revoked、`period.end` |
 | POST `Goal`(`apply-goal-id`) | `lifecycleStatus`、`EPathGoalStatusReason`、`note` |
+| 評価(`Observation`・`Goal`・`CarePlan`) | 達成・未達成を選んだアウトカムだけ。バリアンスの通知の `Task` も |
+| PUT / POST `Task`、PUT `ServiceRequest`・`MedicationRequest`・`Appointment` | 選んだオーダーの中止・終了(`cancelled` / `revoked`、終了は終了日) |
+| PUT `ServiceRequest`(食事・安静度) | 続けるものの終わりを外す(または次の直前にする) |
+| POST `Provenance` | 中止(CANCEL)・更新(UPDATE) |
 
 - 入力は、区分・終了日・中止理由・総合評価です(`buildPathwayCloseBundle`、`useClosePathway`)。
 - 終了・中止したので、同じ入院にもう一度適用できます。
@@ -1181,7 +1189,7 @@ sequenceDiagram
 - 読み直しは最後に 1 回です。URL の view を外します。
 - 種別ごとの削除の hook を使わないのは、hook が 1 件ごとに一覧を読み直させ、数十件を続けると上流の回数制限に当たるためです。
 - 途中で失敗したら木は残します。もう一度開けば、残ったオーダーから続けられます。
-- 退院の transaction はパスに触りません。打ち切るのは看護指示・食事・リハビリだけです。退院後も進行中のまま残る適用は、利用者が終了を記録して閉じます([clinical-pathway-backlog.md](../clinical-pathway-backlog.md) A-6)。
+- 退院の transaction は、進行中の適用の終了(`buildPathwayCloseBundle`)と、退院後に残るパスのオーダーの中止(`pathwayStopsAtDischarge`)も書きます。退院取消では戻しません([clinical-pathway-design.md](../clinical-pathway-design.md) §7.17)。
 
 ### 医事会計と SS-MIX2
 

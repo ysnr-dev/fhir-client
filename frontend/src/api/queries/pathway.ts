@@ -124,18 +124,6 @@ export function usePathwayApplyGoal(applyId: string | undefined) {
   });
 }
 
-/** パスの終了・中止(適用の CarePlan と Goal)。 */
-export function useClosePathway() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (bundle: fhir4.Bundle) => postBundle(bundle),
-    onSuccess: () => {
-      invalidatePathway(queryClient);
-      queryClient.invalidateQueries({ queryKey: ["Goal"] });
-    },
-  });
-}
-
 /** 1 回の子孫の検索で引く病日の数(1 病日あたり子孫が数十件あるので、_count に収まるように分ける)。 */
 const PATHWAY_WARD_EVENT_CHUNK = 10;
 
@@ -507,6 +495,8 @@ export interface PathwayApplicationTree {
   orderProgress: Map<string, OrderProgress>;
   /** オーダーの実施記録(オーダーを basedOn で指す Procedure)。主要イベントの日時を読むのに使う。 */
   performs: fhir4.Procedure[];
+  /** オーダーを指す進捗の Task。残ったオーダーの中止で書き換える。 */
+  tasks: fhir4.Task[];
 }
 
 /** 適用の木の検索のキーの先頭。オーダーの実施入力などを閉じたときに読み直させるのに使う。 */
@@ -574,6 +564,7 @@ export async function fetchPathwayApplicationTree(applyId: string): Promise<Path
     procedures,
     orderProgress: orderProgressByOrderId(orders.values(), tasks, performs),
     performs,
+    tasks,
   };
 }
 
