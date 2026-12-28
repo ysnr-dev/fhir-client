@@ -140,6 +140,7 @@ import { ReferralPage } from "./pages/ReferralPage";
 import { NursingAcuityPage } from "./pages/NursingAcuityPage";
 import { PressureUlcerPage } from "./pages/PressureUlcerPage";
 import { LineDrainPage } from "./pages/LineDrainPage";
+import { PathwayWorklistPage } from "./pages/PathwayWorklistPage";
 import { NursingWorksheetPage } from "./pages/NursingWorksheetPage";
 import { BulkVitalEntryPage } from "./pages/BulkVitalEntryPage";
 import { NursingSummaryApprovalPage } from "./pages/NursingSummaryApprovalPage";
@@ -492,6 +493,7 @@ function App() {
           <Route path="/nursing-acuity" element={<NursingAcuityPage />} />
           <Route path="/pressure-ulcer" element={<PressureUlcerPage />} />
           <Route path="/line-drains" element={<LineDrainPage />} />
+          <Route path="/pathway-worklist" element={<PathwayWorklistPage />} />
           <Route path="/inpatients/bulk-vitals" element={<BulkVitalEntryPage />} />
           <Route path="/inpatients/billing" element={<InpatientBillingPage />} />
           <Route path="/nursing-summary-approvals" element={<NursingSummaryApprovalPage />} />

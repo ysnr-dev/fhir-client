@@ -1,9 +1,10 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   copyPathway,
   createPathway,
   deletePathway,
   fetchPathway,
+  type PathwayDetail,
   type PathwayPayload,
   type PathwaySearchParams,
   searchPathways,
@@ -29,6 +30,23 @@ export function usePathway(idOrCode: number | string | null) {
     enabled: idOrCode !== null,
     retry: false,
   });
+}
+
+/** 複数のパス定義(パスコード → 定義)。キーは usePathway と同じ。 */
+export function usePathwaysByCode(codes: string[]) {
+  const unique = [...new Set(codes.filter(Boolean))].sort();
+  const queries = useQueries({
+    queries: unique.map((code) => ({
+      queryKey: [...PATHWAYS_KEY, "detail", code],
+      queryFn: () => fetchPathway(code),
+      retry: false,
+    })),
+  });
+  return {
+    byCode: new Map(queries.flatMap((q, i): [string, PathwayDetail][] => (q.data ? [[unique[i], q.data]] : []))),
+    isLoading: queries.some((q) => q.isLoading),
+    error: queries.find((q) => q.error)?.error ?? null,
+  };
 }
 
 /** 適用の候補にするパス(承認済かつ有効期間内)。 */

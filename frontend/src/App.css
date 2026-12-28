@@ -24566,6 +24566,29 @@ button.nursing-worksheet__mark {
   margin-left: 8px;
 }
 
+/* パス一覧。絞り込みの件数はパスシートの見出し帯と同じ見た目にする。 */
+.pathway-worklist__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.pathway-worklist {
+  --sticky-fix-1-w: 150px;
+  --sticky-fix-2-w: 130px;
+}
+
+.pathway-worklist__state {
+  color: var(--warning);
+  white-space: nowrap;
+}
+
+.pathway-worklist__variance {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 /* 予定外の追加。タスクは分類 2 つ + 名称。 */
 /* 予定外のタスクの見出し行。分類・名称・オーダー種別・外すを 1 行に収め、
    狭いときは名称から縮める(オーダーの本体は下に開く)。部品の大きさは

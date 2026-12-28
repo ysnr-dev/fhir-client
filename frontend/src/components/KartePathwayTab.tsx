@@ -41,9 +41,8 @@ import { Modal } from "./Modal";
 import { NursingPerformModal } from "./NursingPerformModal";
 import { usePathway } from "../api/masterQueries";
 import { currentPhaseKeyOf, nextPhasesOf } from "../fhir/pathwayApplyHelpers";
-import { PathwayPhasePanel } from "./PathwayApplyPanel";
 import { PathwayCancelPanel } from "./PathwayCancelPanel";
-import { PathwayNextPhaseModal } from "./PathwayNextPhaseModal";
+import { PathwayNextPhaseFlow } from "./PathwayNextPhaseFlow";
 import { PathwayClosePanel } from "./PathwayClosePanel";
 import { DISCHARGED_STATUS } from "../fhir/encounterHelpers";
 import { pathwayLastDate } from "../fhir/pathwayCloseHelpers";
@@ -138,8 +137,6 @@ export function KartePathwayTab({ patientId, view, onViewChange, onOpenOrder, ba
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [nextPhaseOpen, setNextPhaseOpen] = useState(false);
-  // 次のフェーズの適用。選んだフェーズの key。
-  const [applyPhaseKey, setApplyPhaseKey] = useState<string | null>(null);
   const [phaseCancelOpen, setPhaseCancelOpen] = useState(false);
   const [nursingPerform, setNursingPerform] = useState<{ orders: fhir4.ServiceRequest[]; date: string } | null>(null);
   const nursingPerformsOfDay = useNursingPerformsOn(nursingPerform?.date ?? "", nursingPerform ? [patientId] : []);
@@ -933,38 +930,19 @@ export function KartePathwayTab({ patientId, view, onViewChange, onOpenOrder, ba
         </Modal>
       )}
 
-      {/* フェーズの終わりで次を選ぶ。選んだフェーズの適用は続けてモーダルで開く。 */}
+      {/* フェーズの終わりで次を選び、選んだフェーズを続けて適用する。 */}
       {nextPhaseOpen && application && pathwayMaster.data && nextPhases && (
-        <PathwayNextPhaseModal
+        <PathwayNextPhaseFlow
+          patientId={patientId}
+          applyId={application.id}
           pathway={pathwayMaster.data}
-          currentName={nextPhases.current?.name ?? ""}
-          candidates={nextPhases.candidates}
-          onSelectPhase={(phaseKey) => {
-            setNextPhaseOpen(false);
-            setApplyPhaseKey(phaseKey);
-          }}
+          next={nextPhases}
           onSelectClose={() => {
             setNextPhaseOpen(false);
             setCloseOpen(true);
           }}
           onClose={() => setNextPhaseOpen(false)}
         />
-      )}
-
-      {/* 次のフェーズの適用(オーダーの初期値は適用のときと同じフォームで決める)。 */}
-      {applyPhaseKey && application && (
-        <Modal
-          title="クリニカルパス(次のフェーズ)"
-          className="modal--wide"
-          onClose={() => setApplyPhaseKey(null)}
-        >
-          <PathwayPhasePanel
-            patientId={patientId}
-            applyId={application.id}
-            phaseKey={applyPhaseKey}
-            onSaved={() => setApplyPhaseKey(null)}
-          />
-        </Modal>
       )}
 
       {/* 選び間違えた分岐を戻す(最後に適用したフェーズだけ)。 */}

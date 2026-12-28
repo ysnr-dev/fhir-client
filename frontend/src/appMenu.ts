@@ -65,6 +65,8 @@ export const APP_MENU: AppMenuEntry[] = [
       // 下書きの診療記録・承認待ち・差戻し・作成待ちの文書・未確認の結果などを担当者 × 種別で数える
       // (docs/features/notifications.md「未完了記録一覧」)。
       { label: "未完了記録一覧", to: "/record-deficiencies" },
+      // 進行中のクリニカルパス。次のフェーズの適用と終了をまとめて行う(docs/clinical-pathway-design.md §7.19)。
+      { label: "パス一覧", to: "/pathway-worklist" },
       // 入院診療計画書・退院時サマリー・看護サマリーの作成状況と期限(docs/bed-management-design.md §4)。
       { label: "入退院文書", to: "/admission-documents" },
       // よく出すオーダーのひとまとめ(オーダーセット)。出すのは診療科の医師なので部門業務ではなく

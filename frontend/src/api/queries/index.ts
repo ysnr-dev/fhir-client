@@ -62,6 +62,7 @@ export * from "./implant";
 export * from "./immunization";
 export * from "./pathway";
 export * from "./pathwayClose";
+export * from "./pathwayList";
 export * from "./files";
 export * from "./radiotherapy";
 export * from "./dpcForm1";

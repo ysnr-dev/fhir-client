@@ -71,7 +71,8 @@ flowchart TD
 | だれが | 画面 | すること |
 |---|---|---|
 | パスを管理する担当者 | 「マスタメンテ > クリニカルパス > パス定義」 | 定義の作成・承認 |
-| 主治医 | カルテの右ペイン(右側のオーダー入力)の「クリニカルパス」 | 適用、次のフェーズ |
+| 主治医 | カルテの右ペイン(右側のオーダー入力)の「クリニカルパス」 | 適用 |
+| 主治医 | 「診療業務 > パス一覧」 | 次のフェーズの適用、終了・中止をまとめて |
 | 看護師・主治医 | カルテの「パス」タブ(以下、パスタブ) | 日々の評価と実施、終了・中止 |
 | 看護師 | 病棟の指示簿 | オーダーを持たないタスクの実施 |
 
@@ -381,11 +382,11 @@ flowchart TD
 ```mermaid
 flowchart TD
   start(("フェーズの最終病日を終える"))
-  icon["パスタブの見出しの<br/>「次のフェーズを適用」"]
+  icon["パスタブの見出しの「次のフェーズを適用」<br/>またはパス一覧の「次のフェーズ」"]
   choose["分岐の候補から選ぶ"]
   which{"選んだのは次のフェーズ?"}
   closeFlow["終了・中止の入力へ"]
-  form["右ペインの適用フォーム<br/>開始日とコメントを入れる"]
+  form["モーダルの適用フォーム<br/>開始日とコメントを入れる"]
   orders["そのフェーズのオーダーを<br/>確かめる"]
   apply["適用"]
   sheet["パスシートに<br/>フェーズの段が増える"]
@@ -406,6 +407,12 @@ flowchart TD
 - 分岐は、市中肺炎の「3 日目の効果判定で、継続か抗菌薬変更か」のような、道の分かれ目に使います。分岐の先頭が標準の経路です。
 - 候補には、フェーズ名と選ぶ目安が出ます。「パスを終了」も選べます。
 - 「次のフェーズを適用」は、候補があるときだけ出ます。最後のフェーズを終えたら出ません。
+
+**パス一覧**
+
+- 「診療業務 > パス一覧」で「次のフェーズ待ち」に絞ると、適用済みの最終病日が明日までの患者(過ぎた患者も含む)が並びます。
+- 行の「次のフェーズ」で、カルテを開かずに 1 人ずつ続けて適用できます。まとめての適用と自動の適用はありません。
+- 退院したのに進行中のパスと、最終病日を過ぎたパスも絞れ、行の「終了」で終えられます。
 
 **次のフェーズの適用**
 
@@ -513,6 +520,7 @@ flowchart TD
 | カルテの時系列 | パスから出たオーダーのカードに「パス」のバッジが出る。評価は「パス評価」のカードになる |
 | 病棟の指示簿 | 看護指示の表の下に「パスのタスク」が出る |
 | 入院患者一覧・患者ヘッダ | 進行中のパス名が出る。押すとパスタブが開く |
+| パス一覧 | 進行中のパスが病棟ごとに並ぶ。次のフェーズの適用と終了ができる |
 | 通知 | 「パスのバリアンス」が入院の主治医に届く |
 | 経過表 | 経過表の値が、実績値の候補に出る |
 | 部門の一覧(検査・放射線・リハビリなど) | パスから出たオーダーが通常どおり並ぶ |
@@ -733,13 +741,14 @@ flowchart TD
 | 定義の一覧 | `pages/PathwayListPage.tsx` | – | `usePathwaySearch` |
 | 定義の編集 | `pages/PathwayEditorPage.tsx` | `validatePathwayDraft` | `usePathway`・`usePathwayMutations` |
 | 適用 | `PathwayApplyPanel.tsx` | `buildPathwayApplyBundle`・`pathwayOrderPlan`・`stampPathwayOrders` | `useApplyPathway`・`useApplicablePathways`・`usePatientPlannedAdmissions` |
-| 次のフェーズ | `PathwayNextPhaseModal.tsx`・`PathwayApplyPanel.tsx` | `buildPathwayPhaseBundle`・`planPhaseOrderClosings` | `useApplyPathway` |
+| 次のフェーズ | `PathwayNextPhaseFlow.tsx`・`PathwayNextPhaseModal.tsx`・`PathwayApplyPanel.tsx` | `buildPathwayPhaseBundle`・`planPhaseOrderClosings` | `useApplyPathway` |
 | 予定外の追加 | `PathwayUnplannedPanel.tsx` | `buildUnplannedUnitBundle` | `useAddUnplannedUnit` |
 | パスタブの読み込み | `KartePathwayTab.tsx` | `parsePathwayApplication`・`buildPathwaySheet` | 下の「読み込みの hook」 |
 | 日次評価 | `PathwayDayView.tsx`・`PathwayEvaluatePanel.tsx` | `buildPathwayEvaluationBundle`・`judgeAssessment`・`proposeAchievement` | `useRecordPathwayEvaluation` |
 | 病日の総合評価 | `PathwayDayAssessmentPanel.tsx` | `buildPathwayDayAssessmentBundle` | – |
 | タスクの実施 | `PathwayTaskPanel.tsx` | `buildPathwayTaskBundle` | – |
 | オーダーの詳細 | `PathwayOrderModal.tsx` | – | – |
+| パス一覧 | `pages/PathwayWorklistPage.tsx` | `pathwayListRow` | `useActivePathways`・`usePathwayListTrees`・`usePathwaysByCode` |
 | 指示簿のパスのタスク | `PathwayWardTasks.tsx` | `parsePathwayWardTasks` | `usePathwayWardTasks` |
 | 日程の変更 | `PathwaySchedulePanel.tsx` | `planPathwayShift`・`buildPathwayShiftBundle` | `useShiftPathwaySchedule` |
 | 終了・中止と、その取り消し | `PathwayClosePanel.tsx` | `buildPathwayCloseBundle`・`buildPathwayReopenBundle` | `useClosePathway` |
@@ -754,7 +763,8 @@ flowchart TD
 - 定義の hook(`usePathwaySearch` / `usePathway` / `useApplicablePathways` / `usePathwayMutations`)は `api/masterQueries/pathway.ts` にあります。
 - `usePathwayVarianceNotice` は `hooks/usePathwayVarianceNotice.ts` にあります。
 - `validatePathwayDraft` は入力中の案内で、`fhir/pathwayHelpers.ts` にあります。下書きと承認の検証は backend の `validate_content!` です。
-- 適用の右ペインの種別は `pathway-apply`、次のフェーズは `pathway-phase` です。
+- `useActivePathways` と `usePathwayListTrees` は `api/queries/pathwayList.ts` にあります。
+- 適用の右ペインの種別は `pathway-apply` です。次のフェーズはモーダルで開きます。
 
 そのほかの置き場所:
 
@@ -774,6 +784,7 @@ flowchart TD
 | 終了・中止の組み立て | `fhir/pathwayCloseHelpers.ts` |
 | 残ったオーダーの中止・終了と、食事・安静度の継続 | `fhir/pathwayOrderStopHelpers.ts` |
 | 指示簿 | `fhir/pathwayWorklistHelpers.ts` |
+| パス一覧 | `fhir/pathwayListHelpers.ts` |
 | 入院患者一覧・患者ヘッダのパス名 | `PathwayNameLinks.tsx` |
 | カルテのカード | `fhir/pathwayKarteHelpers.ts` |
 | データ抽出 | `fhir/pathwayExtractHelpers.ts` |
