@@ -4,6 +4,7 @@ import { buildInjectionUpdateBundle, parseInjectionForm, type InjectionFormValue
 import {
   buildRegimenApplicationBundle,
   buildRegimenMoveBundle,
+  cycleWithheldOf,
   hasReducedDose,
   planPacks,
   planSteps,
@@ -14,7 +15,9 @@ import {
   regimenDoseOf,
   regimenOrderOf,
   replanSteps,
+  validateRegimenApply,
   withDoseRatio,
+  withheldOnDay,
   type DoseFactorMap,
   type PreviousDose,
   type RegimenApplyValues,
@@ -71,6 +74,8 @@ const BODY = { bsa: 1.68, weight: 60, gfr: 90 };
 const SMALLER = { bsa: 1.55, weight: 55, gfr: 45 };
 
 const amounts = (steps: RegimenStepPlan[]) => steps.flatMap((s) => s.drugs.map((d) => d.amount));
+const withheldIds = (steps: RegimenStepPlan[]) =>
+  steps.flatMap((s) => s.drugs.filter((d) => d.withheld).map((d) => d.drug.id));
 const ratios = (steps: RegimenStepPlan[]) => steps.flatMap((s) => s.drugs.map((d) => ratioOf(d)));
 
 function change(steps: RegimenStepPlan[], id: number, patch: (d: RegimenStepPlan["drugs"][number]) => typeof d) {
@@ -184,7 +189,7 @@ describe("標準量を超える投与量の警告", () => {
 });
 
 function dose(drugId: number, medicineCode: string, amount: number, extra: Partial<PreviousDose> = {}): PreviousDose {
-  return { drugId, medicineCode, ratio: 100, amount, unit: "mg", packs: null, ordered: null, ...extra };
+  return { drugId, medicineCode, ratio: 100, amount, unit: "mg", packs: null, ordered: null, withheld: false, ...extra };
 }
 
 describe("前クールの引き継ぎ", () => {
@@ -231,7 +236,7 @@ describe("前クールの引き継ぎ", () => {
 const REQUESTER = {} as Parameters<typeof buildRegimenApplicationBundle>[3];
 
 /** レジメンを適用した日オーダー(id を振ったもの)。 */
-function appliedOrder(steps = plain, regimen = FOLFOX): RegimenDayOrder {
+function appliedOrder(steps = plain, regimen = FOLFOX, withheldReason = ""): RegimenDayOrder {
   const values: RegimenApplyValues = {
     startDate: "2026-12-01",
     firstCycle: 1,
@@ -247,6 +252,7 @@ function appliedOrder(steps = plain, regimen = FOLFOX): RegimenDayOrder {
     gfrSource: "egfr",
     comment: "",
     reductionReason: "",
+    withheldReason,
     carryOver: false,
     steps,
   };
@@ -323,8 +329,10 @@ describe("日オーダーの編集", () => {
       [3, 672],
       [4, 4032],
     ]);
-    // 消した薬は、次クールでは標準量に戻る。
-    expect(amounts(planSteps(FOLFOX, BODY, FACTORS, previousCycleOf([order], 2)))).toEqual(["142.8", "336", "672", "4032"]);
+    // 消した薬は、次クールでは休薬で始まり、戻すと消す前の量になる。
+    const next = planSteps(FOLFOX, BODY, FACTORS, previousCycleOf([order], 2));
+    expect(withheldIds(next)).toEqual([1]);
+    expect(amounts(next)).toEqual(["142.8", "336", "672", "4032"]);
   });
 
   it("消して入れ直した同じ薬には写し、別の薬に選び直した行には写さない", () => {
@@ -340,6 +348,7 @@ describe("日オーダーの編集", () => {
       })),
     }));
     expect(dosesOf(order).map((d) => d?.[0] ?? null)).toEqual([1, null, 3, 4]);
+    expect(order.ref.withheld).toEqual([]);
   });
 
   it("移動では投与量の記録も減量の印もそのまま", () => {
@@ -365,5 +374,103 @@ describe("前クールの量の選び方", () => {
     expect(first([day(8, "110"), day(1, "142.8")])).toBe("110");
     expect(first([day(1, "142.8"), day(8, "110"), day(15, "90", "cancelled")])).toBe("110");
     expect(first([day(1, "120", "cancelled")])).toBe("120");
+  });
+});
+
+describe("休薬", () => {
+  const reduced = change(plain, 1, (d) => withDoseRatio(d, "80"));
+  const withheld = change(reduced, 1, (d) => ({ ...d, withheld: true }));
+
+  it("休薬の薬剤はオーダーにせず、量と理由を日オーダーの印に残す", () => {
+    const order = appliedOrder(withheld, FOLFOX, "末梢神経障害");
+    expect(dosesOf(order).map((d) => d?.[0])).toEqual([2, 3, 4]);
+    expect(order.ref.withheld).toMatchObject([
+      { drugId: 1, medicineCode: OX, name: "薬剤1", days: [1], amount: 114.24, ratio: 80, unit: "mg" },
+    ]);
+    expect(order.ref.withheldReason).toBe("末梢神経障害");
+    // 減量していた薬が休薬なら、このクールは減量ではない。
+    expect(order.ref.reduction).toBe("");
+  });
+
+  it("次クールも休薬で始まり、戻すと休薬前の量になる。休薬を続けても量は残る", () => {
+    const second = appliedOrder(withheld, FOLFOX, "末梢神経障害");
+    const third = planSteps(FOLFOX, BODY, FACTORS, previousCycleOf([second], 2));
+    expect(withheldIds(third)).toEqual([1]);
+    expect([amounts(third)[0], ratios(third)[0]]).toEqual(["114.24", 80]);
+    expect(previousCycleOf([second], 2)!.withheldReason).toBe("末梢神経障害");
+
+    const fourth = planSteps(FOLFOX, BODY, FACTORS, previousCycleOf([appliedOrder(third)], 2));
+    expect([withheldIds(fourth), amounts(fourth)[0]]).toEqual([[1], "114.24"]);
+  });
+
+  it("体格を直しても、いまの体格で出し直しても休薬のまま", () => {
+    const carried = planSteps(FOLFOX, BODY, FACTORS, previousCycleOf([appliedOrder(withheld)], 2));
+    expect(withheldIds(replanSteps(carried, SMALLER, FACTORS))).toEqual([1]);
+    const released = replanSteps(carried, SMALLER, FACTORS, { release: true });
+    expect([withheldIds(released), amounts(released)[0]]).toEqual([[1], "105.4"]);
+  });
+
+  it("量の入力も標準量の警告も求めず、すべて休薬なら登録させない", () => {
+    const blank = change(plain, 1, (d) => ({ ...d, amount: "", withheld: true }));
+    const values = { startDate: "2026-12-01", cycleCount: "1", plannedCycles: "", setting: "outpatient" as const };
+    const apply = (steps: RegimenStepPlan[]) =>
+      validateRegimenApply({ ...values, injectionCategory: "x", steps } as RegimenApplyValues, FOLFOX);
+    expect(apply(blank)).toBeNull();
+    expect(apply(blank.map((s) => ({ ...s, drugs: s.drugs.map((d) => ({ ...d, withheld: true })) })))).toMatch("休薬");
+    const huge = change(plain, 4, (d) => ({ ...d, amount: "40320", withheld: true }));
+    expect(regimenDoseAdvisories(huge, BODY, FACTORS)).toEqual([]);
+  });
+
+  it("急速静注だけ休薬していても、薬剤 id の変わったマスタで持続点滴と取り違えない", () => {
+    const order = appliedOrder(change(plain, 3, (d) => ({ ...d, withheld: true })));
+    const renumbered = regimenOf(
+      FOLFOX.steps.map((s) => ({ ...s, drugs: s.drugs.map((d) => ({ ...d, id: d.id + 100 })) })),
+    );
+    const next = planSteps(renumbered, BODY, FACTORS, previousCycleOf([order], 2));
+    expect([withheldIds(next), amounts(next).slice(2)]).toEqual([[103], ["672", "4032"]]);
+  });
+
+  it("当日の編集で足し直すと休薬から外れ、休薬前の率が付く", () => {
+    const before = appliedOrder(withheld);
+    const line = parseInjectionForm(appliedOrder().serviceRequest, appliedOrder().medicationRequests).rps[0];
+    const order = edited(before, (values) => ({
+      ...values,
+      rps: [
+        ...values.rps,
+        { ...line, medicines: line.medicines.map((m) => ({ ...m, id: undefined, dose: "114.24" })) },
+      ],
+    }));
+    expect(dosesOf(order).at(-1)?.slice(0, 3)).toEqual([1, 114.24, 80]);
+    expect(withheldOnDay(order.ref)).toEqual([]);
+    expect(withheldIds(planSteps(FOLFOX, BODY, FACTORS, previousCycleOf([order], 2)))).toEqual([]);
+  });
+
+  it("移動しても休薬の記録は残る", () => {
+    const order = appliedOrder(withheld, FOLFOX, "末梢神経障害");
+    const header = buildRegimenMoveBundle([order], 7, "p1").entry?.find(
+      (e) => e.resource?.resourceType === "ServiceRequest",
+    )?.resource as fhir4.ServiceRequest;
+    expect(regimenOrderOf(header)).toMatchObject({ withheld: order.ref.withheld, withheldReason: "末梢神経障害" });
+  });
+
+  it("複数の日に投与する薬は、最後の日が休薬なら休薬、投与なら投与として引き継ぐ", () => {
+    const at = (order: RegimenDayOrder, day: number): RegimenDayOrder => ({
+      ...order,
+      ref: { ...order.ref, day, withheld: order.ref.withheld.map((d) => ({ ...d, days: [day] })) },
+    });
+    const given = at(appliedOrder(), 1);
+    const removed = at(appliedOrder(withheld), 8);
+    expect(withheldIds(planSteps(FOLFOX, BODY, FACTORS, previousCycleOf([removed, given], 2)))).toEqual([1]);
+    expect(cycleWithheldOf([removed, given], 1).drugs.map((d) => [d.drugId, d.days])).toEqual([[1, [8]]]);
+
+    const resumed = [at(appliedOrder(withheld), 1), at(appliedOrder(), 8)];
+    expect(withheldIds(planSteps(FOLFOX, BODY, FACTORS, previousCycleOf(resumed, 2)))).toEqual([]);
+
+    // Day 1 の印が Day 8 も休薬と言っていても、Day 8 を編集で戻していれば投与とみなす。
+    const stale = at(appliedOrder(withheld), 1);
+    stale.ref.withheld = stale.ref.withheld.map((d) => ({ ...d, days: [1, 8] }));
+    const both = [stale, at(appliedOrder(), 8)];
+    expect(withheldIds(planSteps(FOLFOX, BODY, FACTORS, previousCycleOf(both, 2)))).toEqual([]);
+    expect(cycleWithheldOf(both, 1).drugs.map((d) => d.days)).toEqual([[1]]);
   });
 });

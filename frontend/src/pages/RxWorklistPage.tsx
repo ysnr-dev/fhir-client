@@ -58,6 +58,7 @@ import {
   type RowPictogramSources,
 } from "../hooks/useRowPictogramSources";
 import { LoadingSpinner } from "../components/LoadingSpinner";
+import { RegimenDoseMarks } from "../components/RegimenDoseMarks";
 
 // 処方一覧(部門ワークリスト)。処方日を決めて、その日に調剤する処方を並べる。
 // 作りは検体検査一覧(LabWorklistPage)に合わせてある。
@@ -533,11 +534,7 @@ function WorklistRow({
         {regimen && (
           <span className="injection-worklist__chemo">
             {`${regimen.name} ${cycleDayLabel(regimen)}`}
-            {regimen.reduction && (
-              <span className="injection-worklist__reduced" title={regimen.reduction}>
-                減量
-              </span>
-            )}
+            <RegimenDoseMarks regimen={regimen} />
             {heldRegimenIds.has(regimen.regimenSrId) ? (
               <RegimenHeldMark held status={status} />
             ) : (

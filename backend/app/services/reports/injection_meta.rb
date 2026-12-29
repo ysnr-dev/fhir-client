@@ -57,6 +57,24 @@ module Reports
       ext.nil? ? "" : part_value(ext, "reduction", "valueString").to_s
     end
 
+    # レジメン名の後ろに添える「 ｜ 減量 ｜ 休薬」。休薬は、この日に投与しない薬剤があるとき。
+    def regimen_marks(order)
+      marks = []
+      marks << "減量" if regimen_reduction(order).present?
+      marks << "休薬" if regimen_withheld?(order)
+      marks.map { |mark| " ｜ #{mark}" }.join
+    end
+
+    def regimen_withheld?(order)
+      ext = regimen_extension(order)
+      return false if ext.nil?
+
+      day = part_value(ext, "day", "valueInteger")
+      Array(ext["extension"]).any? do |item|
+        item["url"] == "withheld" && part_value(item, "days", "valueString").split(",").include?(day)
+      end
+    end
+
     def regimen_extension(order)
       Array(order["extension"]).find { |e| e["url"] == InjectionReport::REGIMEN_ORDER_EXT_URL }
     end

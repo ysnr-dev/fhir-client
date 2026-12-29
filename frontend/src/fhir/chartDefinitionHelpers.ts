@@ -25,7 +25,12 @@ import { questionnaireChoiceItems, questionnaireNumericItems } from "./observati
 import { buildFlowsheetEvents } from "./flowsheetEventHelpers";
 import type { EncounterStay } from "./flowsheetEventHelpers";
 import type { EncounterEvent } from "./encounterHelpers";
-import type { RegimenApplication, RegimenDayOrder } from "./regimenOrderHelpers";
+import {
+  cycleWithheldOf,
+  withheldText,
+  type RegimenApplication,
+  type RegimenDayOrder,
+} from "./regimenOrderHelpers";
 import type { RadiotherapyFractionDisplay } from "./radiotherapyResultHelpers";
 import { summarizeRadiotherapyOrder } from "./radiotherapyOrderHelpers";
 import { changeLabel, treatmentNames, type TumorResponseSeries } from "./tumorResponseHelpers";
@@ -1192,11 +1197,17 @@ export function buildChemoChartEvents(
       start: string;
       end: string;
       reduction: string;
+      withheld: string;
       /** クールの最初の日オーダー。クリックで開く先。 */
       first: RegimenDayOrder;
     }
   >();
 
+  const withheldTextOf = (order: RegimenDayOrder) => {
+    const ofTreatment = dayOrders.filter((o) => o.ref.instanceId === order.ref.instanceId);
+    const { drugs, reason } = cycleWithheldOf(ofTreatment, order.ref.cycle);
+    return withheldText(drugs, reason);
+  };
   for (const order of dayOrders) {
     if (!order.date || order.status === "cancelled") continue;
     const key = `${order.ref.instanceId}/${order.ref.cycle}`;
@@ -1209,6 +1220,7 @@ export function buildChemoChartEvents(
         start: order.date,
         end: order.date,
         reduction: order.ref.reduction,
+        withheld: withheldTextOf(order),
         first: order,
       });
       continue;
@@ -1230,6 +1242,7 @@ export function buildChemoChartEvents(
       `${span.name} 第 ${span.cycle} クール`,
       span.end > span.start ? `${span.start} 〜 ${span.end}` : span.start,
       span.reduction ? `減量: ${span.reduction}` : "",
+      span.withheld ? `休薬: ${span.withheld}` : "",
     ]
       .filter(Boolean)
       .join(" / "),

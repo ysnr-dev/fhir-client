@@ -82,6 +82,24 @@ RSpec.describe Reports::InjectionRenderer do
     ] }
     texts = page_texts(render([rp(1, medicines: [["生理食塩液", 1, "袋"]])]))[0].join
     expect(texts.delete(" \u00A0")).to include("化学療法:mFOLFOX6C3Day8｜減量")
+    expect(texts).not_to include("休薬")
+  end
+
+  it "marks a regimen day order that withholds a drug on that day" do
+    withheld = ->(days) { { "url" => "withheld", "extension" => [{ "url" => "days", "valueString" => days }] } }
+    parts = [
+      { "url" => "cycle", "valueInteger" => 3 }, { "url" => "day", "valueInteger" => 8 },
+      { "url" => "name", "valueString" => "mFOLFOX6" }
+    ]
+    base = order["extension"].reject { |e| e["url"] == InjectionReport::SERIES_START_EXT_URL }
+    lines = %w[1 1,8].map do |days|
+      order["extension"] = base + [
+        { "url" => InjectionReport::REGIMEN_ORDER_EXT_URL, "extension" => parts + [withheld.call(days)] }
+      ]
+      page_texts(render([rp(1, medicines: [["生理食塩液", 1, "袋"]])]))[0].join.delete(" \u00A0")
+    end
+    expect(lines[0]).not_to include("休薬")
+    expect(lines[1]).to include("化学療法:mFOLFOX6C3Day8｜休薬")
   end
 
   it "falls back to the authoredOn day when the order has no occurrenceDateTime" do

@@ -24962,6 +24962,20 @@ button.nursing-worksheet__mark {
   width: 190px;
 }
 
+.regimen-apply__drugs th:nth-child(5),
+.regimen-apply__drugs td:nth-child(5) {
+  width: 44px;
+}
+
+.regimen-apply__drugs .regimen-apply__step-row td + td {
+  border-left: none;
+}
+
+/* 休薬の薬剤。チェックの列だけは戻す操作に使うので薄くしない。 */
+.regimen-apply__drug--withheld td:not(:last-child) {
+  opacity: 0.5;
+}
+
 /* 投与内容の種類。抗がん剤だけは塗りつぶして、補液・前投薬などの行と見分ける。 */
 .regimen-apply__role {
   display: inline-block;
@@ -25576,6 +25590,12 @@ button.chemo-calendar__cell[draggable="true"] {
 }
 
 /* 投与日の中止理由(投与日パネル)。 */
+.regimen-day__withheld {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
 .regimen-day__reason {
   display: block;
   font-size: 11px;

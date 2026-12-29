@@ -7,9 +7,11 @@ import {
   cycleOrdersOf,
   cycleProgressOf,
   cycleStartDates,
+  cycleWithheldOf,
   discontinuationReasonLabel,
   nextCycleOf,
   regimenStatusLabel,
+  withheldText,
   type CycleProgress,
   type RegimenApplication,
   type RegimenDayOrder,
@@ -211,6 +213,7 @@ export function RegimenDetailView({
             const own = orders.filter((o) => o.ref.cycle === cycle);
             const dates = Array.from(new Set(own.map((o) => o.date))).sort();
             const p = progress.get(cycle);
+            const { drugs: withheldDrugs, reason: withheldReason } = cycleWithheldOf(orders, cycle);
             return (
               <tr key={cycle}>
                 <td className="rad-item__compact">第 {cycle} クール</td>
@@ -239,6 +242,11 @@ export function RegimenDetailView({
                       </button>
                     );
                   })}
+                  {withheldDrugs.length > 0 && (
+                    <span className="injection-worklist__reduced">
+                      {`休薬: ${withheldText(withheldDrugs, withheldReason)}`}
+                    </span>
+                  )}
                   </div>
                 </td>
                 {/* td 自体を flex にすると table-cell でなくなり罫線がズレるので、中に箱を置く

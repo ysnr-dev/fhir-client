@@ -25,6 +25,8 @@ import {
   dayOrderBodyOf,
   regimenDoseOf,
   regimenOrderOf,
+  withheldOnDay,
+  withheldText,
 } from "../fhir/regimenOrderHelpers";
 import { EnteredByRow, RegisteredAtRow } from "./OrderDetailRows";
 import { RegimenHeldMark } from "./RegimenDecision";
@@ -61,6 +63,7 @@ export function InjectionDetailPanel({
   const regimenSrId = regimenRef?.regimenSrId ?? "";
   const headers = useRegimenHeaders(regimenSrId ? [regimenSrId] : []);
   const regimenApplication = headers.data?.get(regimenSrId) ?? null;
+  const withheld = regimenRef ? withheldText(withheldOnDay(regimenRef), regimenRef.withheldReason) : "";
   const body = regimenRef ? dayOrderBodyOf(regimenRef, medicationRequests, regimenApplication) : null;
   // 減量率は MedicationRequest の拡張にある。RP 番号 + RP 内の順で薬剤の行に当てる。
   const doseByRp = new Map(
@@ -114,6 +117,7 @@ export function InjectionDetailPanel({
                 {regimenRef.reduction && (
                   <span className="injection-worklist__reduced">{`減量: ${regimenRef.reduction}`}</span>
                 )}
+                {withheld && <span className="injection-worklist__reduced">{`休薬: ${withheld}`}</span>}
                 <RegimenHeldMark held={regimenApplication?.status === "on-hold"} />
               </dd>
             </>

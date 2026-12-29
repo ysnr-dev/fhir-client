@@ -126,12 +126,12 @@ module Reports
       ReportText.wrap(line, MEDICINE_COLS, indent: false)
     end
 
-    # 「mFOLFOX6 C1 Day1 ｜ 減量」。化学療法でなければ空(ラベルの行が空になるだけ)。
+    # 「mFOLFOX6 C1 Day1 ｜ 減量 ｜ 休薬」。化学療法でなければ空(ラベルの行が空になるだけ)。
     def regimen_line
       label = InjectionMeta.regimen_label(@order)
       return "" if label.blank?
 
-      InjectionMeta.regimen_reduction(@order).present? ? "#{label} ｜ 減量" : label
+      "#{label}#{InjectionMeta.regimen_marks(@order)}"
     end
 
     def medicine_line(medicine)

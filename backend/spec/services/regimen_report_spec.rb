@@ -65,13 +65,20 @@ RSpec.describe RegimenReport do
                                 medicine_code: "620000002", dose_basis: "bsa", dose_value: 2000, dose_unit: "mg")
   end
 
-  def regimen_order(id, kind:, date:, cycle:, day:, reduction: nil, body: nil)
+  def regimen_order(id, kind:, date:, cycle:, day:, reduction: nil, body: nil, withheld: [], withheld_reason: nil)
     parts = [
       { "url" => "regimen", "valueReference" => { "reference" => "ServiceRequest/h1" } },
       { "url" => "cycle", "valueInteger" => cycle }, { "url" => "day", "valueInteger" => day },
       { "url" => "code", "valueString" => "000001" }, { "url" => "name", "valueString" => "CapeOX" }
     ]
     parts << { "url" => "reduction", "valueString" => reduction } if reduction
+    withheld.each do |drug_id, name, days|
+      parts << { "url" => "withheld", "extension" => [
+        { "url" => "drug", "valueInteger" => drug_id }, { "url" => "name", "valueString" => name },
+        { "url" => "days", "valueString" => days }
+      ] }
+    end
+    parts << { "url" => "withheldReason", "valueString" => withheld_reason } if withheld_reason
     body&.each { |key, value| parts << { "url" => key.to_s, "valueDecimal" => value } }
     {
       "resourceType" => "ServiceRequest", "id" => id, "status" => "active",
@@ -196,6 +203,22 @@ RSpec.describe RegimenReport do
 
     expect(text).to include("第2クール").and include("161.2mg").and include("130mg/m²").and include("2000mg/m²")
     expect(text).to include("減量:好中球減少").and include("［中止］")
+  end
+
+  it "prints the withheld drugs of the cycle once, without the days they were given" do
+    withheld = [[oxaliplatin.id, "オキサリプラチン注", "1"], [capecitabine.id, "カペシタビン錠", "1,8"]]
+    stub_header
+    stub_day_orders([
+      regimen_order("i1", kind: "injection", date: "2026-10-01", cycle: 1, day: 1, withheld:,
+                          withheld_reason: "末梢神経障害"),
+      regimen_order("o1", kind: "prescription", date: "2026-10-08", cycle: 1, day: 8, withheld:),
+      medication_request("m2", "o1", name: "カペシタビン錠", code: "620000002", dose: 3100, unit: "mg",
+                                     comment: "カペシタビン", drug_id: capecitabine.id, supply_days: 14)
+    ])
+    text = page_texts(described_class.new("h1", gateway: gateway).generate_plan).join
+
+    expect(text.scan("休薬:").size).to eq(1)
+    expect(text).to include("休薬:オキサリプラチン注Day1・カペシタビン錠Day1（末梢神経障害）")
   end
 
   it "prints the body stamped on the day orders of the cycle" do

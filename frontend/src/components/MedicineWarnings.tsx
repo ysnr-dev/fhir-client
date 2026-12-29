@@ -41,6 +41,7 @@ import {
 import type { Advisory } from "../fhir/advisoryHelpers";
 import {
   buildMedicationWarnings,
+  checkByGroups,
   medicationAdvisories,
   medicineCautions,
   needsYakkaLookup,
@@ -87,6 +88,13 @@ export function useMedicationWarnings(args: {
   category?: { code: string; display: string } | null;
   /** rps が医薬品を選ぶ候補の一覧(1 RP に 1 剤)。候補どうしは照合せず、1 剤ずつ別に調べる。 */
   candidates?: boolean;
+  /**
+   * 一緒に投与する RP の組(rps の添字)。投与日ごとに入る薬が違うレジメンで渡す。組の中だけで照合し、
+   * 承認した組み合わせなので RP どうしの同一成分は出さない。呼び出し側で useMemo する。
+   */
+  groups?: readonly (readonly number[])[];
+  /** フォームに入力した患者の値。測定・検査から引いた値の代わりに使う。呼び出し側で useMemo する。 */
+  factors?: Partial<PatientFactors>;
 }): MedicationWarning[][][] {
   const {
     patientId,
@@ -99,6 +107,8 @@ export function useMedicationWarnings(args: {
     departmentId,
     category,
     candidates = false,
+    groups,
+    factors,
   } = args;
   const endDate = args.endDate && args.endDate >= startDate ? args.endDate : checkEndDate(startDate, args.rps);
   const { allergies } = useActiveAllergies(patientId);
@@ -106,7 +116,8 @@ export function useMedicationWarnings(args: {
   const { medications } = useActiveMedications(patientId, startDate);
   const { medications: injections } = useActiveInjections(patientId || undefined, startDate, endDate);
   const { statements: broughtStatements } = useActiveBroughtMedications(patientId);
-  const patient = usePatientFactors(patientId);
+  const measured = usePatientFactors(patientId);
+  const patient = useMemo(() => ({ ...measured, ...factors }), [measured, factors]);
 
   // YJ コードを持たない薬(統一名収載品など)は薬価基準コードで成分を補う。医薬品検索で
   // 選んだ行は持っているが、保存済みのオーダーから起こした行(編集・DO)と持参薬は持たない。
@@ -127,7 +138,7 @@ export function useMedicationWarnings(args: {
   const { data: doseRules } = useDrugDoseRules("", enabled);
   const { data: diseaseRules } = useDrugDiseaseRules("", enabled);
   // 配合変化と投与経路は注射だけ(処方の RP は同時に飲むまとまりで、混ぜる薬ではない)。
-  const injectionEnabled = enabled && orderKind === "injection";
+  const injectionEnabled = enabled && (orderKind === "injection" || args.rps.some((rp) => rp.orderKind === "injection"));
   const { data: incompatibilities } = useDrugIncompatibilities("", injectionEnabled);
   const { data: routeRules } = useDrugRouteRules("", injectionEnabled);
   const { conditions } = useActiveConditions(enabled && (diseaseRules?.length ?? 0) > 0 ? patientId : undefined);
@@ -184,6 +195,7 @@ export function useMedicationWarnings(args: {
         allergies,
         active,
         orderKind,
+        ignoreWithin: Boolean(groups),
         ingredients,
         allergyDrugGroups,
         ...exclusions,
@@ -194,6 +206,8 @@ export function useMedicationWarnings(args: {
           medicines: rp.medicines.map((line) => ({ ...line, days: line.days ?? rp.days })),
           infusion: rp.infusion,
           route: rp.route,
+          label: rp.label,
+          orderKind: rp.orderKind,
         })),
         active,
         interactions: interactions ?? [],
@@ -228,9 +242,11 @@ export function useMedicationWarnings(args: {
         ]),
       );
     };
+    if (groups) return checkByGroups(rps, groups, check);
     return candidates ? rps.flatMap((rp) => check([rp])) : check(rps);
   }, [
     candidates,
+    groups,
     diseaseRules,
     diagnoses,
     injectionEnabled,

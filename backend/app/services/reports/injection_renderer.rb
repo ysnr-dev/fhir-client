@@ -87,14 +87,13 @@ module Reports
       }
     end
 
-    # 化学療法の日オーダーなら「化学療法: mFOLFOX6 C1 Day1」(減量していれば「｜ 減量」)。
+    # 化学療法の日オーダーなら「化学療法: mFOLFOX6 C1 Day1」(減量・休薬していれば「｜ 減量」「｜ 休薬」)。
     # 日オーダーは連日展開を持たないので、連日の表示と同じ欄に置く。
     def regimen_line
       label = InjectionMeta.regimen_label(@order)
       return "" if label.blank?
 
-      reduced = InjectionMeta.regimen_reduction(@order).present? ? " ｜ 減量" : ""
-      "化学療法: #{label}#{reduced}"
+      "化学療法: #{label}#{InjectionMeta.regimen_marks(@order)}"
     end
   end
 end

@@ -18,6 +18,7 @@ import { rxTaskStatus, rxTaskStatusDisplay } from "../fhir/rxTaskHelpers";
 import { Modal } from "./Modal";
 import { OrderRxInquiryNotes } from "./RxInquiryHistory";
 import { PotencyMark } from "./MedicineWarnings";
+import { RegimenDoseMarks } from "./RegimenDoseMarks";
 
 // 処方一覧の「表示」で開くオーダー内容。カルテのカード(KarteTimeline の
 // 処方カード)と同じ組み方で、RP ごとに医薬品と用法を並べる。
@@ -54,11 +55,7 @@ export function RxOrderViewModal({ row, onClose }: { row: RxWorklistRow; onClose
           <span className={`lab-worklist__status lab-worklist__status--${status}`}>
             {rxTaskStatusDisplay(status)}
           </span>
-          {regimen?.reduction && (
-            <span className="injection-worklist__reduced" title={regimen.reduction}>
-              減量
-            </span>
-          )}
+          {regimen && <RegimenDoseMarks regimen={regimen} />}
         </p>
 
         {rps.map((rp) => (

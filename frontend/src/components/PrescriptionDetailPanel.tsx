@@ -16,6 +16,7 @@ import { cycleDayLabel, regimenOrderOf } from "../fhir/regimenOrderHelpers";
 import { PotencyMark, SubstitutionBlockMark } from "./MedicineWarnings";
 import { EnteredByRow, RegisteredAtRow } from "./OrderDetailRows";
 import { RegimenHeldMark } from "./RegimenDecision";
+import { RegimenDoseMarks } from "./RegimenDoseMarks";
 
 // 処方の内容表示。処方内容ページとカルテ画面の詳細モーダルの双方から使う。
 // DO・編集・削除の操作ボタンは、遷移先が異なるので呼び出し側が持つ。
@@ -70,11 +71,7 @@ export function PrescriptionDetailPanel({
               <dt>化学療法</dt>
               <dd>
                 {`${regimen.name} ${cycleDayLabel(regimen)}`}
-                {regimen.reduction && (
-                  <span className="injection-worklist__reduced" title={regimen.reduction}>
-                    減量
-                  </span>
-                )}
+                <RegimenDoseMarks regimen={regimen} />
                 <RegimenHeldMark held={heldRegimenIds.has(regimen.regimenSrId)} />
               </dd>
             </>

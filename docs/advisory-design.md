@@ -59,7 +59,7 @@ interface Advisory {
 
 | 種別 | 表示名 | グループ | 既定(上限) | 出どころ |
 |---|---|---|---|---|
-| `allergy` | 薬剤アレルギー | 薬剤 | warning(重篤度に関係なく常に) | `medicationAdvisories`、レジメン適用の薬剤行 |
+| `allergy` | 薬剤アレルギー | 薬剤 | warning(重篤度に関係なく常に) | `medicationAdvisories`(処方・注射・レジメンの適用) |
 | `allergy-class` | 同系統の薬剤アレルギー | 薬剤 | warning(群の設定が「確認」か、重篤化リスク「高」)/ info(群の設定が「表示のみ」、交差) | 同上(`allergyClassHelpers`) |
 | `duplicate` | 重複投与 | 薬剤 | info | `medicationAdvisories` |
 | `injection-duplicate` | 同じ注射の二重登録 | 薬剤 | warning(時刻が重なる・時刻が無い)/ info(時刻が別) | `useInjectionDuplicateAdvisories`(注射のフォーム・継続) |
@@ -194,7 +194,7 @@ interface Advisory {
 
 海外 EMR(InterSystems TrakCare の Active Decision Support)にある、施設がコードを書かずに足す警告。
 ユーザー決定(2026-11-03): (1) 汎用の「条件式 → 警告」の表にし、Health Maintenance(バックログ §5.3)は後でこの表の規則のプリセットと
-専用画面として載せる、(2) 出す場所は登録フォームとカルテを開いたとき、(3) 処方・注射では入力中の薬剤を式で参照できる、
+専用画面として載せる、(2) 出す場所は登録フォームとカルテを開いたとき、(3) 処方・注射・レジメンでは入力中の薬剤を式で参照できる、
 (4) 重さは表示のみ / 確認だけ(止めるは付けられない)。
 
 - **条件式**: FHIRPath(fhirpath.js、R4 モデル)。base は患者の `Patient`、環境はテンプレートの初期値式と同じ % 変数(`buildPopulateContext`)に
@@ -206,7 +206,7 @@ interface Advisory {
 - **読む元データ**: 式が参照する変数の分だけ(`usePopulateSources` の遅延読み込み。`%labs` は参照したコードごとに最新 1 件、
   `%egfr` / `%ccr` は処方のチェックと同じ直近 200 件の検体検査)。**その場面の規則が無ければ何も読まない。**
 - **規則のための変数**:
-  - `%orderItems` … 処方・注射で入力中の薬剤 `{code(YJ), name, ingredient(成分 7 桁), groups(薬が入る薬剤群のコード)}` の配列。他の場面では空配列(無い変数は FHIRPath が例外にするので必ず置く)。
+  - `%orderItems` … 処方・注射で入力中の薬剤と、レジメンの適用・次クール登録の薬剤(休薬を除く) `{code(YJ), name, ingredient(成分 7 桁), groups(薬が入る薬剤群のコード)}` の配列。他の場面では空配列(無い変数は FHIRPath が例外にするので必ず置く)。
     規則の編集画面の変数一覧だけに出す(`ADVISORY_RULE_EXTRA_OPTIONS`)。
   - 薬剤群(`docs/drug-group-design.md` §4.1) … `%orderItems`・`%medicationHistory` の各要素の `groups` と、
     `%activeMedicationGroups`(投与中の処方薬が入る群のコード)。`contains` で書く
@@ -308,7 +308,7 @@ seed(`db/seed_data/advisory_override_reasons.csv`): 対応済み / 該当しな�
 `Master::AdvisoryRulesController`(`/master/advisory_rules`、`?enabled=true`・`?context=`・`?maintenance=true` で絞れる。コードは更新で変えない)。
 seed(`db/seed_data/advisory_rules.csv`、出す場所は「|」区切り)に記入例を**無効**で入れる(一覧は `docs/features/orders-common.md`「施設の規則」)。
 読み込みは `AdvisoryRulePresets`(同じコードの規則は上書きしない)。本番へ入れる記入例は、同じ CSV からコードを選んで migration で入れる
-(歯科の処置前の 3 件は `SeedDentalAdvisoryRules`)。
+(歯科の処置前の 3 件は `SeedDentalAdvisoryRules`、レジメンの 2 件は `SeedRegimenAdvisoryRules`)。
 
 ### 3.5 パス
 
@@ -357,7 +357,7 @@ seed(`db/seed_data/advisory_rules.csv`、出す場所は「|」区切り)に記�
 5. 無視率の推移をダッシュボードのタイルに出す。
 6. 注射・部門オーダーへの CDS(order-select / order-sign)の展開(`cds-hooks-design.md` §7)。
 7. 施設の規則: 止める重さ(block)は付けられない(1 の block 種別と合わせて考える)。患者帯の規則の吹き出しに「確認した」の記録は無い。
-   部門オーダーの項目(撮影項目・検査項目)を式で参照する変数は無い(処方・注射の薬剤だけ)。
+   部門オーダーの項目(撮影項目・検査項目)を式で参照する変数は無い(処方・注射・レジメンの薬剤だけ)。
 8. 定期検査・検診: 期限が近い(未超過)項目の予告、患者をまたいだ期限超過の一覧(データ抽出)、延期の期限切れの自動終了は無い。
    予防接種の既定のコード体系を決めていない(施設がコードを書く)。
 

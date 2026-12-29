@@ -369,6 +369,7 @@ async function chemotherapy(
     gfrSource: "egfr",
     comment: "",
     reductionReason: "",
+    withheldReason: "",
     carryOver: false,
     steps: planSteps(regimen, { bsa, weight: course.weight, gfr: null }, factors),
   };

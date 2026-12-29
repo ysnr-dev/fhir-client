@@ -42,6 +42,7 @@ import { MedicineSearchModal } from "./MedicineSearchModal";
 import { checkEndDate, SubstitutionBlockMark } from "./MedicineWarnings";
 import { Modal } from "./Modal";
 import { RegimenHeldMark } from "./RegimenDecision";
+import { RegimenDoseMarks } from "./RegimenDoseMarks";
 import { OrderRxInquiryNotes } from "./RxInquiryHistory";
 import { UsageSearchModal } from "./UsageSearchModal";
 
@@ -284,11 +285,7 @@ function RxDispenseForm({
                 <dt>化学療法</dt>
                 <dd>
                   {`${regimen.name} ${cycleDayLabel(regimen)}`}
-                  {regimen.reduction && (
-                    <span className="injection-worklist__reduced" title={regimen.reduction}>
-                      減量
-                    </span>
-                  )}
+                  <RegimenDoseMarks regimen={regimen} />
                   <RegimenHeldMark held={heldRegimenIds.has(regimen.regimenSrId)} />
                 </dd>
               </>

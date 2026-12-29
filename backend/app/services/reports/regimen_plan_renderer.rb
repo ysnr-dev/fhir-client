@@ -108,8 +108,10 @@ module Reports
     end
 
     def rows
-      @orders.flat_map do |order|
+      withheld = withheld_text
+      @orders.each_with_index.flat_map do |order, index|
         result = [Row.new(kind: :day, text: day_heading(order))]
+        result.concat(note_rows("休薬: #{withheld}")) if index.zero? && withheld.present?
         if order.reduction.present?
           result.concat(note_rows("減量: #{order.reduction}"))
         end
@@ -120,6 +122,21 @@ module Reports
         end
         result
       end
+    end
+
+    # 「オキサリプラチン Day1・カペシタビン Day1（末梢神経障害）」。印は登録したときの休薬をどの日オーダーにも
+    # 持つので、薬剤ごとに投与しない日をまとめ、実際に投与する日は除く(frontend の cycleWithheldOf と同じ)。
+    # 丸ごと休薬した日には日オーダーが無いので、クールの先頭にまとめて刷る。
+    def withheld_text
+      given = @orders.flat_map { |order| order.given_drug_ids.map { |id| [id, order.day] } }
+      items = @orders.flat_map(&:withheld).group_by(&:drug_id).sort_by(&:first).filter_map do |id, list|
+        days = list.flat_map(&:days).uniq.sort.reject { |day| given.include?([id, day]) }
+        "#{list.first.name} Day#{days.join(',')}" if days.any?
+      end
+      return "" if items.empty?
+
+      reason = @orders.map(&:withheld_reason).find(&:present?)
+      "#{items.join('・')}#{"（#{reason}）" if reason}"
     end
 
     def note_rows(text)

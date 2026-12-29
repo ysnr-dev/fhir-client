@@ -1,6 +1,6 @@
 import type { Medicine, MedicineAttributeFlags } from "../api/masterClient";
 import type { CheckedLine, InfusionContext, RouteContext } from "./drugCheckHelpers";
-import type { MedicationWarning } from "./medicationSafetyHelpers";
+import type { MedicationRp, MedicationWarning } from "./medicationSafetyHelpers";
 import {
   BROUGHT_CATEGORY,
   CATEGORY_OPTIONS,
@@ -40,10 +40,14 @@ export interface PrescriptionCheckRp {
   crush?: boolean;
   /** 投与日数。日数を持つ内服の RP だけ。 */
   days?: number | null;
+  /** 調剤の場所。注射と処方が混ざる照合(レジメン)で RP ごとに渡す。省くと全体の場所。 */
+  dispensing?: Dispensing;
 }
 
 /** 薬剤チェック全体(`useMedicationWarnings`)に渡す RP。注射は用法の区分・調剤指示・日数を持たない。 */
-export interface MedicationCheckRp extends Omit<PrescriptionCheckRp, "medicines"> {
+export interface MedicationCheckRp
+  extends Omit<PrescriptionCheckRp, "medicines">,
+    Pick<MedicationRp, "label" | "orderKind"> {
   medicines: (CheckedLine & PrescriptionCheckLine)[];
   /** 注射の用法(投与速度・濃度の上限の照合)。 */
   infusion?: InfusionContext | null;
@@ -154,11 +158,12 @@ export function buildPrescriptionCheckWarnings(args: {
   checkAdoption: boolean;
   categoryDaysLimit?: CategoryDaysLimit | null;
 }): MedicationWarning[][][] {
-  const { attributes, dispensing, startDate, departmentCode, departmentNames, checkAdoption, categoryDaysLimit } = args;
+  const { attributes, startDate, departmentCode, departmentNames, checkAdoption, categoryDaysLimit } = args;
 
   return args.rps.map((rp) => {
     // 処方区分の日数は RP の性質なので、薬剤の入った最初の行にだけ出す。
     const firstLine = rp.medicines.findIndex((line) => line.medicine);
+    const dispensing = rp.dispensing === undefined ? args.dispensing : rp.dispensing;
     return rp.medicines.map((line, lineIndex) => {
       const medicine = line.medicine;
       if (!medicine) return [];

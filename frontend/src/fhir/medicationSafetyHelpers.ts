@@ -313,8 +313,41 @@ export function medicationAdvisories(warnings: MedicationWarning[][][], rps: Med
   );
 }
 
+/** 照合する RP のオーダー種別。 */
+export type MedicationOrderKind = "prescription" | "injection";
+
 export interface MedicationRp {
   medicines: MedicationLine[];
+  /** 警告の文で RP を指す名前。省くと「RP1」。 */
+  label?: string;
+  /** 注射と処方が混ざる照合(レジメン)での RP ごとの種別。省くと全体の種別。 */
+  orderKind?: MedicationOrderKind;
+}
+
+/** 警告の文で RP を指す名前。 */
+export function rpLabelOf(rps: readonly Pick<MedicationRp, "label">[], index: number): string {
+  return rps[index]?.label ?? `RP${index + 1}`;
+}
+
+/**
+ * 一緒に投与する RP の組ごとに照合し、結果を元の `rps` の形([RP][薬剤])に戻す。レジメンは投与日ごとに
+ * 入る薬が違うので、同じ日に入る RP の組を渡す。複数の組に入る RP の同じ警告は 1 つにまとめる。
+ */
+export function checkByGroups<T extends MedicationRp>(
+  rps: T[],
+  groups: readonly (readonly number[])[],
+  check: (rps: T[]) => MedicationWarning[][][],
+): MedicationWarning[][][] {
+  const merged = rps.map((rp) => rp.medicines.map((): MedicationWarning[] => []));
+  for (const group of groups) {
+    check(group.map((index) => rps[index])).forEach((rp, i) =>
+      rp.forEach((warnings, line) => {
+        const own = merged[group[i]][line];
+        own.push(...warnings.filter((w) => !own.some((seen) => seen.kind === w.kind && seen.text === w.text)));
+      }),
+    );
+  }
+  return merged;
 }
 
 /**
@@ -333,14 +366,24 @@ export function buildMedicationWarnings(
      * 照合するオーダーの種別。注射どうしは生理食塩液・ブドウ糖・電解質が別の RP・別の束ねに正当に並ぶので、
      * 注射のオーダーでは投与中の注射との重複を出さない(相互作用は出す)。
      */
-    orderKind?: "prescription" | "injection";
+    orderKind?: MedicationOrderKind;
+    /** RP どうしの同一成分を出さない。承認した組み合わせをそのまま出すレジメンで使う。 */
+    ignoreWithin?: boolean;
     /** 成分マスタ。渡さなければ上 7 桁だけで比べる。 */
     ingredients?: IngredientIndex;
     /** 系統でのアレルギーの照合に使う薬剤群マスタ(`useAllergyDrugGroups`)。 */
     allergyDrugGroups?: readonly DrugGroup[] | null;
   } & ActiveMedicationExclusions,
 ): MedicationWarning[][][] {
-  const { rps, allergies, active, orderKind = "prescription", ingredients = EMPTY_INGREDIENT_INDEX, allergyDrugGroups = null } = args;
+  const {
+    rps,
+    allergies,
+    active,
+    orderKind = "prescription",
+    ignoreWithin = false,
+    ingredients = EMPTY_INGREDIENT_INDEX,
+    allergyDrugGroups = null,
+  } = args;
 
   // フォーム内の同一成分を探すため、全行の成分を先に集める。
   const positions = rps.flatMap((rp, rpIndex) =>
@@ -349,9 +392,10 @@ export function buildMedicationWarnings(
       return identity ? [{ rpIndex, medIndex, identity }] : [];
     }),
   );
-  const ongoingCandidates = ongoingMedications(active, args)
-    .filter((a) => !(orderKind === "injection" && a.source === "injection"))
-    .map((a) => ({ medication: a, identity: activeIdentity(a, ingredients) }));
+  const ongoingCandidates = ongoingMedications(active, args).map((a) => ({
+    medication: a,
+    identity: activeIdentity(a, ingredients),
+  }));
 
   return rps.map((rp, rpIndex) =>
     rp.medicines.map((line, medIndex) => {
@@ -367,19 +411,21 @@ export function buildMedicationWarnings(
       if (!identity) return warnings;
 
       const others = positions.filter(
-        (p) => (p.rpIndex !== rpIndex || p.medIndex !== medIndex) && sameIngredient(p.identity, identity),
+        (p) => !ignoreWithin && (p.rpIndex !== rpIndex || p.medIndex !== medIndex) && sameIngredient(p.identity, identity),
       );
       if (others.length > 0) {
         // 同じ RP の中か、別の RP かで言い方を変える(どこを直せばよいかが分かるように)。
         const otherRps = [...new Set(others.map((p) => p.rpIndex))].filter((i) => i !== rpIndex);
         const text =
           otherRps.length > 0
-            ? `同一成分が ${otherRps.map((i) => `RP${i + 1}`).join("・")} にもあります`
+            ? `同一成分が ${otherRps.map((i) => rpLabelOf(rps, i)).join("・")} にもあります`
             : "同一成分がこの RP の別の行にもあります";
         warnings.push({ kind: "duplicate", text, high: false });
       }
 
+      const betweenInjections = (rp.orderKind ?? orderKind) === "injection";
       const ongoing = ongoingCandidates
+        .filter((candidate) => !(betweenInjections && candidate.medication.source === "injection"))
         .filter((candidate) => sameIngredient(candidate.identity, identity))
         .map((candidate) => candidate.medication);
       for (const a of ongoing) {

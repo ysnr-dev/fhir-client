@@ -37,6 +37,7 @@ import { ErrorBanner } from "./ErrorBanner";
 import { MedicineSearchModal } from "./MedicineSearchModal";
 import { Modal } from "./Modal";
 import { RegimenHeldMark } from "./RegimenDecision";
+import { RegimenDoseMarks } from "./RegimenDoseMarks";
 import { OrderRxInquiryNotes } from "./RxInquiryHistory";
 
 // 注射一覧の「払出登録」。受付済のオーダーを薬剤部が払い出し、その結果を登録する。
@@ -205,11 +206,7 @@ function InjectionDispenseForm({
                 <dt>化学療法</dt>
                 <dd>
                   {`${regimen.name} ${cycleDayLabel(regimen)}`}
-                  {regimen.reduction && (
-                    <span className="injection-worklist__reduced" title={regimen.reduction}>
-                      減量
-                    </span>
-                  )}
+                  <RegimenDoseMarks regimen={regimen} />
                   <RegimenHeldMark held={heldRegimenIds.has(regimen.regimenSrId)} />
                 </dd>
               </>

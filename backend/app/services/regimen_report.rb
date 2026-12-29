@@ -45,9 +45,13 @@ class RegimenReport
   )
   # 日オーダー 1 件(注射 1 件 or 処方 1 件)。kind は :injection / :prescription。
   # height / weight / bsa はそのクールの投与量に使った体格(焼いていない日オーダーは nil)。
+  # withheld はその日オーダーの印にある休薬(Withheld の配列)、given_drug_ids は投与する薬剤のマスタの id。
   DayOrder = Struct.new(
-    :id, :kind, :date, :cycle, :day, :status, :reduction, :height, :weight, :bsa, :steps, keyword_init: true
+    :id, :kind, :date, :cycle, :day, :status, :reduction, :withheld, :withheld_reason, :given_drug_ids,
+    :height, :weight, :bsa, :steps, keyword_init: true
   )
+  # 休薬した薬剤 1 件。days は投与しない相対日。
+  Withheld = Struct.new(:drug_id, :name, :days, keyword_init: true)
   # RP 1 つ = レジメンの投与ステップ 1 つ。notes は用法コメントの見出し以外(点滴時間・器材・注意)。
   # supply_days は内服の投与日数(注射は nil)。
   Step = Struct.new(:rp_number, :name, :usage_type, :usage, :notes, :supply_days, :drugs, keyword_init: true)
@@ -204,11 +208,29 @@ class RegimenReport
       id: sr["id"], kind:, date:, cycle: cycle.to_i, day: day.to_i,
       status: progress_status(sr, tasks, kind),
       reduction: regimen_part(sr, "reduction", "valueString").to_s,
+      withheld: withheld_drugs(sr),
+      withheld_reason: regimen_part(sr, "withheldReason", "valueString").to_s,
+      given_drug_ids: own.filter_map { |mr| dose_drug_id(mr) },
       height: regimen_part(sr, "height", "valueDecimal"),
       weight: regimen_part(sr, "weight", "valueDecimal"),
       bsa: regimen_part(sr, "bsa", "valueDecimal"),
       steps: build_steps(own, kind, lookup)
     )
+  end
+
+  def withheld_drugs(sr)
+    ext = Array(sr["extension"]).find { |e| e["url"] == REGIMEN_ORDER_EXT_URL }
+    Array(ext&.dig("extension")).select { |e| e["url"] == "withheld" }.map do |item|
+      Withheld.new(
+        drug_id: part(item, "drug", "valueInteger"),
+        name: part(item, "name", "valueString").to_s,
+        days: part(item, "days", "valueString").to_s.split(",").map(&:to_i)
+      )
+    end
+  end
+
+  def dose_drug_id(mr)
+    part(Array(mr["extension"]).find { |e| e["url"] == REGIMEN_DOSE_EXT_URL }, "drug", "valueInteger")
   end
 
   def injection?(sr)

@@ -20,6 +20,7 @@ import {
   type RowPictogramSources,
 } from "../hooks/useRowPictogramSources";
 import { LoadingSpinner } from "../components/LoadingSpinner";
+import { RegimenDoseMarks } from "../components/RegimenDoseMarks";
 
 // 部門業務の「外来化学療法室」。その日に化学療法室を予約している患者を時間順に並べる
 // (docs/chemo-regimen-design.md §7.6 E-7)。
@@ -171,11 +172,7 @@ function ChemoRoomTableRow({
         {regimen ? (
           <>
             {`${regimen.name} ${cycleDayLabel(regimen)}`}
-            {regimen.reduction && (
-              <span className="injection-worklist__reduced" title={regimen.reduction}>
-                減量
-              </span>
-            )}
+            <RegimenDoseMarks regimen={regimen} />
           </>
         ) : (
           <span className="order-select__muted">-</span>

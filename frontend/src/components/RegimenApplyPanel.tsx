@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Regimen, RegimenDetail } from "../api/masterClient";
 import {
-  useAllergyDrugGroups,
   useApplicableRegimens,
   useDrugDoseRules,
   useIngredientIndex,
@@ -10,7 +9,6 @@ import {
   useRegimen,
 } from "../api/masterQueries";
 import {
-  useActiveAllergies,
   useBodyMeasures,
   useCreatePrescription,
   usePatient,
@@ -23,7 +21,7 @@ import {
 import { adverseEventsOf, type AdverseEventRecord } from "../fhir/adverseEventHelpers";
 import { latestResponseOfTreatment, type TreatmentResponse } from "../fhir/tumorResponseHelpers";
 import { type Advisory, advisoriesOfScope, advisoryKey, severityOf, unscopedAdvisories } from "../fhir/advisoryHelpers";
-import { medicationAllergyWarnings } from "../fhir/allergyClassHelpers";
+import { advisoryOrderItemsOf } from "../fhir/advisoryRuleHelpers";
 import { summarizeBodyMeasures, summarizeRenal, uncorrectedGfr } from "../fhir/bodyMeasureHelpers";
 import type { ProblemRef } from "../fhir/conditionHelpers";
 import { calculateAge } from "../fhir/patientHelpers";
@@ -35,8 +33,10 @@ import {
   summarizeLabChecks,
 } from "../fhir/regimenCheckHelpers";
 import { checkCumulativeDoses, regimenCumulativeAdvisories } from "../fhir/regimenCumulativeHelpers";
+import { regimenCheckRps, regimenDayGroups, regimenEndDate } from "../fhir/regimenDrugCheckHelpers";
 import { CATEGORY_OPTIONS as INJECTION_CATEGORY_OPTIONS } from "../fhir/injectionHelpers";
 import { withOrderWard } from "../fhir/orderHeader";
+import { prescriptionCategoryOption } from "../fhir/prescriptionCheckHelpers";
 import {
   CATEGORY_OPTIONS as PRESCRIPTION_CATEGORY_OPTIONS,
   type PrescriptionSetting,
@@ -49,6 +49,7 @@ import {
 } from "../fhir/regimenHelpers";
 import {
   MAX_REGIMEN_CYCLES_AT_ONCE,
+  administeredSteps,
   applicationConflictAdvisories,
   bsaOf,
   buildRegimenApplicationBundle,
@@ -56,6 +57,7 @@ import {
   GFR_SOURCE_OPTIONS,
   canReduceDose,
   hasReducedDose,
+  hasWithheldDrug,
   isDoseAdjusted,
   planPacks,
   planSteps,
@@ -88,6 +90,7 @@ import { toDateInput, today } from "../lib/dates";
 import { AdvisoryConfirmModal } from "./AdvisoryConfirmModal";
 import { AdvisoryInlineMarks, AdvisoryNotice } from "./AdvisoryNotice";
 import { ErrorBanner } from "./ErrorBanner";
+import { useMedicationAdvisories } from "./MedicineWarnings";
 import { ProblemSelect } from "./ProblemSelect";
 import {
   RegimenBodyChange,
@@ -319,6 +322,7 @@ export function RegimenCyclePanel({
         firstCycle={cycle}
         defaultStartDate={startDate}
         defaultProblem={application.problem ?? undefined}
+        instanceId={application.instanceId}
         defaultSettingOverride={application.setting || undefined}
         previousBody={{ height: application.height, weight: application.weight, bsa: application.bsa }}
         previousCycle={previousCycle}
@@ -348,6 +352,8 @@ interface RegimenApplyFormProps {
   firstCycle: number;
   defaultStartDate: string;
   defaultProblem?: ProblemRef;
+  /** クール追加では適用 1 件の uuid。同じ適用の他のクールの注射を、投与中の薬との照合から外す。 */
+  instanceId?: string;
   /** クール追加では直近のクールの入外区分を既定にする。 */
   defaultSettingOverride?: PrescriptionSetting;
   /** クール追加では直近のクールの投与量を出した体格。体重の変化を出して見直しを促す。 */
@@ -382,6 +388,7 @@ function RegimenApplyForm({
   firstCycle,
   defaultStartDate,
   defaultProblem,
+  instanceId,
   defaultSettingOverride,
   previousBody,
   previousCycle,
@@ -396,6 +403,7 @@ function RegimenApplyForm({
   onSubmit,
 }: RegimenApplyFormProps) {
   const defaultSetting = useDefaultOrderSetting(patientId);
+  const { departmentId } = useOrderContext();
   const body = useBodyMeasures(patientId);
   // 前クールの編集で銘柄や規格を替えていれば、その薬の換算も要る。
   const codes = useMemo(
@@ -420,9 +428,6 @@ function RegimenApplyForm({
   // 投与前チェック(§7.6 A-1)。CCr は年齢・性別と、この画面で直した体重から出す。
   const labResults = useRecentLabResults(patientId);
   const patient = usePatient(patientId).data?.data;
-  // アレルギー照合(§7.6 A-4)。薬剤の YJ コードで銘柄・成分・系統を見る。
-  const allergies = useActiveAllergies(patientId);
-  const allergyDrugGroups = useAllergyDrugGroups(allergies.allergies);
   // 妊娠・授乳(§7.6 A-6)。レジメンは処方・注射を自前で組むので、各フォームの注意をここで出す。
   const pregnancy = usePregnancyAdvisory(patientId);
   // 累積投与量(§7.6 A-5)。上限は用量規則に成分で持ち、患者の全適用の日オーダーから積算する。
@@ -436,27 +441,6 @@ function RegimenApplyForm({
   const dayOrders = useRegimenDayOrders(patientId, instanceIds);
   const historyPending =
     doseRules.isPending || applications.isPending || (instanceIds.length > 0 && dayOrders.isPending);
-  // 薬剤ごとの警告は投与内容の行に出す。scope はステップと薬剤の位置、drugScope で薬剤 id から引く。
-  const { allergyAdvisories, drugScope } = useMemo(() => {
-    const result: Advisory[] = [];
-    const scopes = new Map<number, { rp: number; line: number }>();
-    regimen.steps.forEach((step, rp) => {
-      step.drugs.forEach((drug, line) => {
-        scopes.set(drug.id, { rp, line });
-        for (const warning of medicationAllergyWarnings(drug.yj_code, allergies.allergies, ingredients, allergyDrugGroups)) {
-          result.push({
-            key: advisoryKey(warning.kind, drug.yj_code, warning.text),
-            kind: warning.kind,
-            severity: severityOf(warning.kind, warning.high),
-            message: warning.text,
-            detail: warning.detail,
-            scope: { rp, line },
-          });
-        }
-      });
-    });
-    return { allergyAdvisories: result, drugScope: scopes };
-  }, [regimen, allergies.allergies, ingredients, allergyDrugGroups]);
   const [validationError, setValidationError, validationErrorRef] = useValidationError();
 
   const measures = useMemo(() => summarizeBodyMeasures(body.observations), [body.observations]);
@@ -509,6 +493,7 @@ function RegimenApplyForm({
       gfrSource,
       comment: "",
       reductionReason: previousCycle?.reduction ?? "",
+      withheldReason: previousCycle?.withheldReason ?? "",
       carryOver,
       steps: planSteps(
         regimen,
@@ -562,7 +547,7 @@ function RegimenApplyForm({
       values
         ? checkCumulativeDoses({
             regimen,
-            steps: values.steps,
+            steps: administeredSteps(values.steps),
             cycleCount: Number(values.cycleCount) || 1,
             bsa: bsaOf(values),
             orders: dayOrders.data ?? [],
@@ -591,6 +576,48 @@ function RegimenApplyForm({
       drugGroups,
     ],
   );
+  // 処方・注射と同じ薬剤チェック(§8.33)。警告の位置(RP・行)はステップと薬剤の添字と一致する。
+  const steps = values?.steps;
+  const valueSetting = values?.setting ?? "";
+  const prescriptionCategory = values?.prescriptionCategory ?? "";
+  const checkRps = useMemo(
+    () => (steps ? regimenCheckRps(steps, valueSetting, prescriptionCategory) : []),
+    [steps, valueSetting, prescriptionCategory],
+  );
+  const checkGroups = useMemo(() => regimenDayGroups(steps ?? []), [steps]);
+  const checkCategory = useMemo(
+    () => prescriptionCategoryOption(valueSetting, prescriptionCategory),
+    [valueSetting, prescriptionCategory],
+  );
+  const measuredWeight = measures.weight;
+  const checkFactors = useMemo(
+    () => ({
+      weight:
+        weightValue === null
+          ? null
+          : { value: weightValue, date: measuredWeight?.value === weightValue ? measuredWeight.date : "入力値" },
+      ccr: renal.ccr,
+    }),
+    [weightValue, measuredWeight, renal.ccr],
+  );
+  const checkStartDate = values?.startDate || defaultStartDate;
+  const cycleDays = (regimen.treatment_days ?? 0) + (regimen.rest_days ?? 0);
+  const medicationAdvisories = useMedicationAdvisories({
+    patientId,
+    startDate: checkStartDate,
+    endDate: regimenEndDate(
+      administeredSteps(steps ?? []),
+      checkStartDate,
+      cycleDays,
+      Number(values?.cycleCount) || 1,
+    ),
+    rps: checkRps,
+    groups: checkGroups,
+    excludeSeriesId: instanceId,
+    departmentId,
+    category: checkCategory,
+    factors: checkFactors,
+  });
   const advisoryInput = useMemo<Advisory[]>(() => {
     const lab = regimenLabAdvisory(checkSummary);
     const weight = regimenWeightAdvisory(weightChange);
@@ -625,7 +652,7 @@ function RegimenApplyForm({
       ...conflicts,
       ...startDateAdvisories(values?.startDate ?? "", lastAdministered),
       ...availability,
-      ...allergyAdvisories,
+      ...medicationAdvisories,
       ...pregnancy,
     ];
   }, [
@@ -638,10 +665,15 @@ function RegimenApplyForm({
     lastAdministered,
     availabilityNotice,
     masterChangedOn,
-    allergyAdvisories,
+    medicationAdvisories,
     pregnancy,
   ]);
-  const ruleAdvisories = useAdvisoryRuleAdvisories(patientId, mode === "apply" ? "regimen-apply" : "regimen-cycle");
+  const orderItems = useMemo(() => advisoryOrderItemsOf(checkRps), [checkRps]);
+  const ruleAdvisories = useAdvisoryRuleAdvisories(
+    patientId,
+    mode === "apply" ? "regimen-apply" : "regimen-cycle",
+    orderItems,
+  );
   const sessionInput = useMemo(() => [...advisoryInput, ...ruleAdvisories], [advisoryInput, ruleAdvisories]);
   const session = useAdvisorySession(sessionInput, mode === "apply" ? "regimen-apply" : "regimen-cycle");
   const [confirming, setConfirming] = useState(false);
@@ -657,12 +689,12 @@ function RegimenApplyForm({
 
   const bsa = bsaOf(values);
   const reduced = hasReducedDose(values);
+  const hasWithheld = hasWithheldDrug(values.steps);
   const hasAuc = regimenHasAuc(regimen);
   const hasInjection = regimenHasInjection(regimen);
   const hasOral = regimenHasOral(regimen);
   const injectionOptions = values.setting ? INJECTION_CATEGORY_OPTIONS[values.setting] : [];
   const prescriptionOptions = values.setting ? PRESCRIPTION_CATEGORY_OPTIONS[values.setting] : [];
-  const cycleDays = (regimen.treatment_days ?? 0) + (regimen.rest_days ?? 0);
 
   /** 体格・GFR を変えたら、率を保ったまま投与量を出し直す(前クールの量を写した薬剤は動かさない)。 */
   function replanned(next: RegimenApplyValues): RegimenApplyValues {
@@ -705,16 +737,23 @@ function RegimenApplyForm({
     setValues((v) => (v ? replanned({ ...v, gfr, gfrSource: "manual" }) : v));
   }
 
-  /** 前クールと同じ量にする / いまの体格で出し直す(§7.6 B-2)。出し直しても減量の率は残す。 */
+  /**
+   * 前クールと同じ量にする / いまの体格で出し直す(§7.6 B-2)。出し直しても減量の率は残す。
+   * 休薬は量とは別に選ぶものなので、どちらに切り替えても動かさない。
+   */
   function changeCarryOver(carryOver: boolean) {
     setValues((v) => {
       if (!v) return v;
       const body = regimenBodyOf(v);
+      const withheld = new Set(v.steps.flatMap((plan) => plan.drugs.filter((d) => d.withheld).map((d) => d.drug.id)));
       return {
         ...v,
         carryOver,
         steps: carryOver
-          ? planSteps(regimen, body, doseFactors, previousCycle)
+          ? planSteps(regimen, body, doseFactors, previousCycle).map((plan) => ({
+              ...plan,
+              drugs: plan.drugs.map((d) => ({ ...d, withheld: withheld.has(d.drug.id) })),
+            }))
           : replanSteps(v.steps, body, doseFactors, { release: true }),
       };
     });
@@ -744,6 +783,20 @@ function RegimenApplyForm({
               si === stepIndex
                 ? { ...plan, drugs: plan.drugs.map((d, di) => (di === drugIndex ? change(d) : d)) }
                 : plan,
+            ),
+          }
+        : v,
+    );
+  }
+
+  /** ステップの薬剤をまとめて休薬にする / 戻す。 */
+  function withholdStep(stepIndex: number, withheld: boolean) {
+    setValues((v) =>
+      v
+        ? {
+            ...v,
+            steps: v.steps.map((plan, si) =>
+              si === stepIndex ? { ...plan, drugs: plan.drugs.map((d) => ({ ...d, withheld })) } : plan,
             ),
           }
         : v,
@@ -965,6 +1018,9 @@ function RegimenApplyForm({
               />
               第 {previousCycle.cycle} クールと同じ量
               {previousReduced && <span className="regimen-check__verdict--out">減量中</span>}
+              {previousCycle.doses.some((dose) => dose.withheld) && (
+                <span className="regimen-check__verdict--out">休薬中</span>
+              )}
             </label>
             <label>
               <input
@@ -985,6 +1041,7 @@ function RegimenApplyForm({
               <th>医薬品</th>
               <th>基準</th>
               <th>投与率・投与量</th>
+              <th>休薬</th>
             </tr>
           </thead>
           {values.steps.map((plan, stepIndex) => (
@@ -1011,9 +1068,17 @@ function RegimenApplyForm({
                   {/* マスタの投与時注意。同時に開始する組(混注ではない)もここに書いてある。 */}
                   {plan.step.note && <p className="regimen-apply__step-note">{plan.step.note}</p>}
                 </td>
+                <td>
+                  <input
+                    type="checkbox"
+                    checked={plan.drugs.length > 0 && plan.drugs.every((d) => d.withheld)}
+                    onChange={(e) => withholdStep(stepIndex, e.target.checked)}
+                    aria-label={`${plan.step.name || `ステップ ${stepIndex + 1}`} を休薬`}
+                  />
+                </td>
               </tr>
               {plan.drugs.map((d, drugIndex) => (
-                <tr key={d.drug.id}>
+                <tr key={d.drug.id} className={d.withheld ? "regimen-apply__drug--withheld" : undefined}>
                   <td>
                     <span
                       className={`regimen-apply__role${d.drug.drug_role === "anticancer" ? " regimen-apply__role--anticancer" : ""}`}
@@ -1041,6 +1106,7 @@ function RegimenApplyForm({
                           step="1"
                           min="1"
                           max="100"
+                          disabled={d.withheld}
                           className="regimen-editor__num-input"
                           value={isDoseAdjusted(d) ? ratioOf(d) : d.ratio}
                           onChange={(e) => {
@@ -1058,6 +1124,7 @@ function RegimenApplyForm({
                             type="number"
                             step="any"
                             min="0"
+                            disabled={d.withheld}
                             className="regimen-editor__num-input"
                             value={d.amount}
                             onChange={(e) => {
@@ -1082,6 +1149,7 @@ function RegimenApplyForm({
                             type="number"
                             step="any"
                             min="0"
+                            disabled={d.withheld}
                             className="regimen-editor__num-input"
                             value={d.packs}
                             onChange={(e) => {
@@ -1099,12 +1167,18 @@ function RegimenApplyForm({
                       </>
                     )}
                     {d.manualReason && <span className="regimen-apply__manual">{d.manualReason}</span>}
-                    {(() => {
-                      const scope = drugScope.get(d.drug.id);
-                      return scope ? (
-                        <AdvisoryInlineMarks advisories={advisoriesOfScope(session.advisories, scope.rp, scope.line)} />
-                      ) : null;
-                    })()}
+                    <AdvisoryInlineMarks advisories={advisoriesOfScope(session.advisories, stepIndex, drugIndex)} />
+                  </td>
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={d.withheld}
+                      onChange={(e) => {
+                        const withheld = e.target.checked;
+                        updateDrug(stepIndex, drugIndex, (plan) => ({ ...plan, withheld }));
+                      }}
+                      aria-label={`${d.drug.resolved_name ?? d.drug.medicine_code} を休薬`}
+                    />
                   </td>
                 </tr>
               ))}
@@ -1123,6 +1197,22 @@ function RegimenApplyForm({
                 type="text"
                 value={values.reductionReason}
                 onChange={(e) => update("reductionReason", e.target.value)}
+              />
+            </label>
+          </div>
+        </fieldset>
+      )}
+
+      {hasWithheld && (
+        <fieldset className="regimen-apply__fields">
+          <legend>休薬</legend>
+          <div className="lab-order-item__fields">
+            <label className="regimen-apply__reason">
+              休薬理由
+              <input
+                type="text"
+                value={values.withheldReason}
+                onChange={(e) => update("withheldReason", e.target.value)}
               />
             </label>
           </div>

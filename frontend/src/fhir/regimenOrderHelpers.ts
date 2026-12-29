@@ -243,8 +243,26 @@ export interface RegimenOrderRef {
   name: string;
   /** そのクールの減量理由(§7.6 B-1)。減量していなければ空。 */
   reduction: string;
+  /** そのクールで休薬した薬剤(§8.32)。この日に投与しない薬剤に限るときは `withheldOnDay`。 */
+  withheld: WithheldDrug[];
+  /** 休薬の理由。書いていなければ空。 */
+  withheldReason: string;
   /** そのクールの体格(§7.6 B-8)。焼いていない日オーダーは null。 */
   body: RegimenCycleBody | null;
+}
+
+/**
+ * 休薬した薬剤 1 件。投与しない薬剤には MedicationRequest が無いので、日オーダーの印に残す(§8.32)。
+ * 量は休薬する前の量で、再開するクールの初期値になる。
+ */
+export interface WithheldDrug extends RegimenDoseRecord {
+  /** レジメンマスタの薬剤 id。 */
+  drugId: number;
+  medicineCode: string;
+  name: string;
+  /** 投与しない日(相対日)。 */
+  days: number[];
+  bsa: number | null;
 }
 
 /** 日オーダー(注射・処方のヘッダ)に焼いてあるレジメンの印。無ければ null。 */
@@ -264,8 +282,45 @@ export function regimenOrderOf(sr: fhir4.ServiceRequest): RegimenOrderRef | null
     code: ext.extension?.find((e) => e.url === "code")?.valueString ?? "",
     name: ext.extension?.find((e) => e.url === "name")?.valueString ?? "",
     reduction: ext.extension?.find((e) => e.url === "reduction")?.valueString ?? "",
+    withheld: withheldDrugsOf(ext),
+    withheldReason: extString(ext, "withheldReason"),
     body: cycleBodyOf(ext),
   };
+}
+
+/** 休薬の拡張の url。日オーダーの印(`regimen-order`)の中に薬剤ごとに 1 つ並べる。 */
+const WITHHELD_URL = "withheld";
+
+function withheldDrugsOf(ext: fhir4.Extension): WithheldDrug[] {
+  return (ext.extension ?? []).flatMap((part) => {
+    const record = part.url === WITHHELD_URL ? doseRecordOf(part) : null;
+    if (!record) return [];
+    const days = extString(part, "days").split(",").map(Number).filter((day) => Number.isInteger(day) && day > 0);
+    return [{ ...record, medicineCode: extString(part, "code"), name: extString(part, "name"), days }];
+  });
+}
+
+function withheldExtension(drug: WithheldDrug): fhir4.Extension {
+  return {
+    url: WITHHELD_URL,
+    extension: [
+      ...doseRecordParts(drug),
+      { url: "code", valueString: drug.medicineCode },
+      { url: "name", valueString: drug.name },
+      { url: "days", valueString: drug.days.join(",") },
+    ],
+  };
+}
+
+/** その日に投与しない休薬中の薬剤。 */
+export function withheldOnDay(ref: Pick<RegimenOrderRef, "day" | "withheld">): WithheldDrug[] {
+  return ref.withheld.filter((drug) => drug.days.includes(ref.day));
+}
+
+/** 休薬の印に添える「オキサリプラチン（末梢神経障害）」。休薬が無ければ空。 */
+export function withheldText(drugs: Pick<WithheldDrug, "name">[], reason: string): string {
+  if (drugs.length === 0) return "";
+  return `${drugs.map((drug) => drug.name).join("・")}${reason ? `（${reason}）` : ""}`;
 }
 
 function cycleBodyOf(ext: fhir4.Extension): RegimenCycleBody | null {
@@ -377,6 +432,8 @@ export interface RegimenDrugPlan {
   ratio: string;
   /** 前クールの量を写した行か。体格や GFR を直しても動かさない(§7.6 B-2)。 */
   carried: boolean;
+  /** このクールは休薬するか。オーダーを作らず、量は再開するときのために残す(§8.32)。 */
+  withheld: boolean;
 }
 
 /**
@@ -525,6 +582,7 @@ export function planDrugDose(
     manualReason: "",
     ratio: String(hasDoseRatio(drug) ? ratio : 100),
     carried: false,
+    withheld: false,
   };
   const noConversion = `${unit || "力価"} から ${packUnit || "製剤単位"} への換算がありません`;
 
@@ -624,6 +682,18 @@ export interface RegimenStepPlan {
   drugs: RegimenDrugPlan[];
 }
 
+/** 休薬の薬剤を除いた、実際に投与するステップ。薬剤がすべて休薬のステップは無くなる。 */
+export function administeredSteps(steps: RegimenStepPlan[]): RegimenStepPlan[] {
+  return steps
+    .map((plan) => ({ ...plan, drugs: plan.drugs.filter((d) => !d.withheld) }))
+    .filter((plan) => plan.drugs.length > 0);
+}
+
+/** 休薬にした薬剤があるか。 */
+export function hasWithheldDrug(steps: RegimenStepPlan[]): boolean {
+  return steps.some((plan) => plan.drugs.some((d) => d.withheld));
+}
+
 export interface RegimenApplyValues {
   /** 登録する最初のクールの Day 1。 */
   startDate: string;
@@ -648,6 +718,8 @@ export interface RegimenApplyValues {
   comment: string;
   /** 減量した理由(そのクールの日オーダーに焼く)。減量していなければ空。 */
   reductionReason: string;
+  /** 休薬した理由(そのクールの日オーダーに焼く)。休薬が無ければ焼かない。 */
+  withheldReason: string;
   /** 前クールと同じ量で出しているか(次クール登録のみ。§7.6 B-2)。 */
   carryOver: boolean;
   steps: RegimenStepPlan[];
@@ -687,8 +759,10 @@ export interface PreviousDose extends RegimenDoseRecord {
   /** レジメンマスタの薬剤 id。 */
   drugId: number;
   medicineCode: string;
-  /** オーダーに載っている量(指示の実体)。登録の後に編集していれば記録の量と違う。 */
+  /** オーダーに載っている量(指示の実体)。登録の後に編集していれば記録の量と違う。休薬した薬剤は null。 */
   ordered: { value: number; unit: string } | null;
+  /** そのクールで休薬していたか。次のクールも休薬で始める(§8.32)。 */
+  withheld: boolean;
 }
 
 /** 入力値から体表面積。 */
@@ -712,7 +786,7 @@ export function planSteps(
     drugs: step.drugs.map((drug) => {
       const prev = matched.get(drug.id);
       const plan = planDrugDose(drug, body, factors, prev ? prev.ratio : 100);
-      return prev ? carryOverDose(plan, prev, factors) : plan;
+      return prev ? { ...carryOverDose(plan, prev, factors), withheld: prev.withheld } : plan;
     }),
   }));
 }
@@ -811,7 +885,7 @@ export function replanSteps(
     ...plan,
     drugs: plan.drugs.map((d) => {
       if (d.carried && !release) return d;
-      const next = planDrugDose(d.drug, body, factors, ratioOf(d));
+      const next = { ...planDrugDose(d.drug, body, factors, ratioOf(d)), withheld: d.withheld };
       return !d.carried && next.full === d.full ? d : next;
     }),
   }));
@@ -828,6 +902,7 @@ export function regimenDoseAdvisories(
 ): Advisory[] {
   return steps.flatMap(({ drugs }, rp) =>
     drugs.flatMap((plan, line): Advisory[] => {
+      if (plan.withheld) return [];
       const message = overDoseMessage(plan, planDrugDose(plan.drug, body, factors));
       if (!message) return [];
       return [
@@ -859,7 +934,7 @@ function overDoseMessage(plan: RegimenDrugPlan, standard: RegimenDrugPlan): stri
 
 /** 標準量から減らした薬剤があるか。減量理由の入力欄を出すかどうかの判定に使う。 */
 export function hasReducedDose(values: Pick<RegimenApplyValues, "steps">): boolean {
-  return values.steps.some((plan) => plan.drugs.some((d) => ratioOf(d) < 100));
+  return administeredSteps(values.steps).some((plan) => plan.drugs.some((d) => ratioOf(d) < 100));
 }
 
 export function regimenHasInjection(regimen: RegimenDetail): boolean {
@@ -886,11 +961,17 @@ export function validateRegimenApply(values: RegimenApplyValues, regimen: Regime
     if (!Number.isInteger(planned) || planned < 1) return "予定クール数は 1 以上の整数で入力してください";
   }
   if (!values.setting) return "入外区分を選択してください";
-  if (regimenHasInjection(regimen) && !values.injectionCategory) return "注射区分を選択してください";
-  if (regimenHasOral(regimen) && !values.prescriptionCategory) return "処方区分を選択してください";
+  const steps = administeredSteps(values.steps);
+  if (steps.length === 0) return "すべての薬剤が休薬になっています";
+  if (steps.some((plan) => plan.step.usage_type !== "oral") && !values.injectionCategory) {
+    return "注射区分を選択してください";
+  }
+  if (steps.some((plan) => plan.step.usage_type === "oral") && !values.prescriptionCategory) {
+    return "処方区分を選択してください";
+  }
   const cycleDays = (regimen.treatment_days ?? 0) + (regimen.rest_days ?? 0);
   if (count > 1 && cycleDays <= 0) return "1 クールの日数が無いレジメンは 1 クールずつ登録してください";
-  for (const plan of values.steps) {
+  for (const plan of steps) {
     if (plan.step.usage_type === "oral" && !plan.step.usage) {
       return `ステップ「${plan.step.name || "内服"}」の用法がマスタにありません`;
     }
@@ -966,7 +1047,7 @@ function stepComment(step: RegimenStep): string {
     .join(" / ");
 }
 
-function injectionRpOf(plan: RegimenStepPlan): InjectionRpValues {
+export function injectionRpOf(plan: RegimenStepPlan): InjectionRpValues {
   const step = plan.step;
   return {
     usageType: step.usage_type === "drip" ? "drip" : "one-shot",
@@ -984,7 +1065,7 @@ function injectionRpOf(plan: RegimenStepPlan): InjectionRpValues {
   };
 }
 
-function oralRpOf(plan: RegimenStepPlan): RpValues {
+export function oralRpOf(plan: RegimenStepPlan): RpValues {
   const step = plan.step;
   const usage: MedicineUsage | null = step.usage ?? null;
   return {
@@ -1008,6 +1089,9 @@ interface StampRef {
   name: string;
   /** そのクールの減量理由。空なら焼かない。 */
   reduction: string;
+  /** そのクールで休薬した薬剤と理由。 */
+  withheld: WithheldDrug[];
+  withheldReason: string;
   body: RegimenCycleBody | null;
 }
 
@@ -1021,39 +1105,45 @@ function regimenOrderExtension(ref: StampRef): fhir4.Extension {
       { url: "code", valueString: ref.code },
       { url: "name", valueString: ref.name },
       ...(ref.reduction ? [{ url: "reduction", valueString: ref.reduction }] : []),
+      ...ref.withheld.map(withheldExtension),
+      ...(ref.withheld.length > 0 && ref.withheldReason
+        ? [{ url: "withheldReason", valueString: ref.withheldReason }]
+        : []),
       ...(ref.body ? bodyExtensionParts(ref.body) : []),
     ],
   };
 }
 
-/**
- * 薬剤 1 件の投与量を MedicationRequest に焼く。レジメンマスタの薬剤 id を一緒に
- * 持たせて、クールをまたいでも取り違えないようにする。体表面積は登録したときの値で、
- * 累積投与量(mg/m²)をオーダーごとの体格で積算するのに使う(§8.23)。
- */
-function regimenDoseExtension(plan: RegimenDrugPlan, bsa: number | null): fhir4.Extension {
-  const parts: fhir4.Extension[] = [
-    { url: "drug", valueInteger: plan.drug.id },
-    { url: "ratio", valueDecimal: ratioOf(plan) },
-    ...(bsa !== null ? [{ url: "bsa", valueDecimal: bsa }] : []),
-  ];
-  const amount = Number(plan.amount);
-  if (plan.amount.trim() !== "" && Number.isFinite(amount) && amount > 0) {
-    parts.push({ url: "amount", valueDecimal: amount });
-    if (plan.unit) parts.push({ url: "unit", valueString: plan.unit });
-  }
-  const packs = Number(planPacks(plan));
-  if (Number.isFinite(packs) && packs > 0) parts.push({ url: "packs", valueDecimal: packs });
-  return { url: REGIMEN_DOSE_EXT_URL, extension: parts };
+/** 投与量の記録と、どの薬剤をどの体表面積で出したか。 */
+type DrugDoseRecord = RegimenDoseRecord & { drugId: number; bsa: number | null };
+
+/** 画面の 1 行から、登録する量の記録。 */
+function planDoseRecord(plan: RegimenDrugPlan, bsa: number | null): DrugDoseRecord {
+  const positive = (value: string) => (Number(value) > 0 ? Number(value) : null);
+  return {
+    drugId: plan.drug.id,
+    ratio: ratioOf(plan),
+    bsa,
+    amount: positive(plan.amount),
+    unit: plan.unit,
+    packs: positive(planPacks(plan)),
+  };
 }
 
-/** 薬剤 1 件の投与量の拡張を読む。レジメンから出たオーダーでなければ null。 */
-export function regimenDoseOf(
-  mr: fhir4.MedicationRequest,
-): (RegimenDoseRecord & { drugId: number; bsa: number | null }) | null {
-  const ext = mr.extension?.find((e) => e.url === REGIMEN_DOSE_EXT_URL);
-  const drugId = ext?.extension?.find((e) => e.url === "drug")?.valueInteger;
-  if (!ext || drugId === undefined) return null;
+function doseRecordParts(record: DrugDoseRecord): fhir4.Extension[] {
+  return [
+    { url: "drug", valueInteger: record.drugId },
+    { url: "ratio", valueDecimal: record.ratio },
+    ...(record.bsa !== null ? [{ url: "bsa", valueDecimal: record.bsa }] : []),
+    ...(record.amount !== null ? [{ url: "amount", valueDecimal: record.amount }] : []),
+    ...(record.amount !== null && record.unit ? [{ url: "unit", valueString: record.unit }] : []),
+    ...(record.packs !== null ? [{ url: "packs", valueDecimal: record.packs }] : []),
+  ];
+}
+
+function doseRecordOf(ext: fhir4.Extension): DrugDoseRecord | null {
+  const drugId = extInt(ext, "drug");
+  if (drugId === null) return null;
   return {
     drugId,
     ratio: extDecimal(ext, "ratio") ?? 100,
@@ -1062,6 +1152,35 @@ export function regimenDoseOf(
     packs: extDecimal(ext, "packs"),
     bsa: extDecimal(ext, "bsa"),
   };
+}
+
+/**
+ * 薬剤 1 件の投与量を MedicationRequest に焼く。レジメンマスタの薬剤 id を一緒に
+ * 持たせて、クールをまたいでも取り違えないようにする。体表面積は登録したときの値で、
+ * 累積投与量(mg/m²)をオーダーごとの体格で積算するのに使う(§8.23)。
+ */
+function regimenDoseExtension(record: DrugDoseRecord): fhir4.Extension {
+  return { url: REGIMEN_DOSE_EXT_URL, extension: doseRecordParts(record) };
+}
+
+/** 薬剤 1 件の投与量の拡張を読む。レジメンから出たオーダーでなければ null。 */
+export function regimenDoseOf(mr: fhir4.MedicationRequest): DrugDoseRecord | null {
+  const ext = mr.extension?.find((e) => e.url === REGIMEN_DOSE_EXT_URL);
+  return ext ? doseRecordOf(ext) : null;
+}
+
+/** 画面で休薬にした薬剤。 */
+function withheldDrugsOfPlans(steps: RegimenStepPlan[], bsa: number | null): WithheldDrug[] {
+  return steps.flatMap(({ step, drugs }) =>
+    drugs
+      .filter((plan) => plan.withheld)
+      .map((plan) => ({
+        ...planDoseRecord(plan, bsa),
+        medicineCode: plan.drug.medicine_code,
+        name: plan.drug.resolved_name ?? plan.drug.medicine_code,
+        days: step.days,
+      })),
+  );
 }
 
 /** オーダーに載っている量(日数を持つ内服は 1 日量)。 */
@@ -1094,7 +1213,7 @@ function stampRegimenDrugs(
     if (!plan) return entry;
     return {
       ...entry,
-      resource: { ...mr, extension: [...(mr.extension ?? []), regimenDoseExtension(plan, bsa)] },
+      resource: { ...mr, extension: [...(mr.extension ?? []), regimenDoseExtension(planDoseRecord(plan, bsa))] },
     };
   });
 }
@@ -1145,7 +1264,7 @@ function sameDrug(a: fhir4.MedicationRequest, b: fhir4.MedicationRequest): boole
 function carryRegimenDoses(
   entries: fhir4.BundleEntry[],
   originals: fhir4.MedicationRequest[],
-): fhir4.BundleEntry[] {
+): { entries: fhir4.BundleEntry[]; removed: fhir4.MedicationRequest[] } {
   const rest = sortByRp(originals).filter((mr) => regimenDoseOf(mr) !== null);
   const rows = entries.flatMap((entry) =>
     entry.resource?.resourceType === "MedicationRequest" ? [entry.resource as fhir4.MedicationRequest] : [],
@@ -1157,11 +1276,50 @@ function carryRegimenDoses(
   };
   for (const row of rows) claim(row, (original) => Boolean(row.id) && original.id === row.id);
   for (const row of rows) if (!origins.has(row)) claim(row, () => true);
-  return entries.map((entry) => {
-    const row = entry.resource as fhir4.MedicationRequest | undefined;
-    const original = row && origins.get(row);
-    const ext = original?.extension?.find((e) => e.url === REGIMEN_DOSE_EXT_URL);
-    return row && ext ? { ...entry, resource: withOrderedDose(row, ext) } : entry;
+  const rowIds = new Set(rows.map((row) => row.id));
+  return {
+    entries: entries.map((entry) => {
+      const row = entry.resource as fhir4.MedicationRequest | undefined;
+      const original = row && origins.get(row);
+      const ext = original?.extension?.find((e) => e.url === REGIMEN_DOSE_EXT_URL);
+      return row && ext ? { ...entry, resource: withOrderedDose(row, ext) } : entry;
+    }),
+    // 別の薬に選び直した行は、元の行の id を持ったまま残っている。
+    removed: rest.filter((original) => !rowIds.has(original.id)),
+  };
+}
+
+/**
+ * 休薬していた薬剤を編集で足し直した行に、休薬する前の量の記録を写す。写した薬剤は、その日の休薬から外す。
+ */
+function resumeWithheldDrugs(
+  entries: fhir4.BundleEntry[],
+  ref: RegimenOrderRef,
+): { entries: fhir4.BundleEntry[]; withheld: WithheldDrug[] } {
+  const waiting = withheldOnDay(ref);
+  const resumed = new Set<WithheldDrug>();
+  const next = entries.map((entry) => {
+    if (entry.resource?.resourceType !== "MedicationRequest") return entry;
+    const row = entry.resource as fhir4.MedicationRequest;
+    if (regimenDoseOf(row)) return entry;
+    const drug = waiting.find((d) => !resumed.has(d) && d.medicineCode === medicineCodeOf(row));
+    if (!drug) return entry;
+    resumed.add(drug);
+    return { ...entry, resource: withOrderedDose(row, regimenDoseExtension(drug)) };
+  });
+  const withheld = ref.withheld
+    .map((drug) => (resumed.has(drug) ? { ...drug, days: drug.days.filter((day) => day !== ref.day) } : drug))
+    .filter((drug) => drug.days.length > 0);
+  return { entries: next, withheld };
+}
+
+/** 編集で行ごと消した薬剤。その日の休薬として残す。 */
+function withheldByRemoval(removed: fhir4.MedicationRequest[], day: number): WithheldDrug[] {
+  return removed.flatMap((mr) => {
+    const record = regimenDoseOf(mr);
+    if (!record) return [];
+    const code = medicineCodeOf(mr);
+    return [{ ...record, medicineCode: code, name: medicationNameOf(mr) || code, days: [day] }];
   });
 }
 
@@ -1221,6 +1379,8 @@ function stampRefOf(ref: RegimenOrderRef): StampRef {
     code: ref.code,
     name: ref.name,
     reduction: ref.reduction,
+    withheld: ref.withheld,
+    withheldReason: ref.withheldReason,
     body: ref.body,
   };
 }
@@ -1232,7 +1392,7 @@ function stampRefOf(ref: RegimenOrderRef): StampRef {
  *
  * フォーム(`parseInjectionForm` / `parsePrescriptionForm`)は拡張を持たないので、写さないと
  * 編集しただけで暦・治療歴・ワークリストの印から消え、減量の記録も失われる(§8.13 N-1)。
- * 当日に減らした量は次クールの「前クールと同じ量」に入る(§8.31)。
+ * 当日に減らした量は次クールの「前クールと同じ量」に(§8.31)、行ごと消した薬剤は次クールの休薬に入る(§8.32)。
  */
 export function preserveRegimenStamp(
   entries: fhir4.BundleEntry[],
@@ -1242,14 +1402,16 @@ export function preserveRegimenStamp(
   const ref = regimenOrderOf(originalSr);
   if (!ref) return entries;
   const carried = carryRegimenDoses(entries, originalMrs);
-  const reduced = carried.some(
+  const resumed = resumeWithheldDrugs(carried.entries, ref);
+  const withheld = [...resumed.withheld, ...withheldByRemoval(carried.removed, ref.day)];
+  const reduced = resumed.entries.some(
     ({ resource }) =>
       resource?.resourceType === "MedicationRequest" &&
       (regimenDoseOf(resource as fhir4.MedicationRequest)?.ratio ?? 100) < 100,
   );
   // 注射・処方の編集には減量理由の欄が無い。理由が無くても部門の一覧に減量の印を出す。
   const reduction = ref.reduction || (reduced ? REDUCTION_WITHOUT_REASON : "");
-  return stampRegimenOrder(carried, stampRefOf({ ...ref, reduction }));
+  return stampRegimenOrder(resumed.entries, stampRefOf({ ...ref, reduction, withheld }));
 }
 
 /**
@@ -1271,7 +1433,7 @@ function buildCycleEntries(
   // 引き当てるので、値ではなく plan を積んで順を保つ。
   const injectionByDay = new Map<number, RegimenStepPlan[]>();
   const oralByDay = new Map<number, RegimenStepPlan[]>();
-  for (const plan of values.steps) {
+  for (const plan of administeredSteps(values.steps)) {
     for (const day of plan.step.days) {
       if (plan.step.usage_type === "oral") {
         oralByDay.set(day, [...(oralByDay.get(day) ?? []), plan]);
@@ -1282,6 +1444,7 @@ function buildCycleEntries(
   }
 
   const bsa = bsaOf(values);
+  const withheld = withheldDrugsOfPlans(values.steps, bsa);
   const ref = (day: number): StampRef => ({
     headerReference,
     instanceId,
@@ -1291,6 +1454,8 @@ function buildCycleEntries(
     name: regimen.name,
     // 出し直して標準量に戻したときは、引き継いだ理由をそのまま焼かない。
     reduction: hasReducedDose(values) ? values.reductionReason.trim() || REDUCTION_WITHOUT_REASON : "",
+    withheld,
+    withheldReason: values.withheldReason.trim(),
     body: cycleBodyOfValues(values),
   });
   const entries: fhir4.BundleEntry[] = [];
@@ -1550,10 +1715,12 @@ export function cycleStartDates(orders: RegimenDayOrder[]): Map<number, string> 
 /** 直前のクールの投与量。次のクールを「前クールと同じ量で」出すために読む(§7.6 B-2)。 */
 export interface PreviousCycle {
   cycle: number;
-  /** 投与量(日・RP 番号・RP 内の順。薬剤 1 件につき 1 つ)。 */
+  /** 投与量と休薬(レジメンマスタの薬剤の順。薬剤 1 件につき 1 つ)。 */
   doses: PreviousDose[];
   /** そのクールの減量理由。 */
   reduction: string;
+  /** そのクールの休薬の理由。 */
+  withheldReason: string;
   /** そのクールで使った注射区分・処方区分。次クールの既定にする(§7.6 B-4)。 */
   injectionCategory: string;
   prescriptionCategory: string;
@@ -1578,7 +1745,7 @@ export function sortByRp(mrs: fhir4.MedicationRequest[]): fhir4.MedicationReques
 
 /**
  * `beforeCycle` より前で最も新しいクールの投与量を集める。同じ薬剤が複数の日に出る
- * (Day 1, 8, 15)ときは、途中で減らした量を引き継ぐために最後の日の量を採る。中止した日の量は、
+ * (Day 1, 8, 15)ときは、途中で減らした量や休薬を引き継ぐために最後の日のものを採る。中止した日の量は、
  * ほかに投与する日が無いときだけ使う。
  */
 export function previousCycleOf(orders: RegimenDayOrder[], beforeCycle: number): PreviousCycle | null {
@@ -1588,23 +1755,40 @@ export function previousCycleOf(orders: RegimenDayOrder[], beforeCycle: number):
   const ofCycle = earlier
     .filter((o) => o.ref.cycle === cycle)
     .sort((a, b) => a.ref.day - b.ref.day || a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
-  // Map は上書きしても最初に現れた順を保つ(医薬品コードでの引き当てがこの順を使う)。
-  const latest = new Map<number, { dose: PreviousDose; cancelled: boolean }>();
-  for (const order of ofCycle) {
+  const found = ofCycle.flatMap((order) => {
     const cancelled = order.status === "cancelled";
-    for (const mr of sortByRp(order.medicationRequests)) {
+    const given = sortByRp(order.medicationRequests).flatMap((mr) => {
       const record = regimenDoseOf(mr);
-      if (!record) continue;
-      const current = latest.get(record.drugId);
-      if (current && cancelled && !current.cancelled) continue;
-      const { bsa: _bsa, ...rest } = record;
-      latest.set(record.drugId, {
-        dose: { ...rest, medicineCode: medicineCodeOf(mr), ordered: orderedDoseOf(mr) },
-        cancelled,
-      });
-    }
-  }
-  const doses = Array.from(latest.values(), ({ dose }) => dose);
+      if (!record) return [];
+      const dose = { ...record, medicineCode: medicineCodeOf(mr), ordered: orderedDoseOf(mr), withheld: false };
+      return [{ dose, day: order.ref.day, cancelled }];
+    });
+    const withheld = order.ref.withheld.map((drug) => ({
+      dose: { ...drug, ordered: null, withheld: true },
+      day: Math.max(...drug.days),
+      cancelled,
+    }));
+    return [...withheld, ...given];
+  });
+  // 後のものほど優先する。同じ日に投与と休薬の両方があれば(休薬を当日の編集で戻した)投与を採る。
+  found.sort(
+    (a, b) =>
+      Number(b.cancelled) - Number(a.cancelled) ||
+      a.day - b.day ||
+      Number(b.dose.withheld) - Number(a.dose.withheld),
+  );
+  const latest = new Map(found.map(({ dose }) => [dose.drugId, dose]));
+  // 医薬品コードでの引き当てがマスタの並びを使う。マスタの子は並び順に作られるので id の順が並びになる。
+  const doses = Array.from(latest.values(), (dose): PreviousDose => ({
+    drugId: dose.drugId,
+    medicineCode: dose.medicineCode,
+    ratio: dose.ratio,
+    amount: dose.amount,
+    unit: dose.unit,
+    packs: dose.packs,
+    ordered: dose.ordered,
+    withheld: dose.withheld,
+  })).sort((a, b) => a.drugId - b.drugId);
   const reduction =
     ofCycle.map((o) => o.ref.reduction).find((r) => r !== "" && r !== REDUCTION_WITHOUT_REASON) ?? "";
   if (doses.length === 0 && !reduction) return null;
@@ -1614,6 +1798,7 @@ export function previousCycleOf(orders: RegimenDayOrder[], beforeCycle: number):
     cycle,
     doses,
     reduction,
+    withheldReason: ofCycle.map((o) => o.ref.withheldReason).find(Boolean) ?? "",
     injectionCategory: injection ? injectionCategoryOf(injection) : "",
     prescriptionCategory: prescription ? prescriptionCategoryOf(prescription) : "",
   };
@@ -1631,11 +1816,42 @@ export function nextCycleOf(
   return { cycle: last + 1, startDate: addDays(lastStart, application.cycleDays) };
 }
 
+function medicationNameOf(mr: fhir4.MedicationRequest): string {
+  return mr.medicationCodeableConcept?.text ?? mr.medicationCodeableConcept?.coding?.[0]?.display ?? "";
+}
+
 /** 医薬品名の並び(その日の内容を tooltip などに出す)。 */
 export function dayOrderDrugNames(order: RegimenDayOrder): string[] {
-  return order.medicationRequests
-    .map((mr) => mr.medicationCodeableConcept?.text ?? mr.medicationCodeableConcept?.coding?.[0]?.display ?? "")
-    .filter(Boolean);
+  return order.medicationRequests.map(medicationNameOf).filter(Boolean);
+}
+
+/** クール 1 つの休薬。1 日でも投与しない日がある薬剤を挙げる。 */
+export interface CycleWithheld {
+  drugs: WithheldDrug[];
+  reason: string;
+}
+
+/**
+ * クールの休薬を日オーダーの印から集める。印は登録したときの休薬をどの日オーダーにも持つので、薬剤ごとに
+ * 投与しない日をまとめ、実際に投与する日(休薬を当日の編集で戻した日)は除く。
+ */
+export function cycleWithheldOf(orders: RegimenDayOrder[], cycle: number): CycleWithheld {
+  const own = cycleOrdersOf(orders, cycle);
+  const given = new Set(
+    own.flatMap((o) => o.medicationRequests.map((mr) => `${regimenDoseOf(mr)?.drugId ?? ""}/${o.ref.day}`)),
+  );
+  const drugs = new Map<number, WithheldDrug>();
+  for (const drug of own.flatMap((o) => o.ref.withheld)) {
+    const days = new Set([...(drugs.get(drug.drugId)?.days ?? []), ...drug.days]);
+    drugs.set(drug.drugId, { ...drug, days: [...days].sort((a, b) => a - b) });
+  }
+  return {
+    drugs: [...drugs.values()]
+      .map((drug) => ({ ...drug, days: drug.days.filter((day) => !given.has(`${drug.drugId}/${day}`)) }))
+      .filter((drug) => drug.days.length > 0)
+      .sort((a, b) => a.drugId - b.drugId),
+    reason: own.map((o) => o.ref.withheldReason).find(Boolean) ?? "",
+  };
 }
 
 /**
@@ -1716,11 +1932,11 @@ export function buildRegimenMoveBundle(
         mrIds,
         requester,
       );
-      return carryRegimenDoses(stampRegimenOrder(bundle.entry ?? [], ref), order.medicationRequests);
+      return carryRegimenDoses(stampRegimenOrder(bundle.entry ?? [], ref), order.medicationRequests).entries;
     }
     const values = parsePrescriptionForm(sr, order.medicationRequests);
     const bundle = buildPrescriptionUpdateBundle({ ...values, startDate: newDate }, patientId, sr, mrIds, requester);
-    return carryRegimenDoses(stampRegimenOrder(bundle.entry ?? [], ref), order.medicationRequests);
+    return carryRegimenDoses(stampRegimenOrder(bundle.entry ?? [], ref), order.medicationRequests).entries;
   });
   return { resourceType: "Bundle", type: "transaction", entry: entries };
 }

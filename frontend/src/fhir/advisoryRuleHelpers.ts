@@ -1,7 +1,7 @@
 // 施設が条件式で定義する警告の規則(docs/advisory-design.md §2.9)。
 //
 // 規則の条件式は FHIRPath で、テンプレートの初期値式と同じ % 変数(populateContext.ts)を使う。
-// 処方・注射ではいま入力している薬剤を %orderItems で参照できる。式の結果に true が含まれるときだけ
+// 処方・注射・レジメンではいま入力している薬剤を %orderItems で参照できる。式の結果に true が含まれるときだけ
 // 警告を出し、偽・空・真偽値でない結果・評価の失敗はどれも出さない(式の誤りで診療を止めない)。
 import fhirpath from "fhirpath";
 import fhirpathR4Model from "fhirpath/fhir-context/r4";
@@ -49,7 +49,7 @@ export interface AdvisoryRule {
   maintenance: AdvisoryRuleMaintenance | null;
 }
 
-/** 入力中の処方・注射の薬剤 1 行。フォームが渡す形で、式の環境に置くときに薬剤群を引いて %orderItems の要素にする。 */
+/** 入力中の処方・注射・レジメンの薬剤 1 行。フォームが渡す形で、式の環境に置くときに薬剤群を引いて %orderItems の要素にする。 */
 export interface AdvisoryOrderItem {
   /** YJ コード。持たない薬剤は空。 */
   code: string;
@@ -81,7 +81,7 @@ export const ADVISORY_RULE_EXTRA_OPTIONS: PopulateExpressionOption[] = [
     label: "入力中の薬剤の YJ コード",
     expression: "%orderItems.code",
     description:
-      "処方・注射で入力している薬剤の YJ コード(薬剤ごとに 1 つ)です。「で始まる」で薬効分類(上 4 桁)や成分(上 7 桁)を指定します。処方・注射以外では空です。",
+      "処方・注射で入力している薬剤と、適用するレジメンの薬剤の YJ コード(薬剤ごとに 1 つ)です。「で始まる」で薬効分類(上 4 桁)や成分(上 7 桁)を指定します。それ以外の場面では空です。",
     sample: "3962002F1037",
   },
   {
@@ -89,7 +89,7 @@ export const ADVISORY_RULE_EXTRA_OPTIONS: PopulateExpressionOption[] = [
     variable: "orderItems",
     label: "入力中の薬剤の名称",
     expression: "%orderItems.name",
-    description: "処方・注射で入力している薬剤の名称です。処方・注射以外では空です。",
+    description: "処方・注射で入力している薬剤と、適用するレジメンの薬剤の名称です。それ以外の場面では空です。",
     sample: "メトグルコ錠250mg",
   },
 ];
@@ -123,7 +123,7 @@ export function drugGroupRuleOptions(groups: readonly DrugGroup[]): PopulateExpr
       variable: "orderItems",
       label: `${group.name}: 入力中`,
       expression: `%orderItems.where(groups contains '${group.code}')`,
-      description: `処方・注射で入力している薬剤のうち、薬剤群「${group.name}」に入るものです。「値がある」で含まれるかを判定します。処方・注射以外では空です。`,
+      description: `処方・注射で入力している薬剤と適用するレジメンの薬剤のうち、薬剤群「${group.name}」に入るものです。「値がある」で含まれるかを判定します。それ以外の場面では空です。`,
       sample: "true",
     },
   ]);

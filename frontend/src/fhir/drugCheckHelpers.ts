@@ -23,6 +23,7 @@ import {
   activeMedicationWhere,
   medicineIdentity,
   ongoingMedications,
+  rpLabelOf,
   type ActiveMedication,
   type ActiveMedicationExclusions,
   type MedicationRp,
@@ -77,7 +78,7 @@ export interface InfusionContext extends RouteContext {
   hours: number | null;
 }
 
-export interface CheckedRp {
+export interface CheckedRp extends Pick<MedicationRp, "label" | "orderKind"> {
   medicines: CheckedLine[];
   infusion?: InfusionContext | null;
   /** 投与速度の分からない画面(払出・実施で替えた薬)が渡す投与経路。`infusion` があれば要らない。 */
@@ -728,7 +729,7 @@ export function buildDrugCheckWarnings(
 
       const otherLines = formLines.filter((l) => l.rpIndex !== rpIndex || l.medIndex !== medIndex);
       const partners: Partner[] = [
-        ...otherLines.map((l) => ({ identity: l.identity, name: l.name, where: `RP${l.rpIndex + 1}` })),
+        ...otherLines.map((l) => ({ identity: l.identity, name: l.name, where: rpLabelOf(rps, l.rpIndex) })),
         ...ongoing,
       ];
       const infusion =
@@ -736,8 +737,9 @@ export function buildDrugCheckWarnings(
           ? { ...rp.infusion, ...volume, others: otherLines.filter((l) => l.rpIndex === rpIndex) }
           : null;
       const route = rp.infusion ?? rp.route;
+      // 処方の RP は同時に飲むまとまりで、混ぜる薬ではない。
       const mixed = otherLines
-        .filter((l) => l.rpIndex === rpIndex)
+        .filter((l) => l.rpIndex === rpIndex && rp.orderKind !== "prescription")
         .map((l) => ({ identity: l.identity, name: l.name, where: "同じ RP" }));
       return [
         ...pairWarnings("interaction", self, partners, interactions, drugGroups),

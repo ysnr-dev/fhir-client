@@ -27,6 +27,8 @@ import {
   previousCycleOf,
   regimenDayStatusLabel,
   startedDayOrdersNote,
+  withheldOnDay,
+  withheldText,
   type RegimenApplication,
   type RegimenDayOrder,
 } from "../fhir/regimenOrderHelpers";
@@ -214,6 +216,11 @@ export function RegimenDayPanel({
             {/* 中身はカルテのカードと同じ組み(RP ごとに薬剤 → 用法)にする。
                 同じオーダーを 2 か所で違う形に見せない。 */}
             <RegimenOrderBody order={order} />
+            {withheldOnDay(order.ref).length > 0 && (
+              <p className="regimen-day__withheld">
+                {`休薬: ${withheldText(withheldOnDay(order.ref), order.ref.withheldReason)}`}
+              </p>
+            )}
           </li>
         ))}
         {todays.length === 0 && <li className="regimen-day__empty">この日のオーダーはありません</li>}
