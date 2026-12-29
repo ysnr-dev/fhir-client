@@ -55,16 +55,21 @@ import {
   buildRegimenCycleBundle,
   GFR_SOURCE_OPTIONS,
   canReduceDose,
-  gfrOf,
   hasReducedDose,
-  planDrugDose,
+  isDoseAdjusted,
   planPacks,
   planSteps,
+  ratioOf,
+  regimenBodyOf,
+  regimenDoseAdvisories,
   regimenHasAuc,
   regimenHasInjection,
   regimenHasOral,
+  replanSteps,
   startDateAdvisories,
   validateRegimenApply,
+  withDoseRatio,
+  type DoseFactorMap,
   type GfrSource,
   type PreviousCycle,
   type RegimenApplication,
@@ -392,8 +397,25 @@ function RegimenApplyForm({
 }: RegimenApplyFormProps) {
   const defaultSetting = useDefaultOrderSetting(patientId);
   const body = useBodyMeasures(patientId);
-  const codes = useMemo(() => regimen.steps.flatMap((s) => s.drugs.map((d) => d.medicine_code)), [regimen]);
+  // 前クールの編集で銘柄や規格を替えていれば、その薬の換算も要る。
+  const codes = useMemo(
+    () => [
+      ...regimen.steps.flatMap((s) => s.drugs.map((d) => d.medicine_code)),
+      ...(previousCycle?.doses ?? []).map((dose) => dose.medicineCode).filter(Boolean),
+    ],
+    [regimen, previousCycle],
+  );
   const factors = useMedicineDoseFactors(codes);
+  const doseFactors = useMemo<DoseFactorMap>(() => factors.data?.factors ?? new Map(), [factors.data]);
+  const previousReduced = useMemo(
+    () =>
+      previousCycle
+        ? hasReducedDose({
+            steps: planSteps(regimen, { bsa: null, weight: null, gfr: null }, doseFactors, previousCycle),
+          })
+        : false,
+    [regimen, doseFactors, previousCycle],
+  );
   const problems = useProblemOptions(patientId);
   // 投与前チェック(§7.6 A-1)。CCr は年齢・性別と、この画面で直した体重から出す。
   const labResults = useRecentLabResults(patientId);
@@ -491,7 +513,7 @@ function RegimenApplyForm({
       steps: planSteps(
         regimen,
         { bsa, weight: Number(weight) || null, gfr: initialGfr },
-        factors.data?.factors ?? new Map(),
+        doseFactors,
         carryOver ? previousCycle : undefined,
       ),
     });
@@ -500,7 +522,7 @@ function RegimenApplyForm({
     body.isPending,
     defaultSetting.ready,
     factors.isPending,
-    factors.data,
+    doseFactors,
     codes.length,
     measures,
     setting,
@@ -599,6 +621,7 @@ function RegimenApplyForm({
       ...(lab ? [lab] : []),
       ...(weight ? [weight] : []),
       ...cumulative,
+      ...(values ? regimenDoseAdvisories(values.steps, regimenBodyOf(values), doseFactors) : []),
       ...conflicts,
       ...startDateAdvisories(values?.startDate ?? "", lastAdministered),
       ...availability,
@@ -610,7 +633,8 @@ function RegimenApplyForm({
     weightChange,
     cumulativeChecks,
     conflicts,
-    values?.startDate,
+    values,
+    doseFactors,
     lastAdministered,
     availabilityNotice,
     masterChangedOn,
@@ -640,20 +664,20 @@ function RegimenApplyForm({
   const prescriptionOptions = values.setting ? PRESCRIPTION_CATEGORY_OPTIONS[values.setting] : [];
   const cycleDays = (regimen.treatment_days ?? 0) + (regimen.rest_days ?? 0);
 
-  /**
-   * 身長・体重を変えたら投与量を出し直す(手で直した投与量も上書きされる)。
-   * 前クールを引き継いでいる間は量を動かさない(体格は体表面積と CCr の表示に効く)。
-   */
+  /** 体格・GFR を変えたら、率を保ったまま投与量を出し直す(前クールの量を写した薬剤は動かさない)。 */
+  function replanned(next: RegimenApplyValues): RegimenApplyValues {
+    return { ...next, steps: replanSteps(next.steps, regimenBodyOf(next), doseFactors) };
+  }
+
   function recalc(next: Pick<RegimenApplyValues, "height" | "weight">) {
     setValues((v) => {
       if (!v) return v;
       const bsa = bsaOf(next);
-      const weight = Number(next.weight) || null;
       // CCr は体重で、eGFR の非補正換算は体表面積で変わる。手入力の GFR は動かさない。
       const nextRenal = summarizeRenal(labResults.observations, {
         age: patient?.birthDate ? calculateAge(patient.birthDate) : undefined,
         gender: patient?.gender,
-        weight,
+        weight: Number(next.weight) || null,
       });
       const derived =
         v.gfrSource === "ccr"
@@ -662,17 +686,7 @@ function RegimenApplyForm({
             ? uncorrectedGfr(nextRenal.egfr, bsa)
             : null;
       const gfr = v.gfrSource === "manual" ? v.gfr : derived !== null ? String(derived) : "";
-      return {
-        ...v,
-        ...next,
-        gfr,
-        steps: planSteps(
-          regimen,
-          { bsa, weight, gfr: Number(gfr) || null },
-          factors.data?.factors ?? new Map(),
-          v.carryOver ? previousCycle : undefined,
-        ),
-      };
+      return replanned({ ...v, ...next, gfr });
     });
   }
 
@@ -680,81 +694,28 @@ function RegimenApplyForm({
   function changeGfrSource(source: GfrSource) {
     setValues((v) => {
       if (!v) return v;
-      const bsa = bsaOf(v);
-      const derived = source === "ccr" ? renal.ccr : source === "egfr" ? uncorrectedGfr(renal.egfr, bsa) : null;
+      const derived = source === "ccr" ? renal.ccr : source === "egfr" ? uncorrectedGfr(renal.egfr, bsaOf(v)) : null;
       const gfr = source === "manual" ? v.gfr : derived !== null ? String(derived) : "";
-      return {
-        ...v,
-        gfrSource: source,
-        gfr,
-        steps: planSteps(
-          regimen,
-          { bsa, weight: Number(v.weight) || null, gfr: Number(gfr) || null },
-          factors.data?.factors ?? new Map(),
-          v.carryOver ? previousCycle : undefined,
-        ),
-      };
+      return replanned({ ...v, gfrSource: source, gfr });
     });
   }
 
   /** GFR を手で直す(出どころは手入力になる)。 */
   function changeGfr(gfr: string) {
-    setValues((v) =>
-      v
-        ? {
-            ...v,
-            gfr,
-            gfrSource: "manual",
-            steps: planSteps(
-              regimen,
-              { bsa: bsaOf(v), weight: Number(v.weight) || null, gfr: Number(gfr) || null },
-              factors.data?.factors ?? new Map(),
-              v.carryOver ? previousCycle : undefined,
-            ),
-          }
-        : v,
-    );
+    setValues((v) => (v ? replanned({ ...v, gfr, gfrSource: "manual" }) : v));
   }
 
-  /** 前クールと同じ量にする / いまの体格で出し直す(§7.6 B-2)。 */
+  /** 前クールと同じ量にする / いまの体格で出し直す(§7.6 B-2)。出し直しても減量の率は残す。 */
   function changeCarryOver(carryOver: boolean) {
-    setValues((v) =>
-      v
-        ? {
-            ...v,
-            carryOver,
-            steps: planSteps(
-              regimen,
-              { bsa: bsaOf(v), weight: Number(v.weight) || null, gfr: gfrOf(v) },
-              factors.data?.factors ?? new Map(),
-              carryOver ? previousCycle : undefined,
-            ),
-          }
-        : v,
-    );
-  }
-
-  /** 投与率を変えたら、その薬剤だけ基準 × 体格 × 率 で出し直す。 */
-  function changeRatio(stepIndex: number, drugIndex: number, ratio: string) {
     setValues((v) => {
       if (!v) return v;
-      const body = { bsa: bsaOf(v), weight: Number(v.weight) || null, gfr: gfrOf(v) };
+      const body = regimenBodyOf(v);
       return {
         ...v,
-        carryOver: false,
-        steps: v.steps.map((plan, si) =>
-          si === stepIndex
-            ? {
-                ...plan,
-                drugs: plan.drugs.map((d, di) =>
-                  di === drugIndex
-                    ? // 入力途中の文字列(空欄・「8」)はそのまま持つ。量は 100% として出す。
-                      { ...planDrugDose(d.drug, body, factors.data?.factors ?? new Map(), Number(ratio) || 100), ratio }
-                    : d,
-                ),
-              }
-            : plan,
-        ),
+        carryOver,
+        steps: carryOver
+          ? planSteps(regimen, body, doseFactors, previousCycle)
+          : replanSteps(v.steps, body, doseFactors, { release: true }),
       };
     });
   }
@@ -774,14 +735,14 @@ function RegimenApplyForm({
     );
   }
 
-  function updateDrug(stepIndex: number, drugIndex: number, patch: Partial<RegimenDrugPlan>) {
+  function updateDrug(stepIndex: number, drugIndex: number, change: (plan: RegimenDrugPlan) => RegimenDrugPlan) {
     setValues((v) =>
       v
         ? {
             ...v,
             steps: v.steps.map((plan, si) =>
               si === stepIndex
-                ? { ...plan, drugs: plan.drugs.map((d, di) => (di === drugIndex ? { ...d, ...patch } : d)) }
+                ? { ...plan, drugs: plan.drugs.map((d, di) => (di === drugIndex ? change(d) : d)) }
                 : plan,
             ),
           }
@@ -1003,7 +964,7 @@ function RegimenApplyForm({
                 onChange={() => changeCarryOver(true)}
               />
               第 {previousCycle.cycle} クールと同じ量
-              {previousCycle.reduced && <span className="regimen-check__verdict--out">減量中</span>}
+              {previousReduced && <span className="regimen-check__verdict--out">減量中</span>}
             </label>
             <label>
               <input
@@ -1081,8 +1042,11 @@ function RegimenApplyForm({
                           min="1"
                           max="100"
                           className="regimen-editor__num-input"
-                          value={d.ratio}
-                          onChange={(e) => changeRatio(stepIndex, drugIndex, e.target.value)}
+                          value={isDoseAdjusted(d) ? ratioOf(d) : d.ratio}
+                          onChange={(e) => {
+                            const ratio = e.target.value;
+                            updateDrug(stepIndex, drugIndex, (plan) => withDoseRatio(plan, ratio));
+                          }}
                         />
                         %
                       </span>
@@ -1096,14 +1060,20 @@ function RegimenApplyForm({
                             min="0"
                             className="regimen-editor__num-input"
                             value={d.amount}
-                            onChange={(e) => updateDrug(stepIndex, drugIndex, { amount: e.target.value })}
+                            onChange={(e) => {
+                              const amount = e.target.value;
+                              updateDrug(stepIndex, drugIndex, (plan) => ({ ...plan, amount }));
+                            }}
                           />
                           {d.unit}
                         </span>
                         <span className="regimen-apply__packs-hint" title={`1 ${d.packUnit} = ${d.factor} ${d.unit}`}>
                           ≒ {planPacks(d) || "—"} {d.packUnit}
+                          {!canReduceDose(d.drug) && ratioOf(d) !== 100 && `（${ratioOf(d)}%）`}
                         </span>
-                        {d.capped && <span className="regimen-apply__packs-hint">上限で止めています</span>}
+                        {d.capped && d.amount === d.calculated && (
+                          <span className="regimen-apply__packs-hint">上限で止めています</span>
+                        )}
                       </>
                     ) : (
                       <>
@@ -1114,7 +1084,10 @@ function RegimenApplyForm({
                             min="0"
                             className="regimen-editor__num-input"
                             value={d.packs}
-                            onChange={(e) => updateDrug(stepIndex, drugIndex, { packs: e.target.value })}
+                            onChange={(e) => {
+                              const packs = e.target.value;
+                              updateDrug(stepIndex, drugIndex, (plan) => ({ ...plan, packs }));
+                            }}
                           />
                           {d.packUnit}
                         </span>

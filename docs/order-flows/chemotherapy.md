@@ -92,7 +92,7 @@ flowchart TD
 
 - **休止**: 適用の状態だけを変えます。登録済みの投与日はそのまま残り、払出と実施も止まりません。一覧・払出登録・調剤登録に「休止中」の印が出ます。
 - **休止の間**: 次クールは登録できません。クールの途中でも休止できます。投与を止めるときは、投与日を中止します。
-- **完了とレジメン中止**: 未実施の投与日をすべて中止にし、その日の化学療法室の予約も取り消します。実施済の日は残ります。
+- **完了とレジメン中止**: 確認の画面に残ったオーダーが並び、中止するものを選びます。今日より後の投与日は初めから選ばれ、当日までの未実施の注射は選ばれていません。調剤済・照会中の内服はここでは選べず、薬剤部で中止します。選んだ日の化学療法室の予約も取り消します。
 - **予定クール数**: 適用編集で延ばせます。
 - **患者帯**: 適用中・休止の適用があると、化学療法のピクトグラムが出ます。
 
@@ -135,7 +135,7 @@ flowchart TD
 | 開始日 | Day 1 の日 |
 | クール数 | 一度に 3 クールまで |
 | 区分 | 入院か外来か |
-| 投与量 | 体格(身長・体重)とレジメンの基準から計算した量。必要なら減量する |
+| 投与量 | 体格(身長・体重)とレジメンの基準から計算した量。率(%)か量を直して減量する |
 
 警告は次のとおりです。
 
@@ -143,6 +143,7 @@ flowchart TD
 |---|---|---|
 | 投与前チェック | 適応基準を外れる検査値 | 値が取れない、古い(7 日より前) |
 | 薬剤アレルギー | 銘柄・成分・系統が一致、同じ系統の薬(系統の設定による) | 同じ系統の薬(系統の設定による)、交差に注意する系統の薬 |
+| 投与量 | 標準量の 110% を超える、上限値を超える | |
 | 累積投与量 | 上限を超える | 判定できない |
 | 体重の変化 | 前のクールから ±10% 以上 | |
 | レジメンの重なり | 同じレジメンが適用中・休止 | 別のレジメンが進行中 |
@@ -152,7 +153,7 @@ flowchart TD
 | 施設の規則 | 規則の設定による | 規則の設定による |
 
 - **登録を止める警告**: いまはありません。基準外でも、理由を選べば登録できます。
-- **次クールの初期値**: 投与量・減量・区分は、前のクールと同じものが入ります。体格を新しい測定値で計算し直すときは「いまの体格で出し直す」を選びます。
+- **次クールの初期値**: 投与量・減量・区分は、前のクールと同じものが入ります。投与日の編集で量を変えていれば、最後に指示した量です。体格を新しい測定値で計算し直すときは「いまの体格で出し直す」を選びます。減量の率はそのまま残ります。
 - **外部の判断支援**: 処方と違い、問い合わせません。
 
 ### 投与可否の確認
@@ -343,8 +344,9 @@ flowchart TD
 | 化学療法室の予約 | `RegimenDayBooking`(`components/RegimenPanels.tsx`)・`ChemoBookModal` | `buildChemoAppointmentBundle` | `useBookChemoAppointment` |
 | 移動 | `RegimenMoveModal`・`RegimenDayPanel`(`components/RegimenPanels.tsx`) | `buildRegimenMoveBundle`・`regimenStartDateEntries` | `useMoveRegimenDays` |
 | 投与日の中止・中止取消 | `RegimenDayPanel` | `taskBeforeCancel` | `useRegimenDayStopEntries` |
-| 休止・再開・完了 | `RegimenDetailView` | | `useUpdateRegimenStatus` |
-| レジメン中止 | `RegimenRevokeModal` | | `useRevokeRegimen` |
+| 休止・再開 | `RegimenDetailView` | | `useUpdateRegimenStatus` |
+| 完了 | `RegimenCompleteModal`(`components/RegimenPanels.tsx`) | `planRegimenOrderStops`(`fhir/regimenStopHelpers.ts`) | `useUpdateRegimenStatus` |
+| レジメン中止 | `RegimenRevokeModal`(`components/RegimenPanels.tsx`) | `planRegimenOrderStops` | `useRevokeRegimen` |
 | クール取消 | `RegimenDetailView` | `canDeleteCycle` | `useDeleteRegimenCycle` |
 | 有害事象 | `RegimenAdverseEventPanel`・`AdverseEventEditor` | `fhir/adverseEventHelpers.ts` | `useSaveAdverseEvent`・`useDeleteAdverseEvent` |
 | 一覧の印 | 注射一覧・処方一覧・払出登録・調剤登録 | `regimenOrderOf` | `useHeldRegimenIds`(休止中の判定) |
@@ -609,8 +611,8 @@ sequenceDiagram
   participant BE as backend
   participant FHIR as 上流 FHIR
 
-  Dr->>UI: 「完了」/「レジメン中止」(理由)
-  UI->>BE: GET /fhir(未実施の日の予約)
+  Dr->>UI: 「完了」/「レジメン中止」(理由・止めるオーダー)
+  UI->>BE: GET /fhir(止める日の予約)
   BE->>FHIR: 検索
   FHIR-->>UI: Appointment
   UI->>BE: POST /fhir(transaction)
@@ -621,8 +623,8 @@ sequenceDiagram
 | transaction で書くもの | 中身 |
 |---|---|
 | ヘッダ | `completed` / `revoked` で PUT |
-| 未実施の日の進捗 Task | `cancelled` |
-| 未実施の日の日オーダー | `ServiceRequest` を `revoked`、`MedicationRequest` を `cancelled` |
+| 止める日の進捗 Task | `cancelled` |
+| 止める日の日オーダー | `ServiceRequest` を `revoked`、`MedicationRequest` を `cancelled` |
 | 予約 | 取消 |
 | `Provenance` | COMPLETE / CANCEL。対象はヘッダ |
 

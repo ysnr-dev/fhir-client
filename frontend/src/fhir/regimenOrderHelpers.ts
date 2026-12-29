@@ -28,16 +28,20 @@ import {
   MEDICINE_CODE_SYSTEM,
   ORDER_IN_RP_SYSTEM,
   RP_NUMBER_SYSTEM,
+  YJ_CODE_SYSTEM,
   identifierValue,
+  orderedDose,
   parsePrescriptionForm,
   prescriptionCategoryOf,
+  prescriptionDoseOf,
+  prescriptionDoseUnitOf,
   type MedicineLineValues,
   type PrescriptionFormValues,
   type PrescriptionSetting,
   type RpValues,
 } from "./prescriptionHelpers";
 import { isHeaderEntry } from "./provenanceHelpers";
-import { isPotencyConversion } from "./doseConversionHelpers";
+import { doseUnitKind, isPotencyConversion } from "./doseConversionHelpers";
 import { doseUnitSuffix } from "./regimenHelpers";
 import { RX_TASK_STATUS_OPTIONS, type RxTaskStatus } from "./rxTaskHelpers";
 import { usageCommentOf } from "./supplementaryUsage";
@@ -350,8 +354,10 @@ export interface RegimenDrugPlan {
   amount: string;
   /** 力価の単位。基準の単位(mg など)、製剤単位が基準の薬剤では換算に使う単位(mL など)。 */
   unit: string;
-  /** 算出した力価。医師が直したかの判定に使う。 */
+  /** 入力した率から出した力価(引き継いだ行は前クールの量)。医師が量を直接直したかの判定に使う。 */
   calculated: string;
+  /** 率 100% の力価(上限を当てる前)。直接入れた量を率に直すのに使う。出せなければ null。 */
+  full: number | null;
   /** 1 [薬価算定単位] あたりの力価(投与量換算マスタ)。null なら製剤数を直接入れる。 */
   factor: number | null;
   /** 製剤数の入力値。input が pack のときに使う。 */
@@ -366,22 +372,62 @@ export interface RegimenDrugPlan {
   /**
    * 投与率(%)。減量したときに 100 未満になる(§7.6 B-1)。基準 × 体格 × 率 で力価を出す。
    * 減量レベル表(レベル × 薬剤 × %)はマスタに持たず、率を直接入れる。
+   * 持つのは入力した値で、量を直接直したときの率は `ratioOf` が量から出す。
    */
   ratio: string;
+  /** 前クールの量を写した行か。体格や GFR を直しても動かさない(§7.6 B-2)。 */
+  carried: boolean;
 }
 
 /**
- * 減量(投与率)を入れられる薬剤か。基準から量を出せるものだけで、補液(製剤単位)と
- * AUC は対象外(補液は減らすものではなく、AUC は Calvert 式の目標値そのものが指示)。
+ * 量を直接直したとき、率から出した量との差がこの割合までは端数の調整とみなし、率を変えない。
+ * 減量は 10〜25% 刻みで行うので、それより十分に小さく取る(§8.31)。
  */
-export function canReduceDose(drug: RegimenDrug): boolean {
-  return drug.dose_basis === "bsa" || drug.dose_basis === "weight" || drug.dose_basis === "fixed";
+export const DOSE_ROUNDING_TOLERANCE = 0.05;
+
+/** 標準量(いまの体格・率 100%)をこの割合を超えて上回る量は、登録の前に確かめる(§8.31)。 */
+export const DOSE_OVER_TOLERANCE = 0.1;
+
+/** 投与率を持つ薬剤か。製剤単位が基準の補液などは、量を変えても減量ではないので持たない。 */
+export function hasDoseRatio(drug: RegimenDrug): boolean {
+  return drug.dose_basis !== "unit";
 }
 
-/** 投与率(%)。空や不正なら 100。 */
-export function ratioOf(plan: Pick<RegimenDrugPlan, "ratio">): number {
-  const value = Number(plan.ratio);
+/**
+ * 率の入力欄を出す薬剤か。AUC は Calvert 式の目標値そのものが指示なので出さない
+ * (量を直接直せば、その割合が率として残る)。
+ */
+export function canReduceDose(drug: RegimenDrug): boolean {
+  return hasDoseRatio(drug) && drug.dose_basis !== "auc";
+}
+
+/** 端数の調整とみなす差か。 */
+function isRounding(value: number, base: number): boolean {
+  return Math.abs(value - base) <= base * DOSE_ROUNDING_TOLERANCE;
+}
+
+/** 量を from から to に変えたときの率。端数の調整なら変えない。 */
+function scaleRatio(ratio: number, from: number, to: number): number {
+  return isRounding(to, from) ? ratio : Math.max(1, Math.round((ratio * to) / from));
+}
+
+/** 入力した率(%)。空や不正なら 100。 */
+function enteredRatio(ratio: string): number {
+  const value = Number(ratio);
   return Number.isFinite(value) && value > 0 ? value : 100;
+}
+
+/** 量を直接直していて、入力した率と合わない行か。 */
+export function isDoseAdjusted(plan: RegimenDrugPlan): boolean {
+  if (plan.input !== "amount" || !plan.full || !hasDoseRatio(plan.drug)) return false;
+  const amount = Number(plan.amount);
+  return amount > 0 && !isRounding(amount, Number(plan.calculated));
+}
+
+/** 投与率(%)。量を直接直していれば、その量が率 100% の量の何 % かを返す。 */
+export function ratioOf(plan: RegimenDrugPlan): number {
+  if (!isDoseAdjusted(plan)) return enteredRatio(plan.ratio);
+  return Math.max(1, Math.round((Number(plan.amount) / (plan.full ?? 1)) * 100));
 }
 
 /** オーダーに載せる製剤数(薬価算定単位)。力価で入れているなら換算して出す。 */
@@ -390,6 +436,11 @@ export function planPacks(plan: RegimenDrugPlan): string {
   const amount = Number(plan.amount);
   if (!plan.factor || !Number.isFinite(amount) || amount <= 0) return "";
   return fmt(amount / plan.factor);
+}
+
+/** 薬剤コメントに添える率。標準量なら空。 */
+function ratioMark(ratio: number): string {
+  return ratio !== 100 ? `（${ratio}%）` : "";
 }
 
 /**
@@ -402,7 +453,7 @@ export function planNote(plan: RegimenDrugPlan): string {
   // 減量したときだけ率を添える。基準はレジメンマスタで読めるので式は書かないが、
   // 標準量でないことは指示そのものなので薬剤部・病棟に伝える。
   const ratio = ratioOf(plan);
-  const reduced = canReduceDose(plan.drug) && ratio !== 100 ? `（${ratio}%）` : "";
+  const reduced = ratioMark(ratio);
   if (plan.input === "amount") {
     // オーダーには力価が載るので、製剤数の目安を添える(「≒ 1.19 瓶」。払出の当たりになる)。
     const packs = planPacks(plan);
@@ -456,7 +507,6 @@ export function planDrugDose(
 ): RegimenDrugPlan {
   const unit = drug.dose_unit ?? "";
   const value = drug.dose_value !== null ? Number(drug.dose_value) : null;
-  const max = drug.dose_max !== null ? Number(drug.dose_max) : null;
   const suffix = doseUnitSuffix(drug.dose_basis, unit);
   const byUnit = factors.get(drug.medicine_code);
   const packUnit = drug.resolved_unit_name ?? "";
@@ -466,13 +516,15 @@ export function planDrugDose(
     amount: "",
     unit,
     calculated: "",
+    full: null,
     factor: null,
     packs: "",
     packUnit,
     capped: false,
     basis: "",
     manualReason: "",
-    ratio: String(canReduceDose(drug) ? ratio : 100),
+    ratio: String(hasDoseRatio(drug) ? ratio : 100),
+    carried: false,
   };
   const noConversion = `${unit || "力価"} から ${packUnit || "製剤単位"} への換算がありません`;
 
@@ -490,13 +542,17 @@ export function planDrugDose(
       factor: picked.factor,
       amount,
       calculated: amount,
+      full: Number(amount),
       basis: `${value} ${packUnit}`,
     };
   }
 
   const factor = byUnit?.get(unit) ?? null;
 
-  let amount: number;
+  // 体格や GFR が無くて出せないときも、換算できる薬剤は力価で入れる。
+  const input = factor ? "amount" : "pack";
+
+  let full: number;
   let basis: string;
   switch (drug.dose_basis) {
     // Calvert 式: 投与量(mg) = AUC × (GFR + 25)。GFR は体表面積で補正しない値で、
@@ -506,50 +562,59 @@ export function planDrugDose(
       if (gfr === null) {
         return {
           ...base,
-          input: factor ? "amount" : "pack",
+          input,
           factor,
           basis: `AUC ${value}`,
           manualReason: factor ? "GFR が出せません。力価(mg)を入力してください" : noConversion,
         };
       }
-      amount = value * (gfr + CALVERT_ADD);
+      full = value * (gfr + CALVERT_ADD);
       basis = `AUC ${value} × (GFR ${gfr} + ${CALVERT_ADD})`;
       break;
     }
     case "bsa":
-      if (body.bsa === null) return { ...base, manualReason: "体表面積が出せません" };
-      amount = value * body.bsa;
+      if (body.bsa === null) return { ...base, input, factor, manualReason: "体表面積が出せません" };
+      full = value * body.bsa;
       basis = `${value} ${suffix} × ${body.bsa} m²`;
       break;
     case "weight":
-      if (body.weight === null) return { ...base, manualReason: "体重がありません" };
-      amount = value * body.weight;
+      if (body.weight === null) return { ...base, input, factor, manualReason: "体重がありません" };
+      full = value * body.weight;
       basis = `${value} ${suffix} × ${body.weight} kg`;
       break;
     default:
-      amount = value;
+      full = value;
       basis = `${value} ${suffix}`;
       break;
   }
 
-  // 減量(§7.6 B-1)。上限値は「体格から計算しても超えない量」なので、率を掛けた**後**に
-  // 当てる(減量したのに上限で戻る、ということが起きない)。
-  if (canReduceDose(drug) && ratio !== 100) {
-    amount = (amount * ratio) / 100;
-    basis = `${basis} × ${ratio}%`;
-  }
-
-  let capped = false;
-  if (max !== null && amount > max) {
-    amount = max;
-    capped = true;
-  }
-  const calculated = fmt(round(amount, 2));
+  if (ratio !== 100) basis = `${basis} × ${ratio}%`;
+  const { amount, capped } = dosedAmount(full, ratio, drug);
+  const dosed = { ...base, amount, calculated: amount, full, basis, capped };
   // 力価は出せるが製剤数に直せない薬剤は、製剤数を手で入れる(力価は目安として出す)。
-  if (!factor) {
-    return { ...base, amount: calculated, calculated, basis, capped, manualReason: noConversion };
-  }
-  return { ...base, input: "amount", amount: calculated, calculated, factor, basis, capped };
+  return factor ? { ...dosed, input: "amount", factor } : { ...dosed, manualReason: noConversion };
+}
+
+/**
+ * 率 100% の量に率と上限を当てる。上限値は「体格から計算しても超えない量」なので、率を掛けた**後**に
+ * 当てる(減量したのに上限で戻る、ということが起きない。§7.6 B-1)。
+ */
+function dosedAmount(full: number, ratio: number, drug: RegimenDrug): { amount: string; capped: boolean } {
+  const max = drug.dose_max !== null ? Number(drug.dose_max) : null;
+  const amount = (full * ratio) / 100;
+  const capped = max !== null && amount > max;
+  return { amount: fmt(capped ? max : amount), capped };
+}
+
+/**
+ * 投与率を変えた薬剤。その行の率 100% の量(引き継いだ行は前クールの量から戻した値)に率を掛け直す。
+ * 入力途中の文字列(空欄・「8」)はそのまま持ち、量は 100% として出す。
+ */
+export function withDoseRatio(plan: RegimenDrugPlan, ratio: string): RegimenDrugPlan {
+  if (plan.full === null) return { ...plan, ratio };
+  const { amount, capped } = dosedAmount(plan.full, enteredRatio(ratio), plan.drug);
+  // 換算を持たない薬剤の製剤数は、目安の力価が変わるので入れ直してもらう。
+  return { ...plan, ratio, amount, calculated: amount, capped, packs: plan.input === "pack" ? "" : plan.packs };
 }
 
 // ---- 適用の入力値 ----
@@ -602,14 +667,28 @@ export function gfrOf(values: Pick<RegimenApplyValues, "gfr">): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
-/** 前クールの投与量(薬剤 1 件ぶん)。MedicationRequest の拡張から読む。 */
-export interface PreviousDose {
+/** 投与量の計算に使う、フォームに入っている体格と GFR。 */
+export function regimenBodyOf(values: Pick<RegimenApplyValues, "height" | "weight" | "gfr">): RegimenBody {
+  return { bsa: bsaOf(values), weight: Number(values.weight) || null, gfr: gfrOf(values) };
+}
+
+/** 投与量の拡張に残した、登録したときの記録。 */
+interface RegimenDoseRecord {
   ratio: number;
   /** 力価。製剤数で入れた薬剤は null。 */
   amount: number | null;
   unit: string;
-  /** 製剤数(オーダーに載った値)。 */
+  /** 製剤数。 */
   packs: number | null;
+}
+
+/** 前クールの投与量(薬剤 1 件ぶん)。 */
+export interface PreviousDose extends RegimenDoseRecord {
+  /** レジメンマスタの薬剤 id。 */
+  drugId: number;
+  medicineCode: string;
+  /** オーダーに載っている量(指示の実体)。登録の後に編集していれば記録の量と違う。 */
+  ordered: { value: number; unit: string } | null;
 }
 
 /** 入力値から体表面積。 */
@@ -618,47 +697,169 @@ export function bsaOf(values: Pick<RegimenApplyValues, "height" | "weight">): nu
 }
 
 /**
- * ステップの薬剤をすべて算出し直す。`previous` を渡すと**前クールと同じ量**で出す
- * (§7.6 B-2)。渡さなければそのときの体格から出し直す。
+ * ステップの薬剤をすべて算出する。`previous` を渡すと**前クールと同じ量**で出す
+ * (§7.6 B-2)。渡さなければそのときの体格から率 100% で出す。
  */
 export function planSteps(
   regimen: RegimenDetail,
   body: RegimenBody,
   factors: DoseFactorMap,
-  previous?: Pick<PreviousCycle, "doses" | "byMedicine"> | null,
+  previous?: Pick<PreviousCycle, "doses"> | null,
 ): RegimenStepPlan[] {
-  // マスタの薬剤 id で引けなければ医薬品コードで引く(§8.13 N-2)。同じ医薬品が複数の
-  // ステップにあるとき(mFOLFOX6 の 5-FU 急速静注と持続点滴)は RP の順に消費して対応づける。
-  const byMedicine = new Map<string, PreviousDose[]>();
-  for (const [code, doses] of previous?.byMedicine ?? []) byMedicine.set(code, [...doses]);
+  const matched = matchPreviousDoses(regimen, previous?.doses ?? []);
   return regimen.steps.map((step) => ({
     step,
     drugs: step.drugs.map((drug) => {
-      const prev = previous?.doses.get(drug.id) ?? byMedicine.get(drug.medicine_code)?.shift();
+      const prev = matched.get(drug.id);
       const plan = planDrugDose(drug, body, factors, prev ? prev.ratio : 100);
-      return prev ? carryOverDose(plan, prev) : plan;
+      return prev ? carryOverDose(plan, prev, factors) : plan;
     }),
   }));
 }
 
 /**
- * 前クールの投与量を写す。率だけでなく**力価そのもの**を引き継ぐ(端数調整や
- * 手入力をそのまま持ち越すため)。単位が変わっていれば率だけを引き継いで、
- * 量は今の体格から出した値を残す(単位違いの数字をそのまま入れる方が危ない)。
+ * 前クールの量をレジメンの薬剤 id に対応づける。マスタを作り直して id が変わった薬剤だけは医薬品コードで引く
+ * (§8.13 N-2)。同じ医薬品が複数のステップにあるとき(mFOLFOX6 の 5-FU 急速静注と持続点滴)は RP の順に当てるが、
+ * 片方を編集で消していると数が合わず、持続点滴の量を急速静注に入れてしまうので当てない。
  */
-function carryOverDose(plan: RegimenDrugPlan, prev: PreviousDose): RegimenDrugPlan {
-  if (plan.input === "amount") {
-    if (prev.amount === null) return plan;
-    if (prev.unit && plan.unit && prev.unit !== plan.unit) return plan;
-    return { ...plan, amount: fmt(prev.amount) };
+function matchPreviousDoses(regimen: RegimenDetail, doses: PreviousDose[]): Map<number, PreviousDose> {
+  const matched = new Map<number, PreviousDose>();
+  const drugs = regimen.steps.flatMap((step) => step.drugs);
+  const ids = new Set(drugs.map((drug) => drug.id));
+  for (const dose of doses) if (ids.has(dose.drugId)) matched.set(dose.drugId, dose);
+  const orphans = doses.filter((dose) => !ids.has(dose.drugId));
+  for (const code of new Set(orphans.map((dose) => dose.medicineCode))) {
+    const candidates = orphans.filter((dose) => dose.medicineCode === code);
+    const targets = drugs.filter((drug) => drug.medicine_code === code && !matched.has(drug.id));
+    if (candidates.length !== targets.length) continue;
+    targets.forEach((drug, i) => matched.set(drug.id, candidates[i]));
   }
-  if (prev.packs === null) return plan;
-  return { ...plan, packs: fmt(prev.packs) };
+  return matched;
+}
+
+/** 量を力価の単位に直す。換算マスタに無い単位は製剤数とみなす(`toMilliliters` と同じ)。換算できなければ null。 */
+function toAmountUnit(
+  value: number,
+  unit: string,
+  medicineCode: string,
+  target: string,
+  factors: DoseFactorMap,
+): number | null {
+  if (unit === target) return value;
+  const byUnit = factors.get(medicineCode);
+  const factor = byUnit?.get(target);
+  return factor ? (value / (byUnit?.get(unit) ?? 1)) * factor : null;
+}
+
+/**
+ * 前クールの投与量を写す。率だけでなく**力価そのもの**を引き継ぐ(端数調整や手入力をそのまま持ち越すため)。
+ * 登録の後に編集した量は、オーダーに載っている方を採り、率もそれに合わせる。単位を換算できなければ
+ * 率だけを引き継いで、量は今の体格から出した値を残す(単位違いの数字をそのまま入れる方が危ない)。
+ */
+function carryOverDose(plan: RegimenDrugPlan, prev: PreviousDose, factors: DoseFactorMap): RegimenDrugPlan {
+  const withRatio = (from: number | null, to: number) => {
+    if (!hasDoseRatio(plan.drug)) return 100;
+    return from ? scaleRatio(prev.ratio, from, to) : prev.ratio;
+  };
+  if (plan.input === "pack") {
+    // 換算を持たない薬剤。力価の単位で載っている量は製剤数に直せない。
+    const ordered = prev.ordered && prev.ordered.unit !== plan.unit ? prev.ordered.value : null;
+    const packs = ordered ?? prev.packs;
+    if (packs === null) return plan;
+    return { ...withDoseRatio(plan, String(withRatio(prev.packs, packs))), packs: fmt(packs), carried: true };
+  }
+  const recorded =
+    prev.amount !== null ? toAmountUnit(prev.amount, prev.unit, prev.medicineCode, plan.unit, factors) : null;
+  const ordered = prev.ordered
+    ? toAmountUnit(prev.ordered.value, prev.ordered.unit, prev.medicineCode, plan.unit, factors)
+    : null;
+  // 製剤数で載っている量は小数 2 位までに丸めてあるので、製剤数にして同じなら記録の力価を採る。
+  const samePacks =
+    prev.ordered?.unit !== prev.unit &&
+    recorded !== null &&
+    ordered !== null &&
+    plan.factor !== null &&
+    fmt(recorded / plan.factor) === fmt(ordered / plan.factor);
+  const amount = samePacks ? recorded : (ordered ?? recorded);
+  if (!amount) return plan;
+  const ratio = withRatio(recorded, amount);
+  return {
+    ...plan,
+    amount: fmt(amount),
+    calculated: fmt(amount),
+    full: (amount * 100) / ratio,
+    ratio: String(ratio),
+    capped: false,
+    manualReason: "",
+    carried: true,
+  };
+}
+
+/**
+ * 体格・GFR を変えたあとの投与量。**率は保ったまま**量だけを出し直す。量を直接直していた薬剤も、その割合を
+ * 率として持ち越す。変えた値が量に効かない薬剤(固定量・補液など)は、直した量も含めてそのまま残す。
+ *
+ * 前クールの量を写した行は動かさない。`release`(「いまの体格で出し直す」)なら、その行も率を保って出し直す。
+ */
+export function replanSteps(
+  steps: RegimenStepPlan[],
+  body: RegimenBody,
+  factors: DoseFactorMap,
+  { release = false }: { release?: boolean } = {},
+): RegimenStepPlan[] {
+  return steps.map((plan) => ({
+    ...plan,
+    drugs: plan.drugs.map((d) => {
+      if (d.carried && !release) return d;
+      const next = planDrugDose(d.drug, body, factors, ratioOf(d));
+      return !d.carried && next.full === d.full ? d : next;
+    }),
+  }));
+}
+
+/**
+ * 標準量(いまの体格・率 100%・上限の適用後)を大きく上回る薬剤と、上限値を超える薬剤の警告。桁の打ち間違いと、
+ * 前クールの量を引き継いだまま体格や腎機能が落ちた場合を拾う。標準量を出せない薬剤は判定しない。
+ */
+export function regimenDoseAdvisories(
+  steps: RegimenStepPlan[],
+  body: RegimenBody,
+  factors: DoseFactorMap,
+): Advisory[] {
+  return steps.flatMap(({ drugs }, rp) =>
+    drugs.flatMap((plan, line): Advisory[] => {
+      const message = overDoseMessage(plan, planDrugDose(plan.drug, body, factors));
+      if (!message) return [];
+      return [
+        {
+          key: advisoryKey("regimen-dose", plan.drug.id),
+          kind: "regimen-dose",
+          severity: severityOf("regimen-dose", true),
+          message,
+          scope: { rp, line },
+        },
+      ];
+    }),
+  );
+}
+
+function overDoseMessage(plan: RegimenDrugPlan, standard: RegimenDrugPlan): string {
+  const byAmount = plan.input === "amount";
+  // 換算を持たない薬剤は、製剤数が基準のときだけ比べられる。
+  if (!byAmount && hasDoseRatio(plan.drug)) return "";
+  const value = Number(byAmount ? plan.amount : plan.packs);
+  const unit = byAmount ? plan.unit : plan.packUnit;
+  const name = plan.drug.resolved_name ?? plan.drug.medicine_code;
+  const max = hasDoseRatio(plan.drug) && plan.drug.dose_max !== null ? Number(plan.drug.dose_max) : null;
+  if (max !== null && value > max) return `${name} の投与量 ${value} ${unit} が上限 ${max} ${unit} を超えています`;
+  const base = Number(byAmount ? standard.amount : standard.packs) || (plan.full ?? 0);
+  if (!(base > 0) || !(value > base * (1 + DOSE_OVER_TOLERANCE))) return "";
+  return `${name} の投与量 ${value} ${unit} が標準量 ${fmt(base)} ${unit} の ${Math.round((value / base) * 100)}% です`;
 }
 
 /** 標準量から減らした薬剤があるか。減量理由の入力欄を出すかどうかの判定に使う。 */
 export function hasReducedDose(values: Pick<RegimenApplyValues, "steps">): boolean {
-  return values.steps.some((plan) => plan.drugs.some((d) => canReduceDose(d.drug) && ratioOf(d) !== 100));
+  return values.steps.some((plan) => plan.drugs.some((d) => ratioOf(d) < 100));
 }
 
 export function regimenHasInjection(regimen: RegimenDetail): boolean {
@@ -795,6 +996,9 @@ function oralRpOf(plan: RegimenStepPlan): RpValues {
   };
 }
 
+/** 減量理由を書かずに減量したときに焼く文。一覧の「減量」の印は、理由があるときだけ出る。 */
+const REDUCTION_WITHOUT_REASON = "理由の記載なし";
+
 interface StampRef {
   headerReference: string;
   instanceId: string;
@@ -846,19 +1050,29 @@ function regimenDoseExtension(plan: RegimenDrugPlan, bsa: number | null): fhir4.
 /** 薬剤 1 件の投与量の拡張を読む。レジメンから出たオーダーでなければ null。 */
 export function regimenDoseOf(
   mr: fhir4.MedicationRequest,
-): (PreviousDose & { drugId: number; bsa: number | null }) | null {
+): (RegimenDoseRecord & { drugId: number; bsa: number | null }) | null {
   const ext = mr.extension?.find((e) => e.url === REGIMEN_DOSE_EXT_URL);
   const drugId = ext?.extension?.find((e) => e.url === "drug")?.valueInteger;
   if (!ext || drugId === undefined) return null;
-  const decimal = (url: string) => ext.extension?.find((e) => e.url === url)?.valueDecimal ?? null;
   return {
     drugId,
-    ratio: decimal("ratio") ?? 100,
-    amount: decimal("amount"),
-    unit: ext.extension?.find((e) => e.url === "unit")?.valueString ?? "",
-    packs: decimal("packs"),
-    bsa: decimal("bsa"),
+    ratio: extDecimal(ext, "ratio") ?? 100,
+    amount: extDecimal(ext, "amount"),
+    unit: extString(ext, "unit"),
+    packs: extDecimal(ext, "packs"),
+    bsa: extDecimal(ext, "bsa"),
   };
+}
+
+/** オーダーに載っている量(日数を持つ内服は 1 日量)。 */
+function orderedDoseOf(mr: fhir4.MedicationRequest): PreviousDose["ordered"] {
+  const dosage = mr.dosageInstruction?.[0];
+  const value = orderedDose(prescriptionDoseOf(dosage));
+  return value ? { value, unit: prescriptionDoseUnitOf(dosage) ?? "" } : null;
+}
+
+function medicineCodeOf(mr: fhir4.MedicationRequest): string {
+  return codingBySystem(mr.medicationCodeableConcept?.coding, MEDICINE_CODE_SYSTEM)?.code ?? "";
 }
 
 /**
@@ -912,39 +1126,89 @@ function stampRegimenOrder(entries: fhir4.BundleEntry[], ref: StampRef): fhir4.B
   });
 }
 
-function rpKeyOf(mr: fhir4.MedicationRequest): string {
-  return `${identifierValue(mr, RP_NUMBER_SYSTEM) ?? ""}:${identifierValue(mr, ORDER_IN_RP_SYSTEM) ?? ""}`;
+/** 同じ薬か。銘柄や規格だけを替えたもの(YJ コードの上 7 桁 = 成分が同じ)も同じとみなす。 */
+function sameDrug(a: fhir4.MedicationRequest, b: fhir4.MedicationRequest): boolean {
+  if (medicineCodeOf(a) !== "" && medicineCodeOf(a) === medicineCodeOf(b)) return true;
+  const ingredient = (mr: fhir4.MedicationRequest) =>
+    codingBySystem(mr.medicationCodeableConcept?.coding, YJ_CODE_SYSTEM)?.code?.slice(0, 7) ?? "";
+  return ingredient(a).length === 7 && ingredient(a) === ingredient(b);
 }
 
 /**
- * 移動で MedicationRequest を組み直すときに、投与量の拡張(`regimen-dose`)を写す。
+ * 移動・編集で MedicationRequest を組み直すときに、投与量の拡張(`regimen-dose`)を写す。
  * フォーム(`parseInjectionForm`)は拡張を持たないので、写さないと日を動かしただけで
- * 減量の記録が消える。RP 番号と RP 内の順で引き当てるので、並びに依存しない。
+ * 減量の記録が消える。編集で量を変えていれば、拡張もその量に合わせる(`withOrderedDose`)。
+ *
+ * 行はリソースの id で引き当てる(RP を消したり並べ替えたりしても別の薬に付かない)。行を消して同じ薬を
+ * 入れ直したときは id が変わるので、残った元の行から同じ薬を探す。別の薬に選び直した行には写さない。
  */
 function carryRegimenDoses(
   entries: fhir4.BundleEntry[],
   originals: fhir4.MedicationRequest[],
 ): fhir4.BundleEntry[] {
-  const byKey = new Map<string, fhir4.Extension>();
-  for (const mr of originals) {
-    const ext = mr.extension?.find((e) => e.url === REGIMEN_DOSE_EXT_URL);
-    if (ext) byKey.set(rpKeyOf(mr), ext);
-  }
-  if (byKey.size === 0) return entries;
+  const rest = sortByRp(originals).filter((mr) => regimenDoseOf(mr) !== null);
+  const rows = entries.flatMap((entry) =>
+    entry.resource?.resourceType === "MedicationRequest" ? [entry.resource as fhir4.MedicationRequest] : [],
+  );
+  const origins = new Map<fhir4.MedicationRequest, fhir4.MedicationRequest>();
+  const claim = (row: fhir4.MedicationRequest, matches: (original: fhir4.MedicationRequest) => boolean) => {
+    const index = rest.findIndex((original) => matches(original) && sameDrug(row, original));
+    if (index >= 0) origins.set(row, rest.splice(index, 1)[0]);
+  };
+  for (const row of rows) claim(row, (original) => Boolean(row.id) && original.id === row.id);
+  for (const row of rows) if (!origins.has(row)) claim(row, () => true);
   return entries.map((entry) => {
-    const resource = entry.resource;
-    if (resource?.resourceType !== "MedicationRequest") return entry;
-    const mr = resource as fhir4.MedicationRequest;
-    const ext = byKey.get(rpKeyOf(mr));
-    if (!ext) return entry;
-    return {
-      ...entry,
-      resource: {
-        ...mr,
-        extension: [...(mr.extension ?? []).filter((e) => e.url !== REGIMEN_DOSE_EXT_URL), ext],
-      },
-    };
+    const row = entry.resource as fhir4.MedicationRequest | undefined;
+    const original = row && origins.get(row);
+    const ext = original?.extension?.find((e) => e.url === REGIMEN_DOSE_EXT_URL);
+    return row && ext ? { ...entry, resource: withOrderedDose(row, ext) } : entry;
   });
+}
+
+/**
+ * 投与量の拡張を付ける。オーダーに載っている量が記録と違えば、力価・製剤数・率と、薬剤コメントの
+ * 製剤数の目安をその量に合わせる(実施計画書・薬剤部の監査が読む)。単位を替えた編集は換算が要るので記録の
+ * まま残し、次クールの登録で換算して引き継ぐ(`carryOverDose`)。
+ */
+function withOrderedDose(mr: fhir4.MedicationRequest, ext: fhir4.Extension): fhir4.MedicationRequest {
+  const stamped = (dose: fhir4.Extension, note = mr.note): fhir4.MedicationRequest => ({
+    ...mr,
+    ...(note ? { note } : {}),
+    extension: [...(mr.extension ?? []).filter((e) => e.url !== REGIMEN_DOSE_EXT_URL), dose],
+  });
+  const record = regimenDoseOf({ ...mr, extension: [ext] });
+  const ordered = orderedDoseOf(mr);
+  if (!record || !ordered || !record.amount || ordered.unit !== record.unit || ordered.value === record.amount) {
+    return stamped(ext);
+  }
+  // 容量で入れる補液は、量を変えても減量ではない。
+  const ratio =
+    doseUnitKind(record.unit, "") === "volume" ? record.ratio : scaleRatio(record.ratio, record.amount, ordered.value);
+  const packs = record.packs !== null ? round((record.packs * ordered.value) / record.amount, 2) : null;
+  const values: Record<string, number | null> = { ratio, amount: ordered.value, packs };
+  const next: fhir4.Extension = {
+    ...ext,
+    extension: ext.extension?.map((part) => {
+      const value = values[part.url];
+      return value == null ? part : { ...part, valueDecimal: value };
+    }),
+  };
+  const comment = mr.note?.[0]?.text;
+  if (!comment || record.packs === null || packs === null) return stamped(next);
+  const text = replacePackNote(comment, { packs: record.packs, ratio: record.ratio }, { packs, ratio });
+  return stamped(next, [{ ...mr.note![0], text }, ...mr.note!.slice(1)]);
+}
+
+/** 薬剤コメントの先頭にある製剤数の目安(`planNote` の「≒ 1.43 瓶（80%）」)を差し替える。書き換えてあれば触らない。 */
+function replacePackNote(
+  comment: string,
+  from: { packs: number; ratio: number },
+  to: { packs: number; ratio: number },
+): string {
+  const head = `≒ ${fmt(from.packs)} `;
+  if (!comment.startsWith(head)) return comment;
+  const plain = `≒ ${fmt(to.packs)} ${comment.slice(head.length).replace(ratioMark(from.ratio), "")}`;
+  return plain.replace(/^≒ \S+ \S+/, (note) => `${note}${ratioMark(to.ratio)}`);
 }
 
 /** 保存済みの日オーダーの印(`regimenOrderOf`)から、組み直した entry に焼き直すための参照を作る。 */
@@ -968,8 +1232,7 @@ function stampRefOf(ref: RegimenOrderRef): StampRef {
  *
  * フォーム(`parseInjectionForm` / `parsePrescriptionForm`)は拡張を持たないので、写さないと
  * 編集しただけで暦・治療歴・ワークリストの印から消え、減量の記録も失われる(§8.13 N-1)。
- * 編集で力価を変えても `regimen-dose` の amount は写したままにする(拡張は前クールを再現する
- * ための記録で、指示の実体は `doseQuantity`)。
+ * 当日に減らした量は次クールの「前クールと同じ量」に入る(§8.31)。
  */
 export function preserveRegimenStamp(
   entries: fhir4.BundleEntry[],
@@ -978,7 +1241,15 @@ export function preserveRegimenStamp(
 ): fhir4.BundleEntry[] {
   const ref = regimenOrderOf(originalSr);
   if (!ref) return entries;
-  return carryRegimenDoses(stampRegimenOrder(entries, stampRefOf(ref)), originalMrs);
+  const carried = carryRegimenDoses(entries, originalMrs);
+  const reduced = carried.some(
+    ({ resource }) =>
+      resource?.resourceType === "MedicationRequest" &&
+      (regimenDoseOf(resource as fhir4.MedicationRequest)?.ratio ?? 100) < 100,
+  );
+  // 注射・処方の編集には減量理由の欄が無い。理由が無くても部門の一覧に減量の印を出す。
+  const reduction = ref.reduction || (reduced ? REDUCTION_WITHOUT_REASON : "");
+  return stampRegimenOrder(carried, stampRefOf({ ...ref, reduction }));
 }
 
 /**
@@ -1019,7 +1290,7 @@ function buildCycleEntries(
     code: regimen.regimen_code,
     name: regimen.name,
     // 出し直して標準量に戻したときは、引き継いだ理由をそのまま焼かない。
-    reduction: hasReducedDose(values) ? values.reductionReason.trim() : "",
+    reduction: hasReducedDose(values) ? values.reductionReason.trim() || REDUCTION_WITHOUT_REASON : "",
     body: cycleBodyOfValues(values),
   });
   const entries: fhir4.BundleEntry[] = [];
@@ -1279,17 +1550,10 @@ export function cycleStartDates(orders: RegimenDayOrder[]): Map<number, string> 
 /** 直前のクールの投与量。次のクールを「前クールと同じ量で」出すために読む(§7.6 B-2)。 */
 export interface PreviousCycle {
   cycle: number;
-  /** レジメンマスタの薬剤 id → 投与量。 */
-  doses: Map<number, PreviousDose>;
-  /**
-   * 医薬品コード → 投与量(RP 番号・RP 内の順)。マスタを編集すると薬剤 id が振り直される
-   * (backend はステップ・薬剤を作り直す)ので、id で引けないときの当て(§8.13 N-2)。
-   */
-  byMedicine: Map<string, PreviousDose[]>;
+  /** 投与量(日・RP 番号・RP 内の順。薬剤 1 件につき 1 つ)。 */
+  doses: PreviousDose[];
   /** そのクールの減量理由。 */
   reduction: string;
-  /** 標準量から減らした薬剤があるか。 */
-  reduced: boolean;
   /** そのクールで使った注射区分・処方区分。次クールの既定にする(§7.6 B-4)。 */
   injectionCategory: string;
   prescriptionCategory: string;
@@ -1314,36 +1578,42 @@ export function sortByRp(mrs: fhir4.MedicationRequest[]): fhir4.MedicationReques
 
 /**
  * `beforeCycle` より前で最も新しいクールの投与量を集める。同じ薬剤が複数の日に出る
- * (Day 1, 8, 15)ときは同じ量なので、どの日から読んでも変わらない。
+ * (Day 1, 8, 15)ときは、途中で減らした量を引き継ぐために最後の日の量を採る。中止した日の量は、
+ * ほかに投与する日が無いときだけ使う。
  */
 export function previousCycleOf(orders: RegimenDayOrder[], beforeCycle: number): PreviousCycle | null {
   const earlier = orders.filter((o) => o.ref.cycle < beforeCycle);
   if (earlier.length === 0) return null;
   const cycle = Math.max(...earlier.map((o) => o.ref.cycle));
-  const doses = new Map<number, PreviousDose>();
-  const byMedicine = new Map<string, PreviousDose[]>();
-  let reduction = "";
-  for (const order of earlier) {
-    if (order.ref.cycle !== cycle) continue;
-    if (!reduction) reduction = order.ref.reduction;
+  const ofCycle = earlier
+    .filter((o) => o.ref.cycle === cycle)
+    .sort((a, b) => a.ref.day - b.ref.day || a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
+  // Map は上書きしても最初に現れた順を保つ(医薬品コードでの引き当てがこの順を使う)。
+  const latest = new Map<number, { dose: PreviousDose; cancelled: boolean }>();
+  for (const order of ofCycle) {
+    const cancelled = order.status === "cancelled";
     for (const mr of sortByRp(order.medicationRequests)) {
-      const dose = regimenDoseOf(mr);
-      if (!dose || doses.has(dose.drugId)) continue;
-      doses.set(dose.drugId, dose);
-      const code = codingBySystem(mr.medicationCodeableConcept?.coding, MEDICINE_CODE_SYSTEM)?.code;
-      if (code) byMedicine.set(code, [...(byMedicine.get(code) ?? []), dose]);
+      const record = regimenDoseOf(mr);
+      if (!record) continue;
+      const current = latest.get(record.drugId);
+      if (current && cancelled && !current.cancelled) continue;
+      const { bsa: _bsa, ...rest } = record;
+      latest.set(record.drugId, {
+        dose: { ...rest, medicineCode: medicineCodeOf(mr), ordered: orderedDoseOf(mr) },
+        cancelled,
+      });
     }
   }
-  if (doses.size === 0 && !reduction) return null;
-  const ofCycle = earlier.filter((o) => o.ref.cycle === cycle);
+  const doses = Array.from(latest.values(), ({ dose }) => dose);
+  const reduction =
+    ofCycle.map((o) => o.ref.reduction).find((r) => r !== "" && r !== REDUCTION_WITHOUT_REASON) ?? "";
+  if (doses.length === 0 && !reduction) return null;
   const injection = ofCycle.find((o) => o.kind === "injection")?.serviceRequest;
   const prescription = ofCycle.find((o) => o.kind === "prescription")?.serviceRequest;
   return {
     cycle,
     doses,
-    byMedicine,
     reduction,
-    reduced: Array.from(doses.values()).some((d) => d.ratio !== 100),
     injectionCategory: injection ? injectionCategoryOf(injection) : "",
     prescriptionCategory: prescription ? prescriptionCategoryOf(prescription) : "",
   };

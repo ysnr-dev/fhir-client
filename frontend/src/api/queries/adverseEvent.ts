@@ -14,7 +14,6 @@ import { invalidateProvenance, useActivityProvenance, useOrderEnterer } from "./
 import {
   chemoAppointmentCancelEntries,
   invalidateRegimen,
-  pendingRegimenOrders,
   regimenDayEntries,
 } from "./regimen";
 import { resourcesOfType, searchAllPages } from "./core";
@@ -222,8 +221,8 @@ export function useDeleteRegimenCycle() {
 }
 
 /**
- * レジメンの完了・休止・再開(§7.6 C-1)。完了は中止と同じく未実施の日オーダーを止め、
- * その日の化学療法室の予約も取り消す(完了したのに予定が残るのは矛盾)。
+ * レジメンの完了・休止・再開(§7.6 C-1)。完了は中止と同じく、画面で選んだ日オーダーを止め、
+ * その日の化学療法室の予約も取り消す。
  * 休止・再開はヘッダの状態だけを変える(可逆)。
  */
 export function useUpdateRegimenStatus() {
@@ -234,13 +233,13 @@ export function useUpdateRegimenStatus() {
     mutationFn: async ({
       header,
       status,
-      targets,
+      stops = [],
     }: {
       header: fhir4.ServiceRequest;
       status: "completed" | "on-hold" | "active";
-      targets: RegimenDayOrder[];
+      /** 完了と一緒に止める日オーダー。 */
+      stops?: RegimenDayOrder[];
     }) => {
-      const pending = status === "completed" ? pendingRegimenOrders(targets) : [];
       const activity: OrderActivity =
         status === "completed" ? "COMPLETE" : status === "on-hold" ? "SUSPEND" : "RESUME";
       const bundle: fhir4.Bundle = {
@@ -250,8 +249,8 @@ export function useUpdateRegimenStatus() {
           ...(status === "completed"
             ? [
                 completeRegimenEntry(header),
-                ...pending.flatMap((order) => regimenDayEntries(order, "cancelled", "レジメン完了")),
-                ...(await chemoAppointmentCancelEntries(pending)),
+                ...stops.flatMap((order) => regimenDayEntries(order, "cancelled", "レジメン完了")),
+                ...(await chemoAppointmentCancelEntries(stops)),
               ]
             : [holdRegimenEntry(header, status === "on-hold")]),
           ...activityProvenance([header], activity),

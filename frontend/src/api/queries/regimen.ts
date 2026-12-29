@@ -274,11 +274,6 @@ export function invalidateRegimen(queryClient: ReturnType<typeof useQueryClient>
   invalidateAppointments(queryClient);
 }
 
-/** まだ止めていない(実施済でも中止でもない)日オーダー。 */
-export function pendingRegimenOrders(targets: RegimenDayOrder[]): RegimenDayOrder[] {
-  return targets.filter((order) => order.status !== "completed" && order.status !== "cancelled");
-}
-
 /**
  * 投与日の移動(§7.4)。内容は変えず日付だけ差し替えて同じ id へ PUT する。その日に取ってあった
  * 化学療法室の予約は取り消す(日時が変わるので自動では取り直さない。§8.13 N-5)。
@@ -442,8 +437,8 @@ export function useSaveRegimenDecision() {
 }
 
 /**
- * レジメンの中止。ヘッダを revoked にし、まだ実施していない日オーダーを中止にする
- * (実施済は事実なので触らない)。止める日の化学療法室の予約も取り消す。
+ * レジメンの中止。ヘッダを revoked にし、画面で選んだ日オーダー(`planRegimenOrderStops`)を中止にする。
+ * 止める日の化学療法室の予約も取り消す。
  */
 export function useRevokeRegimen() {
   const queryClient = useQueryClient();
@@ -452,23 +447,22 @@ export function useRevokeRegimen() {
   return useMutation({
     mutationFn: async ({
       header,
-      targets,
+      stops,
       discontinuation,
     }: {
       header: fhir4.ServiceRequest;
-      targets: RegimenDayOrder[];
+      stops: RegimenDayOrder[];
       discontinuation: Pick<RegimenDiscontinuation, "reason" | "note" | "evidence">;
     }) => {
-      const pending = pendingRegimenOrders(targets);
       const bundle: fhir4.Bundle = {
         resourceType: "Bundle",
         type: "transaction",
         entry: [
           revokeRegimenEntry(header, discontinuation),
-          ...pending.flatMap((order) =>
+          ...stops.flatMap((order) =>
             regimenDayEntries(order, "cancelled", discontinuationReasonLabel(discontinuation.reason)),
           ),
-          ...(await chemoAppointmentCancelEntries(pending)),
+          ...(await chemoAppointmentCancelEntries(stops)),
           // 中止はレジメン全体への判断なので、対象はヘッダだけにする(日オーダーはヘッダから辿れる)。
           ...activityProvenance([header], "CANCEL"),
         ],

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   useCancelAppointment,
   useMoveRegimenDays,
@@ -7,6 +7,7 @@ import {
   useRevokeRegimen,
   useUpdatePrescription,
   useUpdateRegimenDayStatus,
+  useUpdateRegimenStatus,
 } from "../api/queries";
 import { appointmentDateTimeLabel } from "../fhir/appointmentHelpers";
 import { groupInjectionByRp, injectionTimesLabel, injectionUsageSummary } from "../fhir/injectionHelpers";
@@ -29,6 +30,7 @@ import {
   type RegimenApplication,
   type RegimenDayOrder,
 } from "../fhir/regimenOrderHelpers";
+import { planRegimenOrderStops, selectedRegimenStops } from "../fhir/regimenStopHelpers";
 import { SETTING_OPTIONS } from "../fhir/shared";
 import {
   defaultProgressionEvidence,
@@ -37,7 +39,7 @@ import {
   tumorAssessmentEvidenceLabel,
   type TumorResponseSeries,
 } from "../fhir/tumorResponseHelpers";
-import { diffDays } from "../lib/dates";
+import { diffDays, today } from "../lib/dates";
 import { useRegimenApplication } from "../hooks/useRegimenApplication";
 import { useProblemOptions } from "../hooks/useProblemOptions";
 import { useValidationError } from "../hooks/useValidationError";
@@ -47,6 +49,7 @@ import { Modal } from "./Modal";
 import { ChemoBookModal } from "./ChemoBookModal";
 import { RegimenCyclePanel } from "./RegimenApplyPanel";
 import { RegimenDecisionFields } from "./RegimenDecision";
+import { RegimenOrderStopList } from "./RegimenOrderStopList";
 import { PotencyMark } from "./MedicineWarnings";
 
 // 適用済みレジメンに対する操作。どれも化学療法タブから開く。
@@ -507,6 +510,45 @@ export function RegimenMoveModal({
   );
 }
 
+interface RegimenCompleteModalProps {
+  application: RegimenApplication;
+  header: fhir4.ServiceRequest;
+  orders: RegimenDayOrder[];
+  onClose: () => void;
+  onDone: () => void;
+}
+
+/** レジメンの完了の確認(§7.6 C-1)。残っている日オーダーを一緒に止めるかを選ぶ(§8.31)。 */
+export function RegimenCompleteModal({ application, header, orders, onClose, onDone }: RegimenCompleteModalProps) {
+  const updateStatus = useUpdateRegimenStatus();
+  const stops = useMemo(() => planRegimenOrderStops(orders, today()), [orders]);
+  const [checks, setChecks] = useState<Map<string, boolean>>(new Map());
+
+  return (
+    <Modal title="レジメンの完了" onClose={onClose}>
+      <ErrorBanner error={updateStatus.error} />
+      <p>{`${application.name} を完了にします。`}</p>
+      <RegimenOrderStopList stops={stops} checks={checks} onChange={setChecks} />
+      <div className="plain-text-modal__actions">
+        <button type="button" onClick={onClose} disabled={updateStatus.isPending}>
+          キャンセル
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            updateStatus.mutate(
+              { header, status: "completed", stops: selectedRegimenStops(stops, checks) },
+              { onSuccess: onDone },
+            )
+          }
+          disabled={updateStatus.isPending}
+        >
+          完了
+        </button>
+      </div>
+    </Modal>
+  );
+}
 
 interface RegimenRevokeModalProps {
   application: RegimenApplication;
@@ -520,7 +562,7 @@ interface RegimenRevokeModalProps {
 
 /**
  * レジメンの中止の確認(§7.6 C-2)。理由の区分と自由記述を残すので、確認だけの
- * `window.confirm` ではなくモーダルにする。未実施の日オーダーは一緒に中止になる。
+ * `window.confirm` ではなくモーダルにする。残っている日オーダーを一緒に止めるかを選ぶ(§8.31)。
  * 理由が病勢進行のときは、根拠にした治療効果の評価を選べる(docs/tumor-response-design.md §4.3)。
  */
 export function RegimenRevokeModal({
@@ -538,27 +580,22 @@ export function RegimenRevokeModal({
   const [evidenceId, setEvidenceId] = useState(
     () => defaultProgressionEvidence(evidenceCandidates, application.id)?.id ?? "",
   );
-  const pending = orders.filter((o) => o.status !== "completed" && o.status !== "cancelled");
-  const appointments = useOrderAppointments(
-    pending.filter((o) => o.kind === "injection").map((o) => o.serviceRequest.id ?? ""),
-  );
-  const booked = pending.filter((o) => appointments.data?.has(o.serviceRequest.id ?? "")).length;
+  const stops = useMemo(() => planRegimenOrderStops(orders, today()), [orders]);
+  const [checks, setChecks] = useState<Map<string, boolean>>(new Map());
 
   function run() {
     const picked = evidenceCandidates.find((assessment) => assessment.id === evidenceId);
     const evidence = picked ? { observationId: picked.id, display: tumorAssessmentEvidenceLabel(picked) } : null;
-    revoke.mutate({ header, targets: orders, discontinuation: { reason, note, evidence } }, { onSuccess: onDone });
+    revoke.mutate(
+      { header, stops: selectedRegimenStops(stops, checks), discontinuation: { reason, note, evidence } },
+      { onSuccess: onDone },
+    );
   }
 
   return (
     <Modal title="レジメンの中止" onClose={onClose}>
       <ErrorBanner error={revoke.error} />
       <p>{`${application.name} を中止します。`}</p>
-      {pending.length > 0 && (
-        <p className="injection-scope__note">
-          {`未実施の ${pending.length} 件のオーダーも中止になります。${booked > 0 ? `外来化学療法室の予約 ${booked} 件も取り消します。` : ""}`}
-        </p>
-      )}
       <div className="lab-order-item__fields">
         <label>
           理由
@@ -588,6 +625,7 @@ export function RegimenRevokeModal({
           <input type="text" value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
       </div>
+      <RegimenOrderStopList stops={stops} checks={checks} onChange={setChecks} />
       <div className="plain-text-modal__actions">
         <button type="button" onClick={onClose} disabled={revoke.isPending}>
           キャンセル

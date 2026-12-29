@@ -17,7 +17,7 @@ import {
 import { latestResponseOfTreatment, tumorResponseSummary, type TumorResponseSeries } from "../fhir/tumorResponseHelpers";
 import { useIsDoctorLogin } from "../hooks/useIsDoctorLogin";
 import { ErrorBanner } from "./ErrorBanner";
-import { RegimenRevokeModal } from "./RegimenPanels";
+import { RegimenCompleteModal, RegimenRevokeModal } from "./RegimenPanels";
 import { TumorResponseBadge } from "./TumorResponseBadge";
 
 // カルテ左ペイン「化学療法」の「レジメン詳細」ビュー。適用 1 件の中身
@@ -79,6 +79,7 @@ export function RegimenDetailView({
   const updateStatus = useUpdateRegimenStatus();
   const deleteCycle = useDeleteRegimenCycle();
   const [revoking, setRevoking] = useState(false);
+  const [completing, setCompleting] = useState(false);
 
   const starts = cycleStartDates(orders);
   const progress = cycleProgressOf(orders);
@@ -87,19 +88,9 @@ export function RegimenDetailView({
   const active = application.status === "active";
   const held = application.status === "on-hold";
   const reachedPlanned = application.plannedCycles !== null && next.cycle > application.plannedCycles;
-  const pending = orders.filter((o) => o.status !== "completed" && o.status !== "cancelled");
-
-  function handleComplete() {
-    const message =
-      pending.length > 0
-        ? `${application.name} を完了にします。未実施の ${pending.length} 件のオーダーは中止になります。よろしいですか？`
-        : `${application.name} を完了にします。よろしいですか？`;
-    if (!window.confirm(message)) return;
-    updateStatus.mutate({ header, status: "completed", targets: orders });
-  }
 
   function handleHold(hold: boolean) {
-    updateStatus.mutate({ header, status: hold ? "on-hold" : "active", targets: orders });
+    updateStatus.mutate({ header, status: hold ? "on-hold" : "active" });
   }
 
   /** クールごと取り消す(§7.6 C-7)。誤って登録したクールを暦から消すための操作。 */
@@ -339,7 +330,7 @@ export function RegimenDetailView({
               <button type="button" onClick={onEditHeader}>
                 適用編集
               </button>
-              <button type="button" onClick={handleComplete} disabled={updateStatus.isPending}>
+              <button type="button" onClick={() => setCompleting(true)} disabled={updateStatus.isPending}>
                 完了
               </button>
               <button type="button" onClick={() => setRevoking(true)} disabled={updateStatus.isPending}>
@@ -355,6 +346,15 @@ export function RegimenDetailView({
         </div>
       )}
 
+      {completing && (
+        <RegimenCompleteModal
+          application={application}
+          header={header}
+          orders={orders}
+          onClose={() => setCompleting(false)}
+          onDone={() => setCompleting(false)}
+        />
+      )}
       {revoking && (
         <RegimenRevokeModal
           application={application}
