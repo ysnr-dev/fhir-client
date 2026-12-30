@@ -7,6 +7,7 @@ import { regimenPublicPdfUrl } from "../api/reportsClient";
 import { downloadRegimenFhirBundle } from "../fhir/regimenFhirExport";
 import { DiseaseSearchModal } from "../components/DiseaseSearchModal";
 import { ErrorBanner } from "../components/ErrorBanner";
+import { RegimenDoseTableEditor } from "../components/RegimenDoseTableEditor";
 import { RegimenGuide } from "../components/RegimenGuide";
 import { CtcaeTermSearchModal } from "../components/CtcaeTermSearchModal";
 import { JlacItemSearchModal } from "../components/JlacItemSearchModal";
@@ -17,6 +18,7 @@ import { UsageSearchModal } from "../components/UsageSearchModal";
 import { departmentCode, departmentDisplayName } from "../fhir/departmentHelpers";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { LINE_OPTIONS, METHOD_OPTIONS, ROUTE_OPTIONS, methodForRoute } from "../fhir/injectionHelpers";
+import { dailyTimesOf, emptyDoseTableDraft } from "../fhir/regimenDoseTable";
 import {
   CTCAE_GRADE_OPTIONS,
   REGIMEN_DOSE_BASIS_OPTIONS,
@@ -929,6 +931,10 @@ function StepCard({
     } else if (!step.routeCode) {
       patch.routeCode = "IV";
     }
+    // 用量表は 1 日の回数が決まる内服でしか使えない。
+    if (usageType !== "oral") {
+      patch.drugs = step.drugs.map((d) => (d.doseBasis === "table" ? { ...d, doseBasis: "bsa" } : d));
+    }
     onChange(patch);
   }
 
@@ -1065,10 +1071,13 @@ function StepCard({
                           : drug.doseBasis === "unit"
                             ? "mg"
                             : drug.doseUnit,
+                      ...(doseBasis === "table" && drug.doseTable.length === 0
+                        ? { doseTable: emptyDoseTableDraft() }
+                        : {}),
                     });
                   }}
                 >
-                  {REGIMEN_DOSE_BASIS_OPTIONS.map((o) => (
+                  {REGIMEN_DOSE_BASIS_OPTIONS.filter((o) => oral || o.code !== "table").map((o) => (
                     <option key={o.code} value={o.code}>
                       {o.display}
                     </option>
@@ -1076,14 +1085,16 @@ function StepCard({
                 </select>
               </td>
               <td className="rad-item__compact">
-                <input
-                  type="number"
-                  step="any"
-                  min="0"
-                  className="regimen-editor__num-input"
-                  value={drug.doseValue}
-                  onChange={(e) => onDrugChange(drug.key, { doseValue: e.target.value })}
-                />
+                {drug.doseBasis !== "table" && (
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    className="regimen-editor__num-input"
+                    value={drug.doseValue}
+                    onChange={(e) => onDrugChange(drug.key, { doseValue: e.target.value })}
+                  />
+                )}
               </td>
               <td className="rad-item__compact">
                 <DoseUnitInput
@@ -1099,14 +1110,16 @@ function StepCard({
                 <span className="regimen-editor__suffix">{doseUnitSuffix(drug.doseBasis, drug.doseUnit)}</span>
               </td>
               <td className="rad-item__compact">
-                <input
-                  type="number"
-                  step="any"
-                  min="0"
-                  className="regimen-editor__num-input"
-                  value={drug.doseMax}
-                  onChange={(e) => onDrugChange(drug.key, { doseMax: e.target.value })}
-                />
+                {drug.doseBasis !== "table" && (
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    className="regimen-editor__num-input"
+                    value={drug.doseMax}
+                    onChange={(e) => onDrugChange(drug.key, { doseMax: e.target.value })}
+                  />
+                )}
               </td>
               <td>
                 <input
@@ -1127,6 +1140,22 @@ function StepCard({
                 </button>
               </td>
             </tr>
+            {drug.doseBasis === "table" && (
+              <tr>
+                <td colSpan={7}>
+                  <RegimenDoseTableEditor
+                    levels={drug.doseTable}
+                    unit={drug.doseUnit}
+                    times={dailyTimesOf(step.usage?.code)}
+                    factor={
+                      (drug.medicine && conversions.data?.factors.get(drug.medicine.code)?.get(drug.doseUnit)) || null
+                    }
+                    packUnit={drug.medicine?.unitName ?? ""}
+                    onChange={(doseTable) => onDrugChange(drug.key, { doseTable })}
+                  />
+                </td>
+              </tr>
+            )}
           </tbody>
         ))}
         {step.drugs.length === 0 && (

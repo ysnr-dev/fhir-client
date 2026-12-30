@@ -27,6 +27,7 @@ import {
   USAGE_CODE_SYSTEM,
   YJ_CODE_SYSTEM,
 } from "./prescriptionHelpers";
+import { doseTableLines } from "./regimenDoseTable";
 import {
   REGIMEN_DOSE_BASIS_OPTIONS,
   REGIMEN_DRUG_ROLE_OPTIONS,
@@ -127,7 +128,9 @@ function dosageText(step: RegimenStep, drug: RegimenDrug): string | undefined {
   const parts = [
     oral ? "内服" : displayOf(USAGE_TYPE_OPTIONS, step.usage_type),
     oral ? (step.usage?.usage_name ?? "") : displayOf(ROUTE_OPTIONS, step.route_code),
-    drug.dose_value !== null ? doseBasisLabel(drug.dose_basis, Number(drug.dose_value), drug.dose_unit ?? "") : "",
+    drug.dose_basis === "table"
+      ? `1 回量 ${doseTableLines(drug.dose_table, drug.dose_unit ?? "").join(" / ")}`
+      : doseBasisLabel(drug.dose_basis, drug.dose_value && Number(drug.dose_value), drug.dose_unit ?? ""),
     oral && drug.dose_value !== null ? "(1 日量)" : "",
     !oral && step.infusion_minutes ? `${step.infusion_minutes}分` : "",
   ];

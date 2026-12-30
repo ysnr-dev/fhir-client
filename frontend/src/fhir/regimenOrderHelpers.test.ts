@@ -189,7 +189,7 @@ describe("標準量を超える投与量の警告", () => {
 });
 
 function dose(drugId: number, medicineCode: string, amount: number, extra: Partial<PreviousDose> = {}): PreviousDose {
-  return { drugId, medicineCode, ratio: 100, amount, unit: "mg", packs: null, ordered: null, withheld: false, ...extra };
+  return { drugId, medicineCode, ratio: 100, amount, unit: "mg", packs: null, level: "", ordered: null, withheld: false, ...extra };
 }
 
 describe("前クールの引き継ぎ", () => {

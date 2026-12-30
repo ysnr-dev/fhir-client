@@ -132,10 +132,17 @@ module Reports
           *(index.zero? ? [] : [Row.new(kind: :blank)]),
           *ReportText.wrap(step_heading(step, index + 1), STEP_MAX_COLS).map { |t| Row.new(kind: :step, text: t) },
           *ReportText.wrap(usage_line(step), BODY_MAX_COLS).map { |t| Row.new(kind: :usage, text: t) },
-          *drugs.flat_map { |drug| [Row.new(kind: :drug, drug: drug_values(drug)), *note_rows(drug.note)] },
+          *drugs.flat_map { |drug| [Row.new(kind: :drug, drug: drug_values(drug)), *dose_table_rows(drug), *note_rows(drug.note)] },
           *note_rows([step.device_note.present? ? "器材: #{step.device_note}" : nil, step.note].compact_blank.join(" / "))
         ]
       end
+    end
+
+    # 用量表(1 回量)を、段階ごとに 1 行で薬剤の下に刷る。
+    def dose_table_rows(drug)
+      return [] unless drug.dose_table?
+
+      drug.table.lines(drug.dose_unit).flat_map { |line| note_rows("1 回量 #{line}") }
     end
 
     # 「1. オキサリプラチン」

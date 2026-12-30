@@ -39,7 +39,7 @@ module Master
     INDICATION_ATTRS = %w[management_number name icd10].freeze
     STEP_ATTRS = %w[name days usage_type route_code method_code line_code infusion_minutes rate
                     device_note usage_code dose_days note].freeze
-    DRUG_ATTRS = %w[drug_role medicine_code dose_basis dose_value dose_unit dose_max note].freeze
+    DRUG_ATTRS = %w[drug_role medicine_code dose_basis dose_value dose_unit dose_max dose_table note].freeze
     LAB_CRITERION_ATTRS = %w[category analyte_code item_name unit lower_limit upper_limit note].freeze
     ADVERSE_EVENT_ATTRS = %w[term grade note].freeze
     USAGE_ATTRS = %i[
@@ -169,7 +169,43 @@ module Master
       messages = steps.filter_map { |s| "#{step_label(s)} に薬剤がありません" if tree.drugs_by_step[s.id].blank? }
       drugs = tree.drugs_by_step.values.flatten
       units = conversion_units(drugs)
-      messages + drugs.flat_map { |drug| drug_approval_messages(drug, units.fetch(drug.medicine_code, [])) }
+      messages += drugs.flat_map { |drug| drug_approval_messages(drug, units.fetch(drug.medicine_code, [])) }
+      messages + steps.flat_map { |step| dose_table_messages(step, tree.drugs_by_step[step.id] || []) }
+    end
+
+    # 用量表の薬剤に求めるもの。1 回量から 1 日量を出すので、用法から 1 日の回数が分かること。同じ成分の規格違いは
+    # 1 つの段階で一緒に動かすので、段階が揃い、標準量ではどの体表面積でもどれかの規格を使うこと。
+    def dose_table_messages(step, drugs)
+      tables = drugs.select(&:dose_table?)
+      return [] if tables.empty?
+
+      messages = []
+      messages << "#{step_label(step)} の用法から 1 日の回数が分からないため、用量表を使えません" unless daily_times?(step)
+      messages + tables.group_by(&:ingredient_key).values.flat_map { |group| table_group_messages(group) }
+    end
+
+    def daily_times?(step)
+      code = step.usage_code.to_s
+      step.usage_type == "oral" && !PrescriptionDose.as_needed?(code) && code[2] != "8" &&
+        PrescriptionDose.times_per_day(code).present?
+    end
+
+    def table_group_messages(group)
+      problems = group.flat_map { |drug| drug.table.problems.map { |problem| "#{drug_name(drug)} の#{problem}" } }
+      return problems if problems.any?
+
+      names = group.map { |drug| drug_name(drug) }.join("・")
+      return ["#{names} の単位が揃っていません"] if group.map(&:dose_unit).uniq.size > 1
+      return ["#{names} の用量表の段階が揃っていません"] if group.map { |drug| drug.table.level_names }.uniq.size > 1
+
+      # 区分の中では量が変わらないので、いちばん小さい区分と、境目ごとの値を見れば足りる。
+      points = [0, *group.flat_map { |drug| drug.table.bounds }]
+      empty = points.any? { |bsa| group.sum { |drug| drug.table.dose_at(0, bsa) }.zero? }
+      empty ? ["#{names} の用量表に、標準量が 0 の体表面積があります"] : []
+    end
+
+    def drug_name(drug)
+      drug.resolved_name.presence || drug.medicine_code
     end
 
     # 薬剤ごとに、投与量換算マスタにある入力単位。適用画面は基準の単位で換算行を
@@ -181,13 +217,13 @@ module Master
     end
 
     def drug_approval_messages(drug, units)
-      name = drug.resolved_name.presence || drug.medicine_code
+      name = drug_name(drug)
       abolished = retirement_date(drug.abolished_on)
       transitional = retirement_date(drug.transitional_measure_on)
       # 製剤単位が基準の薬剤は、単位が薬価算定単位そのものなので換算が要らない。
       unconvertible = drug.dose_unit.present? && drug.dose_basis != "unit" && units.exclude?(drug.dose_unit)
       [
-        drug.dose_value.blank? ? "#{name} の基準値がありません" : nil,
+        !drug.dose_table? && drug.dose_value.blank? ? "#{name} の基準値がありません" : nil,
         drug.dose_unit.blank? ? "#{name} の単位がありません" : nil,
         unconvertible ? "#{name} の #{drug.dose_unit} から #{drug.resolved_unit_name.presence || '製剤単位'} への換算がありません" : nil,
         # 経過措置・削除済みの医薬品は、承認したレジメンで使い続けられない。

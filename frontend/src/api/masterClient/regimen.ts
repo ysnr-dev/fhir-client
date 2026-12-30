@@ -11,7 +11,7 @@ export type RegimenEmeticRisk = "high" | "moderate" | "low" | "minimal";
 export type RegimenStatus = "draft" | "approved" | "retired";
 export type RegimenStepUsageType = "drip" | "one-shot" | "oral";
 export type RegimenDrugRole = "anticancer" | "fluid" | "antiemetic" | "premedication" | "supportive" | "other";
-export type RegimenDoseBasis = "bsa" | "weight" | "auc" | "fixed" | "unit";
+export type RegimenDoseBasis = "bsa" | "weight" | "auc" | "fixed" | "unit" | "table";
 export type RegimenLabCategory = "renal" | "hepatic" | "blood" | "other";
 
 export interface Regimen {
@@ -57,6 +57,15 @@ export interface RegimenIndication {
   icd10: string | null;
 }
 
+/** 内服の用量表。体表面積の区分ごとの 1 回量を、減量の段階ごとに持つ(先頭の段階が標準量)。 */
+export interface RegimenDoseTable {
+  levels: {
+    name: string;
+    /** under = 体表面積の上限(この値は含まない)。最後の行は null(上限なし)。dose = 1 回量で、0 はこの規格を使わない。 */
+    rows: { under: number | null; dose: number | null }[];
+  }[];
+}
+
 export interface RegimenDrug {
   id: number;
   step_id: number;
@@ -68,6 +77,8 @@ export interface RegimenDrug {
   dose_value: string | null;
   dose_unit: string | null;
   dose_max: string | null;
+  /** 算出基準が用量表(table)の薬剤だけが持つ。 */
+  dose_table: RegimenDoseTable | null;
   note: string | null;
   // 以下は詳細 API が薬剤マスタから JOIN で付与する(未取込なら null)。
   resolved_name: string | null;
@@ -143,6 +154,7 @@ export interface RegimenDrugPayload {
   dose_value?: number | null;
   dose_unit?: string | null;
   dose_max?: number | null;
+  dose_table?: RegimenDoseTable | null;
   note?: string | null;
 }
 

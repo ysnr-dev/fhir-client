@@ -1337,6 +1337,7 @@ end
 #   regimen_indications.csv     適応疾患。病名マスタの管理番号 + 表示用の名称・ICD10
 #   regimen_steps.csv           投与ステップ。step_no は CSV 内の並び、days は "1,8" のように複数可
 #   regimen_drugs.csv           ステップの薬剤(regimen_code + step_no で親を引く)
+#   regimen_dose_tables.csv     用量表の薬剤(dose_basis = table)の、段階と体表面積の区分ごとの 1 回量(bsa_under が空 = 上限なし)
 #   regimen_lab_criteria.csv    適応基準の検査値
 #   regimen_adverse_events.csv  想定される副作用(CTCAE 用語 + Grade)
 #
@@ -1367,6 +1368,15 @@ if File.exist?(regimens_csv)
 
   loaded = 0
   skipped = 0
+  # 用量表は「段階 × 区分」の行で持ち、薬剤(regimen_code + step_no + medicine_code)ごとに組む。
+  dose_tables = CSV.read(Rails.root.join("db/seed_data/regimen_dose_tables.csv"), headers: true)
+                   .group_by { |r| r.values_at("regimen_code", "step_no", "medicine_code") }
+                   .transform_values do |rows|
+    { "levels" => rows.group_by { |r| r["level"] }.map do |name, cells|
+      { "name" => name, "rows" => cells.map { |r| { "under" => r["bsa_under"]&.to_f, "dose" => r["single_dose"].to_f } } }
+    end }
+  end
+
   CSV.foreach(regimens_csv, headers: true) do |row|
     code = row["regimen_code"].to_s.strip
     name = row["name"].to_s.strip
@@ -1441,6 +1451,7 @@ if File.exist?(regimens_csv)
             dose_value: item["dose_value"].to_s.strip.presence,
             dose_unit: item["dose_unit"].to_s.strip.presence,
             dose_max: item["dose_max"].to_s.strip.presence,
+            dose_table: dose_tables[[code, step_no, item["medicine_code"].to_s.strip]],
             note: item["note"].to_s.strip.presence
           )
         end

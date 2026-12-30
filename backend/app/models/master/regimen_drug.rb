@@ -5,8 +5,8 @@ module Master
 
     # 抗がん剤 / 補液・溶解液 / 制吐剤 / 前投薬 / 支持療法 / その他
     DRUG_ROLES = %w[anticancer fluid antiemetic premedication supportive other].freeze
-    # 体表面積(mg/m2) / 体重(mg/kg) / AUC / 固定量(mg/body) / 製剤単位(袋・管…)
-    DOSE_BASES = %w[bsa weight auc fixed unit].freeze
+    # 体表面積(mg/m2) / 体重(mg/kg) / AUC / 固定量(mg/body) / 製剤単位(袋・管…) / 用量表(内服)
+    DOSE_BASES = %w[bsa weight auc fixed unit table].freeze
 
     validates :regimen_code, presence: true
     validates :step_id, presence: true
@@ -16,6 +16,9 @@ module Master
     validates :dose_value, numericality: { greater_than: 0 }, allow_nil: true
     validates :dose_max, numericality: { greater_than: 0 }, allow_nil: true
     validate :dose_max_not_below_dose_value
+    validate :dose_table_is_readable
+
+    before_validation :clear_unused_dose_columns
 
     scope :in_display_order, -> { order(Arel.sql("display_order NULLS LAST")).order(:id) }
 
@@ -39,7 +42,36 @@ module Master
         )
     }
 
+    def dose_table?
+      dose_basis == "table"
+    end
+
+    # 内服の用量表。用量表で量を決めない薬剤は nil。
+    def table
+      dose_table? ? RegimenDoseTable.new(dose_table) : nil
+    end
+
+    # 同じ成分の規格違いをまとめるキー(YJ コードか薬価基準コードの上 7 桁)。with_names で読んだ行だけが使う。
+    def ingredient_key
+      code = yj_code.presence || yakka_code.to_s
+      code.length >= 7 ? code[0, 7] : medicine_code
+    end
+
     private
+
+    # 用量表と基準値はどちらか一方だけを持つ。
+    def clear_unused_dose_columns
+      if dose_table?
+        self.dose_value = nil
+        self.dose_max = nil
+      else
+        self.dose_table = nil
+      end
+    end
+
+    def dose_table_is_readable
+      errors.add(:dose_table, "の形が正しくありません") if dose_table.present? && RegimenDoseTable.malformed?(dose_table)
+    end
 
     def dose_max_not_below_dose_value
       return if dose_value.blank? || dose_max.blank? || dose_max >= dose_value

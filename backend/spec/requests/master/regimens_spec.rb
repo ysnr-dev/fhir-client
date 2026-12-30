@@ -429,6 +429,77 @@ RSpec.describe "Master::Regimens", type: :request do
     end
   end
 
+  describe "用量表" do
+    # 1 回 40 / 50 / 60 mg を、20 mg と 25 mg のカプセルで組む。
+    let(:table20) { dose_table("標準" => [[1.25, 40], [1.5, 0], [nil, 60]], "減量段階1" => [[1.5, 40], [nil, 0]]) }
+    let(:table25) { dose_table("標準" => [[1.25, 0], [1.5, 50], [nil, 0]], "減量段階1" => [[1.5, 0], [nil, 50]]) }
+
+    before do
+      [["622243001", "4229101F1026", "Ｓ－１ ２０ｍｇ"], ["622243101", "4229101F2022", "Ｓ－１ ２５ｍｇ"]].each do |code, yakka, name|
+        Master::Medicine.create!(medicine_code: code, name: name, unit_name: "錠", yakka_code: yakka)
+        create_conversion(code, "mg", "錠", 0.05)
+      end
+    end
+
+    def dose_table(levels)
+      { levels: levels.map { |name, rows| { name: name, rows: rows.map { |under, dose| { under: under, dose: dose } } } } }
+    end
+
+    def save(tables, usage_code: "1012040400000000", usage_type: "oral", status: "approved")
+      drugs = tables.zip(%w[622243001 622243101]).map do |table, code|
+        { drug_role: "anticancer", medicine_code: code, dose_basis: "table", dose_unit: "mg", dose_value: 80, dose_table: table }
+      end
+      post "/master/regimens", as: :json, params: {
+        name: "S-1", treatment_days: 28, rest_days: 14, status: status,
+        steps: [{ name: "S-1", days: [1], usage_type: usage_type, usage_code: usage_code, dose_days: 28, drugs: drugs }],
+      }
+    end
+
+    it "規格ごとの表を保存し、複製でも写す。基準値は持たない" do
+      save([table20, table25])
+
+      expect(response).to have_http_status(:created)
+      drugs = body["steps"][0]["drugs"]
+      expect(drugs.map { |d| d["dose_table"] }).to eq([table20, table25].map(&:deep_stringify_keys))
+      expect(drugs.map { |d| d["dose_value"] }).to eq([nil, nil])
+
+      post "/master/regimens/#{body['regimen_code']}/copy"
+      expect(body["steps"][0]["drugs"][0]["dose_table"]).to eq(table20.deep_stringify_keys)
+    end
+
+    it "読めない形の表は下書きでも保存できない" do
+      ["表", { levels: "x" }, { levels: [{ name: "標準", rows: [{ under: "1.2", dose: 40 }] }] }].each do |table|
+        save([table], status: "draft")
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+    end
+
+    it "書きかけの表は下書きなら保存でき、承認では足りないものを返す" do
+      broken = dose_table("標準" => [[1.5, 40], [1.25, nil], [nil, 60]], "" => [[nil, 40]])
+      save([broken], status: "draft")
+      expect(response).to have_http_status(:created)
+
+      save([broken])
+      expect(body["errors"].join).to include("名称がありません", "小さい順", "1 回量の無い区分")
+      save([nil])
+      expect(body["errors"].join).to include("用量表がありません")
+    end
+
+    it "1 日の回数が分からない用法と注射では承認できない" do
+      save([table20, table25], usage_code: "1050000000000000")
+      expect(body["errors"].join).to include("1 日の回数")
+      save([table20, table25], usage_code: nil, usage_type: "drip")
+      expect(body["errors"].join).to include("1 日の回数")
+    end
+
+    it "規格違いの段階が揃わない、どの規格も使わない区分がある表は承認できない" do
+      save([table20, dose_table("標準" => [[nil, 25]])])
+      expect(body["errors"].join).to include("Ｓ－１ ２０ｍｇ・Ｓ－１ ２５ｍｇ の用量表の段階が揃っていません")
+      save([table20])
+      expect(body["errors"]).to eq(["Ｓ－１ ２０ｍｇ の用量表に、標準量が 0 の体表面積があります"])
+    end
+  end
+
   describe "POST /master/regimens/:id/copy" do
     it "新しいコードで全部写し、承認は引き継がず下書きになる" do
       create_regimen("000001", "mFOLFOX6", status: "approved", approved_on: "2026-09-01", approved_by: "委員会",

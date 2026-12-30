@@ -196,6 +196,16 @@ RSpec.describe RegimenReport do
     expect(text).not_to include("161.2mg")
   end
 
+  it "prints the dose level of a drug dosed by the dose table" do
+    capecitabine.update!(dose_basis: "table", dose_table: { levels: [{ name: "標準", rows: [{ under: nil, dose: 1500 }] }] })
+    capecitabine_order = day_orders.find { |resource| resource["id"] == "m2" }
+    capecitabine_order["extension"][0]["extension"] << { "url" => "level", "valueString" => "減量段階1" }
+    stub_header
+    stub_day_orders
+
+    expect(page_texts(described_class.new("h1", gateway: gateway).generate_plan(cycle: "1")).join).to include("用量表減量段階1")
+  end
+
   it "defaults to the last cycle and resolves the master drug by medicine code when the id is stale" do
     stub_header
     stub_day_orders

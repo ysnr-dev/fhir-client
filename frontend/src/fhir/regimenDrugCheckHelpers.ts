@@ -4,7 +4,7 @@ import { injectionInfusion, injectionLineDose } from "./injectionHelpers";
 import type { LineDose } from "./drugCheckHelpers";
 import { hasFraction, prescriptionCheckRpOf, prescriptionDispensing, type MedicationCheckRp } from "./prescriptionCheckHelpers";
 import type { PrescriptionSetting } from "./prescriptionHelpers";
-import { injectionRpOf, oralRpOf, planPacks, type RegimenStepPlan } from "./regimenOrderHelpers";
+import { injectionRpOf, isUnusedStrength, oralRpOf, planPacks, type RegimenStepPlan } from "./regimenOrderHelpers";
 
 // レジメンの適用・次クール登録を、処方・注射と同じ薬剤チェック(`useMedicationWarnings`)に渡す形にする
 // (docs/chemo-regimen-design.md §8.33)。ステップ 1 つが RP 1 つで、添字は画面のステップ・薬剤の行と同じ。
@@ -51,7 +51,7 @@ function perDay(dose: LineDose | null, minutes: number | null): LineDose | null 
   return { ...dose, daily: (dose.daily * MINUTES_PER_DAY) / minutes };
 }
 
-/** ステップを薬剤チェックに渡す RP にする。休薬の薬剤は行を残して薬だけを抜く(添字をずらさない)。 */
+/** ステップを薬剤チェックに渡す RP にする。休薬の薬剤と使わない規格は、行を残して薬だけを抜く(添字をずらさない)。 */
 export function regimenCheckRps(
   steps: RegimenStepPlan[],
   setting: PrescriptionSetting,
@@ -67,7 +67,8 @@ export function regimenCheckRps(
       dispensing: oral ? prescriptionDispensing(setting, prescriptionCategory) : "internal",
       medicines: rp.medicines.map((line, i) => {
         const { drug, withheld } = plan.drugs[i];
-        const medicine = line.medicine && !withheld ? { ...line.medicine, yakka_code: drug.yakka_code } : null;
+        const given = !withheld && !isUnusedStrength(plan.drugs, plan.drugs[i]);
+        const medicine = line.medicine && given ? { ...line.medicine, yakka_code: drug.yakka_code } : null;
         return { ...line, medicine };
       }),
     };

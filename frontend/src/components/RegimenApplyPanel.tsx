@@ -56,9 +56,12 @@ import {
   buildRegimenCycleBundle,
   GFR_SOURCE_OPTIONS,
   canReduceDose,
+  doseGroupOf,
+  doseLevelOptions,
   hasReducedDose,
   hasWithheldDrug,
   isDoseAdjusted,
+  isUnusedStrength,
   planPacks,
   planSteps,
   ratioOf,
@@ -70,14 +73,19 @@ import {
   replanSteps,
   startDateAdvisories,
   validateRegimenApply,
+  withDoseAmount,
+  withDoseLevel,
   withDoseRatio,
+  withWithheld,
   type DoseFactorMap,
   type GfrSource,
   type PreviousCycle,
   type RegimenApplication,
   type RegimenApplyValues,
   type RegimenDrugPlan,
+  type RegimenStepPlan,
 } from "../fhir/regimenOrderHelpers";
+import { dailyTimesOf, doseTableLines } from "../fhir/regimenDoseTable";
 import { displayOf, SETTING_OPTIONS } from "../fhir/shared";
 import { useAdvisoryRuleAdvisories } from "../hooks/useAdvisoryRuleAdvisories";
 import { useAdvisorySession } from "../hooks/useAdvisorySession";
@@ -340,6 +348,18 @@ export function RegimenCyclePanel({
         }}
       />
     </>
+  );
+}
+
+/** 用量表の薬剤の 1 回量と回数(「1 回 1500 mg × 2」)。投与量の欄は 1 日量なので、表と見比べるために添える。 */
+function SingleDoseHint({ step, plan }: { step: RegimenStepPlan; plan: RegimenDrugPlan }) {
+  const times = dailyTimesOf(step.step.usage_code);
+  const amount = Number(plan.amount);
+  if (!times || !(amount > 0)) return null;
+  return (
+    <span className="regimen-apply__packs-hint">
+      1 回 {Math.round((amount / times) * 100) / 100} {plan.unit} × {times}
+    </span>
   );
 }
 
@@ -774,33 +794,22 @@ function RegimenApplyForm({
     );
   }
 
-  function updateDrug(stepIndex: number, drugIndex: number, change: (plan: RegimenDrugPlan) => RegimenDrugPlan) {
+  function updateStep(stepIndex: number, change: (plan: RegimenStepPlan, v: RegimenApplyValues) => RegimenStepPlan) {
     setValues((v) =>
-      v
-        ? {
-            ...v,
-            steps: v.steps.map((plan, si) =>
-              si === stepIndex
-                ? { ...plan, drugs: plan.drugs.map((d, di) => (di === drugIndex ? change(d) : d)) }
-                : plan,
-            ),
-          }
-        : v,
+      v ? { ...v, steps: v.steps.map((plan, si) => (si === stepIndex ? change(plan, v) : plan)) } : v,
     );
+  }
+
+  function updateDrug(stepIndex: number, drugIndex: number, change: (plan: RegimenDrugPlan) => RegimenDrugPlan) {
+    updateStep(stepIndex, (plan) => ({
+      ...plan,
+      drugs: plan.drugs.map((d, di) => (di === drugIndex ? change(d) : d)),
+    }));
   }
 
   /** ステップの薬剤をまとめて休薬にする / 戻す。 */
   function withholdStep(stepIndex: number, withheld: boolean) {
-    setValues((v) =>
-      v
-        ? {
-            ...v,
-            steps: v.steps.map((plan, si) =>
-              si === stepIndex ? { ...plan, drugs: plan.drugs.map((d) => ({ ...d, withheld })) } : plan,
-            ),
-          }
-        : v,
-    );
+    updateStep(stepIndex, (plan) => ({ ...plan, drugs: plan.drugs.map((d) => ({ ...d, withheld })) }));
   }
 
   function handleSubmit() {
@@ -1088,9 +1097,14 @@ function RegimenApplyForm({
                   </td>
                   <td>{d.drug.resolved_name ?? d.drug.medicine_code}</td>
                   <td>
-                    {d.drug.dose_value !== null
-                      ? doseBasisLabel(d.drug.dose_basis, Number(d.drug.dose_value), d.drug.dose_unit ?? "")
-                      : ""}
+                    <span title={doseTableLines(d.drug.dose_table, d.drug.dose_unit ?? "").join("\n") || undefined}>
+                      {doseBasisLabel(
+                        d.drug.dose_basis,
+                        d.drug.dose_value !== null ? Number(d.drug.dose_value) : null,
+                        d.drug.dose_unit ?? "",
+                      )}
+                    </span>
+                    {d.drug.dose_basis === "table" && <SingleDoseHint step={plan} plan={d} />}
                     {d.drug.dose_max !== null && (
                       <span className="lab-order-item__code">（上限 {Number(d.drug.dose_max)}）</span>
                     )}
@@ -1117,6 +1131,28 @@ function RegimenApplyForm({
                         %
                       </span>
                     )}
+                    {d.drug.dose_basis === "table" && doseGroupOf(plan.drugs, d)[0] === d && (
+                      <span className="regimen-apply__ratio">
+                        <select
+                          value={d.level}
+                          disabled={d.withheld}
+                          aria-label={`${d.drug.resolved_name ?? d.drug.medicine_code} の減量段階`}
+                          onChange={(e) => {
+                            const level = e.target.value;
+                            updateStep(stepIndex, (current, v) =>
+                              withDoseLevel(current, drugIndex, level, regimenBodyOf(v), doseFactors),
+                            );
+                          }}
+                        >
+                          {d.level === "" && <option value="">手入力</option>}
+                          {doseLevelOptions(plan, d, regimenBodyOf(values)).map((o) => (
+                            <option key={o.name} value={o.name} disabled={!o.available}>
+                              {o.name}
+                            </option>
+                          ))}
+                        </select>
+                      </span>
+                    )}
                     {d.input === "amount" ? (
                       <>
                         <span className="regimen-apply__dose">
@@ -1129,15 +1165,17 @@ function RegimenApplyForm({
                             value={d.amount}
                             onChange={(e) => {
                               const amount = e.target.value;
-                              updateDrug(stepIndex, drugIndex, (plan) => ({ ...plan, amount }));
+                              updateStep(stepIndex, (current) => withDoseAmount(current, drugIndex, amount));
                             }}
                           />
                           {d.unit}
                         </span>
-                        <span className="regimen-apply__packs-hint" title={`1 ${d.packUnit} = ${d.factor} ${d.unit}`}>
-                          ≒ {planPacks(d) || "—"} {d.packUnit}
-                          {!canReduceDose(d.drug) && ratioOf(d) !== 100 && `（${ratioOf(d)}%）`}
-                        </span>
+                        {!isUnusedStrength(plan.drugs, d) && (
+                          <span className="regimen-apply__packs-hint" title={`1 ${d.packUnit} = ${d.factor} ${d.unit}`}>
+                            ≒ {planPacks(d) || "—"} {d.packUnit}
+                            {!canReduceDose(d.drug) && ratioOf(d) !== 100 && `（${ratioOf(d)}%）`}
+                          </span>
+                        )}
                         {d.capped && d.amount === d.calculated && (
                           <span className="regimen-apply__packs-hint">上限で止めています</span>
                         )}
@@ -1175,7 +1213,7 @@ function RegimenApplyForm({
                       checked={d.withheld}
                       onChange={(e) => {
                         const withheld = e.target.checked;
-                        updateDrug(stepIndex, drugIndex, (plan) => ({ ...plan, withheld }));
+                        updateStep(stepIndex, (current) => withWithheld(current, drugIndex, withheld));
                       }}
                       aria-label={`${d.drug.resolved_name ?? d.drug.medicine_code} を休薬`}
                     />

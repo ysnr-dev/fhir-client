@@ -63,6 +63,17 @@ RSpec.describe RegimenMasterReport do
     expect(text).not_to include("院内の申し送り")
   end
 
+  it "prints the dose table of an oral drug level by level" do
+    table = { levels: [{ name: "標準", rows: [{ under: 1.36, dose: 1200 }, { under: 1.66, dose: 1500 }, { under: nil, dose: 1800 }] },
+                       { name: "減量段階1", rows: [{ under: nil, dose: 900 }] }] }
+    Master::RegimenDrug.find_by!(medicine_code: "620000002").update!(dose_basis: "table", dose_table: table)
+
+    text = page_texts(described_class.new(regimen.id, gateway:).generate).join
+
+    expect(text).to include("用量表", "1回量標準:1.36m²未満1200mg、1.36〜1.66m²1500mg、1.66m²以上1800mg", "1回量減量段階1:900mg")
+    expect(text).not_to include("3600mg")
+  end
+
   it "breaks pages and repeats the step heading when the drugs continue" do
     step = Master::RegimenStep.find_by(name: "オキサリプラチン")
     60.times do |i|

@@ -291,7 +291,8 @@ class RegimenReport
     Drug.new(
       name: medicine_name(mr, [MEDICINE_CODE_SYSTEM]),
       role: master ? DrugLookup::ROLE_LABELS[master.drug_role].to_s : "",
-      basis: master ? DrugLookup.basis_label(master) : "",
+      # 用量表の薬剤は、どの段階の量かを添える(「用量表 減量段階1」)。
+      basis: [master ? DrugLookup.basis_label(master) : "", part(dose_ext, "level", "valueString")].compact_blank.join(" "),
       ratio: part(dose_ext, "ratio", "valueDecimal"),
       dose: dose["value"], unit: dose_unit,
       # 製剤数で保存した薬剤(換算を持たない)は投与量の欄がそのまま製剤数なので重ねない。
@@ -334,8 +335,10 @@ class RegimenReport
       candidates.find { |d| @step_names[d.step_id].to_s == step_name } || candidates.first
     end
 
-    # 「85 mg/m²」「AUC 5」「250 mL」(frontend の doseBasisLabel と同じ)。
+    # 「85 mg/m²」「AUC 5」「250 mL」「用量表」(frontend の doseBasisLabel と同じ)。
     def self.basis_label(drug)
+      return "用量表" if drug.dose_table?
+
       value = Reports::RegimenNumber.format(drug.dose_value)
       return "" if value.blank?
 

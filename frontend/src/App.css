@@ -23103,6 +23103,63 @@ button.nursing-worksheet__mark {
   font-weight: 600;
 }
 
+/* 用量表。段階ごとの表を横に並べ、入り切らなければ折り返す。 */
+.regimen-dose-table {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 24px;
+  padding: 4px 0 6px;
+}
+
+.regimen-dose-table__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+}
+
+.regimen-editor__rows .regimen-dose-table__head input[type="text"] {
+  width: 130px;
+}
+
+.regimen-dose-table__name {
+  font-weight: 600;
+}
+
+.regimen-dose-table__level table {
+  border-collapse: collapse;
+  margin-bottom: 4px;
+}
+
+.regimen-dose-table__level th,
+.regimen-dose-table__level td {
+  padding: 2px 10px 2px 0;
+  border: none;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.regimen-dose-table__range {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.regimen-editor__rows .regimen-dose-table__level input[type="number"] {
+  width: 72px;
+}
+
+.regimen-dose-table__daily {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 1 回量が製剤の整数にならない区分。 */
+.regimen-dose-table__fraction {
+  color: var(--danger);
+}
+
 /* 2 件目以降は前の組との間を空ける。 */
 .regimen-drug + .regimen-drug .regimen-drug__name td {
   padding-top: 10px;
@@ -25490,6 +25547,14 @@ button.chemo-calendar__cell[draggable="true"] {
   font-size: 13px;
   padding: 3px 6px;
   width: 56px;
+  --control-height: 26px;
+}
+
+.regimen-apply__ratio select {
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 6px;
+  max-width: 170px;
   --control-height: 26px;
 }
 

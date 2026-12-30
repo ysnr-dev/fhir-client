@@ -12,6 +12,7 @@ import type {
   RegimenStepUsageType,
 } from "../api/masterClient";
 import { inputText, newDraftKey, numOrNull, textOrNull } from "../lib/form";
+import { doseTableFromDraft, draftFromDoseTable, type DoseTableLevelDraft } from "./regimenDoseTable";
 
 // 化学療法レジメンマスタの選択肢と、画面の入力値(draft)と API の相互変換。
 // React に依存しない。設計は docs/chemo-regimen-design.md。
@@ -64,6 +65,7 @@ export const REGIMEN_DOSE_BASIS_OPTIONS: { code: RegimenDoseBasis; display: stri
   { code: "auc", display: "AUC" },
   { code: "fixed", display: "固定量" },
   { code: "unit", display: "製剤単位" },
+  { code: "table", display: "用量表" },
 ];
 
 export const REGIMEN_LAB_CATEGORY_OPTIONS: { code: RegimenLabCategory; display: string }[] = [
@@ -88,22 +90,26 @@ export function doseUnitSuffix(basis: RegimenDoseBasis, doseUnit: string): strin
       return `${doseUnit || "mg"}/body`;
     case "unit":
       return doseUnit;
+    case "table":
+      return `${doseUnit || "mg"}/回`;
     default:
       return doseUnit;
   }
 }
 
 /**
- * 投与量の基準の表示(「85 mg/m²」「AUC 5」「1 瓶」)。
+ * 投与量の基準の表示(「85 mg/m²」「AUC 5」「1 瓶」「用量表」)。基準値の無い薬剤は空。
  *
  * AUC は「AUC 5」で読むもので、単位を後ろに付けるものではない(`dose_unit` には
  * Calvert 式で出した**力価の単位**(mg)を入れる。換算マスタを引くのに要る)。
  */
 export function doseBasisLabel(
   basis: RegimenDoseBasis,
-  value: number | string,
+  value: number | string | null,
   doseUnit: string,
 ): string {
+  if (basis === "table") return "用量表";
+  if (value === null) return "";
   if (basis === "auc") return `AUC ${value}`;
   return `${value} ${doseUnitSuffix(basis, doseUnit)}`;
 }
@@ -133,6 +139,8 @@ export interface RegimenDrugDraft {
   doseValue: string;
   doseUnit: string;
   doseMax: string;
+  /** 用量表。算出基準が用量表のときだけ使う。 */
+  doseTable: DoseTableLevelDraft[];
   note: string;
 }
 
@@ -297,6 +305,7 @@ export function emptyDrugDraft(): RegimenDrugDraft {
     doseValue: "",
     doseUnit: "mg",
     doseMax: "",
+    doseTable: [],
     note: "",
   };
 }
@@ -436,6 +445,7 @@ export function draftFromRegimen(detail: RegimenDetail): RegimenDraft {
         doseValue: inputText(d.dose_value),
         doseUnit: inputText(d.dose_unit),
         doseMax: inputText(d.dose_max),
+        doseTable: draftFromDoseTable(d.dose_table),
         note: inputText(d.note),
       })),
     })),
@@ -518,9 +528,10 @@ export function payloadFromDraft(draft: RegimenDraft): RegimenPayload {
           drug_role: d.drugRole,
           medicine_code: d.medicine?.code ?? "",
           dose_basis: d.doseBasis,
-          dose_value: numOrNull(d.doseValue),
+          dose_value: d.doseBasis === "table" ? null : numOrNull(d.doseValue),
           dose_unit: textOrNull(d.doseUnit),
-          dose_max: numOrNull(d.doseMax),
+          dose_max: d.doseBasis === "table" ? null : numOrNull(d.doseMax),
+          dose_table: d.doseBasis === "table" ? doseTableFromDraft(d.doseTable) : null,
           note: textOrNull(d.note),
         })),
       };
@@ -569,6 +580,7 @@ export function validateRegimenDraft(draft: RegimenDraft): string | null {
     if (step.drugs.length === 0) return `${label} に薬剤がありません`;
     for (const [drugIndex, drug] of step.drugs.entries()) {
       if (!drug.medicine) return `${label} の薬剤 ${drugIndex + 1} を選択してください`;
+      if (drug.doseBasis === "table") continue;
       const value = numOrNull(drug.doseValue);
       if (drug.doseValue.trim() !== "" && (value === null || value <= 0)) {
         return `${label} の ${drug.medicine.name} の基準値は正の数で入力してください`;
