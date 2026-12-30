@@ -32,6 +32,14 @@ export type DialysisAcuteKey = (typeof DIALYSIS_ACUTE_KEYS)[number];
 export type DialysisReceiptCodes = Record<DialysisMaintenanceKey, Record<DialysisDurationKey, string>> &
   Record<DialysisAcuteKey, { single: string }>;
 
+export type OncologyFeeLevel = "" | "1" | "2" | "3";
+export const ONCOLOGY_FEE_LEVEL_OPTIONS: { value: OncologyFeeLevel; label: string }[] = [
+  { value: "", label: "届出なし" },
+  { value: "1", label: "診療料1" },
+  { value: "2", label: "診療料2" },
+  { value: "3", label: "診療料3" },
+];
+
 export interface ReceiptCodeSettings {
   /** 病理の検査区分(JAHIS LPATHO001)ごとの診療行為コード。 */
   pathology: { N000: string; N004: string; N003: string };
@@ -68,6 +76,8 @@ export interface ReceiptCodeSettings {
   };
   /** 透析。浄化方法 × 時間区分(維持透析)、浄化方法ごと(急性血液浄化)。 */
   dialysis: DialysisReceiptCodes;
+  /** 外来腫瘍化学療法診療料の届出の区分(空は届出なし)。コードは区分から backend が決める。 */
+  oncology_fee: { level: OncologyFeeLevel };
   /** 外来化学療法加算(15 歳未満は別コード)と無菌製剤処理料。レジメン由来の注射に 1 日 1 回足す。 */
   injection: {
     outpatient_chemo_addition: string;
@@ -114,6 +124,7 @@ export const DEFAULT_RECEIPT_CODES: ReceiptCodeSettings = {
     computer_crossmatch_addition: "150404970",
   },
   dialysis: emptyDialysis(),
+  oncology_fee: { level: "" },
   injection: {
     outpatient_chemo_addition: "",
     outpatient_chemo_addition_child: "",
@@ -180,6 +191,13 @@ export const INJECTION_LABELS: Record<keyof ReceiptCodeSettings["injection"], st
   outpatient_chemo_addition: "外来化学療法加算",
   outpatient_chemo_addition_child: "外来化学療法加算(15 歳未満)",
   aseptic_preparation: "無菌製剤処理料",
+};
+
+/** 足す条件(設定画面の見出しに添える)。 */
+export const INJECTION_CONDITIONS: Record<keyof ReceiptCodeSettings["injection"], string> = {
+  outpatient_chemo_addition: "悪性腫瘍以外が主病の患者に対象の薬剤を投与したとき",
+  outpatient_chemo_addition_child: "悪性腫瘍以外が主病の患者に対象の薬剤を投与したとき",
+  aseptic_preparation: "レジメンの注射があるとき",
 };
 
 /** 9 桁の数字か空。 */

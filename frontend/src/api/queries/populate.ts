@@ -4,7 +4,13 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { RESULT_ITEM_SYSTEM } from "../../fhir/labResultHelpers";
 import { collectLabCodes, populateLabRow } from "../../fhir/populateLab";
 import { fetchYakkaCodes, type PatientCaution } from "../masterClient";
-import { useDrugGroups, useMedicineIngredients, usePatientCautions, usePopulateVariables } from "../masterQueries";
+import {
+  useDrugGroups,
+  useMedicineIngredients,
+  usePatientCautions,
+  usePopulateVariables,
+  useYakkaCodes,
+} from "../masterQueries";
 import { answerTargetKey, resolveCustomReferences } from "../../fhir/populateCustomVariables";
 import { HAS_LAB_MAPPED_TYPES, summarizeInfections } from "../../fhir/infectionHelpers";
 import {
@@ -22,6 +28,7 @@ import { ADVERSE_EVENT_POPULATE_VARIABLES } from "../../fhir/safetyReportHelpers
 import { NOTIFIABLE_POPULATE_VARIABLES } from "../../fhir/infectiousDiseaseReportHelpers";
 import { ORDER_TYPE_SYSTEM } from "../../fhir/orderHeader";
 import { PRESCRIPTION_ORDER_TYPE } from "../../fhir/prescriptionHelpers";
+import { medicineCodesWithoutYj, REGIMEN_POPULATE_VARIABLES } from "../../fhir/populateRegimen";
 import { REGIMEN_ORDER_TYPE } from "../../fhir/regimenOrderHelpers";
 import { RADIOTHERAPY_ORDER_TYPE } from "../../fhir/radiotherapyOrderHelpers";
 import { SURGERY_ORDER_TYPE, surgeryOrderItemRequests } from "../../fhir/surgeryOrderHelpers";
@@ -37,6 +44,7 @@ import { isSurgeryProcedure } from "../../fhir/surgeryResultHelpers";
 import { addDays, today as todayString } from "../../lib/dates";
 import { useAuthSession } from "../authQueries";
 import { searchResource } from "../fhirClient";
+import { usePatientAdverseEvents } from "./adverseEvent";
 import { useActiveAllergies } from "./dischargeSummary";
 import { useActiveMedications, usePatientAdmission } from "./encounter";
 import { useKarteConditions } from "./micro";
@@ -50,6 +58,7 @@ import {
   useRecentLabResults,
 } from "./patientProfile";
 import { usePractitioner, usePractitionerRoles } from "./practitioner";
+import { useRegimenApplications, useRegimenDayOrders } from "./regimen";
 import { resourcesOfType, searchAllPages, setOrderPeriod } from "./core";
 import {
   MEDICATION_HISTORY_DAYS,
@@ -85,7 +94,7 @@ const VITAL_COUNT = 50;
  * コードごとに最新 1 件ずつ取る(呼び出し側が populateLab.ts の collectLabCodes で集める)。
  *
  * 腫瘍・病理(病理レポート・手術・レジメン・放射線治療)、手術(対象の手術と入院)、口腔診査(最新の診査)、最終来院日、
- * 記入回数(同じテンプレートの記入済みの回答)、この入院の回答、いまの食事は、式がそれらの変数を参照しているときだけ読む。
+ * 記入回数(同じテンプレートの記入済みの回答)、この入院の回答、いまの食事、化学療法のレジメンは、式がそれらの変数を参照しているときだけ読む。
  *
  * 初期回答はフォームのマウント時に一度だけ確定するので、呼び出し側は isLoading が
  * 落ちてから buildPopulateContext に渡す。
@@ -138,6 +147,7 @@ export function usePopulateSources(
   const implantsUsed = useMemo(() => usesVariables(expressions ?? [], IMPLANT_POPULATE_VARIABLES), [expressions]);
   const suspectDevice = useMemo(() => usesVariables(expressions ?? [], SUSPECT_DEVICE_POPULATE_VARIABLES), [expressions]);
   const rehab = useMemo(() => usesVariables(expressions ?? [], REHAB_POPULATE_VARIABLES), [expressions]);
+  const regimen = useMemo(() => usesVariables(expressions ?? [], REGIMEN_POPULATE_VARIABLES), [expressions]);
   const adverseEvent = useMemo(() => usesVariables(expressions ?? [], ADVERSE_EVENT_POPULATE_VARIABLES), [expressions]);
   const oralFunction = useMemo(() => usesVariables(expressions ?? [], ORAL_FUNCTION_POPULATE_VARIABLES), [expressions]);
   const notifiable = useMemo(() => usesVariables(expressions ?? [], NOTIFIABLE_POPULATE_VARIABLES), [expressions]);
@@ -469,6 +479,19 @@ export function usePopulateSources(
   });
 
   // ---- 最新のリハビリオーダー(式が参照するときだけ) ----
+  // ---- 化学療法(%regimen を参照するときだけ。化学療法タブと同じ読み方) ----
+  const regimenPatientId = regimen ? patientId : undefined;
+  const regimenApplications = useRegimenApplications(regimenPatientId);
+  const regimenOrders = useRegimenDayOrders(
+    regimenPatientId,
+    (regimenApplications.data?.applications ?? []).map((application) => application.instanceId),
+  );
+  const regimenAdverseEvents = usePatientAdverseEvents(regimenPatientId);
+  const regimenYakkaCodes = useYakkaCodes(
+    useMemo(() => (regimen ? medicineCodesWithoutYj(regimenOrders.data ?? []) : []), [regimen, regimenOrders.data]),
+  );
+  const regimenQueries = [regimenApplications, regimenOrders, regimenAdverseEvents, regimenYakkaCodes];
+
   const rehabParams = new URLSearchParams();
   rehabParams.set("subject", `Patient/${patientId}`);
   rehabParams.set("category", `${ORDER_TYPE_SYSTEM}|${REHAB_ORDER_TYPE.code}`);
@@ -618,6 +641,7 @@ export function usePopulateSources(
     focusImplant.isLoading ||
     focusAdverseEvent.isLoading ||
     focusNotifiableLab.isLoading ||
+    regimenQueries.some((q) => q.isLoading) ||
     rehabOrders.isLoading ||
     oralFunctionObservations.isLoading ||
     medicationHistory.isLoading ||
@@ -718,6 +742,14 @@ export function usePopulateSources(
       rehabOrders: rehab
         ? resourcesOfType<fhir4.ServiceRequest>(rehabOrders.data?.data, "ServiceRequest").filter(isRehabServiceRequest)
         : undefined,
+      regimen: regimen
+        ? {
+            headers: regimenApplications.data?.headers ?? [],
+            orders: regimenOrders.data ?? [],
+            adverseEvents: regimenAdverseEvents.data ?? [],
+            yakkaCodes: regimenYakkaCodes.data ?? new Map(),
+          }
+        : undefined,
       oralFunctionObservations: oralFunction
         ? resourcesOfType<fhir4.Observation>(oralFunctionObservations.data?.data, "Observation")
         : undefined,
@@ -778,6 +810,11 @@ export function usePopulateSources(
     focusAdverseEvent.data,
     focusNotifiableLab.data,
     focusObservationId,
+    regimen,
+    regimenApplications.data,
+    regimenOrders.data,
+    regimenAdverseEvents.data,
+    regimenYakkaCodes.data,
     rehab,
     rehabOrders.data,
     oralFunction,
@@ -806,6 +843,7 @@ export function usePopulateSources(
       implants.error ??
       focusImplant.error ??
       focusAdverseEvent.error ??
+      regimenQueries.find((q) => q.error)?.error ??
       rehabOrders.error ??
       oralFunctionObservations.error ??
       medicationHistory.error ??

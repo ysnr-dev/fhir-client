@@ -327,6 +327,7 @@ class FacilitySettings < ApplicationRecord
   DIALYSIS_ACUTE = %w[chdf chd pe dfpp dhp].freeze
   DIALYSIS_RECEIPT_CODES = DIALYSIS_MAINTENANCE.index_with { DIALYSIS_DURATIONS.index_with("") }
                                                .merge(DIALYSIS_ACUTE.index_with { { "single" => "" } }).freeze
+  ONCOLOGY_FEE_LEVELS = %w[1 2 3].freeze
   DEFAULT_RECEIPT_CODES = {
     "pathology" => { "N000" => "", "N004" => "", "N003" => "" },
     "rehab" => REHAB_CATEGORIES.index_with { (REHAB_THERAPIES + REHAB_COMMENTS).index_with("") },
@@ -354,6 +355,8 @@ class FacilitySettings < ApplicationRecord
       "computer_crossmatch_addition" => "150404970"
     },
     "dialysis" => DIALYSIS_RECEIPT_CODES,
+    # 外来腫瘍化学療法診療料の届出の区分(診療料 1・2・3。空は届出なし)。コードは区分から決まる。
+    "oncology_fee" => { "level" => "" },
     "injection" => {
       "outpatient_chemo_addition" => "",
       "outpatient_chemo_addition_child" => "",
@@ -370,6 +373,7 @@ class FacilitySettings < ApplicationRecord
       "micro" => { fields: DEFAULT_RECEIPT_CODES["micro"].keys.index_with(RECEIPT_CODE) },
       "transfusion" => { fields: DEFAULT_RECEIPT_CODES["transfusion"].keys.index_with(RECEIPT_CODE) },
       "dialysis" => { fields: DIALYSIS_RECEIPT_CODES.transform_values { |row| { fields: row.keys.index_with(RECEIPT_CODE) } } },
+      "oncology_fee" => { fields: { "level" => { enum: ONCOLOGY_FEE_LEVELS, blank: true } } },
       "injection" => { fields: DEFAULT_RECEIPT_CODES["injection"].keys.index_with(RECEIPT_CODE) }
     }
   }.freeze

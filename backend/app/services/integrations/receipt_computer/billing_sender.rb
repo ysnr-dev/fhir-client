@@ -100,7 +100,7 @@ module Integrations
           department_code: department, physician_code: physician,
           coverage_set_key: coverage_set_key,
           items: built.items,
-          auto_basic_fee: true
+          auto_basic_fee: built.auto_basic_fee
         )
 
         result = adapter.send_billing(claim)
@@ -194,7 +194,7 @@ module Integrations
         claim = BillingClaim.new(
           patient_number: number, date: perform_date, admitted_on: visit.admitted_on,
           department_code: visit.external_department_code, physician_code: visit.physician_code,
-          coverage_set_key: visit.coverage_set_key, items: built.items, auto_basic_fee: false
+          coverage_set_key: visit.coverage_set_key, items: built.items, auto_basic_fee: built.auto_basic_fee
         )
 
         result = merge_skipped(adapter.send_billing(claim), built.skipped)

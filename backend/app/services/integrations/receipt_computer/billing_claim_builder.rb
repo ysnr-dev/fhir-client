@@ -25,7 +25,8 @@ module Integrations
       TOPICAL = :topical
 
       Skipped = Struct.new(:kind, :name, :reason, keyword_init: true)
-      Built = Struct.new(:items, :skipped, keyword_init: true) do
+      # auto_basic_fee は、初診・再診料の算定をレセコンに任せるか(別に算定できない点数を含む日は任せない)。
+      Built = Struct.new(:items, :skipped, :auto_basic_fee, keyword_init: true) do
         def empty? = items.empty?
       end
 
@@ -33,8 +34,8 @@ module Integrations
         @store = store
       end
 
-      # patient は年齢で変わる加算(外来化学療法加算の 15 歳未満)の判定に使う。無ければ成人扱い。
-      # inpatient は入院中の 1 日。外来でしか算定しないもの(血液採取、外来化学療法加算)を足さない。
+      # patient は年齢で変わる加算(化学療法の 15 歳未満)の判定に使う。無ければ成人扱い。
+      # inpatient は入院中の 1 日。外来でしか算定しないもの(血液採取、化学療法の点数、初診・再診料)を足さない。
       def call(patient_fhir_id:, perform_date:, patient: nil, inpatient: false)
         date = perform_date.to_s
         skipped = []
@@ -57,9 +58,14 @@ module Integrations
                 order_items(requests, date, skipped, performed_order_ids, completed_tasks(requests)) +
                 performed_items
         add_blood_draw(items) unless inpatient
-        add_chemo_additions(items, headers_by_id, patient, date, skipped, inpatient: inpatient)
+        orders = performed.included.merge(headers_by_id.transform_keys { |id| "ServiceRequest/#{id}" })
+        ChemoFees.new(store: store, receipt_codes: receipt_codes, skipped: skipped)
+                 .call(items, orders: orders, patient_fhir_id: patient_fhir_id, patient: patient, date: date,
+                              inpatient: inpatient)
+        add_aseptic_preparation(items, orders)
 
-        Built.new(items: merge_repeats(items), skipped: skipped)
+        Built.new(items: merge_repeats(items), skipped: skipped,
+                  auto_basic_fee: !inpatient && !ChemoFees.covers_basic_fee?(items))
       end
 
       private
@@ -381,47 +387,14 @@ module Integrations
         micro_items.any? { |i| i.lines.any? { |l| l.code == Master::MicroSpecimenType::BLOOD_CULTURE_CODE } }
       end
 
-      # 外来化学療法加算と無菌製剤処理料。レジメン由来の注射(ヘッダの requisition が
-      # レジメン適用の uuid)があれば、その日の最初の注射の剤に 1 回だけ足す。入院は無菌製剤処理料だけ。
-      REGIMEN_INSTANCE = "#{Coding::LOCAL}/Identifier/regimen-instance".freeze
-      CHILD_AGE = 15
+      # 無菌製剤処理料。レジメン由来の注射があれば、その日の最初の注射の剤に 1 回だけ足す。
+      # 設定が無ければ足さず、報告もしない。
+      def add_aseptic_preparation(items, orders)
+        code = receipt_codes.aseptic_preparation
+        return if code.nil?
 
-      def add_chemo_additions(items, headers_by_id, patient, date, skipped, inpatient: false)
-        target = items.find do |i|
-          i.category == :injection && regimen_order?(headers_by_id[Coding.reference_id(i.order_ref)])
-        end
-        return if target.nil?
-
-        add_outpatient_chemo(target, patient, date, skipped) unless inpatient
-
-        aseptic = receipt_codes.aseptic_preparation
-        target.lines << BillingLine.new(code: aseptic, name: "無菌製剤処理料", quantity: "1", kind: :procedure) if aseptic
-      end
-
-      def add_outpatient_chemo(target, patient, date, skipped)
-        child = age_on(patient, date)&.<(CHILD_AGE) || false
-        chemo = receipt_codes.outpatient_chemo_addition(child: child)
-        if chemo
-          target.lines << BillingLine.new(code: chemo, name: "外来化学療法加算", quantity: "1", kind: :procedure)
-        else
-          skipped << Skipped.new(kind: "注射", name: "外来化学療法加算",
-                                 reason: "施設設定に外来化学療法加算#{child ? '(15 歳未満)' : ''}のレセプト電算コードがありません")
-        end
-      end
-
-      def regimen_order?(header)
-        header&.dig("requisition", "system") == REGIMEN_INSTANCE
-      end
-
-      def age_on(patient, date)
-        birth = patient&.dig("birthDate")
-        return nil if birth.blank?
-
-        born = Date.parse(birth)
-        day = Date.parse(date)
-        day.year - born.year - (day.month > born.month || (day.month == born.month && day.day >= born.day) ? 0 : 1)
-      rescue ArgumentError
-        nil
+        target = items.find { |i| i.category == :injection && ChemoFees.regimen_order?(orders[i.order_ref]) }
+        target&.lines&.push(BillingLine.new(code: code, name: "無菌製剤処理料", quantity: "1", kind: :procedure))
       end
 
       def receipt_codes = @receipt_codes ||= ReceiptCodes.new

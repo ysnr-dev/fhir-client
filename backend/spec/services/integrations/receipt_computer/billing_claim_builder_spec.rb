@@ -1264,60 +1264,15 @@ RSpec.describe Integrations::ReceiptComputer::BillingClaimBuilder, "施設設定
       expect(build.items.first.lines.map(&:code)).to eq(%w[160000110])
     end
 
-    def regimen_injection
-      header = order_header(order_type: "injection")
-      header["requisition"] = { "system" => "http://fhir-client.local/Identifier/regimen-instance", "value" => "uuid" }
-      store.add(header, procedure_hub(order_type: "injection", code: nil),
-                injection_request(id: "mr-1", usage_type: "drip"),
-                administration(code: "620007342", dose: 1, route: "IV", request: "mr-1"))
-    end
-
-    it "adds 外来化学療法加算 and 無菌製剤処理料 to a レジメン injection, inside the 点滴 剤" do
-      receipt_codes!("injection" => { "outpatient_chemo_addition" => "130013990", "aseptic_preparation" => "130011070" })
-      regimen_injection
-
-      item = build(patient: { "birthDate" => "1990-01-01" }).items.first
-      expect(item.lines.map(&:code)).to eq(%w[620007342 130013990 130011070])
-      expect(orca_classes.first["Medical_Class"]).to eq("330")
-    end
-
-    it "uses the 15 歳未満 code for a child" do
-      receipt_codes!("injection" => { "outpatient_chemo_addition" => "130013990",
-                                      "outpatient_chemo_addition_child" => "130013890" })
-      regimen_injection
-
-      expect(build(patient: { "birthDate" => "2015-01-01" }).items.first.lines.map(&:code)).to include("130013890")
-    end
-
-    it "reports a missing 加算 code instead of sending the injection without it silently" do
-      regimen_injection
-
-      result = build
-      expect(result.items.first.lines.map(&:code)).to eq(%w[620007342])
-      expect(result.skipped.first.reason).to include("外来化学療法加算")
-    end
-
-    # 血液採取と外来化学療法加算は入院中の患者には算定しない。
-    it "adds neither 血液採取 nor 外来化学療法加算 for an 入院 day, but keeps 無菌製剤処理料" do
-      receipt_codes!("lab" => { "blood_draw" => "160095710" },
-                     "injection" => { "outpatient_chemo_addition" => "130013990", "aseptic_preparation" => "130011070" })
+    it "does not add 血液採取 for an 入院 day" do
+      receipt_codes!("lab" => { "blood_draw" => "160095710" })
       Master::LabSpecimen.create!(specimen_code: "250", name: "血清", category: "血液")
       Master::LabOrderItem.create!(order_item_code: "L1", name: "AST", receipt_code: "160020010", specimen_code: "250")
-      store.add(order_header(order_type: "lab", id: "h1"), order_detail(item_code: "L1", system: lab_system, parent: "h1"))
-      regimen_injection
+      store.add(order_header(order_type: "lab"), order_detail(item_code: "L1", system: lab_system))
 
       result = builder.call(patient_fhir_id: patient_id, perform_date: date, inpatient: true)
 
-      expect(result.items.flat_map(&:lines).map(&:code)).to contain_exactly("160020010", "620007342", "130011070")
-      expect(result.skipped).to be_empty
-    end
-
-    it "leaves an ordinary injection alone" do
-      receipt_codes!("injection" => { "outpatient_chemo_addition" => "130013990" })
-      store.add(order_header(order_type: "injection"), procedure_hub(order_type: "injection", code: nil),
-                administration(code: "620007342", dose: 1, route: "IV"))
-
-      expect(build.items.first.lines.map(&:code)).to eq(%w[620007342])
+      expect(result.items.flat_map(&:lines).map(&:code)).to eq(%w[160020010])
     end
   end
 end

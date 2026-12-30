@@ -46,6 +46,9 @@ module Integrations
       def indirect_coombs_addition = fetch("transfusion", "indirect_coombs_addition")
       def computer_crossmatch_addition = fetch("transfusion", "computer_crossmatch_addition")
 
+      # 外来腫瘍化学療法診療料の届出の区分("1" / "2" / "3")。コードは全国共通なので ChemoFees が持つ。
+      def oncology_fee_level = fetch("oncology_fee", "level")
+
       # 外来化学療法加算(15 歳未満は別コード)と無菌製剤処理料。レジメン由来の注射に 1 日 1 回。
       def outpatient_chemo_addition(child: false)
         fetch("injection", child ? "outpatient_chemo_addition_child" : "outpatient_chemo_addition")

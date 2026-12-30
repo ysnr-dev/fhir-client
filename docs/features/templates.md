@@ -180,7 +180,8 @@ Web 問診(`docs/web-intake-design.md`)で患者に見せる質問票も、ふ�
     `perio-report-form-01.json`(`perio-report-form-01.md`)、回復期等口腔機能管理計画書 `recovery-oral-plan-form-01.json`
     (`recovery-oral-plan-form-01.md`。入院先・食事・義歯・口腔機能の低下が入る)、指定居宅介護支援事業所向け診療情報提供書(歯科医師)
     (歯科の別紙様式 3 の 2)`dental-care-manager-info-form-01.json`(`dental-care-manager-info-form-01.md`)、
-    歯科衛生実地指導・口腔機能実地指導の指導内容 `dental-hygiene-guidance-form-01.json`(`dental-hygiene-guidance-form-01.md`)
+    歯科衛生実地指導・口腔機能実地指導の指導内容 `dental-hygiene-guidance-form-01.json`(`dental-hygiene-guidance-form-01.md`)、
+    化学療法 治療経過のお知らせ `chemo-progress-form-01.json`(`chemo-progress-form-01.md`。レジメン・投与量・有害事象が入る)
     が標準テンプレートにあります(「標準テンプレートの取込」)。
 
 ## テンプレートのエクスポート / インポート

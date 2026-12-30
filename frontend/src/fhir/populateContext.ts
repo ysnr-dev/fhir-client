@@ -60,6 +60,7 @@ import { oralExamPopulateValues, type OralExamPopulateSources } from "./populate
 import { surgeryPopulateValues, type SurgeryPopulateSources } from "./populateSurgery";
 import { lineDrainPopulateValues } from "./lineDrainHelpers";
 import { implantPopulateValues, parseImplantBundle, suspectDevicePopulateValue } from "./implantHelpers";
+import { regimenPopulateValue, type RegimenPopulateSources } from "./populateRegimen";
 import { rehabOrderPopulateValue } from "./rehabOrderHelpers";
 import { oralFunctionPopulateValue } from "./populateOralFunction";
 import { withCustomVariables, type CustomVariableSources } from "./populateCustomVariables";
@@ -139,6 +140,8 @@ export interface PopulateSources {
   notifiableLabResult?: { observationId: string; resources: fhir4.Resource[] };
   /** リハビリオーダー(新しい順)。式が %rehabOrder を参照するときだけ揃う。 */
   rehabOrders?: fhir4.ServiceRequest[];
+  /** レジメンの適用・日オーダー・有害事象(populateRegimen.ts)。式が %regimen を参照するときだけ揃う。 */
+  regimen?: RegimenPopulateSources;
   /** 口腔機能の検査の Observation(新しい順)。式が %oralFunction を参照するときだけ揃う。 */
   oralFunctionObservations?: fhir4.Observation[];
   /**
@@ -628,6 +631,62 @@ export const POPULATE_EXPRESSION_OPTIONS: PopulateExpressionOption[] = [
     description:
       "記入の対象の有害事象(原因が予防接種)の接種記録を 1 件ずつ持ちます(type 種類・name 販売名・manufacturer 製造販売業者・lot ロット番号・doseNumber 接種回数・occurredAt 接種日時・date 接種日・site 接種部位)。[0] が 1 件目で、4 件までです。予防接種が原因でない記録では空です。",
     sample: "インフルエンザＨＡワクチン「ＫＭＢ」",
+  },
+
+  // ---- 化学療法 ----
+  {
+    group: "化学療法",
+    variable: "regimen",
+    label: "レジメン",
+    expression: "%regimen.name",
+    description:
+      "レジメンの名称を入れます。対象は今日投与するレジメン、無ければ適用中のうち開始日が最も新しいものです(以下のレジメンの変数も同じ)。ほかに problem(対象の病名)・startDate(開始日)・plannedCycles(予定クール数)・cycle・day を取り出せます。",
+    sample: "mFOLFOX6",
+  },
+  {
+    group: "化学療法",
+    variable: "regimen",
+    label: "レジメンの実施状況(クールと Day)",
+    expression: "%regimen.cycleText",
+    description:
+      "今日までで最後の投与日(中止した日を除く)のクールと相対日を入れます。その投与日は %regimen.date です。",
+    sample: "第 3 クール Day 1（予定 12 クール）",
+  },
+  {
+    group: "化学療法",
+    variable: "regimen",
+    label: "レジメンの投与日の一覧",
+    expression: "%regimen.progress",
+    description:
+      "実施済の投与日を 1 クール 1 行で、新しい方から 6 クール分入れます。複数行になるので「テキスト」項目で使います。",
+    sample: "第 1 クール: 2026/08/10",
+  },
+  {
+    group: "化学療法",
+    variable: "regimen",
+    label: "抗悪性腫瘍剤の投与量",
+    expression: "%regimen.doses",
+    description:
+      "今日までで最後の投与日の抗悪性腫瘍剤(薬効分類が腫瘍用薬の薬剤)と投与量を 1 剤 1 行で入れます。内服は 1 日量です。用法と、減量していれば標準量に対する割合を添えます。減量の理由は %regimen.reduction、休薬した薬剤は %regimen.withheld です。",
+    sample: "オキサリプラチン点滴静注液 130 mg （標準量の 80%） 点滴 静脈内",
+  },
+  {
+    group: "化学療法",
+    variable: "regimen",
+    label: "レジメンの有害事象",
+    expression: "%regimen.adverseEvents",
+    description:
+      "このレジメンの有害事象の記録のうち、継続中のものと今回のクールで回復したものを、CTCAE の Grade と発現日を添えて 1 件 1 行で入れます。記録が無ければ入りません。",
+    sample: "末梢性感覚ニューロパチー Grade 2（2026/09/03〜）",
+  },
+  {
+    group: "化学療法",
+    variable: "regimen",
+    label: "レジメンの次の投与日",
+    expression: "%regimen.nextDate",
+    description:
+      "登録済みの次の投与日を YYYY-MM-DD で入れます。「日付」項目で使えます。",
+    sample: "2026-10-14",
   },
 
   // ---- リハビリ ----
@@ -1796,6 +1855,7 @@ export function buildPopulateContext(sources: PopulateSources): Record<string, u
     implants: implantPopulateValues(parseImplantBundle(sources.implants ?? [])),
     suspectDevice: suspectDevicePopulateValue(parseImplantBundle(sources.suspectDevice ?? [])[0]),
     rehabOrder: sources.rehabOrders?.[0] ? rehabOrderPopulateValue(sources.rehabOrders[0]) : undefined,
+    regimen: regimenPopulateValue(sources.regimen, today),
     oralFunction: sources.oralFunctionObservations
       ? oralFunctionPopulateValue(sources.oralFunctionObservations)
       : undefined,

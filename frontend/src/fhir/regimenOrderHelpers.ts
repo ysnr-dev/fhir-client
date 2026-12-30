@@ -1184,7 +1184,7 @@ function withheldDrugsOfPlans(steps: RegimenStepPlan[], bsa: number | null): Wit
 }
 
 /** オーダーに載っている量(日数を持つ内服は 1 日量)。 */
-function orderedDoseOf(mr: fhir4.MedicationRequest): PreviousDose["ordered"] {
+export function orderedDoseOf(mr: fhir4.MedicationRequest): PreviousDose["ordered"] {
   const dosage = mr.dosageInstruction?.[0];
   const value = orderedDose(prescriptionDoseOf(dosage));
   return value ? { value, unit: prescriptionDoseUnitOf(dosage) ?? "" } : null;

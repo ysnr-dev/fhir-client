@@ -102,9 +102,11 @@ import {
   DIALYSIS_DURATION_KEYS,
   DIALYSIS_DURATION_LABELS,
   DIALYSIS_MAINTENANCE_KEYS,
+  INJECTION_CONDITIONS,
   INJECTION_LABELS,
   MICRO_LABELS,
   NUTRITION_LABELS,
+  ONCOLOGY_FEE_LEVEL_OPTIONS,
   PATHOLOGY_LABELS,
   REHAB_CATEGORY_KEYS,
   REHAB_CATEGORY_LABELS,
@@ -2397,10 +2399,23 @@ export function FacilitySettingsPage() {
                   "血液採取のレセプト電算コード",
                 )}
               </label>
+              <label>
+                外来腫瘍化学療法診療料の届出(悪性腫瘍が主病の患者のレジメン)
+                <select
+                  value={receiptCodes.oncology_fee.level}
+                  onChange={(e) => updateReceiptCode("oncology_fee", "level", e.target.value)}
+                >
+                  {ONCOLOGY_FEE_LEVEL_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {(Object.keys(INJECTION_LABELS) as (keyof ReceiptCodeSettings["injection"])[]).map(
                 (key) => (
                   <label key={key}>
-                    {INJECTION_LABELS[key]}(レジメンの注射があるとき)
+                    {INJECTION_LABELS[key]}({INJECTION_CONDITIONS[key]})
                     {receiptCodeInput(
                       receiptCodes.injection[key],
                       (next) => updateReceiptCode("injection", key, next),
