@@ -24,6 +24,7 @@ import {
   cycleDayLabel,
   dayOrderBodyOf,
   regimenDoseOf,
+  regimenGfrLabel,
   regimenOrderOf,
   withheldOnDay,
   withheldText,
@@ -181,6 +182,7 @@ export function InjectionDetailPanel({
                     {dose && dose.ratio !== 100 && (
                       <span className="injection-worklist__reduced">{`${dose.ratio}%`}</span>
                     )}
+                    {dose?.gfr && <span className="injection-detail__per-bsa">{regimenGfrLabel(dose.gfr)}</span>}
                   </td>
                   <td>
                     {med.unit ?? "-"}

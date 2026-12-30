@@ -397,7 +397,7 @@ master_pathway_events          + phase_key(NOT NULL)。一意性は (pathway_cod
     用紙は `<style>` の `@page` で上書きする。下書き・廃止の紙を取り違えないよう、状態を紙ごとの見出しに出す。
   - 運用(状態 / 承認日・承認者 / 有効期間 / 表示順)は凍結中も動かせる。承認済・廃止では内容の fieldset を disabled にする。
     状態の選択肢は承認済なら「下書き」も出す(適用済みならサーバーが 422 で返し、ErrorBanner に出る)。廃止では出さない。
-  - 複製は保存済みの内容をサーバー側で写す(新しいコード・下書き・`copied_from_code`、uuid はそのまま)。削除は下書きだけ。
+  - 複製は保存済みの内容をサーバー側で写す(新しいコード・下書き・`copied_from_code`、uuid はそのまま)。削除は、患者に適用していない下書きだけ。
 - **適用パネル**(`components/PathwayApplyPanel.tsx`、カルテ右ペインの「クリニカルパス」ボタン、`KartePaneState` の `pathway-apply`):
   承認済で有効期間内のパスを名前で探して選ぶ(レジメン適用と同じ picker)。
   - 適用先は入院中の Encounter か入院予定(`usePatientAdmission` / `usePatientPlannedAdmissions`)。既定は入院中、無ければ最初の

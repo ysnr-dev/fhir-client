@@ -87,7 +87,7 @@ interface Advisory {
 | `meal-allergy` | 食物アレルギーの反映 | 食事 | info | `useMealAllergyAdvisories`、食事オーダーの編集 |
 | `regimen-lab` | 適応基準 | レジメン | warning(基準外)/ info(未検・古い) | `regimenLabAdvisory` |
 | `regimen-weight` | 体重の変化 | レジメン | warning | `regimenWeightAdvisory` |
-| `regimen-dose` | 投与量(標準量の 110% 超・上限超過) | レジメン | warning | `regimenDoseAdvisories` |
+| `regimen-dose` | 投与量(標準量の 110% 超・上限超過・引き継いだ AUC の量と GFR の変化) | レジメン | warning / info(いまの GFR が分からない) | `regimenDoseAdvisories` |
 | `regimen-cumulative` | 累積投与量 | レジメン | warning(上限超過)/ info(確認できない) | `regimenCumulativeAdvisories` |
 | `regimen-conflict` | レジメンの重なり | レジメン | warning(同じレジメンが進行中)/ info(他のレジメン) | `applicationConflictAdvisories` |
 | `regimen-date` | 開始日 | レジメン | info | `startDateAdvisories` |
@@ -204,7 +204,7 @@ interface Advisory {
   - `%diagnosisIcd10.exists($this.startsWith('E11')) and (%labs.where(code='160010010').empty() or %labs.where(code='160010010').daysAgo > 180)`
     (2 型糖尿病で HbA1c が 180 日以上無い)
 - **読む元データ**: 式が参照する変数の分だけ(`usePopulateSources` の遅延読み込み。`%labs` は参照したコードごとに最新 1 件、
-  `%egfr` / `%ccr` は処方のチェックと同じ直近 200 件の検体検査)。**その場面の規則が無ければ何も読まない。**
+  `%egfr` / `%ccr` は処方のチェックと同じ、項目ごとの直近の検体検査)。**その場面の規則が無ければ何も読まない。**
 - **規則のための変数**:
   - `%orderItems` … 処方・注射で入力中の薬剤と、レジメンの適用・次クール登録の薬剤(休薬を除く) `{code(YJ), name, ingredient(成分 7 桁), groups(薬が入る薬剤群のコード)}` の配列。他の場面では空配列(無い変数は FHIRPath が例外にするので必ず置く)。
     規則の編集画面の変数一覧だけに出す(`ADVISORY_RULE_EXTRA_OPTIONS`)。

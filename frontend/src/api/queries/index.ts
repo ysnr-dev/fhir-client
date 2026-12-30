@@ -16,6 +16,7 @@ export * from "./lab";
 export * from "./prescription";
 export * from "./patientMedicine";
 export * from "./injection";
+export * from "./injectionNotice";
 export * from "./rxInquiry";
 export * from "./rxVerification";
 export * from "./labResult";

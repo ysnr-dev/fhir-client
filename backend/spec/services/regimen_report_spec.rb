@@ -206,6 +206,15 @@ RSpec.describe RegimenReport do
     expect(page_texts(described_class.new("h1", gateway: gateway).generate_plan(cycle: "1")).join).to include("用量表減量段階1")
   end
 
+  it "prints the GFR used for a drug dosed by AUC" do
+    capecitabine.update!(dose_basis: "auc", dose_value: 5)
+    day_orders.find { |resource| resource["id"] == "m2" }["extension"][0]["extension"] << { "url" => "gfr", "valueDecimal" => 88.5 }
+    stub_header
+    stub_day_orders
+
+    expect(page_texts(described_class.new("h1", gateway: gateway).generate_plan(cycle: "1")).join).to include("AUC5GFR88.5")
+  end
+
   it "defaults to the last cycle and resolves the master drug by medicine code when the id is stale" do
     stub_header
     stub_day_orders

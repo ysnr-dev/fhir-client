@@ -5,6 +5,15 @@ RSpec.describe "Master::Pathways", type: :request do
     JSON.parse(response.body)
   end
 
+  # 患者への適用(CarePlan)の件数。
+  def stub_applications(code, total)
+    FhirGateway.reset_connections!
+    stub_request(:get, "#{ENV.fetch('FHIR_SERVER_BASE_URL', 'http://localhost:3000')}/CarePlan")
+      .with(query: { "instantiates-uri" => "http://fhir-client.local/pathway/#{code}", "_summary" => "count" })
+      .to_return(status: 200, body: { resourceType: "Bundle", type: "searchset", total: total }.to_json,
+                 headers: { "Content-Type" => "application/fhir+json" })
+  end
+
   def create_pathway(code, name, **attrs)
     Master::Pathway.create!({ pathway_code: code, name: name }.merge(attrs))
   end
@@ -627,6 +636,7 @@ RSpec.describe "Master::Pathways", type: :request do
       expect(body["phases"][0]["branches"].size).to eq(2)
       expect(body["events"].count { |e| e["phase_key"] == PHASE_C }).to eq(3)
 
+      stub_applications(body["pathway_code"], 0)
       delete "/master/pathways/#{body['id']}"
       expect(response).to have_http_status(:no_content)
       expect(Master::PathwayPhase.count).to eq(3)
@@ -717,6 +727,12 @@ RSpec.describe "Master::Pathways", type: :request do
       }, as: :json
       expect(Master::PathwayTask.count).to eq(2)
 
+      stub_applications("000001", 1)
+      delete "/master/pathways/#{pathway.id}"
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["errors"].join).to include("適用済み(1 件)のパス")
+
+      stub_applications("000001", 0)
       delete "/master/pathways/#{pathway.id}"
 
       expect(response).to have_http_status(:no_content)

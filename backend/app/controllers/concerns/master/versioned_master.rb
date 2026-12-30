@@ -9,7 +9,7 @@ module Master
   #   master_label        … エラー文言に出す呼び名("パス" / "レジメン")
   #   parent_id_columns   … 子が持つ親の id 列(複製で付け替えるので写さない)
   #   replace_children / load_tree / validate_content! / copy_children / delete_children / detail
-  #   application_search  … 患者への適用を上流で数える検索(承認の取り消しは適用が無いときだけ)
+  #   application_search  … 患者への適用を上流で数える検索(承認の取り消しと削除は適用が無いときだけ)
   module VersionedMaster
     extend ActiveSupport::Concern
 
@@ -105,12 +105,11 @@ module Master
       render_validation_errors(e.record)
     end
 
-    # 削除できるのは下書きだけ。承認済・廃止は施設の記録として残す(患者への適用が指している)。
+    # 削除できるのは、患者に適用していない下書きだけ。承認済・廃止は施設の記録として残す
+    # (患者への適用が指している)。
     def destroy
-      if @record.status != "draft"
-        return render json: { errors: ["承認済・廃止の#{master_label}は削除できません。廃止にして使わないようにしてください"] },
-                      status: :unprocessable_content
-      end
+      blockers = deletion_blockers
+      return render json: { errors: blockers }, status: :unprocessable_content if blockers.any?
 
       model_class.transaction do
         delete_children(@record[code_column])
@@ -167,6 +166,20 @@ module Master
 
       ["患者に適用済み(#{count} 件)の#{master_label}は承認を取り消せません。" \
        "複製して新しい#{master_label}として直してください"]
+    end
+
+    # 削除できない理由。空なら削除できる。下書きでも適用があれば、次のクールやフェーズの展開が定義を
+    # 読むので残す。
+    def deletion_blockers
+      if @record.status != "draft"
+        return ["承認済・廃止の#{master_label}は削除できません。廃止にして使わないようにしてください"]
+      end
+      return [] unless application_search
+
+      count = application_count
+      return ["上流 FHIR サーバーに適用の有無を確認できないため、削除できません"] if count.nil?
+
+      count.zero? ? [] : ["患者に適用済み(#{count} 件)の#{master_label}は削除できません"]
     end
 
     # 患者への適用を上流で数える検索(path と query)。nil なら承認を取り消せない。

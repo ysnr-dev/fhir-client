@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Regimen, RegimenDetail } from "../api/masterClient";
 import {
+  type ApplicableRegimenFilters,
   useApplicableRegimens,
   useDrugDoseRules,
   useIngredientIndex,
@@ -15,15 +16,17 @@ import {
   useRecentLabResults,
   useTreatmentAdverseEvents,
   usePatientTumorResponses,
+  useSelfDepartments,
   useRegimenApplications,
   useRegimenDayOrders,
 } from "../api/queries";
-import { adverseEventsOf, type AdverseEventRecord } from "../fhir/adverseEventHelpers";
+import { adverseEventsBeforeCycle, type AdverseEventRecord } from "../fhir/adverseEventHelpers";
 import { latestResponseOfTreatment, type TreatmentResponse } from "../fhir/tumorResponseHelpers";
 import { type Advisory, advisoriesOfScope, advisoryKey, severityOf, unscopedAdvisories } from "../fhir/advisoryHelpers";
 import { advisoryOrderItemsOf } from "../fhir/advisoryRuleHelpers";
 import { summarizeBodyMeasures, summarizeRenal, uncorrectedGfr } from "../fhir/bodyMeasureHelpers";
 import type { ProblemRef } from "../fhir/conditionHelpers";
+import { departmentCode, departmentDisplayName } from "../fhir/departmentHelpers";
 import { calculateAge } from "../fhir/patientHelpers";
 import {
   checkLabCriteria,
@@ -67,6 +70,7 @@ import {
   ratioOf,
   regimenBodyOf,
   regimenDoseAdvisories,
+  regimenGfrLabel,
   regimenHasAuc,
   regimenHasInjection,
   regimenHasOral,
@@ -99,6 +103,7 @@ import { AdvisoryConfirmModal } from "./AdvisoryConfirmModal";
 import { AdvisoryInlineMarks, AdvisoryNotice } from "./AdvisoryNotice";
 import { ErrorBanner } from "./ErrorBanner";
 import { useMedicationAdvisories } from "./MedicineWarnings";
+import { Pagination } from "./Pagination";
 import { ProblemSelect } from "./ProblemSelect";
 import {
   RegimenBodyChange,
@@ -145,9 +150,16 @@ export function RegimenApplyPanel({
 
 /** 承認済で有効期間内のレジメンから選ぶ。 */
 function RegimenPicker({ onSelect }: { onSelect: (regimenId: number) => void }) {
-  const [name, setName] = useState("");
-  const list = useApplicableRegimens(name);
+  const [filters, setFilters] = useState<ApplicableRegimenFilters>({});
+  const [page, setPage] = useState(1);
+  const { departments } = useSelfDepartments();
+  const list = useApplicableRegimens(filters, page);
   const items = list.data?.items ?? [];
+
+  function filter(change: ApplicableRegimenFilters) {
+    setFilters((current) => ({ ...current, ...change }));
+    setPage(1);
+  }
 
   return (
     <div className="regimen-picker">
@@ -155,11 +167,38 @@ function RegimenPicker({ onSelect }: { onSelect: (regimenId: number) => void }) 
         レジメン名
         <input
           type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+          value={filters.name ?? ""}
+          onChange={(e) => filter({ name: e.target.value })}
           placeholder="部分一致で検索(かな・全半角の違いは無視)"
         />
       </label>
+      <div className="lab-order-item__fields">
+        <label>
+          診療科
+          <select value={filters.department_code ?? ""} onChange={(e) => filter({ department_code: e.target.value })}>
+            <option value="">すべて</option>
+            {departments.map((d) => (
+              <option key={d.id} value={departmentCode(d)}>
+                {departmentDisplayName(d)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          治療目的
+          <select
+            value={filters.purpose ?? ""}
+            onChange={(e) => filter({ purpose: e.target.value as ApplicableRegimenFilters["purpose"] })}
+          >
+            <option value="">すべて</option>
+            {REGIMEN_PURPOSE_OPTIONS.map((o) => (
+              <option key={o.code} value={o.code}>
+                {o.display}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <ErrorBanner error={list.error} />
       <ul className="regimen-picker__list">
         {items.map((regimen: Regimen) => (
@@ -183,9 +222,22 @@ function RegimenPicker({ onSelect }: { onSelect: (regimenId: number) => void }) 
           </li>
         ))}
         {list.data && items.length === 0 && (
-          <li className="regimen-picker__empty">承認済のレジメンがありません</li>
+          <li className="regimen-picker__empty">
+            {Object.values(filters).some(Boolean) ? "該当するレジメンがありません" : "承認済のレジメンがありません"}
+          </li>
         )}
       </ul>
+      {list.data && list.data.total > list.data.per && (
+        <Pagination
+          offset={(list.data.page - 1) * list.data.per}
+          count={items.length}
+          total={list.data.total}
+          hasPrevious={page > 1 && !list.isFetching}
+          hasNext={list.data.page * list.data.per < list.data.total && !list.isFetching}
+          onPrevious={() => setPage((p) => p - 1)}
+          onNext={() => setPage((p) => p + 1)}
+        />
+      )}
     </div>
   );
 }
@@ -302,9 +354,7 @@ export function RegimenCyclePanel({
 }: RegimenCyclePanelProps) {
   const detail = useRegimen(application.code || null);
   const adverseEvents = useTreatmentAdverseEvents(application.id);
-  const previousAdverse = previousCycle
-    ? adverseEventsOf(adverseEvents.data ?? [], application.id, previousCycle.cycle)
-    : [];
+  const previousAdverse = adverseEventsBeforeCycle(adverseEvents.data ?? [], application.id, cycle);
   const tumorResponses = usePatientTumorResponses(patientId);
   const latestResponse = latestResponseOfTreatment(tumorResponses.data ?? [], application.id);
   const create = useCreatePrescription();
@@ -380,7 +430,7 @@ interface RegimenApplyFormProps {
   previousBody?: { height: number | null; weight: number | null; bsa: number | null };
   /** クール追加では前クールの投与量。既定でこれを引き継ぐ(§7.6 B-2)。 */
   previousCycle?: PreviousCycle | null;
-  /** 前クールの有害事象(減量・継続の判断材料)。 */
+  /** 前クールまでの有害事象(減量・継続の判断材料)。 */
   previousAdverse?: AdverseEventRecord[];
   /** その適用の最新の治療効果(継続の判断材料)。 */
   latestResponse?: TreatmentResponse | null;
@@ -517,7 +567,7 @@ function RegimenApplyForm({
       carryOver,
       steps: planSteps(
         regimen,
-        { bsa, weight: Number(weight) || null, gfr: initialGfr },
+        { bsa, weight: Number(weight) || null, gfr: initialGfr, gfrSource },
         doseFactors,
         carryOver ? previousCycle : undefined,
       ),
@@ -711,6 +761,7 @@ function RegimenApplyForm({
   const reduced = hasReducedDose(values);
   const hasWithheld = hasWithheldDrug(values.steps);
   const hasAuc = regimenHasAuc(regimen);
+  const previousGfr = previousCycle?.doses.find((dose) => dose.gfr)?.gfr;
   const hasInjection = regimenHasInjection(regimen);
   const hasOral = regimenHasOral(regimen);
   const injectionOptions = values.setting ? INJECTION_CATEGORY_OPTIONS[values.setting] : [];
@@ -843,7 +894,7 @@ function RegimenApplyForm({
       <AdvisoryNotice advisories={unscopedAdvisories(session.advisories)} />
       <RegimenLabCheck checks={checks} summary={checkSummary} />
       <RegimenCumulativeCheck checks={cumulativeChecks} />
-      {previousCycle && <RegimenPreviousAdverseEvents cycle={previousCycle.cycle} records={previousAdverse} />}
+      <RegimenPreviousAdverseEvents cycle={firstCycle - 1} records={previousAdverse} />
       <RegimenLatestResponse response={latestResponse} />
 
       <fieldset className="regimen-apply__fields">
@@ -996,6 +1047,12 @@ function RegimenApplyForm({
             </>
           )}
           {previousBody && <RegimenBodyChange previous={previousBody} change={weightChange} />}
+          {previousGfr && (
+            <div className="regimen-editor__derived">
+              前回の GFR
+              <strong>{regimenGfrLabel(previousGfr).replace(/^GFR /, "")}</strong>
+            </div>
+          )}
           {(measures.height || measures.weight) && (
             <div className="regimen-editor__derived">
               直近の測定

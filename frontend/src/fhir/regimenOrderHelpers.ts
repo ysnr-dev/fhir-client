@@ -14,7 +14,7 @@ import {
   type InjectionFormValues,
   type InjectionRpValues,
 } from "./injectionHelpers";
-import { INJECTION_TASK_STATUS_OPTIONS, type InjectionTaskStatus } from "./injectionTaskHelpers";
+import { injectionTaskStatusDisplay, type InjectionTaskStatus } from "./injectionTaskHelpers";
 import {
   ORDER_TYPE_SYSTEM,
   REGIMEN_INSTANCE_SYSTEM,
@@ -44,7 +44,7 @@ import { isHeaderEntry } from "./provenanceHelpers";
 import { doseUnitKind, isPotencyConversion } from "./doseConversionHelpers";
 import { dailyTimesOf, sharesDoseTable, singleDoseAt } from "./regimenDoseTable";
 import { doseUnitSuffix } from "./regimenHelpers";
-import { RX_TASK_STATUS_OPTIONS, type RxTaskStatus } from "./rxTaskHelpers";
+import { rxPrescriptionIssueOf, rxTaskStatusDisplay, type RxTaskStatus } from "./rxTaskHelpers";
 import { usageCommentOf } from "./supplementaryUsage";
 import {
   categoryCoding,
@@ -393,6 +393,13 @@ export interface RegimenBody {
   weight: number | null;
   /** Calvert 式に使う GFR(mL/分、体表面積の補正なし)。 */
   gfr?: number | null;
+  gfrSource?: GfrSource;
+}
+
+/** Calvert 式の量を出した GFR(mL/分)と、その出どころ。 */
+export interface RegimenGfr {
+  value: number;
+  source: GfrSource;
 }
 
 /**
@@ -437,6 +444,8 @@ export interface RegimenDrugPlan {
   carried: boolean;
   /** このクールは休薬するか。オーダーを作らず、量は再開するときのために残す(§8.32)。 */
   withheld: boolean;
+  /** AUC の量を出した GFR。前クールの量を写した行は前クールの GFR(記録が無ければ null)。AUC 以外は null。 */
+  gfr: RegimenGfr | null;
 }
 
 /**
@@ -569,6 +578,7 @@ function blankPlan(drug: RegimenDrug): RegimenDrugPlan {
     level: "",
     carried: false,
     withheld: false,
+    gfr: null,
   };
 }
 
@@ -624,6 +634,7 @@ export function planDrugDose(
 
   let full: number;
   let basis: string;
+  let usedGfr: RegimenGfr | null = null;
   switch (drug.dose_basis) {
     // Calvert 式: 投与量(mg) = AUC × (GFR + 25)。GFR は体表面積で補正しない値で、
     // 画面で出どころ(CCr / eGFR)を選び、手で直せる(§7.6 B-3)。
@@ -639,6 +650,7 @@ export function planDrugDose(
         };
       }
       full = value * (gfr + CALVERT_ADD);
+      usedGfr = { value: gfr, source: body.gfrSource ?? "manual" };
       basis = `AUC ${value} × (GFR ${gfr} + ${CALVERT_ADD})`;
       break;
     }
@@ -660,7 +672,7 @@ export function planDrugDose(
 
   if (ratio !== 100) basis = `${basis} × ${ratio}%`;
   const { amount, capped } = dosedAmount(full, ratio, drug);
-  const dosed = { ...base, amount, calculated: amount, full, basis, capped };
+  const dosed = { ...base, amount, calculated: amount, full, basis, capped, gfr: usedGfr };
   // 力価は出せるが製剤数に直せない薬剤は、製剤数を手で入れる(力価は目安として出す)。
   return factor ? { ...dosed, input: "amount", factor } : { ...dosed, manualReason: noConversion };
 }
@@ -903,8 +915,10 @@ export function gfrOf(values: Pick<RegimenApplyValues, "gfr">): number | null {
 }
 
 /** 投与量の計算に使う、フォームに入っている体格と GFR。 */
-export function regimenBodyOf(values: Pick<RegimenApplyValues, "height" | "weight" | "gfr">): RegimenBody {
-  return { bsa: bsaOf(values), weight: Number(values.weight) || null, gfr: gfrOf(values) };
+export function regimenBodyOf(
+  values: Pick<RegimenApplyValues, "height" | "weight" | "gfr"> & { gfrSource?: GfrSource },
+): RegimenBody {
+  return { bsa: bsaOf(values), weight: Number(values.weight) || null, gfr: gfrOf(values), gfrSource: values.gfrSource };
 }
 
 /** 投与量の拡張に残した、登録したときの記録。 */
@@ -917,6 +931,8 @@ interface RegimenDoseRecord {
   packs: number | null;
   /** 用量表の段階の名前。量を手で決めたときと、用量表でない薬剤は空。 */
   level: string;
+  /** AUC の量を出した GFR。AUC 以外の薬剤と、記録の無いオーダーは null。 */
+  gfr: RegimenGfr | null;
 }
 
 /** 前クールの投与量(薬剤 1 件ぶん)。 */
@@ -1056,7 +1072,7 @@ function carryOverDose(plan: RegimenDrugPlan, prev: PreviousDose, factors: DoseF
     if (packs === null) return plan;
     const ratio = String(withRatio(prev.packs, packs));
     const rated = table ? { ...plan, ratio, manualReason: "" } : withDoseRatio(plan, ratio);
-    return { ...rated, packs: fmt(packs), level: packs === prev.packs ? level : "", carried: true };
+    return { ...rated, packs: fmt(packs), level: packs === prev.packs ? level : "", carried: true, gfr: prev.gfr };
   }
   const recorded =
     prev.amount !== null ? toAmountUnit(prev.amount, prev.unit, prev.medicineCode, plan.unit, factors) : null;
@@ -1088,6 +1104,7 @@ function carryOverDose(plan: RegimenDrugPlan, prev: PreviousDose, factors: DoseF
     capped: false,
     manualReason: "",
     carried: true,
+    gfr: prev.gfr,
   };
 }
 
@@ -1116,7 +1133,7 @@ export function replanSteps(
         ...planDose(plan.step, d.drug, body, factors, { ratio: ratioOf(d), level: d.level }),
         withheld: d.withheld,
       };
-      return !table && !d.carried && next.full === d.full ? d : next;
+      return !table && !d.carried && next.full === d.full ? { ...d, gfr: next.gfr } : next;
     }),
   }));
 }
@@ -1125,6 +1142,8 @@ export function replanSteps(
  * 標準量(いまの体格・率 100%・上限の適用後)を大きく上回る薬剤と、上限値を超える薬剤の警告。桁の打ち間違いと、
  * 前クールの量を引き継いだまま体格や腎機能が落ちた場合を拾う。標準量を出せない薬剤は判定しない。
  * 用量表の規格違いは合計で比べ、先頭の行に出す。
+ *
+ * AUC の量を引き継いだ行は、減量していて標準量に届かないときも、GFR の変化を知らせる(`carriedGfrNotice`)。
  */
 export function regimenDoseAdvisories(
   steps: RegimenStepPlan[],
@@ -1137,20 +1156,41 @@ export function regimenDoseAdvisories(
       const group = doseGroupOf(drugs, plan);
       if (group[0] !== plan) return [];
       const standards = group.map((d) => planDose(step, d.drug, body, factors));
-      const message =
+      const over =
         plan.drug.dose_basis === "table" ? overTableDoseMessage(group, standards) : overDoseMessage(plan, standards[0]);
+      const notice = carriedGfrNotice(plan, body.gfr ?? null);
+      const message = over || notice?.message;
       if (!message) return [];
       return [
         {
           key: advisoryKey("regimen-dose", plan.drug.id),
           kind: "regimen-dose",
-          severity: severityOf("regimen-dose", true),
+          severity: severityOf("regimen-dose", Boolean(over) || Boolean(notice?.changed)),
           message,
           scope: { rp, line },
         },
       ];
     }),
   );
+}
+
+/**
+ * 引き継いだ AUC の量が、いまの GFR に合っているかの注意。前クールの GFR で出した量と、いまの GFR で出す量が
+ * `DOSE_OVER_TOLERANCE` 以上違えば確認を求め、いまの GFR が分からなければ表示だけする。
+ */
+function carriedGfrNotice(plan: RegimenDrugPlan, gfr: number | null): { message: string; changed: boolean } | null {
+  if (plan.drug.dose_basis !== "auc" || !plan.carried) return null;
+  const name = plan.drug.resolved_name ?? plan.drug.medicine_code;
+  if (gfr === null) {
+    return { message: `GFR が出せないため、${name} の量がいまの腎機能に合うか確かめられません`, changed: false };
+  }
+  if (!plan.gfr) return null;
+  const change = (gfr + CALVERT_ADD) / (plan.gfr.value + CALVERT_ADD) - 1;
+  if (Math.abs(change) < DOSE_OVER_TOLERANCE) return null;
+  return {
+    message: `${name} の量は前クールの GFR ${plan.gfr.value} mL/分で出したものです(いまは ${gfr} mL/分)`,
+    changed: true,
+  };
 }
 
 /** 標準量を大きく上回る量の文。上回っていなければ空。 */
@@ -1376,6 +1416,7 @@ function planDoseRecord(plan: RegimenDrugPlan, bsa: number | null): DrugDoseReco
     unit: plan.unit,
     packs: positive(planPacks(plan)),
     level: plan.level,
+    gfr: plan.gfr,
   };
 }
 
@@ -1388,12 +1429,19 @@ function doseRecordParts(record: DrugDoseRecord): fhir4.Extension[] {
     ...(record.amount !== null && record.unit ? [{ url: "unit", valueString: record.unit }] : []),
     ...(record.packs !== null ? [{ url: "packs", valueDecimal: record.packs }] : []),
     ...(record.level ? [{ url: "level", valueString: record.level }] : []),
+    ...(record.gfr
+      ? [
+          { url: "gfr", valueDecimal: record.gfr.value },
+          { url: "gfrSource", valueCode: record.gfr.source },
+        ]
+      : []),
   ];
 }
 
 function doseRecordOf(ext: fhir4.Extension): DrugDoseRecord | null {
   const drugId = extInt(ext, "drug");
   if (drugId === null) return null;
+  const gfr = extDecimal(ext, "gfr");
   return {
     drugId,
     ratio: extDecimal(ext, "ratio") ?? 100,
@@ -1402,7 +1450,17 @@ function doseRecordOf(ext: fhir4.Extension): DrugDoseRecord | null {
     packs: extDecimal(ext, "packs"),
     level: extString(ext, "level"),
     bsa: extDecimal(ext, "bsa"),
+    gfr: gfr !== null ? { value: gfr, source: gfrSourceOf(extString(ext, "gfrSource")) } : null,
   };
+}
+
+function gfrSourceOf(code: string): GfrSource {
+  return GFR_SOURCE_OPTIONS.find((o) => o.code === code)?.code ?? "manual";
+}
+
+/** 「GFR 88 mL/分（CCr）」。 */
+export function regimenGfrLabel(gfr: RegimenGfr): string {
+  return `GFR ${gfr.value} mL/分（${{ ccr: "CCr", egfr: "eGFR", manual: "手入力" }[gfr.source]}）`;
 }
 
 /**
@@ -2040,6 +2098,7 @@ export function previousCycleOf(orders: RegimenDayOrder[], beforeCycle: number):
     unit: dose.unit,
     packs: dose.packs,
     level: dose.level,
+    gfr: dose.gfr,
     ordered: dose.ordered,
     withheld: dose.withheld,
   })).sort((a, b) => a.drugId - b.drugId);
@@ -2199,19 +2258,31 @@ export function buildRegimenMoveBundle(
  * 薬剤部が作業を始めた日オーダー(受付済・照会中・払出済/調剤済)を移動するときの注意文。
  * 移動しても進捗はそのまま移り、払い出した薬は元の日のために調製されているので、移動の確認で
  * 必ず見せる(§7.6 D-6)。該当が無ければ空。
+ *
+ * 注射の変更は薬剤部のチームに通知される(`withInjectionChangeNotices`)。処方と、チームを登録していない
+ * 施設(`pharmacyNotified` が false)では、移動した人が伝える。
  */
-export function startedDayOrdersNote(orders: RegimenDayOrder[]): string {
+export function startedDayOrdersNote(
+  orders: Pick<RegimenDayOrder, "kind" | "status">[],
+  pharmacyNotified: boolean,
+): string {
   const counts = new Map<string, number>();
+  let notified = false;
+  let untold = false;
   for (const order of orders) {
     if (order.status !== "accepted" && order.status !== "on-hold" && order.status !== "in-progress") continue;
-    const options = order.kind === "injection" ? INJECTION_TASK_STATUS_OPTIONS : RX_TASK_STATUS_OPTIONS;
-    const status = options.find((o) => o.code === order.status)?.display ?? order.status;
-    const label = `${order.kind === "injection" ? "注射" : "処方"}の${status}`;
+    const label = `${order.kind === "injection" ? "注射" : "処方"}の${regimenDayStatusLabel(order)}`;
     counts.set(label, (counts.get(label) ?? 0) + 1);
+    if (order.kind === "injection" && pharmacyNotified) notified = true;
+    else untold = true;
   }
   if (counts.size === 0) return "";
   const list = [...counts].map(([label, count]) => `${label} ${count} 件`).join("・");
-  return `薬剤部が作業を始めたオーダーがあります(${list})。進捗はそのまま移るので、薬剤部に日付の変更を伝えてください。`;
+  return [
+    `薬剤部が作業を始めたオーダーがあります(${list})。進捗はそのまま移ります。`,
+    notified ? "注射の変更は薬剤部のチームに通知されます。" : "",
+    untold ? `${notified ? "処方は、" : ""}薬剤部に日付の変更を伝えてください。` : "",
+  ].join("");
 }
 
 /**
@@ -2452,20 +2523,40 @@ export function holdRegimenEntry(header: fhir4.ServiceRequest, hold: boolean): f
   return regimenStatusEntry(header, hold ? "on-hold" : "active", []);
 }
 
+/** 日オーダーの最後の投与日。内服は飲み終わる日、注射はその日。 */
+function lastDoseDate(order: Pick<RegimenDayOrder, "kind" | "date" | "medicationRequests">): string {
+  if (order.kind === "injection") return order.date;
+  const days = order.medicationRequests.map((mr) => mr.dispenseRequest?.expectedSupplyDuration?.value ?? 1);
+  return addDays(order.date, Math.max(1, ...days) - 1);
+}
+
+/**
+ * 投与を終えた日オーダーか。注射は実施の記録で決まる。内服には実施の記録が無いので、処方箋を発行(または調剤)
+ * していて、飲み終わる日を過ぎたら終えたとみなす(§8.36)。
+ */
+export function isDayOrderDone(
+  order: Pick<RegimenDayOrder, "kind" | "date" | "status" | "medicationRequests">,
+  on: string,
+): boolean {
+  if (order.status === "completed") return true;
+  if (order.kind === "injection") return false;
+  return rxPrescriptionIssueOf(order.status as RxTaskStatus) === "issued" && lastDoseDate(order) < on;
+}
+
 /** クール 1 つの進み具合(レジメン詳細のクール一覧・治療歴で使う)。 */
 export interface CycleProgress {
   cycle: number;
-  /** 日オーダーの数と、実施済・中止の数。 */
+  /** 日オーダーの数と、投与を終えた数(`isDayOrderDone`)・中止の数。 */
   total: number;
   completed: number;
   cancelled: number;
-  /** 全部が実施済か中止で、少なくとも 1 件は実施済(= 投与したクール)。 */
+  /** 全部が投与を終えたか中止で、少なくとも 1 件は投与した(= 投与したクール)。 */
   done: boolean;
   /** 全部が中止(投与しなかったクール)。 */
   skipped: boolean;
 }
 
-export function cycleProgressOf(orders: RegimenDayOrder[]): Map<number, CycleProgress> {
+export function cycleProgressOf(orders: RegimenDayOrder[], on = today()): Map<number, CycleProgress> {
   const result = new Map<number, CycleProgress>();
   for (const order of orders) {
     const p = result.get(order.ref.cycle) ?? {
@@ -2477,7 +2568,7 @@ export function cycleProgressOf(orders: RegimenDayOrder[]): Map<number, CyclePro
       skipped: false,
     };
     p.total += 1;
-    if (order.status === "completed") p.completed += 1;
+    if (isDayOrderDone(order, on)) p.completed += 1;
     if (order.status === "cancelled") p.cancelled += 1;
     result.set(order.ref.cycle, p);
   }
@@ -2505,20 +2596,9 @@ export function regimenDayOrderKind(sr: fhir4.ServiceRequest): "injection" | "pr
   return isInjectionServiceRequest(sr) ? "injection" : "prescription";
 }
 
-/** 進捗の表示(注射・処方で同じ語)。 */
-export function regimenDayStatusLabel(status: InjectionTaskStatus | RxTaskStatus): string {
-  switch (status) {
-    case "requested":
-      return "依頼済";
-    case "accepted":
-      return "受付済";
-    case "in-progress":
-      return "払出済";
-    case "completed":
-      return "実施済";
-    case "cancelled":
-      return "中止";
-    default:
-      return status;
-  }
+/** 進捗の表示。注射一覧・処方一覧と同じ語を出す(払出済 / 調剤済)。 */
+export function regimenDayStatusLabel(order: Pick<RegimenDayOrder, "kind" | "status">): string {
+  return order.kind === "injection"
+    ? injectionTaskStatusDisplay(order.status as InjectionTaskStatus)
+    : rxTaskStatusDisplay(order.status as RxTaskStatus);
 }

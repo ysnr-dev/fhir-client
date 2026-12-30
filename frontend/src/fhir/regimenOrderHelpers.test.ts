@@ -4,6 +4,7 @@ import { buildInjectionUpdateBundle, parseInjectionForm, type InjectionFormValue
 import {
   buildRegimenApplicationBundle,
   buildRegimenMoveBundle,
+  cycleProgressOf,
   cycleWithheldOf,
   hasReducedDose,
   planPacks,
@@ -12,9 +13,11 @@ import {
   previousCycleOf,
   ratioOf,
   regimenDoseAdvisories,
+  regimenDayStatusLabel,
   regimenDoseOf,
   regimenOrderOf,
   replanSteps,
+  startedDayOrdersNote,
   validateRegimenApply,
   withDoseRatio,
   withheldOnDay,
@@ -189,8 +192,42 @@ describe("標準量を超える投与量の警告", () => {
 });
 
 function dose(drugId: number, medicineCode: string, amount: number, extra: Partial<PreviousDose> = {}): PreviousDose {
-  return { drugId, medicineCode, ratio: 100, amount, unit: "mg", packs: null, level: "", ordered: null, withheld: false, ...extra };
+  return { drugId, medicineCode, ratio: 100, amount, unit: "mg", packs: null, level: "", gfr: null, ordered: null, withheld: false, ...extra };
 }
+
+describe("AUC の量を出した GFR", () => {
+  const regimen = regimenOf([step(1, [1], [drug(1, CBDCA, "auc", 5, "mg")])]);
+  const at = (gfr: number | null) => ({ bsa: 1.6, weight: 55, gfr, gfrSource: "ccr" as const });
+  const used = (steps: RegimenStepPlan[]) => steps[0].drugs[0].gfr;
+  const next = (gfr: number | null, extra: Partial<PreviousDose> = {}) =>
+    planSteps(regimen, at(gfr), FACTORS, { doses: [dose(1, CBDCA, 575, { gfr: { value: 90, source: "ccr" }, ...extra })] });
+  const warn = (steps: RegimenStepPlan[], gfr: number | null) =>
+    regimenDoseAdvisories(steps, at(gfr), FACTORS).map((a) => [a.severity, a.message.includes("GFR")]);
+
+  it("オーダーに残り、前クールの記録として読める", () => {
+    const order = appliedOrder(planSteps(regimen, at(90), FACTORS), regimen);
+    expect(regimenDoseOf(order.medicationRequests[0])?.gfr).toEqual({ value: 90, source: "ccr" });
+    expect(previousCycleOf([order], 2)?.doses[0].gfr).toEqual({ value: 90, source: "ccr" });
+  });
+
+  it("量を引き継ぐ間は前クールの GFR のまま、出し直すといまの GFR になる", () => {
+    const carried = next(60);
+    expect(used(replanSteps(carried, at(60), FACTORS))?.value).toBe(90);
+    expect(used(replanSteps(carried, at(60), FACTORS, { release: true }))?.value).toBe(60);
+  });
+
+  it("減量していて標準量を超えないときも、GFR の変化を知らせる", () => {
+    const reduced = { amount: 402.5, ratio: 70 };
+    expect(warn(next(60, reduced), 60)).toEqual([["warning", true]]);
+    expect(warn(next(120, reduced), 120)).toEqual([["warning", true]]);
+    expect(warn(next(85, reduced), 85)).toEqual([]);
+  });
+
+  it("いまの GFR が分からないときは表示だけ、前クールの記録が無ければ何も出さない", () => {
+    expect(warn(next(null), null)).toEqual([["info", true]]);
+    expect(warn(next(80, { gfr: null }), 80)).toEqual([]);
+  });
+});
 
 describe("前クールの引き継ぎ", () => {
   it("体格を変えても量を動かさず、1 剤の率を変えても他の薬は前クールのまま", () => {
@@ -472,5 +509,58 @@ describe("休薬", () => {
     const both = [stale, at(appliedOrder(), 8)];
     expect(withheldIds(planSteps(FOLFOX, BODY, FACTORS, previousCycleOf(both, 2)))).toEqual([]);
     expect(cycleWithheldOf(both, 1).drugs.map((d) => d.days)).toEqual([[1]]);
+  });
+});
+
+describe("日オーダーの進捗", () => {
+  const day = (
+    kind: RegimenDayOrder["kind"],
+    status: RegimenDayOrder["status"],
+    date: string,
+    doseDays?: number,
+  ): RegimenDayOrder => {
+    const order = appliedOrder();
+    const dispenseRequest = doseDays ? { expectedSupplyDuration: { value: doseDays } } : undefined;
+    return {
+      ...order,
+      kind,
+      status,
+      date,
+      medicationRequests: order.medicationRequests.map((mr) => ({ ...mr, dispenseRequest })),
+    };
+  };
+  const done = (orders: RegimenDayOrder[], on: string) => cycleProgressOf(orders, on).get(1)?.done;
+
+  it("内服は、処方箋を発行していて飲み終わる日を過ぎたら終わったとみなす", () => {
+    const injection = day("injection", "completed", "2026-12-01");
+    for (const status of ["accepted", "in-progress"] as const) {
+      const oral = day("prescription", status, "2026-12-01", 14);
+      expect(done([injection, oral], "2026-12-14")).toBe(false);
+      expect(done([injection, oral], "2026-12-15")).toBe(true);
+      expect(done([oral], "2026-12-15")).toBe(true);
+    }
+  });
+
+  it("未発行・照会中の内服と、実施の記録が無い注射は終わらない", () => {
+    for (const status of ["requested", "on-hold"] as const) {
+      expect(done([day("prescription", status, "2026-12-01", 14)], "2027-01-31")).toBe(false);
+    }
+    expect(done([day("injection", "in-progress", "2026-12-01")], "2027-01-31")).toBe(false);
+  });
+
+  it("進捗は注射一覧・処方一覧と同じ語で出す", () => {
+    const label = (kind: RegimenDayOrder["kind"], status: RegimenDayOrder["status"]) =>
+      regimenDayStatusLabel({ kind, status });
+    expect([label("injection", "on-hold"), label("prescription", "on-hold")]).toEqual(["照会中", "照会中"]);
+    expect([label("injection", "in-progress"), label("prescription", "in-progress")]).toEqual(["払出済", "調剤済"]);
+  });
+
+  it("移動の注意は、薬剤部へ通知が届くものと届かないものを分ける", () => {
+    const injection = { kind: "injection", status: "accepted" } as const;
+    const oral = { kind: "prescription", status: "in-progress" } as const;
+    expect(startedDayOrdersNote([injection], true)).not.toContain("伝えて");
+    expect(startedDayOrdersNote([injection], false)).toContain("薬剤部に日付の変更を伝えてください");
+    expect(startedDayOrdersNote([injection, oral], true)).toContain("通知されます。処方は、薬剤部に");
+    expect(startedDayOrdersNote([{ ...injection, status: "requested" }], false)).toBe("");
   });
 });

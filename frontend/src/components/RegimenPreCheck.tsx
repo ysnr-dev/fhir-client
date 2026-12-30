@@ -287,14 +287,17 @@ export function RegimenBodyChange({
   );
 }
 
-/** 前クールの有害事象(次クール登録で減量・継続の判断材料にする。§7.6 C-3)。 */
+/** 前クールまでの有害事象(次クール登録で減量・継続の判断材料にする。§7.6 C-3)。`cycle` は前クール。 */
 export function RegimenPreviousAdverseEvents({ cycle, records }: { cycle: number; records: AdverseEventRecord[] }) {
   if (records.length === 0) return null;
   const maxGrade = Math.max(...records.map((r) => r.grade));
+  const ongoing = records.filter((r) => !r.resolved).length;
   return (
     <RegimenFold
-      title={`第 ${cycle} クールの有害事象`}
-      summary={`${records.length} 件 · 最大 Grade ${maxGrade}`}
+      title={`第 ${cycle} クールまでの有害事象`}
+      summary={[`${records.length} 件`, ongoing > 0 ? `継続中 ${ongoing} 件` : "", `最大 Grade ${maxGrade}`]
+        .filter(Boolean)
+        .join(" · ")}
       open
     >
       <ul className="regimen-adverse__list regimen-adverse__list--compact">
@@ -305,6 +308,7 @@ export function RegimenPreviousAdverseEvents({ cycle, records }: { cycle: number
             <span className="regimen-adverse__period">
               {r.onset}
               {r.resolved ? ` 〜 ${r.resolved}` : " 〜（継続中）"}
+              {r.cycle ? ` 第 ${r.cycle} クール` : ""}
             </span>
             {r.note && <span className="regimen-adverse__note">{r.note}</span>}
           </li>

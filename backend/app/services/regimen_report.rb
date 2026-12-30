@@ -291,8 +291,7 @@ class RegimenReport
     Drug.new(
       name: medicine_name(mr, [MEDICINE_CODE_SYSTEM]),
       role: master ? DrugLookup::ROLE_LABELS[master.drug_role].to_s : "",
-      # 用量表の薬剤は、どの段階の量かを添える(「用量表 減量段階1」)。
-      basis: [master ? DrugLookup.basis_label(master) : "", part(dose_ext, "level", "valueString")].compact_blank.join(" "),
+      basis: [master ? DrugLookup.basis_label(master) : "", basis_detail(dose_ext)].compact_blank.join(" "),
       ratio: part(dose_ext, "ratio", "valueDecimal"),
       dose: dose["value"], unit: dose_unit,
       # 製剤数で保存した薬剤(換算を持たない)は投与量の欄がそのまま製剤数なので重ねない。
@@ -300,6 +299,12 @@ class RegimenReport
       pack_unit: master&.resolved_unit_name.to_s,
       bsa: part(dose_ext, "bsa", "valueDecimal")
     )
+  end
+
+  # 基準に添える、量を決めた値。用量表は段階(「用量表 減量段階1」)、AUC は GFR(「AUC 5 GFR 88」)。
+  def basis_detail(dose_ext)
+    gfr = part(dose_ext, "gfr", "valueDecimal")
+    gfr ? "GFR #{Reports::RegimenNumber.format(gfr)}" : part(dose_ext, "level", "valueString")
   end
 
   def regimen_part(sr, url, key)

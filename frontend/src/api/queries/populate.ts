@@ -724,7 +724,7 @@ export function usePopulateSources(
       mealOrders: mealDiet
         ? resourcesOfType<fhir4.ServiceRequest>(mealOrders.data?.data, "ServiceRequest").filter(isMealServiceRequest)
         : undefined,
-      recentLabs: renal ? resourcesOfType<fhir4.Observation>(recentLabs.data?.data, "Observation") : undefined,
+      recentLabs: renal ? recentLabs.data : undefined,
       lineDrains: devices ? resourcesOfType<fhir4.Procedure>(lineDrains.data?.data, "Procedure") : undefined,
       implants: implantsUsed
         ? (implants.data?.data.entry ?? []).flatMap((entry) => (entry.resource ? [entry.resource] : []))

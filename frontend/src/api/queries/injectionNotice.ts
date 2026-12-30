@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { CARE_TEAM_KIND_SYSTEM } from "../../fhir/careTeamHelpers";
 import { injectionChangeNoticeEntries, injectionWritesOf } from "../../fhir/injectionChangeNoticeHelpers";
 import { searchResource } from "../fhirClient";
@@ -10,6 +11,16 @@ async function fetchPharmacyTeam(): Promise<fhir4.Reference | undefined> {
   const { data } = await searchResource<fhir4.CareTeam>("CareTeam", params);
   const team = resourcesOfType<fhir4.CareTeam>(data, "CareTeam")[0];
   return team?.id ? { reference: `CareTeam/${team.id}`, display: team.name } : undefined;
+}
+
+/** 注射の変更連絡が届く薬剤部のチームが登録されているか。読み終わるまでは false(人が伝える側に倒す)。 */
+export function useHasPharmacyTeam(): boolean {
+  const team = useQuery({
+    queryKey: ["CareTeam", "search", "pharmacy-team"],
+    queryFn: async () => (await fetchPharmacyTeam()) ?? null,
+    staleTime: 60 * 1000,
+  });
+  return Boolean(team.data);
 }
 
 /**

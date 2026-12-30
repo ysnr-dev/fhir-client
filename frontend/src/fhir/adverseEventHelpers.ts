@@ -480,6 +480,17 @@ export function adverseEventsOf(
     .sort((a, b) => b.onset.localeCompare(a.onset) || b.grade - a.grade);
 }
 
+/** 次のクールを決めるときに見る有害事象。前のクールの記録と、それより前から継続しているもの。 */
+export function adverseEventsBeforeCycle(
+  records: AdverseEventRecord[],
+  treatmentSrId: string,
+  cycle: number,
+): AdverseEventRecord[] {
+  return sortAdverseEventsForReview(
+    adverseEventsOf(records, treatmentSrId).filter((r) => r.cycle === cycle - 1 || !r.resolved),
+  );
+}
+
 /**
  * 原因となった治療(「mFOLFOX6 第 2 クール」「第1コース 左乳房」。薬剤の記録は被疑薬の販売名、オーダーの記録は
  * オーダーの種別と項目)。原因が「その他」で記載が無ければ「原因不明」。

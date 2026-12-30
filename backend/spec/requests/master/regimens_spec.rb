@@ -526,6 +526,18 @@ RSpec.describe "Master::Regimens", type: :request do
   end
 
   describe "DELETE /master/regimens/:id" do
+    # 患者への適用の件数(適用のヘッダの ServiceRequest)。
+    def stub_application_count(status: 200, total: 0)
+      base = ENV.fetch("FHIR_SERVER_BASE_URL", "http://localhost:3000")
+      stub_request(:get, "#{base}/ServiceRequest")
+        .with(query: { "code" => "http://fhir-client.local/CodeSystem/regimen|000001", "_summary" => "count" },
+              headers: { "Prefer" => "handling=strict" })
+        .to_return(status: status, body: { resourceType: "Bundle", type: "searchset", total: total }.to_json,
+                   headers: { "Content-Type" => "application/fhir+json" })
+    end
+
+    before { FhirGateway.reset_connections! }
+
     it "子も併せて片付ける" do
       create_regimen("000001", "mFOLFOX6")
       step = Master::RegimenStep.create!(regimen_code: "000001", usage_type: "drip", days: [1])
@@ -534,6 +546,7 @@ RSpec.describe "Master::Regimens", type: :request do
       Master::RegimenLabCriterion.create!(regimen_code: "000001", category: "renal", item_name: "Cr")
       # 別レジメンのものは残る。
       Master::RegimenStep.create!(regimen_code: "000002", usage_type: "drip", days: [1])
+      stub_application_count
 
       delete "/master/regimens/000001"
 
@@ -543,6 +556,21 @@ RSpec.describe "Master::Regimens", type: :request do
       expect(Master::RegimenDrug.count).to eq(0)
       expect(Master::RegimenLabCriterion.count).to eq(0)
       expect(Master::RegimenStep.where(regimen_code: "000002").count).to eq(1)
+    end
+
+    it "患者に適用済みの下書きと、適用の有無を確認できない下書きは削除できない" do
+      create_regimen("000001", "mFOLFOX6")
+
+      stub_application_count(total: 2)
+      delete "/master/regimens/000001"
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["errors"].join).to include("適用済み(2 件)")
+
+      stub_application_count(status: 500)
+      delete "/master/regimens/000001"
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body["errors"].join).to include("確認できない")
+      expect(Master::Regimen.count).to eq(1)
     end
 
     it "承認済・廃止は削除できない" do

@@ -48,10 +48,11 @@ import {
   postBundle,
   readResource,
   searchResource,
+  typeOperation,
   updateResource,
 } from "../fhirClient";
 import { useBloodTypeResultItems } from "../masterQueries/lab";
-import { hasRelation, NOTIFICATION_TASK_KEY, resourcesOfType, saveWithImages, searchAllPages } from "./core";
+import { hasNextPage, hasRelation, NOTIFICATION_TASK_KEY, resourcesOfType, saveWithImages, searchAllPages } from "./core";
 
 // ---- 診療上の注意(Flag) ----
 
@@ -613,29 +614,40 @@ export function useBodyMeasures(patientId: string | undefined) {
   return { ...query, observations };
 }
 
-/**
- * 直近の検体検査の結果(新しい順)。分析物コード(先頭 5 桁)での突き合わせは画面側で
- * 行うので、ここでは患者の検査結果をまとめて引く。プロファイルの腎機能と、
- * 化学療法レジメンの投与前チェック(`regimenCheckHelpers.ts`)が同じ結果を読む。
- */
-export function useRecentLabResults(patientId: string | undefined) {
-  const params = new URLSearchParams();
-  if (patientId) params.set("subject", `Patient/${patientId}`);
-  params.set("category", "laboratory");
-  params.set("_count", "200");
-  params.set("_sort", "-date");
+/** 項目ごとに読む件数。最新が数値でない結果(検体不良など)のとき、その前の値まで届くようにする。 */
+const LAB_RESULTS_PER_ITEM = 3;
+const LAB_RESULTS_PAGE = 500;
 
+/** 項目ごとの直近の結果を全項目ぶん読む(上流の `$lastn`)。 */
+async function fetchLatestLabResults(patientId: string, until: string | undefined): Promise<fhir4.Observation[]> {
+  const observations: fhir4.Observation[] = [];
+  for (let offset = 0; ; offset += LAB_RESULTS_PAGE) {
+    const params = new URLSearchParams({ subject: `Patient/${patientId}`, category: "laboratory" });
+    if (until) params.set("date", `le${until}`);
+    params.set("max", String(LAB_RESULTS_PER_ITEM));
+    params.set("_count", String(LAB_RESULTS_PAGE));
+    params.set("_offset", String(offset));
+    const { data: bundle } = await typeOperation<fhir4.Bundle>("Observation", "lastn", params);
+    observations.push(...resourcesOfType<fhir4.Observation>(bundle, "Observation"));
+    if (!hasNextPage(bundle)) return observations;
+  }
+}
+
+/**
+ * 検体検査の項目ごとの直近の結果。何か月も前の結果しか無い項目も、ほかの項目の件数に押し出されずに入る。
+ * 分析物コード(先頭 5 桁)での突き合わせは画面側で行う。プロファイルの腎機能と、
+ * 化学療法レジメンの投与前チェック(`regimenCheckHelpers.ts`)が同じ結果を読む。
+ * `until`(YYYY-MM-DD)を渡すと、その日までの結果から選ぶ。
+ */
+export function useRecentLabResults(patientId: string | undefined, { until }: { until?: string } = {}) {
   const query = useQuery({
-    queryKey: ["Observation", "search", patientId, "lab-recent"],
-    queryFn: () => searchResource<fhir4.Observation>("Observation", params),
+    queryKey: ["Observation", "search", patientId, "lab-recent", until ?? ""],
+    queryFn: () => fetchLatestLabResults(patientId ?? "", until),
     enabled: Boolean(patientId),
     staleTime: 60 * 1000,
   });
 
-  const observations =
-    resourcesOfType<fhir4.Observation>(query.data?.data, "Observation");
-
-  return { ...query, observations };
+  return { ...query, observations: query.data ?? [] };
 }
 
 // canonical (url, version) の一意性は上流の Questionnaire バリデーション + DB 制約が

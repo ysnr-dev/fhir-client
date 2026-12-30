@@ -632,7 +632,7 @@ function ChemoDayCell({
           {(order.status !== "requested" || order.decision) && (
             <span className="chemo-calendar__order-head">
               {order.status !== "requested" && (
-                <span className="chemo-calendar__status">{regimenDayStatusLabel(order.status)}</span>
+                <span className="chemo-calendar__status">{regimenDayStatusLabel(order)}</span>
               )}
               {order.decision && (
                 <RegimenDecisionMark task={order.decision} order={order.serviceRequest} status={order.status} />

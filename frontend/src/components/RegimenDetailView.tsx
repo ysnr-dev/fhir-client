@@ -9,6 +9,7 @@ import {
   cycleStartDates,
   cycleWithheldOf,
   discontinuationReasonLabel,
+  isDayOrderDone,
   nextCycleOf,
   regimenStatusLabel,
   withheldText,
@@ -18,6 +19,7 @@ import {
 } from "../fhir/regimenOrderHelpers";
 import { latestResponseOfTreatment, tumorResponseSummary, type TumorResponseSeries } from "../fhir/tumorResponseHelpers";
 import { useIsDoctorLogin } from "../hooks/useIsDoctorLogin";
+import { today } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { RegimenCompleteModal, RegimenRevokeModal } from "./RegimenPanels";
 import { TumorResponseBadge } from "./TumorResponseBadge";
@@ -224,10 +226,10 @@ export function RegimenDetailView({
                 <td>
                   <div className="regimen-detail__days">
                   {dates.map((date) => {
-                    const statuses = own.filter((o) => o.date === date).map((o) => o.status);
-                    const cls = statuses.every((s) => s === "cancelled")
+                    const ofDay = own.filter((o) => o.date === date);
+                    const cls = ofDay.every((o) => o.status === "cancelled")
                       ? " regimen-detail__day--cancelled"
-                      : statuses.every((s) => s === "completed")
+                      : ofDay.every((o) => isDayOrderDone(o, today()))
                         ? " regimen-detail__day--completed"
                         : "";
                     return (

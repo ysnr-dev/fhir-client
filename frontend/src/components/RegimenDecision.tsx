@@ -18,7 +18,7 @@ import {
 } from "../fhir/regimenDecisionHelpers";
 import type { RegimenApplication, RegimenDayOrder } from "../fhir/regimenOrderHelpers";
 import { useIsDoctorLogin } from "../hooks/useIsDoctorLogin";
-import { dateTimeLabel, localDay } from "../lib/dates";
+import { dateTimeLabel } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { RegimenLabCheck } from "./RegimenPreCheck";
 
@@ -90,7 +90,9 @@ export function RegimenDecisionFields({
   todays: RegimenDayOrder[];
 }) {
   const master = useRegimen(application.code || null);
-  const labResults = useRecentLabResults(patientId);
+  // 投与日より後の結果では判定しない(過去の投与日を開いたときに、後から出た値で見ないため)。
+  const labResults = useRecentLabResults(patientId, { until: date });
+  const { observations } = labResults;
   const body = useBodyMeasures(patientId);
   const patient = usePatient(patientId).data?.data;
   const enterer = useOrderEnterer();
@@ -106,11 +108,6 @@ export function RegimenDecisionFields({
   const decided = decisions.find((d) => d.state !== "pending");
   const withdrawable = targets.filter((o) => o.decision?.status === "completed");
 
-  // 投与日より後の結果では判定しない(過去の投与日を開いたときに、後から出た値で見ないため)。
-  const observations = labResults.observations.filter((o) => {
-    const day = localDay(o.effectiveDateTime);
-    return !day || day <= date;
-  });
   const measures = summarizeBodyMeasures(body.observations);
   const renal = summarizeRenal(observations, {
     age: patient?.birthDate ? calculateAge(patient.birthDate) : undefined,
@@ -158,7 +155,7 @@ export function RegimenDecisionFields({
   return (
     <fieldset className="regimen-day__booking-fields regimen-decision">
       <legend>投与可否</legend>
-      <ErrorBanner error={save.error ?? master.error} />
+      <ErrorBanner error={save.error ?? master.error ?? labResults.error} />
       <div className="regimen-decision__status">
         <span className={`regimen-decision__mark regimen-decision__mark--${state}`}>
           {REGIMEN_DECISION_LABELS[state]}
@@ -178,7 +175,7 @@ export function RegimenDecisionFields({
             </label>
           </div>
           <div className="lab-order-item__actions">
-            <button type="button" onClick={handleGo} disabled={save.isPending || master.isPending}>
+            <button type="button" onClick={handleGo} disabled={save.isPending || master.isPending || labResults.isPending}>
               実施可
             </button>
             <button type="button" onClick={handleWithdraw} disabled={save.isPending || withdrawable.length === 0}>

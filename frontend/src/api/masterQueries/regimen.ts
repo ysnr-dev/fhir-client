@@ -62,11 +62,13 @@ export function useRegimenMutations() {
   };
 }
 
+export type ApplicableRegimenFilters = Pick<RegimenSearchParams, "name" | "department_code" | "purpose">;
+
 /** 適用の候補にするレジメン(承認済かつ有効期間内)。 */
-export function useApplicableRegimens(name: string) {
+export function useApplicableRegimens(filters: ApplicableRegimenFilters, page: number) {
   return useQuery({
-    queryKey: [...REGIMENS_KEY, "applicable", name],
-    queryFn: () => searchRegimens({ name, status: "approved", active: true, per: 100 }),
+    queryKey: [...REGIMENS_KEY, "applicable", filters, page],
+    queryFn: () => searchRegimens({ ...filters, status: "approved", active: true, page, per: 50 }),
     placeholderData: keepPreviousData,
   });
 }

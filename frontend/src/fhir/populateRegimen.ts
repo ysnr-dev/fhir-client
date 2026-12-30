@@ -3,6 +3,7 @@
 import { adverseEventsOf, sortAdverseEventsForReview, type AdverseEventRecord } from "./adverseEventHelpers";
 import { MEDICINE_CODE_SYSTEM, YJ_CODE_SYSTEM } from "./prescriptionHelpers";
 import {
+  isDayOrderDone,
   orderedDoseOf,
   parseRegimenApplication,
   regimenDoseOf,
@@ -107,10 +108,10 @@ function doseLine(mr: fhir4.MedicationRequest, kind: RegimenDayOrder["kind"]): s
     .join(" ");
 }
 
-function progressText(orders: RegimenDayOrder[]): string {
+function progressText(orders: RegimenDayOrder[], today: string): string {
   const byCycle = new Map<number, Set<string>>();
   for (const order of orders) {
-    if (order.status !== "completed") continue;
+    if (!isDayOrderDone(order, today)) continue;
     byCycle.set(order.ref.cycle, (byCycle.get(order.ref.cycle) ?? new Set()).add(order.date));
   }
   return [...byCycle]
@@ -161,7 +162,7 @@ export function regimenPopulateValue(
     day: ref?.day,
     date,
     cycleText: ref ? `第 ${ref.cycle} クール Day ${ref.day}${planned ? `（予定 ${planned} クール）` : ""}` : "",
-    progress: progressText(orders),
+    progress: progressText(orders, today),
     doses: current
       .flatMap((o) => o.medicationRequests.filter((mr) => isAntineoplastic(mr, sources.yakkaCodes)).map((mr) => doseLine(mr, o.kind)))
       .join("\n"),

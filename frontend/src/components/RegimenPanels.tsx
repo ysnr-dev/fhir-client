@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   useCancelAppointment,
+  useHasPharmacyTeam,
   useMoveRegimenDays,
   useOrderAppointments,
   usePatient,
@@ -131,6 +132,7 @@ export function RegimenDayPanel({
     orders.filter((o) => o.kind === "injection").map((o) => o.serviceRequest.id ?? ""),
   );
   const cancelAppointment = useCancelAppointment();
+  const pharmacyNotified = useHasPharmacyTeam();
 
   if (isPending) return <p>読み込み中...</p>;
   if (!application) return <ErrorBanner error={error ?? new Error("レジメンの適用が見つかりません")} />;
@@ -161,7 +163,7 @@ export function RegimenDayPanel({
       scope === "following"
         ? `${date} 以降の ${movable.length} 件を ${delta > 0 ? `${delta} 日後` : `${-delta} 日前`}に移動します。`
         : `${date} のオーダーを ${moveTo} に移動します。`;
-    const started = startedDayOrdersNote(movable);
+    const started = startedDayOrdersNote(movable, pharmacyNotified);
     const notes = `${started ? `\n${started}` : ""}${bookingNote(movable, "移動後に予約し直してください。")}`;
     if (!window.confirm(`${text}${notes}\nよろしいですか？`)) return;
     move.mutate({ targets: movable, deltaDays: delta, patientId, header, orders }, { onSuccess: onSaved });
@@ -196,7 +198,7 @@ export function RegimenDayPanel({
             <div className="regimen-day__order-head">
               <span className="regimen-day__kind">{order.kind === "injection" ? "注射" : "処方"}</span>
               <span className={`regimen-day__status regimen-day__status--${order.status}`}>
-                {regimenDayStatusLabel(order.status)}
+                {regimenDayStatusLabel(order)}
                 {dayOrderCancelReason(order) && (
                   <span className="regimen-day__reason">{dayOrderCancelReason(order)}</span>
                 )}
@@ -284,7 +286,7 @@ export function RegimenDayPanel({
             {movable.length < targets.length && (
               <p className="injection-scope__note">実施済のオーダーは動かしません。</p>
             )}
-            <StartedDayOrdersBanner notes={[startedDayOrdersNote(movable)]} />
+            <StartedDayOrdersBanner notes={[startedDayOrdersNote(movable, pharmacyNotified)]} />
           </fieldset>
 
           {booking && (
@@ -455,6 +457,7 @@ export function RegimenMoveModal({
   onDone,
 }: RegimenMoveModalProps) {
   const move = useMoveRegimenDays();
+  const pharmacyNotified = useHasPharmacyTeam();
   const delta = diffDays(from, to);
   const movableToday = todays.filter((o) => o.status !== "completed");
   const movableFollowing = following.filter((o) => o.status !== "completed");
@@ -495,9 +498,9 @@ export function RegimenMoveModal({
       )}
       <StartedDayOrdersBanner
         notes={[
-          startedDayOrdersNote(movableToday),
-          startedDayOrdersNote(movableFollowing) &&
-            `この日以降すべてを移動する場合: ${startedDayOrdersNote(movableFollowing)}`,
+          startedDayOrdersNote(movableToday, pharmacyNotified),
+          startedDayOrdersNote(movableFollowing, pharmacyNotified) &&
+            `この日以降すべてを移動する場合: ${startedDayOrdersNote(movableFollowing, pharmacyNotified)}`,
         ]}
       />
       <div className="plain-text-modal__actions">
