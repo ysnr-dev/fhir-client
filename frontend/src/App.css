@@ -34988,9 +34988,21 @@ input.nursing-picker__search {
 
 .document-form-fill__toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 13px;
+}
+
+.modal--document-preview {
+  width: min(1000px, 94vw);
+  max-height: 94vh;
+}
+
+.document-form-preview {
+  display: block;
+  width: 100%;
+  height: calc(94vh - 90px);
 }
 
 .document-form-fill__problems {
@@ -35001,6 +35013,8 @@ input.nursing-picker__search {
 .document-form-fill__actions {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
 }
 

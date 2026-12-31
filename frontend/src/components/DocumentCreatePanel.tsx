@@ -17,7 +17,7 @@ import {
 } from "../api/queries";
 import { FhirError } from "../api/fhirClient";
 import type { ManagementFeeItem } from "../api/masterClient";
-import { useDocumentFormProblems } from "../api/reportsClient";
+import { postDocumentFormPdf, useDocumentFormProblems } from "../api/reportsClient";
 import {
   missingRequiredLabels,
   normalizeLayout,
@@ -64,6 +64,7 @@ import { guardUnsaved, useUnsavedGuard } from "../unsavedGuard";
 import { CategorizedSelect, type CategorizedSelectCategory } from "./CategorizedSelect";
 import { DocumentFeeConfirmModal } from "./DocumentFeeConfirmModal";
 import { DocumentFormFill } from "./documentForm/DocumentFormFill";
+import { DocumentFormPreviewModal } from "./documentForm/DocumentFormPreviewModal";
 import { ErrorBanner } from "./ErrorBanner";
 
 // カルテ右ペインの「文書作成」(docs/document-template-design.md)。
@@ -472,6 +473,9 @@ function DocumentFormEntry({
   const [values, setValues] = useState(opened.values);
   const [message, setMessage] = useState<string | null>(null);
 
+  const [preview, setPreview] = useState<Blob | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+
   const settledValues = useDebouncedValue(values, 500);
   // 画像は文字あふれの判定に使わない。
   const checkedFields = useMemo(
@@ -522,6 +526,22 @@ function DocumentFormEntry({
     const stale = staleOptionMessage(layout, values);
     if (stale) setMessage(stale);
     else void handleSave([], true);
+  }
+
+  /** いまの値で PDF を作って見せる(保存しない)。書きかけでも見られるように、必須の項目は問わない。 */
+  async function handlePreview() {
+    if (!values) return;
+    const stale = staleOptionMessage(layout, values);
+    setMessage(stale);
+    if (stale) return;
+    setPreviewing(true);
+    try {
+      setPreview(await postDocumentFormPdf(template.id, pdfFieldPayload(layout, values)));
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "PDF を作成できませんでした。");
+    } finally {
+      setPreviewing(false);
+    }
   }
 
   /** 必須項目などを確かめ、算定の候補があれば確認を挟んでから保存する。 */
@@ -667,6 +687,14 @@ function DocumentFormEntry({
                   )}
                 </button>
               )}
+              <button
+                type="button"
+                className="rp-card__compact-button"
+                disabled={busy || previewing}
+                onClick={() => void handlePreview()}
+              >
+                プレビュー
+              </button>
               {!existing && (
                 <button type="button" disabled={busy || !draftReady} onClick={handleDraftSave}>
                   下書き保存
@@ -679,6 +707,7 @@ function DocumentFormEntry({
           }
         />
       )}
+      {preview && <DocumentFormPreviewModal pdf={preview} onClose={() => setPreview(null)} />}
       {confirming && (
         <DocumentFeeConfirmModal
           patientId={patientId}
