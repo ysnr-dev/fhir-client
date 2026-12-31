@@ -27,6 +27,14 @@ import {
   type DocumentFormValues,
 } from "../fhir/documentFormLayout";
 import {
+  documentFormDraftExcerpt,
+  parseDocumentFormDraft,
+  restoreDocumentForm,
+  type DocumentFormContent,
+  type DocumentFormDraft,
+  type RestoredDocumentForm,
+} from "../fhir/documentFormDraft";
+import {
   documentDraftOfResponse,
   documentFormCanonicalsUpTo,
   documentFormValuesFromResponse,
@@ -56,6 +64,7 @@ import { readFileAsDataUrl } from "../fhir/schemaImage";
 import { useDocumentFeeLink } from "../hooks/useDocumentFeeLink";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
+import { useFormDraft, type FormDraftHandle } from "../hooks/useFormDraft";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { useSelfInstitutionNumber } from "../hooks/useSelfInstitutionNumber";
 import { formatDateTime, localDay, today } from "../lib/dates";
@@ -66,6 +75,8 @@ import { DocumentFeeConfirmModal } from "./DocumentFeeConfirmModal";
 import { DocumentFormFill } from "./documentForm/DocumentFormFill";
 import { DocumentFormPreviewModal } from "./documentForm/DocumentFormPreviewModal";
 import { ErrorBanner } from "./ErrorBanner";
+import { FormDraftChoice } from "./FormDraftChoice";
+import { FormDraftStatus } from "./FormDraftStatus";
 
 // カルテ右ペインの「文書作成」(docs/document-template-design.md)。
 // Word / Excel のテンプレートは、中のプレースホルダーにいまのカルテの値を差し込んだファイルを作り、
@@ -339,6 +350,7 @@ function DocumentCreateBody({
           contextFailed={sourcesFailed}
           title={fileTitle}
           date={date}
+          onDateChange={setDate}
           onOpenDraft={onOpenDraft}
           onSaved={onSaved}
         />
@@ -417,12 +429,93 @@ interface DraftResponse {
   responseEtag: string;
 }
 
+interface DocumentFormEntryProps {
+  patientId: string;
+  patient: fhir4.Patient;
+  template: DocumentTemplateSummary;
+  /** 初期値式の評価環境。新規のみ(読み込み中は undefined)。 */
+  context?: Record<string, unknown>;
+  /** 初期値の元の記録を読めなかった(読み直せるまで入力を始めない)。 */
+  contextFailed?: boolean;
+  title: string;
+  date: string;
+  onDateChange: (date: string) => void;
+  existing?: ExistingDocument;
+  draft?: DraftResponse;
+  onOpenDraft?: (responseId: string) => void;
+  onSaved: () => void;
+}
+
+const FORM_DRAFT_KIND = "document-form";
+
+/**
+ * 入力途中の控えがあれば復元か破棄を選んでから、様式の入力を始める。控えは新規なら様式ごと、
+ * 下書きと再編集なら文書ごとに 1 つ持つ。
+ */
+function DocumentFormEntry(props: DocumentFormEntryProps) {
+  const { patientId, template, date, onDateChange, existing, draft } = props;
+  const layout = useMemo<DocumentFormLayout>(() => normalizeLayout(template.layout), [template.layout]);
+  const saved = existing?.response ?? draft?.response;
+  // 開いたときの内容。新規の値は初期値式で決まるので、ここでは持たない。
+  const [opened] = useState<DocumentFormContent | null>(() =>
+    saved ? { values: documentFormValuesFromResponse(saved, layout), date } : null,
+  );
+  const autosave = useFormDraft({
+    form: FORM_DRAFT_KIND,
+    patientId,
+    targetId: existing?.doc.id ?? draft?.response.id ?? template.code,
+    targetVersion: existing?.responseEtag ?? draft?.responseEtag,
+    parse: parseDocumentFormDraft,
+  });
+  const found = autosave.found?.value;
+  const restorable = useMemo(
+    () => (found ? restoreDocumentForm(layout, found, opened ?? found.base) : null),
+    [found, layout, opened],
+  );
+
+  if (autosave.phase === "loading") return <p>読み込み中...</p>;
+  if (autosave.phase === "choice" && found && restorable) {
+    return (
+      <FormDraftChoice
+        draft={{
+          ...autosave,
+          restore: () => {
+            onDateChange(restorable.date);
+            autosave.restore();
+          },
+        }}
+        title={template.name}
+        excerpt={documentFormDraftExcerpt(layout, found)}
+      />
+    );
+  }
+  return (
+    <DocumentFormEditor
+      {...props}
+      layout={layout}
+      autosave={autosave}
+      opened={opened ?? (autosave.restored ? autosave.restored.value.base : null)}
+      restored={autosave.restored ? restorable : null}
+    />
+  );
+}
+
+/** 控えを取ったあとに保存済みの内容が変わっていたときの知らせ。 */
+function restoredNotice({ updated, conflicts }: RestoredDocumentForm): string | null {
+  if (!updated) return null;
+  const lines = ["入力途中のあいだに、この文書が更新されています。更新後の内容に、入力途中の変更を重ねました。"];
+  if (conflicts.length > 0) {
+    lines.push(`${conflicts.join("、")}は、ほかの更新とも重なっています。内容を確かめてください。`);
+  }
+  return lines.join("\n");
+}
+
 /**
  * 様式の入力と保存。新規は初期値式を評価して値を入れ、再編集と下書きは保存済みの回答から復元する。
  * 「下書き保存」は回答だけを書きかけで残し、「作成」で PDF を作って文書にする(下書きは必須・算定を問わない)。
  * Questionnaire はテンプレートの現在の版を使う(再編集も現在の版に付け替える)。
  */
-function DocumentFormEntry({
+function DocumentFormEditor({
   patientId,
   patient,
   template,
@@ -434,22 +527,18 @@ function DocumentFormEntry({
   draft,
   onOpenDraft,
   onSaved,
-}: {
-  patientId: string;
-  patient: fhir4.Patient;
-  template: DocumentTemplateSummary;
-  /** 初期値式の評価環境。新規のみ(読み込み中は undefined)。 */
-  context?: Record<string, unknown>;
-  /** 初期値の元の記録を読めなかった(読み直せるまで入力を始めない)。 */
-  contextFailed?: boolean;
-  title: string;
-  date: string;
-  existing?: ExistingDocument;
-  draft?: DraftResponse;
-  onOpenDraft?: (responseId: string) => void;
-  onSaved: () => void;
+  layout,
+  autosave,
+  opened: initial,
+  restored,
+}: DocumentFormEntryProps & {
+  layout: DocumentFormLayout;
+  autosave: FormDraftHandle<DocumentFormDraft>;
+  /** 書きかけかどうかを比べる元の内容。初期値をこれから入れる新規では null。 */
+  opened: DocumentFormContent | null;
+  /** 控えから戻す内容。 */
+  restored: RestoredDocumentForm | null;
 }) {
-  const layout = useMemo<DocumentFormLayout>(() => normalizeLayout(template.layout), [template.layout]);
   const canonical =
     template.questionnaire_url && template.questionnaire_version
       ? `${template.questionnaire_url}|${template.questionnaire_version}`
@@ -465,13 +554,9 @@ function DocumentFormEntry({
   const fee = useDocumentFeeLink(patientId, existing ? undefined : template.code);
   const [confirming, setConfirming] = useState(false);
   const saved = existing?.response ?? draft?.response;
-  // 開いたときの値と診療日。ここから変わっていれば書きかけとして扱う。
-  const [opened, setOpened] = useState<{ values: DocumentFormValues | null; date: string }>(() => ({
-    values: saved ? documentFormValuesFromResponse(saved, layout) : null,
-    date,
-  }));
-  const [values, setValues] = useState(opened.values);
-  const [message, setMessage] = useState<string | null>(null);
+  const [opened, setOpened] = useState(initial);
+  const [values, setValues] = useState<DocumentFormValues | null>(restored?.values ?? initial?.values ?? null);
+  const [message, setMessage] = useState(() => (restored ? restoredNotice(restored) : null));
 
   const [preview, setPreview] = useState<Blob | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -485,11 +570,14 @@ function DocumentFormEntry({
   const problems = useDocumentFormProblems(template, checkedFields);
 
   // 新規の診療日はテンプレートの選び直しでも残るので、診療日だけの違いは保存済みのものを直すときに限る。
-  const edited =
-    values !== null &&
-    opened.values !== null &&
-    (!sameDocumentFormValues(layout, values, opened.values) || (Boolean(saved) && date !== opened.date));
-  useUnsavedGuard(useMemo(() => (edited ? { values, date } : null), [edited, values, date]));
+  const unsaved = useMemo<DocumentFormDraft | null>(() => {
+    if (!values || !opened) return null;
+    const edited = !sameDocumentFormValues(layout, values, opened.values) || (Boolean(saved) && date !== opened.date);
+    return edited ? { values, date, base: opened } : null;
+  }, [layout, values, date, opened, saved]);
+  const { change: changeAutosave } = autosave;
+  useEffect(() => changeAutosave(unsaved), [changeAutosave, unsaved]);
+  useUnsavedGuard(unsaved, autosave.available ? { keep: autosave.flush, discard: autosave.clear } : {});
 
   const canonicals =
     template.questionnaire_url && template.questionnaire_version
@@ -599,6 +687,7 @@ function DocumentFormEntry({
         encounterId,
         existing,
       });
+      autosave.clear();
       onSaved();
     } catch (err) {
       setMessage(
@@ -673,6 +762,7 @@ function DocumentFormEntry({
           notice={notice}
           actions={
             <>
+              <FormDraftStatus draft={autosave} edited={unsaved !== null} />
               {latest && (
                 <button type="button" className="rp-card__compact-button qr-copy-previous" onClick={toggleCopy}>
                   {copied ? (
@@ -778,6 +868,7 @@ function DocumentFormDraftPanel({
             template={template}
             title={saved.title}
             date={currentDate}
+            onDateChange={setDate}
             draft={draft}
             onSaved={onSaved}
           />
@@ -845,6 +936,7 @@ function DocumentFormEditPanel({
             template={template}
             title={file.title}
             date={date ?? file.date}
+            onDateChange={setDate}
             existing={existing}
             onSaved={onSaved}
           />

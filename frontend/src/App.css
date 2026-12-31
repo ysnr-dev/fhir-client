@@ -8852,8 +8852,8 @@ button.populate-expression__option--active {
   outline: none;
 }
 
-/* 自動保存の時刻。登録ボタンの右(テンプレートの記入では記入フォームの下)に薄く出す。 */
-.clinical-note-form__autosave {
+/* 自動保存の時刻。登録ボタンの並びに薄く出す。 */
+.form-draft-status {
   align-self: center;
   font-size: 12px;
   color: var(--text);

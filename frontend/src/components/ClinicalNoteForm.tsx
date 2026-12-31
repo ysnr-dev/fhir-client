@@ -17,9 +17,9 @@ import { refreshProblemDisplay } from "../fhir/conditionHelpers";
 import { questionnaireCanonical, type TemplateDraft } from "../fhir/questionnaireResponseHelpers";
 import type { FormDraftHandle } from "../hooks/useFormDraft";
 import { useProblemOptions } from "../hooks/useProblemOptions";
-import { clockTime } from "../lib/dates";
 import { useUnsavedGuard } from "../unsavedGuard";
 import { ErrorBanner } from "./ErrorBanner";
+import { FormDraftStatus } from "./FormDraftStatus";
 import { useNoteSectionsEditor } from "./NoteSectionsEditor";
 import { ProblemSelect } from "./ProblemSelect";
 import { TemplateEntryForm } from "./TemplateEntryModal";
@@ -227,17 +227,7 @@ export function ClinicalNoteForm({
     submitValues(next);
   }
 
-  const autosaveStatus = autosave && (
-    <span className="clinical-note-form__autosave" role="status">
-      {!draft
-        ? ""
-        : autosave.state.failed || !autosave.available
-          ? "自動保存できません"
-          : autosave.state.savedAt
-            ? `${clockTime(autosave.state.savedAt.toISOString())} 自動保存`
-            : ""}
-    </span>
-  );
+  const autosaveStatus = autosave && <FormDraftStatus draft={autosave} edited={draft !== null} />;
 
   return (
     <>
