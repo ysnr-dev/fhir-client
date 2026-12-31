@@ -123,17 +123,9 @@ module Reports
       end
     end
 
-    # マスは狭く、ReportText.wrap の字下げ(全角 1 字)で語の途中に空白が入ると読みにくいので、字下げせずに折り返す。
+    # マスは狭く、継続行の字下げ(全角 1 字)で語の途中に空白が入ると読みにくいので、字下げせずに折り返す。
     def wrap(text)
-      text.each_char.each_with_object([+""]) do |char, chunks|
-        width = char.ascii_only? ? 1 : 2
-        chunks << +"" if chunk_cols(chunks.last) + width > CELL_MAX_COLS
-        chunks.last << char
-      end
-    end
-
-    def chunk_cols(chunk)
-      chunk.each_char.sum { |char| char.ascii_only? ? 1 : 2 }
+      ReportText.wrap(text, CELL_MAX_COLS, indent: false)
     end
 
     def step_label(step)

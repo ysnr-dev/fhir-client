@@ -252,6 +252,10 @@ canonical(`url|version`)に紐付けます(backend DB の `report_layouts` に�
 - **エンドポイント**: `GET /reports/questionnaire_responses/:id/pdf`(inline 表示)、
   `GET /reports/layouts?canonical=...`(登録有無の照会。テンプレート表示画面の「PDF」ボタンの
   表示判定に使用)。レイアウト未登録のテンプレートではボタンが無効になります。
+- **フォントに無い文字**: IPA フォントに字形の無い文字は、意味の変わらない字に置き換えて刷ります(`µ`→`μ`、`≥`→`≧`、
+  `㎖`→`ml`、`☑`→`■`、`10⁶`→`10^6` など。`Reports::PrintableText`)。置き換えられない文字(`𠮷`・`槗`・絵文字など)は「〓」に
+  なります。レイアウトの見出しも含め、処方箋・注射箋・検体ラベル・検査結果報告書など ThinReports の帳票すべてに効きます
+  (`config/initializers/thinreports.rb`)。処方箋の QR コードの中身は置き換えません。
 - **レイアウト管理 API**: `/admin/report_layouts`(CRUD。`ADMIN_TOKEN` 設定時は他の管理APIと
   同じ認証・CSRF が必要)。
 

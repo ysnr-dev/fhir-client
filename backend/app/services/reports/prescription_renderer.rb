@@ -12,7 +12,7 @@ module Reports
   # 処方内容(RP 明細)は 1 個の text-block(rx_content)に整形済みの行を流し込む。
   # 行数がレイアウトの枠を超えるときは同じレイアウトで続紙を起こす。折り返しを
   # ThinReports 任せにすると 1 ページに入る行数が読めなくなるので、折り返しは
-  # ここで済ませて(wrap)、枠の行数(lines_per_page)との対応を決定的にする。
+  # ここで済ませて(ReportText.wrap)、枠の行数(lines_per_page)との対応を決定的にする。
   #
   # QR コードの枠(image-block qr_1, qr_2, …)を持つレイアウトでは、JAHIS の記録 CSV を
   # QR コードにして枠に置く。シンボルが分割されたときは 1 ページ目の枠から順に埋め、
@@ -63,7 +63,7 @@ module Reports
       qr_pngs = qr_slots.any? ? qr_symbol_pngs : []
       # 行は [文字列, 後発品変更不可] の組。折り返した継続行には印を付けない。
       rows = rp_lines(columns:).flat_map do |line, block|
-        wrap(line).each_with_index.map { |chunk, i| [chunk, i.zero? ? block : nil] }
+        ReportText.wrap(line, @max_cols).each_with_index.map { |chunk, i| [chunk, i.zero? ? block : nil] }
       end
       pages = rows.each_slice(@lines_per_page).to_a
       pages = [[]] if pages.empty?
@@ -157,28 +157,6 @@ module Reports
       return "" if promised.amount.blank?
 
       " #{promised.amount.to_d.to_s('F').sub(/\.0+\z/, '')}#{promised.unit}"
-    end
-
-    # 長い行を桁数(半角換算。全角 = 2)で折り返す。継続行は全角空白 1 つで字下げして
-    # 薬品名の続きだと分かるようにする。
-    def wrap(line)
-      chunks = []
-      current = +""
-      cols = 0
-      limit = @max_cols
-      line.each_char do |char|
-        width = char.ascii_only? ? 1 : 2
-        if cols + width > limit
-          chunks << current
-          current = +"　"
-          cols = 2
-          limit = @max_cols
-        end
-        current << char
-        cols += width
-      end
-      chunks << current
-      chunks
     end
 
     def page_values

@@ -6,12 +6,12 @@ module Reports
     # 長い行を桁数(半角換算。全角 = 2)で折り返す。継続行は全角空白 1 つで字下げして
     # 前の行の続きだと分かるようにする(文章の段落のように字下げが要らないときは indent: false)。
     # 折り返しを ThinReports 任せにせずここで済ませるのは、1 ページに入る行数(lines_per_page)
-    # との対応を決定的にするため。
+    # との対応を決定的にするため。字形の無い文字の置き換えで桁数が変わるので、置き換えてから数える。
     def wrap(line, max_cols, indent: true)
       chunks = []
       current = +""
       cols = 0
-      line.each_char do |char|
+      PrintableText.for_report(line).each_char do |char|
         width = char.ascii_only? ? 1 : 2
         if cols + width > max_cols
           chunks << current

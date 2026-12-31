@@ -121,6 +121,16 @@ RSpec.describe Reports::ThinreportsRenderer do
     expect(strings).to include("ムコスタ")             # 繰り返し 2 回目 → med_name_2
   end
 
+  it "replaces characters the font cannot draw and marks the ones it cannot replace" do
+    response["item"][0]["answer"][0]["valueString"] = "5µg ≥3 10⁶ 𠮷川"
+    expect(rendered_strings(render).join).to include("5μg ≧3 10^6 〓川")
+  end
+
+  it "prints line breaks in a single-line block as spaces" do
+    response["item"][0]["answer"][0]["valueString"] = "頭痛\r\n発熱"
+    expect(rendered_strings(render).join).to match(/頭痛[[:space:]]+発熱/)
+  end
+
   it "blanks layout placeholders that have no answer" do
     # symptom.note は未回答なので、レイアウトのデザイン時初期値が残らない。
     strings = rendered_strings(render)
