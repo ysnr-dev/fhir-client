@@ -35229,6 +35229,45 @@ input.nursing-picker__search {
   overflow: auto;
 }
 
+.order-transfer__search {
+  width: 140px;
+  font-size: 14px;
+}
+
+.order-transfer__abnormal {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* 検査結果は採血日の見出しの下に、項目を並べられるだけ横に並べる。 */
+.order-transfer__days {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.order-transfer__day {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.order-transfer__day label {
+  font-weight: 600;
+}
+
+.order-transfer__results {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 4px 12px;
+  padding: 6px 0 0 22px;
+}
+
 .order-transfer__row {
   display: flex;
   align-items: center;

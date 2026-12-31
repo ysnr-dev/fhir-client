@@ -33,6 +33,7 @@ import {
   responseDocumentDraftExtension,
   responseDocumentExtension,
 } from "../../fhir/documentFormQuestionnaire";
+import { sortByReportOrder } from "../../fhir/documentFormTransfer";
 import { buildKarteTimeline, type KarteTimelineItem } from "../../fhir/karteTimeline";
 import {
   buildDocumentFormBundle,
@@ -517,9 +518,14 @@ export function useTransferLabResults(patientId: string | undefined, since: stri
       if (since) params.set("date", `ge${since}`);
       params.set("_sort", "-date");
       params.set("_count", String(TRANSFER_LAB_COUNT));
-      const { data } = await searchResource<fhir4.Observation>("Observation", params);
+      // 項目を報告書の順に並べるために添える。
+      params.set("_revinclude", "DiagnosticReport:result");
+      const { data } = await searchResource<fhir4.Resource>("Observation", params);
       return {
-        observations: resourcesOfType<fhir4.Observation>(data, "Observation"),
+        observations: sortByReportOrder(
+          resourcesOfType<fhir4.Observation>(data, "Observation"),
+          resourcesOfType<fhir4.DiagnosticReport>(data, "DiagnosticReport"),
+        ),
         truncated: hasRelation(data, "next"),
       };
     },

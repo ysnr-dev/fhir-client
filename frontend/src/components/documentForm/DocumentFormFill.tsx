@@ -15,6 +15,7 @@ import {
   type DocumentFormValues,
 } from "../../fhir/documentFormLayout";
 import { isStaleOption } from "../../fhir/documentFormQuestionnaire";
+import { appendTransferLines } from "../../fhir/documentFormTransfer";
 import { useEscapeClose } from "../../hooks/useEscapeClose";
 import { useKarteFullscreenTop } from "../../hooks/useKarteFullscreenTop";
 import { DocumentFormPage } from "./DocumentFormPage";
@@ -101,10 +102,7 @@ export function DocumentFormFill({
   }
 
   function appendLines(field: DocumentFormField, lines: string[]) {
-    const current = values[field.id] ?? "";
-    const joiner = field.type === "textarea" ? "\n" : "、";
-    const added = lines.join(joiner);
-    setValue(field.id, current ? `${current}${joiner}${added}` : added);
+    setValue(field.id, appendTransferLines(values[field.id] ?? "", lines, field.type === "textarea"));
   }
 
   if (!page) return null;
