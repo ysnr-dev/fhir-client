@@ -88,7 +88,8 @@ def row_field(id, label, row, x1, x2, **extra):
 cell_label(L, LABEL_R, PY[0], PY[1], "患者氏名")
 row_field("f_pt_name", "患者氏名", 0, LABEL_R, MID, font_size=12, initial_expression=KANJI_NAME)
 cell_label(MID, MID_LABEL_R, PY[0], PY[1], "性別")
-row_field("f_pt_sex", "性別", 0, MID_LABEL_R, R, type="select", options=["男", "女"], align="center")
+row_field("f_pt_sex", "性別", 0, MID_LABEL_R, R, type="select", options=["男", "女"], align="center",
+          initial_expression="%gender.select(iif($this = '男性', '男', iif($this = '女性', '女', {})))")
 cell_label(L, LABEL_R, PY[1], PY[2], "患者住所")
 row_field("f_pt_address", "患者住所", 1, LABEL_R, R, initial_expression="%patient.address.first().text")
 cell_label(L, LABEL_R, PY[2], PY[3], "電話番号")

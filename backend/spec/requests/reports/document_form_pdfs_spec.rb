@@ -53,6 +53,40 @@ RSpec.describe "Reports::DocumentFormPdfs", type: :request do
       expect(strings).not_to include("無視")
     end
 
+    it "rejects values that would be cut off, naming the field" do
+      template = create_form!(fields)
+      lines = Array.new(400) { |i| "検査結果 #{i}" }.join("\n")
+
+      post "/reports/document_forms/#{template.id}/pdf",
+           params: { fields: [ { link_id: "f_note", text: lines }, { link_id: "f_name", text: "テスト 太郎" } ] }, as: :json
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body["error"]).to match(/\A所見: 枠に入り切りません\(約 \d+ 文字超過\)。\z/)
+    end
+
+    it "accepts trailing blank lines that do not fit" do
+      template = create_form!(fields)
+
+      post "/reports/document_forms/#{template.id}/pdf",
+           params: { fields: [ { link_id: "f_note", text: "経過良好#{"\n" * 300}" } ] }, as: :json
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "replaces characters without a glyph and rejects the ones that cannot be replaced" do
+      template = create_form!(fields)
+
+      post "/reports/document_forms/#{template.id}/pdf",
+           params: { fields: [ { link_id: "f_note", text: "MIC ≥ 8 µg/ml" } ] }, as: :json
+      expect(response).to have_http_status(:ok)
+      expect(PDF::Inspector::Text.analyze(response.body).strings.join).to include("MIC ≧ 8 μg/ml")
+
+      post "/reports/document_forms/#{template.id}/pdf",
+           params: { fields: [ { link_id: "f_name", text: "𠮷田 太郎" } ] }, as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body["error"]).to eq("氏名: 「𠮷」は印字できません。別の文字にしてください。")
+    end
+
     it "paints masked fields white even when they are empty" do
       masked = fields.map { |f| f.merge("mask" => true) }
       template = create_form!(masked)

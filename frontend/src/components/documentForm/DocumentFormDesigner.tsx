@@ -34,6 +34,7 @@ import {
 import { formatFileSize } from "../../fhir/patientFileHelpers";
 import { useCardDrag, type DragState } from "../../hooks/useCardDrag";
 import { useUndoableState } from "../../hooks/useUndoableState";
+import { guardUnsaved, useUnsavedGuard } from "../../unsavedGuard";
 import { ErrorBanner } from "../ErrorBanner";
 import { TrashIcon } from "../icons/TrashIcon";
 import { DocumentFormFieldProperties } from "./DocumentFormFieldProperties";
@@ -75,7 +76,8 @@ export default function DocumentFormDesigner({
 }) {
   const [name, setName] = useState(template?.name ?? "");
   const [categoryId, setCategoryId] = useState(template?.file_category_id ? String(template.file_category_id) : "");
-  const [source, setSource] = useState<PageSource>(() => initialSource(template));
+  const [openedSource] = useState<PageSource>(() => initialSource(template));
+  const [source, setSource] = useState(openedSource);
   const [rasterizing, setRasterizing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -87,8 +89,20 @@ export default function DocumentFormDesigner({
   const { data: categories = [] } = useFileCategories();
   const save = useSaveDocumentFormTemplate();
 
-  const { present: layout, set, commit, undo, redo, canUndo, canRedo } = useUndoableState<DocumentFormLayout>(
+  const [openedLayout] = useState<DocumentFormLayout>(() =>
     template?.layout ? normalizeLayout(template.layout) : emptyLayout(),
+  );
+  const { present: layout, set, commit, undo, redo, canUndo, canRedo } = useUndoableState(openedLayout);
+  const edited =
+    name !== (template?.name ?? "") ||
+    categoryId !== (template?.file_category_id ? String(template.file_category_id) : "") ||
+    source !== openedSource ||
+    layout !== openedLayout;
+  useUnsavedGuard(
+    useMemo(
+      () => (edited ? { name, categoryId, source, layout } : null),
+      [edited, name, categoryId, source, layout],
+    ),
   );
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -338,7 +352,7 @@ export default function DocumentFormDesigner({
           <button type="button" disabled={saving || rasterizing} onClick={() => void handleSave()}>
             {saving ? "保存中..." : "保存"}
           </button>
-          <button type="button" onClick={onCancel}>
+          <button type="button" onClick={() => guardUnsaved(onCancel)}>
             キャンセル
           </button>
         </div>

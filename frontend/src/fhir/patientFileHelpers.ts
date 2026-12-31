@@ -20,6 +20,12 @@ export const PATIENT_FILE_CATEGORY_SYSTEM = "http://fhir-client.local/CodeSystem
 export const DOCUMENT_TEMPLATE_SYSTEM = "http://fhir-client.local/CodeSystem/document-template";
 
 /**
+ * 様式文書の本体を、手元のファイルに差し替えた印(DocumentReference の拡張)。回答は差し替え前の内容のままなので、
+ * 「内容編集」で更新すると、差し替えたファイルが回答から作り直した PDF に替わる。その前に確かめるために持つ。
+ */
+const CONTENT_REPLACED_EXT_URL = "http://fhir-client.local/StructureDefinition/document-reference-content-replaced";
+
+/**
  * 1 ファイルの上限。上流はリクエスト本文が 10MB を超えると 413 で拒否し
  * (fhir-server の RequestSizeLimiter)、base64 にすると約 4/3 倍になるため、
  * DocumentReference のぶんの余白を残してこの値にしている。
@@ -57,6 +63,8 @@ export interface PatientFile {
   documentTypeCode: string;
   /** 様式テンプレートから作った文書の回答(QuestionnaireResponse)の id。無ければ null。 */
   relatedResponseId: string | null;
+  /** 様式文書の本体が、手元のファイルに差し替えられているか。 */
+  contentReplaced: boolean;
 }
 
 export interface PatientFileCategory {
@@ -126,6 +134,7 @@ export function buildPatientFileBundle(
     practitionerId?: string;
     practitionerName?: string;
     documentType?: PatientFileDocumentType;
+    encounterId?: string;
   },
   /** DocumentReference の fullUrl(urn:uuid)。同じ Bundle の他の entry からこの文書を指すときに渡す。 */
   documentUrl?: string,
@@ -146,7 +155,15 @@ export function buildPatientFileReplaceBundle(
   etag: string,
 ): fhir4.Bundle {
   const { placeholder, entry } = imageBinaryEntry(draft.dataUrl, draft.contentType);
-  return resourceWithImagesBundle(replaceAttachment(doc, draft, placeholder), [entry], etag);
+  const replaced = replaceAttachment(doc, draft, placeholder);
+  if (relatedResponseIdOf(doc)) {
+    replaced.extension = [...withoutReplacedMark(doc), { url: CONTENT_REPLACED_EXT_URL, valueBoolean: true }];
+  }
+  return resourceWithImagesBundle(replaced, [entry], etag);
+}
+
+function withoutReplacedMark(doc: fhir4.DocumentReference): fhir4.Extension[] {
+  return (doc.extension ?? []).filter((extension) => extension.url !== CONTENT_REPLACED_EXT_URL);
 }
 
 /** 添付だけを新しい本体に向け替えた DocumentReference。 */
@@ -191,6 +208,8 @@ export function buildDocumentFormBundle(args: {
   practitionerId?: string;
   practitionerName?: string;
   documentType: PatientFileDocumentType;
+  /** 入院中に作った文書なら、その入院。 */
+  encounterId?: string;
   /** 下書きから作るとき、下書きの回答を読んだ版。回答を作らずに更新する(楽観ロック)。 */
   responseEtag?: string;
 }): fhir4.Bundle {
@@ -227,6 +246,9 @@ export function buildDocumentFormReplaceBundle(args: {
   const { placeholder, entry } = imageBinaryEntry(args.draft.dataUrl, args.draft.contentType);
   const replaced = replaceAttachment(args.doc, args.draft, placeholder);
   replaced.date = documentDate(args.date) ?? replaced.date;
+  const extension = withoutReplacedMark(args.doc);
+  if (extension.length > 0) replaced.extension = extension;
+  else delete replaced.extension;
   return {
     resourceType: "Bundle",
     type: "transaction",
@@ -291,6 +313,7 @@ function buildDocumentReference(args: {
   documentType?: PatientFileDocumentType;
   /** 文書に結び付くリソース(様式の回答)。Bundle 内の urn:uuid でよい。 */
   related?: string[];
+  encounterId?: string;
 }): fhir4.DocumentReference {
   const doc: fhir4.DocumentReference = {
     resourceType: "DocumentReference",
@@ -314,8 +337,11 @@ function buildDocumentReference(args: {
   }
   const category = categoryConcepts(args.category);
   if (category) doc.category = category;
-  if (args.related?.length) {
-    doc.context = { related: args.related.map((reference) => ({ reference })) };
+  if (args.related?.length || args.encounterId) {
+    doc.context = {
+      ...(args.encounterId ? { encounter: [{ reference: `Encounter/${args.encounterId}` }] } : {}),
+      ...(args.related?.length ? { related: args.related.map((reference) => ({ reference })) } : {}),
+    };
   }
   if (args.practitionerId) {
     doc.author = [
@@ -352,14 +378,13 @@ export function parsePatientFile(doc: fhir4.DocumentReference): PatientFile {
     .find((c) => c.system === PATIENT_FILE_CATEGORY_SYSTEM);
   const author = doc.author?.[0];
   const typeCoding = doc.type?.coding?.find((c) => c.system === DOCUMENT_TEMPLATE_SYSTEM);
-  const related = doc.context?.related
-    ?.map((ref) => ref.reference?.match(/^QuestionnaireResponse\/(.+)$/)?.[1])
-    .find((id) => id);
+  const relatedResponseId = relatedResponseIdOf(doc);
+  const contentType = attachment.contentType || "application/octet-stream";
 
   return {
     id: doc.id ?? "",
     title: attachment.title || "無題",
-    contentType: attachment.contentType || "application/octet-stream",
+    contentType,
     size: typeof attachment.size === "number" ? attachment.size : null,
     date: doc.date?.slice(0, 10) ?? "",
     categoryCode: coding?.code ?? "",
@@ -369,8 +394,21 @@ export function parsePatientFile(doc: fhir4.DocumentReference): PatientFile {
     authorName: author?.display ?? "",
     lastUpdated: doc.meta?.lastUpdated ?? "",
     documentTypeCode: typeCoding?.code ?? "",
-    relatedResponseId: related ?? null,
+    relatedResponseId,
+    // 様式文書の本体は PDF で作るので、PDF でなければ印が無くても差し替えたもの。
+    contentReplaced:
+      relatedResponseId !== null &&
+      (contentType !== "application/pdf" ||
+        Boolean(doc.extension?.some((e) => e.url === CONTENT_REPLACED_EXT_URL && e.valueBoolean))),
   };
+}
+
+function relatedResponseIdOf(doc: fhir4.DocumentReference): string | null {
+  return (
+    doc.context?.related
+      ?.map((ref) => ref.reference?.match(/^QuestionnaireResponse\/(.+)$/)?.[1])
+      .find((id) => id) ?? null
+  );
 }
 
 export function parsePatientFileValues(file: PatientFile): PatientFileValues {

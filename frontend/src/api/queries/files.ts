@@ -108,6 +108,8 @@ export function useCreatePatientFiles() {
       practitionerName?: string;
       /** 文書テンプレートから作った文書なら、元のテンプレート。 */
       documentType?: PatientFileDocumentType;
+      /** 入院中に作った文書なら、その入院。 */
+      encounterId?: string;
       /**
        * 文書と同じ transaction で書く entry(文書作成から算定する指導・管理料、閉じる督促)。
        * 引数は作る文書の参照(urn:uuid)。オーダーが入るので来歴も添える。

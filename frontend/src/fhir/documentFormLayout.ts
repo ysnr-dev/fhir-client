@@ -401,6 +401,11 @@ export function pdfFieldPayload(layout: DocumentFormLayout, values: DocumentForm
     .filter((item) => item.text !== "" || item.image);
 }
 
+/** 入力値が同じか(未入力の項目と空文字は区別しない)。 */
+export function sameDocumentFormValues(layout: DocumentFormLayout, a: DocumentFormValues, b: DocumentFormValues): boolean {
+  return layout.fields.every((field) => (a[field.id] ?? "") === (b[field.id] ?? ""));
+}
+
 /** 必須で空の項目のラベル。 */
 export function missingRequiredLabels(layout: DocumentFormLayout, values: DocumentFormValues): string[] {
   return layout.fields.filter((field) => field.required && !(values[field.id] ?? "")).map((field) => field.label || field.id);

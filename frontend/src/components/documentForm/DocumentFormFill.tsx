@@ -10,6 +10,7 @@ import {
   type DocumentFormPageMeta,
   type DocumentFormValues,
 } from "../../fhir/documentFormLayout";
+import { isStaleOption } from "../../fhir/documentFormQuestionnaire";
 import { useEscapeClose } from "../../hooks/useEscapeClose";
 import { useKarteFullscreenTop } from "../../hooks/useKarteFullscreenTop";
 import { DocumentFormPage } from "./DocumentFormPage";
@@ -212,6 +213,7 @@ function FieldInput({
           onChange={(e) => onChange(e.target.value)}
         >
           <option value=""></option>
+          {isStaleOption(field, value) && <option value={value}>{value}</option>}
           {(field.options ?? []).map((option) => (
             <option key={option} value={option}>
               {option}

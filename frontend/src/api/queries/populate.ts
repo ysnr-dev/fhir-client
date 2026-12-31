@@ -830,6 +830,7 @@ export function usePopulateSources(
     isLoading,
     error:
       queries.find((q) => q.error)?.error ??
+      facility.error ??
       labQueries.find((q) => q.error)?.error ??
       customVariables.error ??
       answerQueries.find((q) => q.error)?.error ??
@@ -843,6 +844,7 @@ export function usePopulateSources(
       implants.error ??
       focusImplant.error ??
       focusAdverseEvent.error ??
+      focusNotifiableLab.error ??
       regimenQueries.find((q) => q.error)?.error ??
       rehabOrders.error ??
       oralFunctionObservations.error ??

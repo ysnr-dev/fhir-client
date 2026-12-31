@@ -10,6 +10,7 @@ import fhirpath from "fhirpath";
 import fhirpathR4Model from "fhirpath/fhir-context/r4";
 import { CHECKED_VALUE, type DocumentFormField, type DocumentFormValues } from "./documentFormLayout";
 import { POPULATE_EXPRESSION_OPTIONS } from "./populateContext";
+import { parseDateText } from "../lib/dates";
 
 /** ok: 値あり / empty: 該当する記録が無い / unknown: 一覧に無い名前 / error: 式を評価できない */
 export type PlaceholderStatus = "ok" | "empty" | "unknown" | "error";
@@ -80,7 +81,7 @@ function joinValues(values: unknown[]): string {
 
 /**
  * 様式の項目の初期値式を評価して入力値にする。チェックは式が true か値を返せばチェックし(false・空は外す)、
- * 選択は選択肢と一致する値だけ選ぶ。評価できない式の項目は空のままにする。
+ * 選択は選択肢と一致する値だけ選ぶ。日付は和暦でも読み、日付として読めない値と評価できない式の項目は空のままにする。
  */
 export function documentFormInitialValues(
   fields: DocumentFormField[],
@@ -105,8 +106,13 @@ export function documentFormInitialValues(
       if (option) values[field.id] = option;
       continue;
     }
+    if (field.type === "date") {
+      const date = results.map((v) => parseDateText(String(v))).find(Boolean);
+      if (date) values[field.id] = date;
+      continue;
+    }
     const value = joinValues(results);
-    if (value) values[field.id] = field.type === "date" ? value.slice(0, 10) : value;
+    if (value) values[field.id] = value;
   }
   return values;
 }

@@ -549,7 +549,14 @@ function PaneContent({ patientId, state, onSaved, onStateChange }: KartePaneForm
         />
       );
     case "document-create":
-      return <DocumentCreatePanel patientId={patientId} templateCode={state.templateCode} onSaved={onSaved} />;
+      return (
+        <DocumentCreatePanel
+          patientId={patientId}
+          templateCode={state.templateCode}
+          onOpenDraft={(draftResponseId) => switchKartePane(state, { kind: "document-edit", draftResponseId }, onStateChange)}
+          onSaved={onSaved}
+        />
+      );
     case "document-edit":
       return (
         <DocumentCreatePanel

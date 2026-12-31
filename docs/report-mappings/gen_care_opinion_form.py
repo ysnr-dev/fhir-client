@@ -88,7 +88,7 @@ class Flow:
         self.x += px
         return self
 
-    def cb(self, id, label, caption=None, after=12):
+    def cb(self, id, label, caption=None, after=12, **extra):
         """□とチェック項目。チェック項目は□より CB_PAD 広いので、直前の文字と□の後ろの文字はその分だけ離す。"""
         width = BOX + CB_PAD + (tw(caption, self.size) if caption else 0)
         self._fit(width + CB_PAD + 1)
@@ -96,7 +96,7 @@ class Flow:
             self.x = max(self.x, self.ink + CB_PAD + 1)
         top = px(self.y + (self.size * 1.3 - BOX) / 2)
         html(f'<div class="b" style="left:{self.x}px;top:{top}px;width:{BOX}px;height:{BOX}px"></div>')
-        field(id, "checkbox", label, self.x - CB_PAD, top - CB_PAD, BOX + 2 * CB_PAD, BOX + 2 * CB_PAD, 10, align="center")
+        field(id, "checkbox", label, self.x - CB_PAD, top - CB_PAD, BOX + 2 * CB_PAD, BOX + 2 * CB_PAD, 10, align="center", **extra)
         self.x += BOX + CB_PAD
         if caption:
             text(self.x, self.y, caption, self.size)
@@ -163,9 +163,9 @@ field("f_pt_kana", "text", "申請者（ふりがな）", C1 + 100, T[0] + 3, C2
 text(L, (T[0] + T[2]) // 2 - 11, "申請者", FS, align="center", w=C1 - L)
 field("f_pt_name", "text", "申請者氏名", C1 + 10, T[1] + 6, C2 - C1 - 20, T[2] - T[1] - 12, 12, initial_expression=KANJI_NAME)
 sx = Flow(T[0] + 18, C2 + 22)
-sx.cb("f_pt_male", "性別：男", "男")
+sx.cb("f_pt_male", "性別：男", "男", initial_expression="%gender = '男性'")
 sx = Flow(T[1] + 20, C2 + 22)
-sx.cb("f_pt_female", "性別：女", "女")
+sx.cb("f_pt_female", "性別：女", "女", initial_expression="%gender = '女性'")
 text(L, T[2] + 8, "生年月日", FS, align="center", w=C1 - L)
 field("f_pt_birth", "date", "生年月日", C1 + 10, T[2] + 4, 280, 28, initial_expression="%patient.birthDate")
 text(C1 + 300, T[2] + 8, "生　（", FS)

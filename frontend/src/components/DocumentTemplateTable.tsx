@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { fetchDocumentTemplateFile, type DocumentTemplateSummary } from "../api/adminClient";
 import { useDeleteDocumentTemplate, useUpdateDocumentTemplate } from "../api/adminQueries";
-import { useCopyDocumentFormTemplate, useExportDocumentFormTemplate } from "../api/queries";
+import {
+  useCopyDocumentFormTemplate,
+  useDeleteDocumentFormTemplate,
+  useExportDocumentFormTemplate,
+} from "../api/queries";
 import { contentTypeLabel, formatFileSize } from "../fhir/patientFileHelpers";
 import { formatDateTime } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
@@ -15,20 +19,20 @@ interface Props {
 
 export function DocumentTemplateTable({ templates, onEdit }: Props) {
   const deleteTemplate = useDeleteDocumentTemplate();
+  const deleteFormTemplate = useDeleteDocumentFormTemplate();
   const updateTemplate = useUpdateDocumentTemplate();
   const copyTemplate = useCopyDocumentFormTemplate();
   const exportTemplate = useExportDocumentFormTemplate();
   const [downloadError, setDownloadError] = useState<unknown>(null);
 
   function handleDelete(template: DocumentTemplateSummary) {
-    if (
-      !window.confirm(
-        `${template.name} を削除します。作成済みの文書は残ります。よろしいですか?`,
-      )
-    ) {
+    if (template.kind === "form") {
+      if (window.confirm(`${template.name} を削除します。よろしいですか?`)) deleteFormTemplate.mutate(template);
       return;
     }
-    deleteTemplate.mutate(template.id);
+    if (window.confirm(`${template.name} を削除します。作成済みの文書は残ります。よろしいですか?`)) {
+      deleteTemplate.mutate(template.id);
+    }
   }
 
   // Word / Excel で編集し直すために、登録済みの本体をダウンロードさせる(様式はページ画像しか持たないので出さない)。
@@ -52,6 +56,7 @@ export function DocumentTemplateTable({ templates, onEdit }: Props) {
   return (
     <>
       <ErrorBanner error={deleteTemplate.error} />
+      <ErrorBanner error={deleteFormTemplate.error} />
       <ErrorBanner error={updateTemplate.error} />
       <ErrorBanner error={copyTemplate.error} />
       <ErrorBanner error={exportTemplate.error} />
@@ -129,7 +134,7 @@ export function DocumentTemplateTable({ templates, onEdit }: Props) {
                   <button
                     type="button"
                     className="row-menu__item row-menu__item--danger"
-                    disabled={deleteTemplate.isPending}
+                    disabled={deleteTemplate.isPending || deleteFormTemplate.isPending}
                     onClick={() => handleDelete(template)}
                   >
                     削除

@@ -8,6 +8,7 @@ module Reports
   #
   # 座標は layout の px をページ寸法(pt)との比で換算する。文字は箱に収まるよう縮める
   # (shrink_to_fit)ので、画面と PDF で折返し位置が多少違っても箱からはみ出さない。
+  # いちばん小さくしても入り切らない文字と、字形の無い文字は紙から黙って抜けるので、PDF を作らずに知らせる。
   class DocumentFormRenderer
     class InvalidRequest < StandardError; end
 
@@ -25,6 +26,8 @@ module Reports
     def initialize(template:, values:)
       @template = template
       @values = values
+      @printable = PrintableText.new(FONT_PATH)
+      @problems = []
     end
 
     def render
@@ -45,6 +48,8 @@ module Reports
           draw_field(pdf, field, scale, height)
         end
       end
+      raise InvalidRequest, @problems.join("\n") if @problems.any?
+
       pdf.render
     end
 
@@ -59,11 +64,21 @@ module Reports
       mask(pdf, at, width, height) if field["mask"]
       return draw_image(pdf, field, value["image"], at, width, height) if field["type"] == "image"
 
-      text = value["text"].to_s
+      text, missing = @printable.convert(value["text"])
       return if text.empty?
 
-      raise InvalidRequest, "値が長すぎます(#{field['id']})" if text.length > MAX_TEXT_LENGTH
+      raise InvalidRequest, "値が長すぎます(#{label_of(field)})" if text.length > MAX_TEXT_LENGTH
 
+      if missing.any?
+        @problems << "#{label_of(field)}: 「#{missing.join('」「')}」は印字できません。別の文字にしてください。"
+        return
+      end
+      rest = draw_text(pdf, field, text, at, width, height)
+      @problems << "#{label_of(field)}: 枠に入り切りません(約 #{rest.length} 文字超過)。" if rest.present?
+    end
+
+    # 描き切れなかった文字を返す。
+    def draw_text(pdf, field, text, at, width, height)
       pdf.text_box(
         text,
         at: at,
@@ -75,6 +90,12 @@ module Reports
         overflow: :shrink_to_fit,
         min_font_size: MIN_FONT_SIZE
       )
+    rescue Prawn::Errors::CannotFit
+      text
+    end
+
+    def label_of(field)
+      field["label"].presence || field["id"]
     end
 
     # 画像は箱に収まるよう縮め(縦横比は保つ)、左上に寄せる(画面の object-fit: contain と同じ)。

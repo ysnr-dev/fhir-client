@@ -158,8 +158,17 @@ API は `/admin/document_templates`(認証はアプリ本体のログイン。�
 
 ［提案］保存できてからダウンロードさせる。カルテに無い文書が手元にだけ残らないようにするため。
 
+入院中に作った文書(診療日が入院日以降)は `DocumentReference.context.encounter` で入院を指す。様式の回答には付けない
+(入院に結び付いた回答はカルテの時系列に出ないため)。
+
 差し替えは `DocumentReference` を同じ id のまま、指す `Binary` だけを替える。旧版は上流の
-`_history` に残る。文書作成で作ったものに限らず、すべてのファイルで使える。
+`_history` に残る。文書作成で作ったものに限らず、すべてのファイルで使える。様式文書(`context.related` が回答を指すもの)を
+差し替えたときは拡張 `http://fhir-client.local/StructureDefinition/document-reference-content-replaced`(valueBoolean)を付ける。
+回答は差し替え前のままなので、「内容編集」で更新する前に、差し替えたファイルが作り直した PDF に替わることを確かめ、更新で印を外す。
+印が無くても本体が PDF でなければ差し替えたものとして扱う。
+
+差し込みの元の記録を 1 つでも読めなければ値を作らない(読めなかった記録が「該当なし」と同じ空欄になるため)。「再読込」で失敗した
+読み込みだけをやり直す。
 
 ## 7. 様式(PDF / 画像)テンプレート
 
@@ -235,7 +244,7 @@ PDF は値を描く前に枠内を白で塗る(値が空でも塗る)。見た�
 
 - 初期値: 開いた時点で `initial_expression` を `buildPopulateContext` の環境で評価して入れる(`fhir/documentPlaceholders.ts` の
   `documentFormInitialValues`。変数一覧の式と `%` の式のどちらも使える)。checkbox は結果に `false`・空以外の値が 1 つでもあれば
-  チェックし、select は選択肢と一致する値だけを選ぶ。checkbox の条件式はデザイナの変数モーダルで
+  チェックし、select は選択肢と一致する値だけを選ぶ。date は ISO・スラッシュ・和暦を読み(`parseDateText`)、読めなければ空にする。checkbox の条件式はデザイナの変数モーダルで
   `<変数の式>.exists(<比較>)` の形に組み立てる(`fhir/populateCondition.ts`。この形なら開き直したとき比較と値に読み戻す)。
   病名の判定用に `%diagnosisIcd10`(継続中で「の疑い」でない病名の ICD-10 の配列)がある。
 - 転記: `transfer_kinds` を持つ text / textarea に「転記」ボタンを出し、患者の処方・注射・部門オーダー・病名・検査結果を
@@ -253,7 +262,10 @@ PDF は値を描く前に枠内を白で塗る(値が空でも塗る)。見た�
 ［提案］PDF は backend の Prawn(thinreports の依存、IPA P ゴシック同梱)で作る(`Reports::DocumentFormRenderer`、
 `POST /reports/document_forms/:template_id/pdf`)。フロントは表示用に整形した文字列(選択肢の表示・チェックの ✓・和暦)を
 送るだけにし、値の整形を `fhir/documentFormLayout.ts` の `displayTextOf` に一元化する。ページ画像を敷いて `text_box` で描き、
-箱に収まらない文字は縮める(`shrink_to_fit`)ので、ブラウザと IPA フォントで折返しが違っても箱からはみ出さない。
+箱に収まらない文字は縮める(`shrink_to_fit`、5pt まで)ので、ブラウザと IPA フォントで折返しが違っても箱からはみ出さない。
+いちばん小さくしても入り切らない文字は、`text_box` の戻り値で見つけ、PDF を作らずに 422 で項目名と超過の文字数を返す。
+フォントに字形の無い文字は `Reports::PrintableText` が意味の変わらない字に置き換え(NFKC と対応表。異体字の指定は外す)、
+置き換えられなければ(「𠮷」や絵文字)同じく 422 で項目名と文字を返す。黙って欠けた文書を残さないため。
 画像項目は data URL(`image`)を受け、PNG / JPEG(2MB まで)だけを箱に収めて左上に寄せて描く(`fit`)。
 
 保存は 1 本の transaction Bundle(`fhir/patientFileHelpers.ts` の `buildDocumentFormBundle`):
@@ -266,10 +278,15 @@ QuestionnaireResponse(POST、`fullUrl` は urn:uuid)+ Binary(PDF)+ DocumentRefer
 「編集」は右ペインの文書編集(`document-edit`)を開く(回答だけを直すと PDF と食い違うため)。削除はカードからでも
 ファイルタブからでも、回答と DocumentReference を 1 本の transaction で一緒に消す(Binary は旧版が参照するので残す)。
 
+回答の `authored` は診療日にそろえる(`documentFormAuthored`。過ぎた日ならその日の今の時刻)。更新では診療日を変えたときだけ替え、
+記入者(contained の Practitioner)は元のまま残す。診療科は作成時に選んでいるものを拡張で持つ。
+
 再編集はファイルタブの「内容編集」から右ペインで同じ画面を開き(`document-edit`)、保存済みの回答から値を復元する。
 更新は QuestionnaireResponse を PUT(`If-Match`)、PDF を新しい Binary、DocumentReference を向け替え(`If-Match`)で、
 文書も回答も開いた時点の版に固定する(`useEditSnapshot`)。旧 Binary は履歴が参照するので残す。
-再編集はテンプレートの現在の版の Questionnaire に付け替える(値は linkId で引き継ぐ)。
+再編集はテンプレートの現在の版の Questionnaire に付け替える(値は linkId で引き継ぐ)。種類の変わった項目も前の値を読み、
+選択肢に無くなった値は入力欄に残して、選び直すまで保存を止める(回答に入れられず消えるため)。
+このため、作成済みの文書(`type`)か下書きのある様式テンプレートは画面から削除させず、無効化を促す(`useDeleteDocumentFormTemplate`)。
 
 ### 7.6 対応しないもの
 

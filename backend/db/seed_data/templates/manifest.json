@@ -67,8 +67,7 @@
   "document_forms": [
     {"file": "referral-form-01.json"},
     {"file": "care-opinion-form-01.json"},
-    {"file": "lifestyle-plan-initial-form-01.json"},
-    {"file": "lifestyle-plan-continued-form-01.json"},
+    {"file": "lifestyle-plan-form-01.json"},
     {"file": "dental-plan-initial-form-01.json"},
     {"file": "dental-plan-continued-form-01.json"},
     {"file": "referral-reply-form-01.json"},

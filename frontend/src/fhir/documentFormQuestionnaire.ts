@@ -18,6 +18,7 @@ import {
   type DocumentFormLayout,
   type DocumentFormValues,
 } from "./documentFormLayout";
+import { parseDateText, recordDateTimeOn } from "../lib/dates";
 
 export const DOCUMENT_FORM_EXT_URL = "http://fhir-client.local/StructureDefinition/questionnaire-document-form";
 export const DOCUMENT_FORM_KIND_SYSTEM = "http://fhir-client.local/CodeSystem/questionnaire-kind";
@@ -181,24 +182,55 @@ export function documentFormCanonicalsUpTo(url: string, version: string): string
 }
 
 /**
- * 前回の回答を今回の値に重ねる。初期値式で今のカルテの値が入った項目はそのまま残す(患者情報・記入日・最新の検査値など)。
+ * 前回の回答から複写する値。いま空の項目のぶんだけを返す(初期値の入った項目と、入力済みの項目はそのまま残す)。
  * 選択肢から外れた値は写さない。
  */
-export function copyPreviousDocumentFormValues(
+export function previousValuesToCopy(
   previous: fhir4.QuestionnaireResponse,
   layout: DocumentFormLayout,
   current: DocumentFormValues,
 ): DocumentFormValues {
-  const copied = documentFormValuesFromResponse(previous, layout);
-  const values: DocumentFormValues = { ...current };
+  const previousValues = documentFormValuesFromResponse(previous, layout);
+  const copied: DocumentFormValues = {};
   for (const field of layout.fields) {
-    const value = copied[field.id];
-    if (value === undefined) continue;
-    if (field.initial_expression && current[field.id]) continue;
-    if (field.type === "select" && value && !(field.options ?? []).includes(value)) continue;
-    values[field.id] = value;
+    const value = previousValues[field.id];
+    if (!value || current[field.id] || isStaleOption(field, value)) continue;
+    copied[field.id] = value;
+  }
+  return copied;
+}
+
+/** 複写の取消。複写したあとに書き換えた項目は残す。 */
+export function withoutCopiedValues(current: DocumentFormValues, copied: DocumentFormValues): DocumentFormValues {
+  const values: DocumentFormValues = { ...current };
+  for (const [id, value] of Object.entries(copied)) {
+    if (values[id] === value) values[id] = "";
   }
   return values;
+}
+
+/** 選択の項目の値が、いまの選択肢に無いか(作成したあとでテンプレートの選択肢を変えたとき)。 */
+export function isStaleOption(field: DocumentFormField, value: string): boolean {
+  return field.type === "select" && value !== "" && !(field.options ?? []).includes(value);
+}
+
+/** 選択肢に無い値の残っている項目の知らせ。そのまま保存すると回答から落ちるので、選び直してもらう。 */
+export function staleOptionMessage(layout: DocumentFormLayout, values: DocumentFormValues): string | null {
+  const stale = layout.fields.filter((field) => isStaleOption(field, values[field.id] ?? ""));
+  if (stale.length === 0) return null;
+  return `${stale.map((field) => `${field.label || field.id}の「${values[field.id]}」`).join("、")}は選択肢にありません。選び直してください。`;
+}
+
+/**
+ * 様式文書の回答の記入日時。文書の診療日と同じ日にそろえ(カルテの時系列でその日に並ぶ)、
+ * 診療日を変えない更新では元の日時を保つ。
+ */
+export function documentFormAuthored(
+  date: string,
+  previous?: { date: string; response: fhir4.QuestionnaireResponse },
+): string {
+  if (previous?.response.authored && previous.date === date) return previous.response.authored;
+  return recordDateTimeOn(date);
 }
 
 // ---- 回答との変換 ----
@@ -237,7 +269,10 @@ export function buildDocumentFormResponseItems(
   return items;
 }
 
-/** 保存済みの回答から入力値を復元する(再編集)。レイアウトに無い項目は捨てる。 */
+/**
+ * 保存済みの回答から入力値を復元する(再編集)。レイアウトに無い項目は捨てる。
+ * 項目の種類がテンプレートで変わっていても読めるよう、値の型は問わない。
+ */
 export function documentFormValuesFromResponse(
   response: fhir4.QuestionnaireResponse,
   layout: DocumentFormLayout,
@@ -249,12 +284,9 @@ export function documentFormValuesFromResponse(
     if (!answer) continue;
     if (field.type === "checkbox") {
       values[field.id] = answer.valueCoding ? CHECKED_VALUE : "";
-    } else if (field.type === "select") {
-      values[field.id] = answer.valueCoding?.display ?? "";
-    } else if (field.type === "date") {
-      values[field.id] = answer.valueDate ?? "";
     } else {
-      values[field.id] = answer.valueString ?? "";
+      const text = answer.valueString ?? answer.valueDate ?? answer.valueCoding?.display ?? "";
+      values[field.id] = field.type === "date" ? parseDateText(text) : text;
     }
   }
   return values;

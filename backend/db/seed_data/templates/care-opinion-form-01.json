@@ -68,7 +68,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "initial_expression": "%gender = '男性'"
         },
         {
           "id": "f_pt_female",
@@ -81,7 +82,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "initial_expression": "%gender = '女性'"
         },
         {
           "id": "f_pt_birth",

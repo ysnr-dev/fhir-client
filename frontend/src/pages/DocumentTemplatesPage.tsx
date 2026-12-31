@@ -10,6 +10,7 @@ import { ErrorBanner } from "../components/ErrorBanner";
 import { FileCategoryModal } from "../components/FileCategoryModal";
 import { PopulateExpressionModal } from "../components/PopulateExpressionModal";
 import { MasterBackLink } from "../components/MasterBackLink";
+import { guardUnsaved } from "../unsavedGuard";
 
 // デザイナは pdfjs を使うので、開くときだけ読み込む。
 const DocumentFormDesigner = lazy(() => import("../components/documentForm/DocumentFormDesigner"));
@@ -113,7 +114,7 @@ export function DocumentTemplatesPage() {
             role="tab"
             aria-selected={tab === kind}
             className={tab === kind ? "order-select__tab is-active" : "order-select__tab"}
-            onClick={() => changeTab(kind)}
+            onClick={() => guardUnsaved(() => changeTab(kind))}
           >
             {label}
           </button>

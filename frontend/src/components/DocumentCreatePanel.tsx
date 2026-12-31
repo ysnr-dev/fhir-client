@@ -1,11 +1,14 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { documentTemplatePageUrl, type DocumentTemplateSummary } from "../api/adminClient";
 import { useDocumentTemplateFile, useDocumentTemplates } from "../api/adminQueries";
 import { useCurrentPractitioner } from "../api/authQueries";
 import {
   useCreatePatientFiles,
+  useDocumentFormDrafts,
   useLatestQuestionnaireResponse,
   usePatient,
+  usePatientAdmission,
   usePatientFileDocument,
   usePopulateSources,
   useQuestionnaireByCanonical,
@@ -17,14 +20,17 @@ import type { ManagementFeeItem } from "../api/masterClient";
 import {
   missingRequiredLabels,
   normalizeLayout,
+  sameDocumentFormValues,
   type DocumentFormLayout,
   type DocumentFormValues,
 } from "../fhir/documentFormLayout";
 import {
   documentDraftOfResponse,
-  copyPreviousDocumentFormValues,
   documentFormCanonicalsUpTo,
   documentFormValuesFromResponse,
+  previousValuesToCopy,
+  staleOptionMessage,
+  withoutCopiedValues,
 } from "../fhir/documentFormQuestionnaire";
 import {
   documentFormInitialValues,
@@ -43,13 +49,15 @@ import { formatFileSize, parsePatientFile, PATIENT_FILE_MAX_BYTES } from "../fhi
 import { isPatientMismatch } from "../fhir/patientHelpers";
 import { buildPopulateContext } from "../fhir/populateContext";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
-import { DEFAULT_INSTITUTION_NUMBER } from "../fhir/questionnaireResponseHelpers";
+import { containedPractitionerName, DEFAULT_INSTITUTION_NUMBER } from "../fhir/questionnaireResponseHelpers";
 import { readFileAsDataUrl } from "../fhir/schemaImage";
 import { useDocumentFeeLink } from "../hooks/useDocumentFeeLink";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
+import { useOrderContext } from "../hooks/useOrderContext";
 import { useSelfInstitutionNumber } from "../hooks/useSelfInstitutionNumber";
-import { localDay, today } from "../lib/dates";
+import { formatDateTime, localDay, today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
+import { guardUnsaved, useUnsavedGuard } from "../unsavedGuard";
 import { CategorizedSelect, type CategorizedSelectCategory } from "./CategorizedSelect";
 import { DocumentFeeConfirmModal } from "./DocumentFeeConfirmModal";
 import { DocumentFormFill } from "./documentForm/DocumentFormFill";
@@ -83,10 +91,18 @@ function extensionOf(fileName: string): string {
   return /\.[^.]+$/.exec(fileName)?.[0].toLowerCase() ?? "";
 }
 
+/** 診療日が今の入院の期間に入っていれば、その入院の id。 */
+function useAdmissionOn(patientId: string, date: string): string | undefined {
+  const { data } = usePatientAdmission(patientId);
+  const start = localDay(data?.encounter.period?.start);
+  return start && date >= start ? data?.encounter.id : undefined;
+}
+
 export function DocumentCreatePanel({
   patientId,
   templateCode,
   edit,
+  onOpenDraft,
   onSaved,
 }: {
   patientId: string;
@@ -94,6 +110,8 @@ export function DocumentCreatePanel({
   templateCode?: string;
   /** 様式文書の再編集。作成した文書(DocumentReference)の id か、下書きの回答の id。 */
   edit?: { documentId?: string; draftResponseId?: string };
+  /** 選んだ様式の下書きを開く(新規のとき)。 */
+  onOpenDraft?: (responseId: string) => void;
   onSaved: () => void;
 }) {
   if (edit?.draftResponseId) {
@@ -102,27 +120,38 @@ export function DocumentCreatePanel({
   if (edit?.documentId) {
     return <DocumentFormEditPanel patientId={patientId} documentId={edit.documentId} onSaved={onSaved} />;
   }
-  return <DocumentCreateBody patientId={patientId} templateCode={templateCode} onSaved={onSaved} />;
+  return (
+    <DocumentCreateBody
+      patientId={patientId}
+      templateCode={templateCode}
+      onOpenDraft={onOpenDraft}
+      onSaved={onSaved}
+    />
+  );
 }
 
 function DocumentCreateBody({
   patientId,
   templateCode,
+  onOpenDraft,
   onSaved,
 }: {
   patientId: string;
   templateCode?: string;
+  onOpenDraft?: (responseId: string) => void;
   onSaved: () => void;
 }) {
   const templates = useDocumentTemplates(true);
   const { data: patientResult, error: patientError } = usePatient(patientId);
   const { practitionerId, practitioner } = useCurrentPractitioner();
   const createFiles = useCreatePatientFiles();
+  const queryClient = useQueryClient();
 
   // null の間は、開くときに指定されたテンプレート(あれば)を選んでおく。
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [date, setDate] = useState(today());
+  const encounterId = useAdmissionOn(patientId, date);
   const [message, setMessage] = useState<string | null>(null);
   const [building, setBuilding] = useState(false);
 
@@ -186,12 +215,14 @@ function DocumentCreateBody({
   const populate = usePopulateSources(patientId, { expressions, canonicals });
 
   const patient = patientResult?.data;
+  // 読めなかった記録があるまま差し込むと「該当なし」と見分けが付かないので、読み直せるまで値を作らない。
+  const sourcesFailed = Boolean(populate.error) && expressions.some(Boolean);
   const context = useMemo(
     () =>
-      patient && !populate.isLoading
+      patient && !populate.isLoading && !sourcesFailed
         ? buildPopulateContext({ patient, ...populate.sources })
         : undefined,
-    [patient, populate.isLoading, populate.sources],
+    [patient, populate.isLoading, populate.sources, sourcesFailed],
   );
 
   const resolved = useMemo(
@@ -226,6 +257,7 @@ function DocumentCreateBody({
         practitionerId: practitionerId ?? undefined,
         practitionerName: practitioner ? practitionerDisplayName(practitioner) : undefined,
         documentType: { code: template.code, name: template.name },
+        encounterId,
         extraEntries: fee.extraEntries({ items: feeItems, date, title: fileTitle }),
       });
       if (result.errors.length > 0) {
@@ -242,7 +274,7 @@ function DocumentCreateBody({
     }
   }
 
-  const loadingValues = Boolean(template) && !isForm && (file.isLoading || !context);
+  const loadingValues = Boolean(template) && !isForm && !sourcesFailed && (file.isLoading || !context);
   const unsupported = Boolean(template && !isForm && file.data && !kind);
   const busy = building || createFiles.isPending || !fee.ready;
 
@@ -251,6 +283,19 @@ function DocumentCreateBody({
       <ErrorBanner error={templates.error} />
       <ErrorBanner error={patientError} />
       <ErrorBanner error={populate.error} />
+      {template && sourcesFailed && (
+        <div>
+          <button
+            type="button"
+            className="rp-card__compact-button"
+            onClick={() =>
+              void queryClient.refetchQueries({ type: "active", predicate: (query) => query.state.status === "error" })
+            }
+          >
+            再読込
+          </button>
+        </div>
+      )}
       <ErrorBanner error={file.error} />
       {!isForm && <ErrorBanner error={fee.error} />}
       {(message || unsupported) && (
@@ -266,8 +311,11 @@ function DocumentCreateBody({
           categories={categories}
           value={templateId}
           onChange={(id) => {
-            setPickedId(id);
-            setMessage(null);
+            if (id === templateId) return;
+            guardUnsaved(() => {
+              setPickedId(id);
+              setMessage(null);
+            });
           }}
           label="テンプレート"
         />
@@ -284,8 +332,10 @@ function DocumentCreateBody({
           patient={patient}
           template={template}
           context={context}
+          contextFailed={sourcesFailed}
           title={fileTitle}
           date={date}
+          onOpenDraft={onOpenDraft}
           onSaved={onSaved}
         />
       )}
@@ -373,10 +423,12 @@ function DocumentFormEntry({
   patient,
   template,
   context,
+  contextFailed = false,
   title,
   date,
   existing,
   draft,
+  onOpenDraft,
   onSaved,
 }: {
   patientId: string;
@@ -384,10 +436,13 @@ function DocumentFormEntry({
   template: DocumentTemplateSummary;
   /** 初期値式の評価環境。新規のみ(読み込み中は undefined)。 */
   context?: Record<string, unknown>;
+  /** 初期値の元の記録を読めなかった(読み直せるまで入力を始めない)。 */
+  contextFailed?: boolean;
   title: string;
   date: string;
   existing?: ExistingDocument;
   draft?: DraftResponse;
+  onOpenDraft?: (responseId: string) => void;
   onSaved: () => void;
 }) {
   const layout = useMemo<DocumentFormLayout>(() => normalizeLayout(template.layout), [template.layout]);
@@ -399,49 +454,84 @@ function DocumentFormEntry({
     useQuestionnaireByCanonical(canonical);
   const { practitionerId, practitioner } = useCurrentPractitioner();
   const institutionNumber = useSelfInstitutionNumber();
+  const department = useOrderContext();
+  const encounterId = useAdmissionOn(patientId, date);
   const save = useSaveDocumentFormDocument();
   // 算定の候補は新規のときだけ出す(再編集では算定も督促も動かさない)。
   const fee = useDocumentFeeLink(patientId, existing ? undefined : template.code);
   const [confirming, setConfirming] = useState(false);
   const saved = existing?.response ?? draft?.response;
-  const [values, setValues] = useState<DocumentFormValues | null>(
-    saved ? documentFormValuesFromResponse(saved, layout) : null,
-  );
+  // 開いたときの値と診療日。ここから変わっていれば書きかけとして扱う。
+  const [opened, setOpened] = useState<{ values: DocumentFormValues | null; date: string }>(() => ({
+    values: saved ? documentFormValuesFromResponse(saved, layout) : null,
+    date,
+  }));
+  const [values, setValues] = useState(opened.values);
   const [message, setMessage] = useState<string | null>(null);
 
-  // 前回の回答(新規のみ)。自動では入れず、ボタンで重ねる。取消で重ねる前の値に戻す。
-  const { latest } = useLatestQuestionnaireResponse(
-    saved ? undefined : patientId,
+  // 新規の診療日はテンプレートの選び直しでも残るので、診療日だけの違いは保存済みのものを直すときに限る。
+  const edited =
+    values !== null &&
+    opened.values !== null &&
+    (!sameDocumentFormValues(layout, values, opened.values) || (Boolean(saved) && date !== opened.date));
+  useUnsavedGuard(useMemo(() => (edited ? { values, date } : null), [edited, values, date]));
+
+  const canonicals =
     template.questionnaire_url && template.questionnaire_version
       ? documentFormCanonicalsUpTo(template.questionnaire_url, template.questionnaire_version)
-      : undefined,
-  );
-  const [beforeCopy, setBeforeCopy] = useState<DocumentFormValues | null>(null);
+      : undefined;
+  const { data: drafts = [] } = useDocumentFormDrafts(saved ? undefined : patientId, canonicals);
+
+  // 前回の回答(新規のみ)。自動では入れず、ボタンで空の項目に入れる。取消で複写した項目を空に戻す。
+  const { latest } = useLatestQuestionnaireResponse(saved ? undefined : patientId, canonicals, "completed,amended");
+  const [copied, setCopied] = useState<DocumentFormValues | null>(null);
 
   function toggleCopy() {
     if (!values || !latest) return;
-    if (beforeCopy) {
-      setValues(beforeCopy);
-      setBeforeCopy(null);
+    if (copied) {
+      setValues(withoutCopiedValues(values, copied));
+      setCopied(null);
     } else {
-      setBeforeCopy(values);
-      setValues(copyPreviousDocumentFormValues(latest, layout, values));
+      const next = previousValuesToCopy(latest, layout, values);
+      setCopied(next);
+      setValues({ ...values, ...next });
     }
   }
 
   // 初期値式は開いた時点の値で 1 回だけ入れる(入力中に読み直されても上書きしない)。
   useEffect(() => {
     if (values !== null || saved || !context) return;
-    setValues(documentFormInitialValues(layout.fields, context));
-  }, [values, saved, context, layout]);
+    const initial = documentFormInitialValues(layout.fields, context);
+    setOpened({ values: initial, date });
+    setValues(initial);
+  }, [values, saved, context, layout, date]);
 
-  /** 必須項目を確かめ、算定の候補があれば確認を挟んでから保存する。 */
+  function handleDraftSave() {
+    if (!values) return;
+    const stale = staleOptionMessage(layout, values);
+    if (stale) setMessage(stale);
+    else void handleSave([], true);
+  }
+
+  /** 必須項目などを確かめ、算定の候補があれば確認を挟んでから保存する。 */
   function handleSubmit() {
     if (!values || !questionnaire) return;
     setMessage(null);
+    const stale = staleOptionMessage(layout, values);
+    if (stale) {
+      setMessage(stale);
+      return;
+    }
     const missing = missingRequiredLabels(layout, values);
     if (missing.length > 0) {
       setMessage(`${missing.join("、")}を入力してください。`);
+      return;
+    }
+    if (
+      existing &&
+      parsePatientFile(existing.doc).contentReplaced &&
+      !window.confirm("差し替えたファイルが、この内容で作り直した PDF に替わります。よろしいですか?")
+    ) {
       return;
     }
     if (fee.candidates.length > 0) setConfirming(true);
@@ -452,6 +542,7 @@ function DocumentFormEntry({
     if (!values || !questionnaire) return;
     setMessage(null);
     const documentTitle = title.trim() || template.name;
+    const practitionerName = practitioner ? practitionerDisplayName(practitioner) : "";
     try {
       await save.mutateAsync({
         template,
@@ -467,11 +558,14 @@ function DocumentFormEntry({
           existing || asDraft ? undefined : fee.extraEntries({ items: feeItems, date, title: documentTitle }),
         meta: {
           status: "completed",
-          authorName: practitioner ? practitionerDisplayName(practitioner) : "",
+          // 作成済みの文書を直しても、記入者は作った人のまま残す。
+          authorName: (existing && containedPractitionerName(existing.response)) || practitionerName,
           institutionNumber: institutionNumber || DEFAULT_INSTITUTION_NUMBER,
         },
         practitionerId: practitionerId ?? undefined,
-        practitionerName: practitioner ? practitionerDisplayName(practitioner) : undefined,
+        practitionerName: practitionerName || undefined,
+        department,
+        encounterId,
         existing,
       });
       onSaved();
@@ -496,7 +590,11 @@ function DocumentFormEntry({
       {!existing && <ErrorBanner error={fee.error} />}
       {message ? (
         <div className="error-banner" role="alert">
-          <p className="error-banner__line error-banner__line--error">{message}</p>
+          {message.split("\n").map((line) => (
+            <p key={line} className="error-banner__line error-banner__line--error">
+              {line}
+            </p>
+          ))}
         </div>
       ) : (
         <ErrorBanner error={save.error} />
@@ -514,7 +612,24 @@ function DocumentFormEntry({
       {canonical && !questionnaireLoading && !questionnaire && (
         <p className="order-select__muted">テンプレートの項目定義が見つかりません。</p>
       )}
-      {values === null && !saved && <p>読み込み中...</p>}
+      {drafts.length > 0 && onOpenDraft && (
+        <div className="document-create__drafts">
+          {drafts.map((response) => (
+            <button
+              key={response.id}
+              type="button"
+              className="rp-card__compact-button qr-copy-previous"
+              onClick={() => onOpenDraft(response.id as string)}
+            >
+              下書き
+              <span className="qr-copy-previous__date">
+                {[formatDateTime(response.meta?.lastUpdated ?? ""), containedPractitionerName(response)].filter(Boolean).join(" ")}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {values === null && !saved && !contextFailed && <p>読み込み中...</p>}
       {values !== null && (
         <DocumentFormFill
           patientId={patientId}
@@ -528,7 +643,7 @@ function DocumentFormEntry({
             <>
               {latest && (
                 <button type="button" className="rp-card__compact-button qr-copy-previous" onClick={toggleCopy}>
-                  {beforeCopy ? (
+                  {copied ? (
                     "複写取消"
                   ) : (
                     <>
@@ -541,7 +656,7 @@ function DocumentFormEntry({
                 </button>
               )}
               {!existing && (
-                <button type="button" disabled={busy || !draftReady} onClick={() => void handleSave([], true)}>
+                <button type="button" disabled={busy || !draftReady} onClick={handleDraftSave}>
                   下書き保存
                 </button>
               )}

@@ -25,6 +25,9 @@ import {
 import {
   buildDocumentFormQuestionnaire,
   buildDocumentFormResponseItems,
+  documentDraftOfResponse,
+  documentFormAuthored,
+  documentFormCanonicalsUpTo,
   documentFormQuestionnaireUrl,
   nextQuestionnaireVersion,
   responseDocumentDraftExtension,
@@ -34,8 +37,10 @@ import { buildKarteTimeline, type KarteTimelineItem } from "../../fhir/karteTime
 import {
   buildDocumentFormBundle,
   buildDocumentFormReplaceBundle,
+  DOCUMENT_TEMPLATE_SYSTEM,
   PATIENT_FILE_MAX_BYTES,
   formatFileSize,
+  parsePatientFile,
   type PatientFileCategory,
   type PatientFileDocumentType,
 } from "../../fhir/patientFileHelpers";
@@ -43,6 +48,7 @@ import {
   buildQuestionnaireResponse,
   type QuestionnaireResponseMetaValues,
 } from "../../fhir/questionnaireResponseHelpers";
+import { departmentOf, type DepartmentRef } from "../../fhir/orderHeader";
 import { documentFormExportFileName, parseDocumentFormImport } from "../../fhir/documentFormExport";
 import { readFileAsDataUrl } from "../../fhir/schemaImage";
 import { downloadBlob } from "../../lib/download";
@@ -116,6 +122,53 @@ export function useSaveDocumentFormTemplate() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: DOCUMENT_TEMPLATES_KEY });
       queryClient.invalidateQueries({ queryKey: ["Questionnaire", "search"] });
+    },
+  });
+}
+
+async function countOf(resourceType: string, params: URLSearchParams): Promise<number> {
+  params.set("_summary", "count");
+  const { data } = await searchResource<fhir4.Resource>(resourceType, params, { strict: true });
+  return data.total ?? 0;
+}
+
+/**
+ * 様式テンプレートの削除。作成済みの文書の内容編集と下書きの再開はテンプレートの配置を使うので、
+ * 使われているテンプレートは消さずに知らせる。
+ */
+export function useDeleteDocumentFormTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (template: DocumentTemplateSummary) => {
+      const documentParams = new URLSearchParams();
+      documentParams.set("type", `${DOCUMENT_TEMPLATE_SYSTEM}|${template.code}`);
+      const draftParams = new URLSearchParams();
+      draftParams.set(
+        "questionnaire",
+        documentFormCanonicalsUpTo(
+          template.questionnaire_url ?? documentFormQuestionnaireUrl(template.code),
+          template.questionnaire_version ?? "1",
+        ),
+      );
+      draftParams.set("status", "in-progress");
+      const [documents, drafts] = await Promise.all([
+        countOf("DocumentReference", documentParams),
+        countOf("QuestionnaireResponse", draftParams),
+      ]);
+      const uses = [
+        documents > 0 ? `作成済みの文書 ${documents} 件` : "",
+        drafts > 0 ? `下書き ${drafts} 件` : "",
+      ].filter(Boolean);
+      if (uses.length > 0) {
+        throw new Error(
+          `${template.name}は${uses.join("・")}で使われているため削除できません。文書作成に出さないようにするには無効化してください。`,
+        );
+      }
+      await deleteDocumentTemplate(template.id);
+    },
+    retry: false,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: DOCUMENT_TEMPLATES_KEY });
     },
   });
 }
@@ -235,6 +288,10 @@ export interface SaveDocumentFormDocumentArgs {
   meta: QuestionnaireResponseMetaValues;
   practitionerId?: string;
   practitionerName?: string;
+  /** 作成時の診療科。更新と、診療科の入った下書きからの作成では元の値を残す。 */
+  department?: DepartmentRef;
+  /** 入院中に作る文書なら、その入院。文書(DocumentReference)にだけ付ける。新規のみ。 */
+  encounterId?: string;
   /**
    * 文書と同じ transaction で書く entry(文書作成から算定する指導・管理料、閉じる督促)。新規のみ。
    * 引数は作る文書の参照(urn:uuid)。オーダーが入るので来歴も添える。
@@ -256,6 +313,14 @@ export interface SaveDocumentFormDocumentArgs {
   };
 }
 
+/** 更新する元の回答と、その診療日。新規なら undefined。 */
+function previousResponse(args: SaveDocumentFormDocumentArgs) {
+  if (args.existing) return { response: args.existing.response, date: parsePatientFile(args.existing.doc).date };
+  if (!args.draftResponse) return undefined;
+  const { response } = args.draftResponse;
+  return { response, date: documentDraftOfResponse(response)?.date ?? "" };
+}
+
 /**
  * 表示用 PDF を backend で作り、回答(QuestionnaireResponse)と一緒に 1 本の transaction で保存する。
  * 再編集は回答を PUT、PDF は新しい Binary、DocumentReference を向け替え(旧 Binary は履歴が参照するので残す)。
@@ -266,13 +331,20 @@ export function useSaveDocumentFormDocument() {
   const withProvenance = useWithOrderProvenance();
   return useMutation({
     mutationFn: async (args: SaveDocumentFormDocumentArgs): Promise<Blob | null> => {
+      const previous = previousResponse(args);
+      const responseArgs = {
+        questionnaire: args.questionnaire,
+        patient: args.patient,
+        items: buildDocumentFormResponseItems(args.layout, args.values, args.questionnaire),
+        meta: args.meta,
+        existing: previous?.response,
+        department:
+          args.existing || departmentOf(previous?.response ?? {}).departmentId ? undefined : args.department,
+        authored: documentFormAuthored(args.date, previous),
+      };
       if (args.draft) {
         const response = buildQuestionnaireResponse({
-          questionnaire: args.questionnaire,
-          patient: args.patient,
-          items: buildDocumentFormResponseItems(args.layout, args.values, args.questionnaire),
-          meta: args.meta,
-          existing: args.draftResponse?.response,
+          ...responseArgs,
           extension: [responseDocumentDraftExtension({ title: args.title, date: args.date })],
           draft: true,
           sourcePractitionerId: args.practitionerId,
@@ -306,11 +378,7 @@ export function useSaveDocumentFormDocument() {
         ? `DocumentReference/${args.existing.doc.id}`
         : `urn:uuid:${crypto.randomUUID()}`;
       const response = buildQuestionnaireResponse({
-        questionnaire: args.questionnaire,
-        patient: args.patient,
-        items: buildDocumentFormResponseItems(args.layout, args.values, args.questionnaire),
-        meta: args.meta,
-        existing: args.existing?.response ?? args.draftResponse?.response,
+        ...responseArgs,
         extension: [responseDocumentExtension(documentUrl)],
       });
 
@@ -339,6 +407,7 @@ export function useSaveDocumentFormDocument() {
             practitionerId: args.practitionerId,
             practitionerName: args.practitionerName,
             documentType,
+            encounterId: args.encounterId,
             responseEtag: args.draftResponse?.responseEtag,
           });
       if (args.extraEntries && !args.existing) {
@@ -359,6 +428,26 @@ export function useSaveDocumentFormDocument() {
         invalidateDocumentFeeLink(queryClient);
       }
     },
+  });
+}
+
+/** その様式の書きかけ(下書き)の回答。canonicals はカンマでつないだ版付きの canonical。 */
+export function useDocumentFormDrafts(patientId: string | undefined, canonicals: string | undefined) {
+  return useQuery({
+    queryKey: ["QuestionnaireResponse", "search", "document-drafts", patientId, canonicals],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      params.set("patient", `Patient/${patientId}`);
+      params.set("questionnaire", canonicals as string);
+      params.set("status", "in-progress");
+      params.set("_sort", "-authored");
+      params.set("_count", "20");
+      const { data } = await searchResource<fhir4.QuestionnaireResponse>("QuestionnaireResponse", params);
+      return resourcesOfType<fhir4.QuestionnaireResponse>(data, "QuestionnaireResponse").filter((response) =>
+        documentDraftOfResponse(response),
+      );
+    },
+    enabled: Boolean(patientId && canonicals),
   });
 }
 

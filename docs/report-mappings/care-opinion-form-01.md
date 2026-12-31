@@ -24,6 +24,7 @@
 |---|---|
 | 記入日・最終診察日 | `%today`(和暦) |
 | 申請者(ふりがな)・氏名 | カナ氏名 / 漢字氏名 |
+| 性別のチェック | `%gender` が男性・女性 |
 | 生年月日・年齢 | `%patient.birthDate`(和暦) / `%age` |
 | 郵便番号・住所・連絡先 | 患者の住所の 1 件目 / 電話番号 |
 | 医師氏名・医療機関名・所在地・電話・FAX | `%authorName` / `%facilityName` / `%facilityAddress` / `%facilityPhone` / `%facilityFax` |

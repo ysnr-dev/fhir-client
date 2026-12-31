@@ -30104,6 +30104,12 @@ body.page-home .app__main {
   color: var(--text);
 }
 
+.document-create__drafts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .document-create .template-select {
   flex: 1;
   min-width: 200px;

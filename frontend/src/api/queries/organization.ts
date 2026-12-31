@@ -59,6 +59,7 @@ export function useSelfOrganization() {
     // 未設定で disabled になったクエリの isPending は true のままなので、
     // 「自院が無い環境」で待ち続けないよう isLoading を見る。
     isLoading: settings.isLoading || organization.isLoading,
+    error: settings.error ?? organization.error,
   };
 }
 

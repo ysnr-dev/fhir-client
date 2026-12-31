@@ -468,10 +468,10 @@ const KarteCard = memo(function KarteCard({
     const tab = window.open("", "_blank");
     try {
       const { data: doc } = await readResource<fhir4.DocumentReference>("DocumentReference", documentId);
-      const binaryId = parsePatientFile(doc).binaryId;
+      const { binaryId, contentType } = parsePatientFile(doc);
       if (!binaryId) throw new Error("文書の本体が見つかりません。");
       const blob = await fetchBinaryBlob(binaryId);
-      const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+      const url = URL.createObjectURL(new Blob([blob], { type: contentType }));
       if (tab) tab.location.href = url;
       else window.open(url, "_blank");
       // 開いたタブが読み込み終えるまで URL を生かしておく。

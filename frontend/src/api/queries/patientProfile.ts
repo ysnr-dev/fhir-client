@@ -894,13 +894,16 @@ export function useQuestionnaireResponse(id: string | undefined) {
 export function useLatestQuestionnaireResponse(
   patientId: string | undefined,
   canonical: string | undefined,
+  /** 回答の状態を絞る(カンマ区切り)。省くと書きかけの回答も含む。 */
+  status?: string,
 ) {
   const query = useQuery({
-    queryKey: ["QuestionnaireResponse", "search", "latest", patientId, canonical],
+    queryKey: ["QuestionnaireResponse", "search", "latest", patientId, canonical, status],
     queryFn: async () => {
       const params = new URLSearchParams();
       params.set("patient", `Patient/${patientId}`);
       params.set("questionnaire", canonical as string);
+      if (status) params.set("status", status);
       params.set("_sort", "-authored");
       params.set("_count", "1");
       const { data: bundle } = await searchResource<fhir4.QuestionnaireResponse>(

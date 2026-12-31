@@ -214,3 +214,21 @@ export function toWareki(date: string | undefined): string {
   const eraYear = year - era.year + 1;
   return `${era.name}${eraYear === 1 ? "元" : eraYear}年${month}月${day}日`;
 }
+
+const DATE_TEXT = /^(?:(明治|大正|昭和|平成|令和)(元|\d{1,2})年|(\d{4})[-/.年])(\d{1,2})[-/.月](\d{1,2})日?(?=$|[T\s(])/;
+
+/**
+ * 日付の書かれた文字(「2026-10-01」「2026/10/1」「2026年10月1日」「令和8年10月1日」、時刻付きの FHIR dateTime)を
+ * YYYY-MM-DD にする。年月日がそろわない・実在しない日付は空文字。
+ */
+export function parseDateText(text: string): string {
+  const source = text.normalize("NFKC").trim();
+  const match = DATE_TEXT.exec(source);
+  if (!match) return "";
+  if (/^\d{4}-\d\d-\d\dT/.test(source)) return localDay(source);
+  const era = ERAS.find((e) => e.name === match[1]);
+  const year = era ? era.year + (match[2] === "元" ? 1 : Number(match[2])) - 1 : Number(match[3]);
+  const [month, day] = [Number(match[4]), Number(match[5])];
+  const date = new Date(year, month - 1, day);
+  return date.getMonth() === month - 1 && date.getDate() === day ? toDateInput(date) : "";
+}

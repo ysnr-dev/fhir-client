@@ -16,9 +16,10 @@ export const OFFICE_CONTENT_TYPES: Record<OfficeTemplateKind, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 
-const KIND_MARKERS: Record<OfficeTemplateKind, string> = {
-  docx: "word/document.xml",
-  xlsx: "xl/workbook.xml",
+// Word の本文は、Word Online などで保存すると document2.xml のような番号付きの名前になる。
+const KIND_MARKERS: Record<OfficeTemplateKind, RegExp> = {
+  docx: /^word\/document\d*\.xml$/,
+  xlsx: /^xl\/workbook\.xml$/,
 };
 
 interface PartRule {
@@ -72,7 +73,7 @@ const DRAWING_RULE: PartRule = {
   wordBreak: false,
 };
 
-const DOCX_PART = /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/;
+const DOCX_PART = /^word\/(document\d*|header\d*|footer\d*|footnotes|endnotes)\.xml$/;
 const SHEET_PART = /^xl\/worksheets\/sheet\d+\.xml$/;
 const DRAWING_PART = /^xl\/drawings\/drawing\d+\.xml$/;
 const WORKBOOK_PART = "xl/workbook.xml";
@@ -256,7 +257,7 @@ export function officeTemplateKindOf(fileName: string, bytes: Uint8Array): Offic
   try {
     unzipSync(bytes, {
       filter: (file) => {
-        if (file.name === KIND_MARKERS[extension]) found = true;
+        if (KIND_MARKERS[extension].test(file.name)) found = true;
         return false;
       },
     });

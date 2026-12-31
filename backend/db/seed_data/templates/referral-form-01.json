@@ -162,7 +162,8 @@
           "options": [
             "男",
             "女"
-          ]
+          ],
+          "initial_expression": "%gender.select(iif($this = '男性', '男', iif($this = '女性', '女', {})))"
         },
         {
           "id": "f_pt_address",
