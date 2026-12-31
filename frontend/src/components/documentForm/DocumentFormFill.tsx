@@ -15,6 +15,7 @@ import {
   type DocumentFormValues,
 } from "../../fhir/documentFormLayout";
 import { isStaleOption } from "../../fhir/documentFormQuestionnaire";
+import { isCalculated, withCheck } from "../../fhir/documentFormRules";
 import { appendTransferLines } from "../../fhir/documentFormTransfer";
 import { useEscapeClose } from "../../hooks/useEscapeClose";
 import { useKarteFullscreenTop } from "../../hooks/useKarteFullscreenTop";
@@ -181,7 +182,12 @@ export function DocumentFormFill({
               fontSize={field.font_size * scale}
               problem={troubled.includes(field) ? problems.find((item) => item.link_id === field.id) : undefined}
               problemFontSize={PROBLEM_FONT_SIZE / zoom}
-              onChange={(value) => setValue(field.id, value)}
+              calculated={isCalculated(layout, field, values)}
+              onChange={(value) =>
+                field.type === "checkbox"
+                  ? onChange(withCheck(layout, values, field, value === CHECKED_VALUE))
+                  : setValue(field.id, value)
+              }
               onTransfer={() => setTransferTarget(field)}
             />
           ))}
@@ -205,6 +211,7 @@ function FieldInput({
   fontSize,
   problem,
   problemFontSize,
+  calculated,
   onChange,
   onTransfer,
 }: {
@@ -213,15 +220,20 @@ function FieldInput({
   fontSize: number;
   problem?: DocumentFormProblem;
   problemFontSize: number;
+  /** 計算で入った値で、手では直せない。 */
+  calculated: boolean;
   onChange: (value: string) => void;
   onTransfer: () => void;
 }) {
   // 箱(外側)が位置と大きさを持ち、入力欄は箱いっぱいに広げる(CSS の inset: 0)。
   const style = { fontSize, textAlign: field.align } as const;
-  const className = `document-form-input document-form-input--${field.type}${problem ? " document-form-input--problem" : ""}`;
+  const className = `document-form-input document-form-input--${field.type}${problem ? " document-form-input--problem" : ""}${
+    calculated ? " document-form-input--calculated" : ""
+  }`;
   const id = inputId(field.id);
   const invalid = problem ? { "aria-invalid": true, "aria-describedby": `${id}-problem` } : undefined;
-  const transferable = (field.type === "text" || field.type === "textarea") && (field.transfer_kinds?.length ?? 0) > 0;
+  const transferable =
+    !calculated && (field.type === "text" || field.type === "textarea") && (field.transfer_kinds?.length ?? 0) > 0;
 
   return (
     <div
@@ -278,6 +290,7 @@ function FieldInput({
           id={id}
           {...invalid}
           type={field.type === "date" ? "date" : "text"}
+          readOnly={calculated}
           className={className}
           style={style}
           value={value}

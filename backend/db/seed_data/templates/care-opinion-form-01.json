@@ -69,7 +69,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%gender = '男性'"
+          "initial_expression": "%gender = '男性'",
+          "group": "性別"
         },
         {
           "id": "f_pt_female",
@@ -83,7 +84,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%gender = '女性'"
+          "initial_expression": "%gender = '女性'",
+          "group": "性別"
         },
         {
           "id": "f_pt_birth",
@@ -171,7 +173,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "介護サービス計画作成等への利用"
         },
         {
           "id": "f_consent_no",
@@ -184,7 +187,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "介護サービス計画作成等への利用"
         },
         {
           "id": "f_doctor",
@@ -287,7 +291,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "意見書作成回数"
         },
         {
           "id": "f_count_repeat",
@@ -300,7 +305,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "意見書作成回数"
         },
         {
           "id": "f_other_yes",
@@ -313,7 +319,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "他科受診"
         },
         {
           "id": "f_other_no",
@@ -326,7 +333,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "他科受診"
         },
         {
           "id": "f_other_internal",
@@ -619,7 +627,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "症状としての安定性"
         },
         {
           "id": "f_unstable",
@@ -632,7 +641,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "症状としての安定性"
         },
         {
           "id": "f_stable_unknown",
@@ -645,7 +655,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "症状としての安定性"
         },
         {
           "id": "f_unstable_text",
@@ -850,7 +861,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害高齢者の日常生活自立度"
         },
         {
           "id": "f_bedridden_j1",
@@ -863,7 +875,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害高齢者の日常生活自立度"
         },
         {
           "id": "f_bedridden_j2",
@@ -876,7 +889,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害高齢者の日常生活自立度"
         },
         {
           "id": "f_bedridden_a1",
@@ -889,7 +903,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害高齢者の日常生活自立度"
         },
         {
           "id": "f_bedridden_a2",
@@ -902,7 +917,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害高齢者の日常生活自立度"
         },
         {
           "id": "f_bedridden_b1",
@@ -915,7 +931,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害高齢者の日常生活自立度"
         },
         {
           "id": "f_bedridden_b2",
@@ -928,7 +945,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害高齢者の日常生活自立度"
         },
         {
           "id": "f_bedridden_c1",
@@ -941,7 +959,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害高齢者の日常生活自立度"
         },
         {
           "id": "f_bedridden_c2",
@@ -954,7 +973,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害高齢者の日常生活自立度"
         },
         {
           "id": "f_dementia_independent",
@@ -967,7 +987,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症高齢者の日常生活自立度"
         },
         {
           "id": "f_dementia_1",
@@ -980,7 +1001,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症高齢者の日常生活自立度"
         },
         {
           "id": "f_dementia_2a",
@@ -993,7 +1015,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症高齢者の日常生活自立度"
         },
         {
           "id": "f_dementia_2b",
@@ -1006,7 +1029,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症高齢者の日常生活自立度"
         },
         {
           "id": "f_dementia_3a",
@@ -1019,7 +1043,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症高齢者の日常生活自立度"
         },
         {
           "id": "f_dementia_3b",
@@ -1032,7 +1057,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症高齢者の日常生活自立度"
         },
         {
           "id": "f_dementia_4",
@@ -1045,7 +1071,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症高齢者の日常生活自立度"
         },
         {
           "id": "f_dementia_m",
@@ -1058,7 +1085,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症高齢者の日常生活自立度"
         },
         {
           "id": "f_memory_ok",
@@ -1071,7 +1099,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "短期記憶"
         },
         {
           "id": "f_memory_ng",
@@ -1084,7 +1113,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "短期記憶"
         },
         {
           "id": "f_decision_independent",
@@ -1097,7 +1127,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "日常の意思決定を行うための認知能力"
         },
         {
           "id": "f_decision_some",
@@ -1110,7 +1141,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "日常の意思決定を行うための認知能力"
         },
         {
           "id": "f_decision_watch",
@@ -1123,7 +1155,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "日常の意思決定を行うための認知能力"
         },
         {
           "id": "f_decision_unable",
@@ -1136,7 +1169,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "日常の意思決定を行うための認知能力"
         },
         {
           "id": "f_communication_able",
@@ -1149,7 +1183,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "自分の意思の伝達能力"
         },
         {
           "id": "f_communication_some",
@@ -1162,7 +1197,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "自分の意思の伝達能力"
         },
         {
           "id": "f_communication_limited",
@@ -1175,7 +1211,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "自分の意思の伝達能力"
         },
         {
           "id": "f_communication_unable",
@@ -1188,7 +1225,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "自分の意思の伝達能力"
         },
         {
           "id": "f_bpsd_no",
@@ -1201,7 +1239,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "BPSD"
         },
         {
           "id": "f_bpsd_yes",
@@ -1214,7 +1253,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "BPSD"
         },
         {
           "id": "f_bpsd_hallucination",
@@ -1398,7 +1438,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "その他の精神・神経症状"
         },
         {
           "id": "f_neuro_yes",
@@ -1411,7 +1452,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "その他の精神・神経症状"
         },
         {
           "id": "f_neuro_text",
@@ -1439,7 +1481,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "専門医受診"
         },
         {
           "id": "f_neuro_specialist_text",
@@ -1467,7 +1510,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "専門医受診"
         },
         {
           "id": "f_hand_right",
@@ -1480,7 +1524,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "利き腕"
         },
         {
           "id": "f_hand_left",
@@ -1493,7 +1538,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "利き腕"
         },
         {
           "id": "f_height",
@@ -1536,7 +1582,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "過去６ヶ月の体重の変化"
         },
         {
           "id": "f_weight_keep",
@@ -1549,7 +1596,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "過去６ヶ月の体重の変化"
         },
         {
           "id": "f_weight_down",
@@ -1562,7 +1610,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "過去６ヶ月の体重の変化"
         },
         {
           "id": "f_limb_loss",
@@ -1629,7 +1678,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：右上肢（程度）"
         },
         {
           "id": "f_paralysis_ru_moderate",
@@ -1642,7 +1692,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：右上肢（程度）"
         },
         {
           "id": "f_paralysis_ru_severe",
@@ -1655,7 +1706,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：右上肢（程度）"
         },
         {
           "id": "f_paralysis_lu",
@@ -1681,7 +1733,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：左上肢（程度）"
         },
         {
           "id": "f_paralysis_lu_moderate",
@@ -1694,7 +1747,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：左上肢（程度）"
         },
         {
           "id": "f_paralysis_lu_severe",
@@ -1707,7 +1761,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：左上肢（程度）"
         },
         {
           "id": "f_paralysis_rl",
@@ -1733,7 +1788,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：右下肢（程度）"
         },
         {
           "id": "f_paralysis_rl_moderate",
@@ -1746,7 +1802,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：右下肢（程度）"
         },
         {
           "id": "f_paralysis_rl_severe",
@@ -1759,7 +1816,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：右下肢（程度）"
         },
         {
           "id": "f_paralysis_ll",
@@ -1785,7 +1843,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：左下肢（程度）"
         },
         {
           "id": "f_paralysis_ll_moderate",
@@ -1798,7 +1857,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：左下肢（程度）"
         },
         {
           "id": "f_paralysis_ll_severe",
@@ -1811,7 +1871,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：左下肢（程度）"
         },
         {
           "id": "f_paralysis_etc",
@@ -1852,7 +1913,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：その他（程度）"
         },
         {
           "id": "f_paralysis_etc_moderate",
@@ -1865,7 +1927,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：その他（程度）"
         },
         {
           "id": "f_paralysis_etc_severe",
@@ -1878,7 +1941,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "麻痺：その他（程度）"
         },
         {
           "id": "f_weakness",
@@ -1919,7 +1983,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "筋力の低下（程度）"
         },
         {
           "id": "f_weakness_moderate",
@@ -1932,7 +1997,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "筋力の低下（程度）"
         },
         {
           "id": "f_weakness_severe",
@@ -1945,7 +2011,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "筋力の低下（程度）"
         },
         {
           "id": "f_contracture",
@@ -1986,7 +2053,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "関節の拘縮（程度）"
         },
         {
           "id": "f_contracture_moderate",
@@ -1999,7 +2067,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "関節の拘縮（程度）"
         },
         {
           "id": "f_contracture_severe",
@@ -2012,7 +2081,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "関節の拘縮（程度）"
         },
         {
           "id": "f_joint_pain",
@@ -2053,7 +2123,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "関節の痛み（程度）"
         },
         {
           "id": "f_joint_pain_moderate",
@@ -2066,7 +2137,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "関節の痛み（程度）"
         },
         {
           "id": "f_joint_pain_severe",
@@ -2079,7 +2151,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "関節の痛み（程度）"
         },
         {
           "id": "f_ataxia",
@@ -2211,7 +2284,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "褥瘡（程度）"
         },
         {
           "id": "f_ulcer_moderate",
@@ -2224,7 +2298,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "褥瘡（程度）"
         },
         {
           "id": "f_ulcer_severe",
@@ -2237,7 +2312,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "褥瘡（程度）"
         },
         {
           "id": "f_skin",
@@ -2278,7 +2354,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "その他の皮膚疾患（程度）"
         },
         {
           "id": "f_skin_moderate",
@@ -2291,7 +2368,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "その他の皮膚疾患（程度）"
         },
         {
           "id": "f_skin_severe",
@@ -2304,7 +2382,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "その他の皮膚疾患（程度）"
         },
         {
           "id": "f_walk_independent",
@@ -2317,7 +2396,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "屋外歩行"
         },
         {
           "id": "f_walk_assisted",
@@ -2330,7 +2410,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "屋外歩行"
         },
         {
           "id": "f_walk_none",
@@ -2343,7 +2424,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "屋外歩行"
         },
         {
           "id": "f_wheelchair_none",
@@ -2356,7 +2438,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "車いすの使用"
         },
         {
           "id": "f_wheelchair_self",
@@ -2369,7 +2452,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "車いすの使用"
         },
         {
           "id": "f_wheelchair_other",
@@ -2382,7 +2466,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "車いすの使用"
         },
         {
           "id": "f_aid_none",
@@ -2434,7 +2519,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "食事行為"
         },
         {
           "id": "f_eating_full",
@@ -2447,7 +2533,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "食事行為"
         },
         {
           "id": "f_nutrition_good",
@@ -2460,7 +2547,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "現在の栄養状態"
         },
         {
           "id": "f_nutrition_poor",
@@ -2473,7 +2561,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "現在の栄養状態"
         },
         {
           "id": "f_nutrition_note",
@@ -2713,7 +2802,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "生活機能の維持・改善の見通し"
         },
         {
           "id": "f_outlook_no",
@@ -2726,7 +2816,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "生活機能の維持・改善の見通し"
         },
         {
           "id": "f_outlook_unknown",
@@ -2739,7 +2830,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "生活機能の維持・改善の見通し"
         },
         {
           "id": "f_need_visit_medical",
@@ -2936,7 +3028,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "留意事項（血圧）"
         },
         {
           "id": "f_caution_bp_yes",
@@ -2949,7 +3042,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "留意事項（血圧）"
         },
         {
           "id": "f_caution_bp_text",
@@ -2977,7 +3071,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "留意事項（摂食）"
         },
         {
           "id": "f_caution_intake_yes",
@@ -2990,7 +3085,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "留意事項（摂食）"
         },
         {
           "id": "f_caution_intake_text",
@@ -3018,7 +3114,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "留意事項（嚥下）"
         },
         {
           "id": "f_caution_swallow_yes",
@@ -3031,7 +3128,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "留意事項（嚥下）"
         },
         {
           "id": "f_caution_swallow_text",
@@ -3059,7 +3157,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "留意事項（移動）"
         },
         {
           "id": "f_caution_move_yes",
@@ -3072,7 +3171,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "留意事項（移動）"
         },
         {
           "id": "f_caution_move_text",
@@ -3100,7 +3200,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "留意事項（運動）"
         },
         {
           "id": "f_caution_exercise_yes",
@@ -3113,7 +3214,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "留意事項（運動）"
         },
         {
           "id": "f_caution_exercise_text",
@@ -3156,7 +3258,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "感染症"
         },
         {
           "id": "f_infection_yes",
@@ -3169,7 +3272,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "感染症"
         },
         {
           "id": "f_infection_text",
@@ -3197,7 +3301,8 @@
           "h": 25,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "感染症"
         },
         {
           "id": "f_remarks",

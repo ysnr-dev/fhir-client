@@ -6,6 +6,7 @@ import base64, io, json, os, sys
 # 使い方: python3 gen_dental_care_manager_info_form.py [出力先ディレクトリ](既定 backend/db/seed_data/templates)
 #   pypdfium2 と Pillow が要る(pip install pypdfium2 pillow)。
 import pypdfium2 as pdfium
+from form_rules import apply_rules
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PDF = os.path.join(HERE, "dental-care-manager-info-form-01.pdf")
@@ -192,7 +193,7 @@ export = {
         "file_name": f"{SLUG}.pdf",
         "content_type": "application/pdf",
         "file_category": CATEGORY,
-        "layout": {"schema_version": 1, "fields": sheet.fields},
+        "layout": apply_rules(SLUG, {"schema_version": 1, "fields": sheet.fields}),
     },
     "pages": [{"page_number": 1, "content_type": "image/png", "width_px": W, "height_px": H,
                "width_pt": round(PT_W, 2), "height_pt": round(PT_H, 2), "data": base64.b64encode(png).decode()}],

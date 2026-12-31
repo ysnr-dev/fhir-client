@@ -407,7 +407,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "寝たきり度"
         },
         {
           "id": "f_bedridden_j2",
@@ -420,7 +421,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "寝たきり度"
         },
         {
           "id": "f_bedridden_a1",
@@ -433,7 +435,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "寝たきり度"
         },
         {
           "id": "f_bedridden_a2",
@@ -446,7 +449,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "寝たきり度"
         },
         {
           "id": "f_bedridden_b1",
@@ -459,7 +463,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "寝たきり度"
         },
         {
           "id": "f_bedridden_b2",
@@ -472,7 +477,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "寝たきり度"
         },
         {
           "id": "f_bedridden_c1",
@@ -485,7 +491,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "寝たきり度"
         },
         {
           "id": "f_bedridden_c2",
@@ -498,7 +505,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "寝たきり度"
         },
         {
           "id": "f_dementia_1",
@@ -511,7 +519,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症の状況"
         },
         {
           "id": "f_dementia_2a",
@@ -524,7 +533,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症の状況"
         },
         {
           "id": "f_dementia_2b",
@@ -537,7 +547,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症の状況"
         },
         {
           "id": "f_dementia_3a",
@@ -550,7 +561,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症の状況"
         },
         {
           "id": "f_dementia_3b",
@@ -563,7 +575,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症の状況"
         },
         {
           "id": "f_dementia_4",
@@ -576,7 +589,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症の状況"
         },
         {
           "id": "f_dementia_m",
@@ -589,7 +603,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "認知症の状況"
         },
         {
           "id": "f_support_1",
@@ -602,7 +617,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_support_2",
@@ -615,7 +631,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_care_1",
@@ -628,7 +645,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_care_2",
@@ -641,7 +659,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_care_3",
@@ -654,7 +673,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_care_4",
@@ -667,7 +687,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_care_5",
@@ -680,7 +701,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_designr_d3",
@@ -693,7 +715,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "褥瘡の深さ（DESIGN-R2020）"
         },
         {
           "id": "f_designr_d4",
@@ -706,7 +729,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "褥瘡の深さ（DESIGN-R2020）"
         },
         {
           "id": "f_designr_d5",
@@ -719,7 +743,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "褥瘡の深さ（DESIGN-R2020）"
         },
         {
           "id": "f_npuap_3",
@@ -732,7 +757,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "褥瘡の深さ（NPUAP）"
         },
         {
           "id": "f_npuap_4",
@@ -745,7 +771,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "褥瘡の深さ（NPUAP）"
         },
         {
           "id": "f_dev_1",
@@ -995,7 +1022,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "人工呼吸器"
         },
         {
           "id": "f_dev_9_negative",
@@ -1008,7 +1036,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "人工呼吸器"
         },
         {
           "id": "f_dev_9_setting",
@@ -1271,7 +1300,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "他の訪問看護ステーションへの指示"
         },
         {
           "id": "f_other_station_yes",
@@ -1284,7 +1314,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "他の訪問看護ステーションへの指示"
         },
         {
           "id": "f_other_station",
@@ -1312,7 +1343,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "たんの吸引等実施のための訪問介護事業所への指示"
         },
         {
           "id": "f_suction_yes",
@@ -1325,7 +1357,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "たんの吸引等実施のための訪問介護事業所への指示"
         },
         {
           "id": "f_suction_office",

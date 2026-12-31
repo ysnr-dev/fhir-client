@@ -99,7 +99,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%gender = '男性'"
+          "initial_expression": "%gender = '男性'",
+          "group": "性別"
         },
         {
           "id": "f_pt_female",
@@ -113,7 +114,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%gender = '女性'"
+          "initial_expression": "%gender = '女性'",
+          "group": "性別"
         },
         {
           "id": "f_pt_birth",
@@ -257,7 +259,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "体重変化"
         },
         {
           "id": "f_wt_past",
@@ -270,7 +273,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "体重変化"
         },
         {
           "id": "f_wt_period",
@@ -298,7 +302,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "体重変化（期間）"
         },
         {
           "id": "f_wt_months",
@@ -311,7 +316,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "体重変化（期間）"
         },
         {
           "id": "f_wt_up",
@@ -324,7 +330,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "体重変化（増減）"
         },
         {
           "id": "f_wt_down",
@@ -337,7 +344,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "体重変化（増減）"
         },
         {
           "id": "f_wt_change",
@@ -384,7 +392,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%admissionAnswers.where(linkId = 'glim_result').value.empty()"
+          "initial_expression": "%admissionAnswers.where(linkId = 'glim_result').value.empty()",
+          "group": "GLIM"
         },
         {
           "id": "f_glim_normal",
@@ -398,7 +407,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%admissionAnswers.where(linkId = 'glim_result').value = '該当なし'"
+          "initial_expression": "%admissionAnswers.where(linkId = 'glim_result').value = '該当なし'",
+          "group": "GLIM"
         },
         {
           "id": "f_glim_low",
@@ -412,7 +422,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%admissionAnswers.where(linkId = 'glim_result').value = '低栄養'"
+          "initial_expression": "%admissionAnswers.where(linkId = 'glim_result').value = '低栄養'",
+          "group": "GLIM"
         },
         {
           "id": "f_glim_moderate",
@@ -426,7 +437,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%admissionAnswers.where(linkId = 'glim_severity').value = '1'"
+          "initial_expression": "%admissionAnswers.where(linkId = 'glim_severity').value = '1'",
+          "group": "GLIM（重症度）"
         },
         {
           "id": "f_glim_severe",
@@ -440,7 +452,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%admissionAnswers.where(linkId = 'glim_severity').value = '2'"
+          "initial_expression": "%admissionAnswers.where(linkId = 'glim_severity').value = '2'",
+          "group": "GLIM（重症度）"
         },
         {
           "id": "f_glim_weight_loss",
@@ -628,7 +641,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "嚥下調整食（主食）"
         },
         {
           "id": "f_dys_staple_yes",
@@ -641,7 +655,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "嚥下調整食（主食）"
         },
         {
           "id": "f_dys_staple_code",
@@ -669,7 +684,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "嚥下調整食（副食）"
         },
         {
           "id": "f_dys_side_yes",
@@ -682,7 +698,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "嚥下調整食（副食）"
         },
         {
           "id": "f_dys_side_code",
@@ -710,7 +727,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "嚥下調整食（とろみ）"
         },
         {
           "id": "f_dys_thick_yes",
@@ -723,7 +741,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "嚥下調整食（とろみ）"
         },
         {
           "id": "f_dys_thick_code",

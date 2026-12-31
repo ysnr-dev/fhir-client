@@ -1,4 +1,5 @@
 import base64, json, os, subprocess, sys, tempfile
+from form_rules import apply_rules
 # 診療情報提供書(別紙様式 11 相当)の様式テンプレートのエクスポートファイルを生成する。
 # 紙面は HTML で組み、Chrome のヘッドレスで A4 150dpi(1240x1754px)の PNG にする。
 # 罫線・見出しと項目の配置は同じ座標表から作るので、項目は必ず枠の中に収まる。
@@ -166,7 +167,7 @@ export = {
         "file_name": "referral-form-01.png",
         "content_type": "image/png",
         "file_category": {"code": "1c504eb2-1abb-426a-810f-5102cae33628", "name": "紹介状"},
-        "layout": {"schema_version": 1, "fields": fields},
+        "layout": apply_rules("referral-form-01", {"schema_version": 1, "fields": fields}),
     },
     "pages": [{"page_number": 1, "content_type": "image/png", "width_px": W, "height_px": H,
                "width_pt": 595.28, "height_pt": 841.89, "data": base64.b64encode(png).decode()}],

@@ -332,6 +332,27 @@ RSpec.describe "Admin::DocumentTemplates", type: :request do
       expect(response.parsed_body["errors"].join).to include("referral", "partner_field")
     end
 
+    it "accepts check groups and calculations, and rejects broken ones" do
+      check = ->(id, **extra) { field(id: id, type: "checkbox", **extra).except(:options, :transfer_kinds, :date_format) }
+      total = ->(kind, sources) { field(id: "f_total", calculation: { kind: kind, fields: sources }) }
+      base = [ field(id: "f_a"), field(id: "f_b"), check.call("f_yes", group: "服薬"), check.call("f_no", group: "服薬") ]
+      post "/admin/document_templates",
+           params: form_params(layout: { schema_version: 1, fields: [ total.call("sum", %w[f_a f_b]), *base ] }), as: :json
+      expect(response).to have_http_status(:created)
+      fields = response.parsed_body["layout"]["fields"]
+      expect(fields.first["calculation"]).to eq("kind" => "sum", "fields" => %w[f_a f_b])
+      expect(fields.last["group"]).to eq("服薬")
+
+      [ total.call("average", %w[f_a]), total.call("sum", []), total.call("sum", %w[f_none]), total.call("sum", %w[f_total]),
+        total.call("difference", %w[f_a]), field(id: "f_total", calculation: "sum"), field(id: "f_total", group: "服薬"),
+        check.call("f_total", group: "") ].each_with_index do |broken, index|
+        post "/admin/document_templates",
+             params: form_params(name: "別様式#{index}", code: "33333333-2222-3333-4444-55555555555#{index}",
+                                 layout: { schema_version: 1, fields: [ broken, *base ] }), as: :json
+        expect(response).to have_http_status(:unprocessable_content), broken.inspect
+      end
+    end
+
     it "requires a questionnaire canonical for form templates" do
       post "/admin/document_templates", params: form_params(questionnaire_url: nil), as: :json
 

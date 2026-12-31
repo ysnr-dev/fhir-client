@@ -2,6 +2,7 @@
 # 紙面は HTML で組み、Chrome のヘッドレスで A4 150dpi(1240x1754px)の PNG にする。
 # 罫線・文字・□と入力欄は同じ座標から置くので、項目は必ず枠と□の上に乗る。
 import base64, json, math, os, subprocess, tempfile
+from form_rules import apply_rules
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 W, H = 1240, 1754
@@ -223,7 +224,7 @@ def write_export(sheets, slug, name, category, out_dir=None):
             "file_name": f"{slug}.png",
             "content_type": "image/png",
             "file_category": category,
-            "layout": {"schema_version": 1, "fields": fields},
+            "layout": apply_rules(slug, {"schema_version": 1, "fields": fields}),
         },
         "pages": [{"page_number": i + 1, "content_type": "image/png", "width_px": W, "height_px": H,
                    "width_pt": 595.28, "height_pt": 841.89, "data": base64.b64encode(png).decode()}

@@ -1,5 +1,6 @@
 import base64, json, os, subprocess, sys, tempfile
 from form_sheet import CB_PAD, px, tw as text_width
+from form_rules import apply_rules
 # 主治医意見書(介護保険)の様式テンプレートのエクスポートファイルを生成する。
 # 紙面は HTML で組み、Chrome のヘッドレスで A4 150dpi(1240x1754px)の PNG を 2 ページ作る。
 # 文字・□・入力欄は同じ座標計算(Flow)で置くので、チェック項目は必ず□の上に乗る。
@@ -500,7 +501,7 @@ export = {
         "file_name": "care-opinion-form-01.png",
         "content_type": "image/png",
         "file_category": {"code": "dfd54cf2-2490-4936-a171-6049627ca3f3", "name": "診断書・意見書"},
-        "layout": {"schema_version": 1, "fields": fields},
+        "layout": apply_rules("care-opinion-form-01", {"schema_version": 1, "fields": fields}),
     },
     "pages": [{"page_number": n, "content_type": "image/png", "width_px": W, "height_px": H,
                "width_pt": 595.28, "height_pt": 841.89, "data": base64.b64encode(png).decode()}

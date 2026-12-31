@@ -158,7 +158,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_support_2",
@@ -171,7 +172,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_care_1",
@@ -184,7 +186,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_care_2",
@@ -197,7 +200,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_care_3",
@@ -210,7 +214,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_care_4",
@@ -223,7 +228,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_care_5",
@@ -236,7 +242,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_disability_1",
@@ -249,7 +256,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害程度区分"
         },
         {
           "id": "f_disability_2",
@@ -262,7 +270,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害程度区分"
         },
         {
           "id": "f_disability_3",
@@ -275,7 +284,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害程度区分"
         },
         {
           "id": "f_disability_4",
@@ -288,7 +298,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害程度区分"
         },
         {
           "id": "f_disability_5",
@@ -301,7 +312,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害程度区分"
         },
         {
           "id": "f_disability_6",
@@ -314,7 +326,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "障害程度区分"
         },
         {
           "id": "f_dx1",
@@ -571,7 +584,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "胃ろう・腸ろうカテーテル"
         },
         {
           "id": "f_dev_gastro_tube",
@@ -584,7 +598,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "胃ろう・腸ろうカテーテル"
         },
         {
           "id": "f_dev_gastro_fr",

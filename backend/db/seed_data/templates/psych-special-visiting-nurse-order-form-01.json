@@ -202,7 +202,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "複数名訪問の必要性"
         },
         {
           "id": "f_multi_no",
@@ -215,7 +216,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "複数名訪問の必要性"
         },
         {
           "id": "f_multi_reason_violence",
@@ -295,7 +297,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "短時間訪問の必要性"
         },
         {
           "id": "f_short_no",
@@ -308,7 +311,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "短時間訪問の必要性"
         },
         {
           "id": "f_short_reason",

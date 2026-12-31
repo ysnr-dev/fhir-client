@@ -14,6 +14,7 @@ import {
 } from "./questionnaireHelpers";
 import {
   CHECKED_VALUE,
+  isRequiredAlone,
   type DocumentFormField,
   type DocumentFormLayout,
   type DocumentFormValues,
@@ -125,7 +126,7 @@ function editorItemOf(field: DocumentFormField): EditorItem {
   const item = newEditorItem(type);
   item.linkId = field.id;
   item.text = field.label;
-  item.required = field.required;
+  item.required = isRequiredAlone(field);
   if (field.initial_expression) item.initialExpression = field.initial_expression;
   if (field.type === "select") {
     item.itemControl = "drop-down";
@@ -188,7 +189,7 @@ export function documentFormCanonicalsUpTo(url: string, version: string): string
 
 /**
  * 前回の回答から複写する値。いま空の項目のぶんだけを返す(初期値の入った項目と、入力済みの項目はそのまま残す)。
- * 選択肢から外れた値は写さない。
+ * 選択肢から外れた値と、もう選んであるグループのチェックは写さない。
  */
 export function previousValuesToCopy(
   previous: fhir4.QuestionnaireResponse,
@@ -197,10 +198,13 @@ export function previousValuesToCopy(
 ): DocumentFormValues {
   const previousValues = documentFormValuesFromResponse(previous, layout);
   const copied: DocumentFormValues = {};
+  const chosen = new Set(layout.fields.filter((field) => field.group && current[field.id]).map((field) => field.group));
   for (const field of layout.fields) {
     const value = previousValues[field.id];
     if (!value || current[field.id] || isStaleOption(field, value)) continue;
+    if (field.group && chosen.has(field.group)) continue;
     copied[field.id] = value;
+    if (field.group) chosen.add(field.group);
   }
   return copied;
 }

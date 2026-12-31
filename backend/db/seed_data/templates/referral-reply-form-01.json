@@ -279,7 +279,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "今後の方針"
         },
         {
           "id": "f_plan_return",
@@ -292,7 +293,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "今後の方針"
         },
         {
           "id": "f_plan_shared",
@@ -305,7 +307,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "今後の方針"
         },
         {
           "id": "f_plan_other",
@@ -318,7 +321,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "今後の方針"
         },
         {
           "id": "f_plan",

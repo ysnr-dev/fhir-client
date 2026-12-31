@@ -11,18 +11,24 @@ import {
   TRANSFER_KINDS,
   changeFieldType,
   type DocumentFormField,
+  type DocumentFormLayout,
   type DocumentFormPageMeta,
   type TransferKind,
 } from "../../fhir/documentFormLayout";
+import { groupNames } from "../../fhir/documentFormRules";
 import { PopulateExpressionModal } from "../PopulateExpressionModal";
+import { DocumentFormCalculationInput } from "./DocumentFormCalculationInput";
+import { DocumentFormGroupInput } from "./DocumentFormGroupInput";
 
 // 選択中のフィールドの属性。種類ごとに要る項目だけを出す。
 
 export function DocumentFormFieldProperties({
+  layout,
   field,
   pages,
   onChange,
 }: {
+  layout: DocumentFormLayout;
   field: DocumentFormField;
   pages: DocumentFormPageMeta[];
   onChange: (next: DocumentFormField) => void;
@@ -162,6 +168,14 @@ export function DocumentFormFieldProperties({
           </div>
         </label>
 
+        {field.type === "checkbox" && (
+          <DocumentFormGroupInput
+            value={field.group ?? ""}
+            names={groupNames(layout)}
+            onChange={(group) => patch({ group })}
+          />
+        )}
+
         {field.transfer_kinds !== undefined && (
           <div className="document-form-props__kinds">
             <span>転記</span>
@@ -195,6 +209,15 @@ export function DocumentFormFieldProperties({
               ))}
             </select>
           </label>
+        )}
+
+        {field.type === "text" && (
+          <DocumentFormCalculationInput
+            key={field.id}
+            layout={layout}
+            field={field}
+            onChange={(calculation) => patch({ calculation })}
+          />
         )}
       </div>
 

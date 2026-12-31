@@ -21,6 +21,8 @@
 #         "initial_expression": "%patientName",     # 初期値式。checkbox は真か値があればチェック、image は画像の data URL を返す式
 #         "transfer_kinds": ["prescription"],       # text / textarea
 #         "partner_field": "name",                  # text / textarea。「宛先」で選んだ連携先の何を入れるか
+#         "calculation": { "kind": "sum", "fields": [ "f_..." ] },  # text のみ。sum は合計、difference は 1 つ目 - 2 つ目
+#         "group": "性別",                          # checkbox のみ。同じ名前のグループでは 1 つだけ選べる
 #         "date_format": "slash" } ] }              # date のみ
 class DocumentTemplate < ApplicationRecord
   NAME_MAX_LENGTH = 100
@@ -49,12 +51,13 @@ class DocumentTemplate < ApplicationRecord
   PARTNER_FIELDS = %w[
     name institutionNumber addressFull address postalCode phone fax department practitioner purpose
   ].freeze
+  CALCULATION_KINDS = %w[sum difference].freeze
   FIELD_BASE_KEYS = %w[id type label page x y w h font_size align required mask].freeze
   FIELD_EXTRA_KEYS = {
-    "text" => %w[initial_expression transfer_kinds partner_field],
+    "text" => %w[initial_expression transfer_kinds partner_field calculation],
     "textarea" => %w[initial_expression transfer_kinds partner_field],
     "select" => %w[options initial_expression],
-    "checkbox" => %w[initial_expression],
+    "checkbox" => %w[initial_expression group],
     "date" => %w[initial_expression date_format],
     "image" => %w[initial_expression]
   }.freeze
@@ -195,6 +198,7 @@ class DocumentTemplate < ApplicationRecord
     pages_by_number = live_pages.index_by(&:page_number)
     ids = Set.new
     fields.each_with_index { |field, index| validate_field(field, index, pages_by_number, ids) }
+    fields.each_with_index { |field, index| validate_calculation(field, "の fields[#{index}]", ids) }
   end
 
   def validate_field(field, index, pages_by_number, ids)
@@ -277,8 +281,30 @@ class DocumentTemplate < ApplicationRecord
     if field.key?("partner_field") && !PARTNER_FIELDS.include?(field["partner_field"])
       errors.add(:layout, "#{label} の partner_field は #{PARTNER_FIELDS.join(' / ')} のいずれかで指定してください")
     end
+    if field.key?("group")
+      group = field["group"]
+      unless group.is_a?(String) && group.present? && group.length <= MAX_LABEL_LENGTH
+        errors.add(:layout, "#{label} の group は #{MAX_LABEL_LENGTH} 文字以内の文字列で指定してください")
+      end
+    end
     if field.key?("date_format") && !DATE_FORMATS.include?(field["date_format"])
       errors.add(:layout, "#{label} の date_format は #{DATE_FORMATS.join(' / ')} のいずれかで指定してください")
     end
+  end
+
+  # 元の項目が揃っているかは、すべての項目の id が分かってから確かめる。
+  def validate_calculation(field, label, ids)
+    return unless field.is_a?(Hash) && field.key?("calculation")
+
+    calculation = field["calculation"]
+    sources = calculation["fields"] if calculation.is_a?(Hash)
+    valid = calculation.is_a?(Hash) && (calculation.keys - %w[kind fields]).empty? &&
+            CALCULATION_KINDS.include?(calculation["kind"]) &&
+            sources.is_a?(Array) && sources.any? && sources.uniq.size == sources.size &&
+            (calculation["kind"] != "difference" || sources.size == 2) &&
+            sources.all? { |id| ids.include?(id) && id != field["id"] }
+    return if valid
+
+    errors.add(:layout, "#{label} の calculation は kind(#{CALCULATION_KINDS.join(' / ')})と、ほかの項目の id を並べた fields で指定してください")
   end
 end

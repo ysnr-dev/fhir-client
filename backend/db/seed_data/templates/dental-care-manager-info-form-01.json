@@ -637,7 +637,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "連携すべきサービス"
         },
         {
           "id": "f_link_yes",
@@ -651,7 +652,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "連携すべきサービス"
         },
         {
           "id": "f_social_none",
@@ -665,7 +667,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "社会生活面の課題"
         },
         {
           "id": "f_social_yes",
@@ -679,7 +682,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "社会生活面の課題"
         },
         {
           "id": "f_cond_etc_text",

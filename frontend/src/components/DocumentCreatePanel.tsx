@@ -47,6 +47,7 @@ import {
   staleOptionMessage,
   withoutCopiedValues,
 } from "../fhir/documentFormQuestionnaire";
+import { withCalculations, withFirstChecks } from "../fhir/documentFormRules";
 import {
   documentPartnerOf,
   documentReferralStep,
@@ -708,15 +709,20 @@ function DocumentFormEditor({
   const { latest } = useLatestQuestionnaireResponse(saved ? undefined : patientId, canonicals, "completed,amended");
   const [copied, setCopied] = useState<DocumentFormValues | null>(null);
 
+  /** 入力の変化を反映する。計算の項目もここで入れ直す。 */
+  function changeValues(next: DocumentFormValues) {
+    setValues(withCalculations(layout, values ?? {}, next));
+  }
+
   function toggleCopy() {
     if (!values || !latest) return;
     if (copied) {
-      setValues(withoutCopiedValues(values, copied));
+      changeValues(withoutCopiedValues(values, copied));
       setCopied(null);
     } else {
       const next = previousValuesToCopy(latest, layout, values);
       setCopied(next);
-      setValues({ ...values, ...next });
+      changeValues({ ...values, ...next });
       // 前回の宛先も写したなら、その連携先を引き継ぐ(取消で医療機関名が空に戻れば外れる)。
       const previous = documentPartnerOf(latest);
       if (!partner && previous) setPickedPartner({ ...previous, inboundId: "" });
@@ -726,7 +732,11 @@ function DocumentFormEditor({
   // 初期値式は開いた時点の値で 1 回だけ入れる(入力中に読み直されても上書きしない)。
   useEffect(() => {
     if (values !== null || saved || !context) return;
-    const initial = documentFormInitialValues(layout.fields, context);
+    const initial = withCalculations(
+      layout,
+      {},
+      withFirstChecks(layout, documentFormInitialValues(layout.fields, context)),
+    );
     setOpened({ values: initial, date });
     setValues(initial);
     setValuesAuthorId(proxyAuthorId);
@@ -1017,7 +1027,7 @@ function DocumentFormEditor({
           pages={template.pages}
           imageUrlOf={(pageNumber) => documentTemplatePageUrl(template, pageNumber)}
           values={values}
-          onChange={setValues}
+          onChange={changeValues}
           problems={problems}
           notice={notice}
           actions={
@@ -1098,7 +1108,7 @@ function DocumentFormEditor({
           onApply={(next, fieldValues) => {
             setPickingPartner(false);
             setPickedPartner(next);
-            setValues({ ...values, ...fieldValues });
+            changeValues({ ...values, ...fieldValues });
           }}
           onClose={() => setPickingPartner(false)}
         />

@@ -7,6 +7,7 @@ import base64, io, json, os, sys
 #   pypdfium2 と Pillow が要る(pip install pypdfium2 pillow)。
 #   dental-plan-initial-form-01.json(初回用)と dental-plan-continued-form-01.json(継続用)を書き出す。
 import pypdfium2 as pdfium
+from form_rules import apply_rules
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PDF = os.path.join(HERE, "dental-plan-form-01.pdf")
@@ -237,7 +238,7 @@ for page_index, build, slug, name in ((0, build_initial, "dental-plan-initial-fo
             "file_name": "dental-plan-form-01.pdf",
             "content_type": "application/pdf",
             "file_category": CATEGORY,
-            "layout": {"schema_version": 1, "fields": sheet.fields},
+            "layout": apply_rules(slug, {"schema_version": 1, "fields": sheet.fields}),
         },
         "pages": [{"page_number": 1, "content_type": "image/png", "width_px": W, "height_px": H,
                    "width_pt": round(PT_W, 2), "height_pt": round(PT_H, 2), "data": base64.b64encode(png).decode()}],

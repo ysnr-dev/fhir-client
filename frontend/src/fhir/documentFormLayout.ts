@@ -58,6 +58,16 @@ export const REFERRAL_MODES = ["outbound", "reply"] as const;
 export type DocumentReferralMode = (typeof REFERRAL_MODES)[number];
 export const REFERRAL_MODE_LABELS: Record<DocumentReferralMode, string> = { outbound: "紹介", reply: "返書" };
 
+/** テキストに自動で入れる計算。sum は fields の合計、difference は fields[0] - fields[1]。 */
+export const CALCULATION_KINDS = ["sum", "difference"] as const;
+export type CalculationKind = (typeof CALCULATION_KINDS)[number];
+export const CALCULATION_KIND_LABELS: Record<CalculationKind, string> = { sum: "合計", difference: "差" };
+export interface DocumentFormCalculation {
+  kind: CalculationKind;
+  /** 元の項目の id。 */
+  fields: string[];
+}
+
 /** backend(DocumentTemplate)と同じ上限。 */
 export const DOCUMENT_FORM_LIMITS = {
   maxPages: 10,
@@ -100,6 +110,10 @@ export interface DocumentFormField {
   transfer_kinds?: TransferKind[];
   /** text / textarea。「宛先」で選んだ連携先の何を入れるか。 */
   partner_field?: PartnerFieldCode;
+  /** text のみ。元の項目から計算して入れる(fhir/documentFormRules.ts)。 */
+  calculation?: DocumentFormCalculation;
+  /** checkbox のみ。同じ名前のグループでは 1 つだけ選べる。 */
+  group?: string;
   /** date のみ。 */
   date_format?: DocumentFormDateFormat;
 }
@@ -153,6 +167,11 @@ function includes<T extends string>(list: readonly T[], value: unknown): value i
   return (list as readonly string[]).includes(value as string);
 }
 
+function normalizeCalculation(raw: unknown): DocumentFormCalculation | null {
+  if (!isRecord(raw) || !includes(CALCULATION_KINDS, raw.kind) || !Array.isArray(raw.fields)) return null;
+  return { kind: raw.kind, fields: raw.fields.filter((id): id is string => typeof id === "string") };
+}
+
 /** backend から読んだ layout を型に合わせて整える。壊れた項目は捨てる。 */
 export function normalizeLayout(raw: unknown): DocumentFormLayout {
   if (!isRecord(raw) || !Array.isArray(raw.fields)) return emptyLayout();
@@ -189,6 +208,11 @@ export function normalizeLayout(raw: unknown): DocumentFormLayout {
       const partnerField = PARTNER_FIELD_OPTIONS.find((option) => option.code === item.partner_field);
       if (partnerField) field.partner_field = partnerField.code;
     }
+    if (field.type === "text") {
+      const calculation = normalizeCalculation(item.calculation);
+      if (calculation) field.calculation = calculation;
+    }
+    if (field.type === "checkbox" && typeof item.group === "string" && item.group) field.group = item.group;
     if (field.type === "date") {
       field.date_format = includes(DATE_FORMATS, item.date_format) ? item.date_format : "slash";
     }
@@ -241,6 +265,8 @@ function withTypeExtras(field: DocumentFormField, type: DocumentFormFieldType): 
     base.transfer_kinds = field.transfer_kinds ?? [];
     if (field.partner_field) base.partner_field = field.partner_field;
   }
+  if (type === "text" && field.calculation) base.calculation = field.calculation;
+  if (type === "checkbox" && field.group) base.group = field.group;
   if (type === "date") base.date_format = field.date_format ?? "slash";
   return base;
 }
@@ -289,13 +315,33 @@ export function updateField(
   };
 }
 
+/** 複数の項目に同じ属性を付ける。 */
+export function patchFields(
+  layout: DocumentFormLayout,
+  ids: Iterable<string>,
+  patch: Partial<DocumentFormField>,
+): DocumentFormLayout {
+  const set = new Set(ids);
+  return { ...layout, fields: layout.fields.map((field) => (set.has(field.id) ? { ...field, ...patch } : field)) };
+}
+
 export function addField(layout: DocumentFormLayout, field: DocumentFormField, pages: DocumentFormPageMeta[]): DocumentFormLayout {
   return { ...layout, fields: [...layout.fields, clampField(field, pageOf(pages, field.page))] };
 }
 
 export function removeFields(layout: DocumentFormLayout, ids: Iterable<string>): DocumentFormLayout {
   const set = new Set(ids);
-  return { ...layout, fields: layout.fields.filter((field) => !set.has(field.id)) };
+  return {
+    ...layout,
+    fields: layout.fields
+      .filter((field) => !set.has(field.id))
+      .map((field) =>
+        // 消した項目は計算からも外す。
+        field.calculation?.fields.some((id) => set.has(id))
+          ? { ...field, calculation: { ...field.calculation, fields: field.calculation.fields.filter((id) => !set.has(id)) } }
+          : field,
+      ),
+  };
 }
 
 export function moveFields(
@@ -376,6 +422,11 @@ export function pxPerPt(page: DocumentFormPageMeta): number {
 
 // ---- 版の判定 ----
 
+/** その項目だけで必須か。グループのチェックはグループのどれか 1 つがあればよいので、項目としては必須にしない。 */
+export function isRequiredAlone(field: DocumentFormField): boolean {
+  return field.required && !field.group;
+}
+
 /**
  * 回答の意味が変わる差があるか(項目の増減・種類・ラベル・選択肢・初期値式・必須)。
  * 位置や大きさだけの変更では Questionnaire の版を上げない。
@@ -388,7 +439,7 @@ export function fieldSetChanged(before: DocumentFormLayout, after: DocumentFormL
       field.label,
       field.options ?? [],
       field.initial_expression ?? "",
-      field.required,
+      isRequiredAlone(field),
     ]);
   const a = before.fields.map(key).sort();
   const b = after.fields.map(key).sort();
@@ -466,9 +517,13 @@ export function sameDocumentFormValues(layout: DocumentFormLayout, a: DocumentFo
   return layout.fields.every((field) => (a[field.id] ?? "") === (b[field.id] ?? ""));
 }
 
-/** 必須で空の項目のラベル。 */
+/** 必須で空の項目のラベル。必須のチェックを含むグループは、1 つも選んでいなければグループの名前を返す。 */
 export function missingRequiredLabels(layout: DocumentFormLayout, values: DocumentFormValues): string[] {
-  return layout.fields.filter((field) => field.required && !(values[field.id] ?? "")).map((field) => field.label || field.id);
+  const chosen = new Set(layout.fields.filter((field) => field.group && values[field.id]).map((field) => field.group));
+  const labels = layout.fields
+    .filter((field) => field.required && !values[field.id] && !(field.group && chosen.has(field.group)))
+    .map((field) => field.group || field.label || field.id);
+  return [...new Set(labels)];
 }
 
 /** 保存前の検査。問題が無ければ null。 */
@@ -507,6 +562,7 @@ export function prepareLayoutForSave(layout: DocumentFormLayout): DocumentFormLa
       const next: DocumentFormField = { ...field, label: field.label.trim() };
       if (next.options) next.options = next.options.map((o) => o.trim()).filter(Boolean);
       if (next.initial_expression !== undefined) next.initial_expression = next.initial_expression.trim();
+      if (next.group !== undefined) next.group = next.group.trim() || undefined;
       return next;
     }),
   };

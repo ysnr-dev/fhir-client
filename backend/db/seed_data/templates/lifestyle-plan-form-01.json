@@ -38,7 +38,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "初回・継続"
         },
         {
           "id": "f_continued",
@@ -51,7 +52,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "初回・継続"
         },
         {
           "id": "f_pt_name",
@@ -80,7 +82,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%gender.exists($this = '男性')"
+          "initial_expression": "%gender.exists($this = '男性')",
+          "group": "性別"
         },
         {
           "id": "f_pt_female",
@@ -94,7 +97,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%gender.exists($this = '女性')"
+          "initial_expression": "%gender.exists($this = '女性')",
+          "group": "性別"
         },
         {
           "id": "f_pt_birth",
@@ -1050,7 +1054,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "血糖"
         },
         {
           "id": "f_lab_glucose_random",
@@ -1063,7 +1068,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "血糖"
         },
         {
           "id": "f_lab_glucose_post",
@@ -1076,7 +1082,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "血糖"
         },
         {
           "id": "f_lab_glucose_hours",
@@ -1276,7 +1283,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "栄養状態"
         },
         {
           "id": "f_nutrition_good",
@@ -1289,7 +1297,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "栄養状態"
         },
         {
           "id": "f_nutrition_obese",
@@ -1302,7 +1311,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "栄養状態"
         },
         {
           "id": "f_exam_etc",

@@ -23,7 +23,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "区分"
         },
         {
           "id": "f_kind_change",
@@ -36,7 +37,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "区分"
         },
         {
           "id": "f_written_date",
@@ -158,7 +160,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "病棟の種別"
         },
         {
           "id": "f_ward_type_rehab",
@@ -172,7 +175,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "病棟の種別"
         },
         {
           "id": "f_ward_type_community",
@@ -186,7 +190,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "病棟の種別"
         },
         {
           "id": "f_request_from",
@@ -296,7 +301,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "肺炎の既往"
         },
         {
           "id": "f_pneumonia_yes",
@@ -310,7 +316,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%pastHistory.contains('肺炎') or %conditions.contains('肺炎')"
+          "initial_expression": "%pastHistory.contains('肺炎') or %conditions.contains('肺炎')",
+          "group": "肺炎の既往"
         },
         {
           "id": "f_pneumonia_repeat",
@@ -324,7 +331,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "肺炎の既往"
         },
         {
           "id": "f_malnutrition_no",
@@ -338,7 +346,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "低栄養のリスク"
         },
         {
           "id": "f_malnutrition_yes",
@@ -352,7 +361,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "低栄養のリスク"
         },
         {
           "id": "f_meal",
@@ -476,7 +486,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔衛生"
         },
         {
           "id": "f_hygiene_poor",
@@ -490,7 +501,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔衛生"
         },
         {
           "id": "f_hygiene_very_poor",
@@ -504,7 +516,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔衛生"
         },
         {
           "id": "f_dry_no",
@@ -518,7 +531,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔乾燥"
         },
         {
           "id": "f_dry_mild",
@@ -532,7 +546,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔乾燥"
         },
         {
           "id": "f_dry_severe",
@@ -546,7 +561,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔乾燥"
         },
         {
           "id": "f_caries_no",
@@ -560,7 +576,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralCariesTeeth.exists($this = 0)"
+          "initial_expression": "%oralCariesTeeth.exists($this = 0)",
+          "group": "う蝕"
         },
         {
           "id": "f_caries_yes",
@@ -574,7 +591,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralCariesTeeth.exists($this > 0)"
+          "initial_expression": "%oralCariesTeeth.exists($this > 0)",
+          "group": "う蝕"
         },
         {
           "id": "f_perio_no",
@@ -588,7 +606,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "歯周病"
         },
         {
           "id": "f_perio_yes",
@@ -602,7 +621,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%diagnosisIcd10.exists($this.startsWith('K05'))"
+          "initial_expression": "%diagnosisIcd10.exists($this.startsWith('K05'))",
+          "group": "歯周病"
         },
         {
           "id": "f_mucosa_normal",
@@ -616,7 +636,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔粘膜"
         },
         {
           "id": "f_mucosa_abnormal",
@@ -630,7 +651,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%diagnosisIcd10.exists($this.startsWith('K12') or $this.startsWith('K13'))"
+          "initial_expression": "%diagnosisIcd10.exists($this.startsWith('K12') or $this.startsWith('K13'))",
+          "group": "口腔粘膜"
         },
         {
           "id": "f_denture_none",
@@ -685,7 +707,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "義歯の適合"
         },
         {
           "id": "f_denture_fit_poor",
@@ -698,7 +721,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "義歯の適合"
         },
         {
           "id": "f_occlusion_yes",
@@ -711,7 +735,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "咬合接触"
         },
         {
           "id": "f_occlusion_one",
@@ -724,7 +749,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "咬合接触（側）"
         },
         {
           "id": "f_occlusion_both",
@@ -737,7 +763,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "咬合接触（側）"
         },
         {
           "id": "f_occlusion_no",
@@ -750,7 +777,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "咬合接触"
         },
         {
           "id": "f_choke_no",
@@ -764,7 +792,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "むせ"
         },
         {
           "id": "f_choke_sometimes",
@@ -778,7 +807,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "むせ"
         },
         {
           "id": "f_choke_often",
@@ -792,7 +822,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "むせ"
         },
         {
           "id": "f_water_plain",
@@ -806,7 +837,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "水分"
         },
         {
           "id": "f_water_thick",
@@ -820,7 +852,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "水分"
         },
         {
           "id": "f_water_nil",
@@ -834,7 +867,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "水分"
         },
         {
           "id": "f_oral_chart",

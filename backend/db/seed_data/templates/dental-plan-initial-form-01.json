@@ -156,7 +156,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "服薬"
         },
         {
           "id": "f_med_yes",
@@ -170,7 +171,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%activeMedications.exists($this != '')"
+          "initial_expression": "%activeMedications.exists($this != '')",
+          "group": "服薬"
         },
         {
           "id": "f_med_text",
@@ -259,7 +261,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "4mm以上の歯周ポケット"
         },
         {
           "id": "f_pocket_no",
@@ -273,7 +276,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "4mm以上の歯周ポケット"
         },
         {
           "id": "f_mobility_yes",
@@ -287,7 +291,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "歯の動揺"
         },
         {
           "id": "f_mobility_no",
@@ -301,7 +306,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "歯の動揺"
         },
         {
           "id": "f_swelling_yes",
@@ -315,7 +321,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "歯肉の腫れ"
         },
         {
           "id": "f_swelling_no",
@@ -329,7 +336,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "歯肉の腫れ"
         },
         {
           "id": "f_plaque_many",
@@ -343,7 +351,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "プラーク・歯石の付着状況"
         },
         {
           "id": "f_plaque_few",
@@ -357,7 +366,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "プラーク・歯石の付着状況"
         },
         {
           "id": "f_plaque_none",
@@ -371,7 +381,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "プラーク・歯石の付着状況"
         },
         {
           "id": "f_caries_yes",
@@ -385,7 +396,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralCariesTeeth.exists($this > 0)"
+          "initial_expression": "%oralCariesTeeth.exists($this > 0)",
+          "group": "むし歯"
         },
         {
           "id": "f_caries_no",
@@ -399,7 +411,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralCariesTeeth.exists($this = 0)"
+          "initial_expression": "%oralCariesTeeth.exists($this = 0)",
+          "group": "むし歯"
         },
         {
           "id": "f_oral_etc_text",

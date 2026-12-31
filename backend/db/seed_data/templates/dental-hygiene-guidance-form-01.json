@@ -79,7 +79,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "口腔機能実地指導"
         },
         {
           "id": "f_kind_function_elder",
@@ -92,7 +93,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "口腔機能実地指導"
         },
         {
           "id": "f_time_start",
@@ -151,7 +153,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "プラークの付着"
         },
         {
           "id": "f_plaque_mid",
@@ -165,7 +168,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "プラークの付着"
         },
         {
           "id": "f_plaque_many",
@@ -179,7 +183,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "プラークの付着"
         },
         {
           "id": "f_plaque_site",
@@ -250,7 +255,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "歯石"
         },
         {
           "id": "f_calculus_yes",
@@ -264,7 +270,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "歯石"
         },
         {
           "id": "f_tongue_coat_no",
@@ -278,7 +285,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "舌苔"
         },
         {
           "id": "f_tongue_coat_yes",
@@ -292,7 +300,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "舌苔"
         },
         {
           "id": "f_denture_clean_none",
@@ -306,7 +315,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "義歯の清掃状態"
         },
         {
           "id": "f_denture_clean_good",
@@ -320,7 +330,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "義歯の清掃状態"
         },
         {
           "id": "f_denture_clean_poor",
@@ -334,7 +345,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "義歯の清掃状態"
         },
         {
           "id": "f_caries_no",
@@ -348,7 +360,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralCariesTeeth.exists($this = 0)"
+          "initial_expression": "%oralCariesTeeth.exists($this = 0)",
+          "group": "むし歯"
         },
         {
           "id": "f_caries_yes",
@@ -362,7 +375,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralCariesTeeth.exists($this > 0)"
+          "initial_expression": "%oralCariesTeeth.exists($this > 0)",
+          "group": "むし歯"
         },
         {
           "id": "f_oral_note",

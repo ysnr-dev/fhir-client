@@ -1,5 +1,6 @@
 import base64, json, os, subprocess, sys, tempfile
 from form_sheet import CB_PAD, px, tw as text_width
+from form_rules import apply_rules
 # 生活習慣病 療養計画書(令和 8 年度改定の別紙様式 9。初回と継続で共通の 1 枚)の様式テンプレートのエクスポートファイルを生成する。
 # 紙面は HTML で組み、Chrome のヘッドレスで A4 150dpi(1240x1754px)の PNG にする。
 # 文字・□・入力欄は同じ座標計算(Flow)で置くので、チェック項目は必ず□の上に乗る。
@@ -415,7 +416,7 @@ export = {
         "file_name": f"{slug}.png",
         "content_type": "image/png",
         "file_category": CATEGORY,
-        "layout": {"schema_version": 1, "fields": sheet.fields},
+        "layout": apply_rules(slug, {"schema_version": 1, "fields": sheet.fields}),
     },
     "pages": [{"page_number": 1, "content_type": "image/png", "width_px": W, "height_px": H,
                "width_pt": 595.28, "height_pt": 841.89, "data": base64.b64encode(png).decode()}],

@@ -498,7 +498,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "床上移動（寝返り、ずり這い移動、四つ這い移動など）"
         },
         {
           "id": "f_ac_floor_assist",
@@ -511,7 +512,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "床上移動（寝返り、ずり這い移動、四つ這い移動など）"
         },
         {
           "id": "f_ac_floor_none",
@@ -524,7 +526,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "床上移動（寝返り、ずり這い移動、四つ這い移動など）"
         },
         {
           "id": "f_ac_floor_aid",
@@ -591,7 +594,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "屋内移動"
         },
         {
           "id": "f_ac_indoor_assist",
@@ -604,7 +608,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "屋内移動"
         },
         {
           "id": "f_ac_indoor_none",
@@ -617,7 +622,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "屋内移動"
         },
         {
           "id": "f_ac_indoor_aid",
@@ -671,7 +677,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "屋外移動"
         },
         {
           "id": "f_ac_outdoor_assist",
@@ -684,7 +691,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "屋外移動"
         },
         {
           "id": "f_ac_outdoor_none",
@@ -697,7 +705,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "屋外移動"
         },
         {
           "id": "f_ac_outdoor_aid",
@@ -751,7 +760,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "自動車運転"
         },
         {
           "id": "f_ac_driving_assist",
@@ -764,7 +774,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "自動車運転"
         },
         {
           "id": "f_ac_driving_none",
@@ -777,7 +788,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "自動車運転"
         },
         {
           "id": "f_ac_driving_mod",
@@ -831,7 +843,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "公共交通機関利用"
         },
         {
           "id": "f_ac_transit_assist",
@@ -844,7 +857,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "公共交通機関利用"
         },
         {
           "id": "f_ac_transit_none",
@@ -857,7 +871,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "公共交通機関利用"
         },
         {
           "id": "f_ac_transit_kind",
@@ -911,7 +926,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "排泄（移乗以外）"
         },
         {
           "id": "f_ac_toilet_assist",
@@ -924,7 +940,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "排泄（移乗以外）"
         },
         {
           "id": "f_ac_toilet_assist_clothes",
@@ -1056,7 +1073,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "食事"
         },
         {
           "id": "f_ac_eating_assist",
@@ -1069,7 +1087,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "食事"
         },
         {
           "id": "f_ac_eating_none",
@@ -1082,7 +1101,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "食事"
         },
         {
           "id": "f_ac_eating_chopsticks",
@@ -1176,7 +1196,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "整容"
         },
         {
           "id": "f_ac_grooming_assist",
@@ -1189,7 +1210,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "整容"
         },
         {
           "id": "f_ac_dressing",
@@ -1215,7 +1237,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "更衣"
         },
         {
           "id": "f_ac_dressing_assist",
@@ -1228,7 +1251,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "更衣"
         },
         {
           "id": "f_ac_bathing",
@@ -1254,7 +1278,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "入浴"
         },
         {
           "id": "f_ac_bathing_assist",
@@ -1267,7 +1292,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "入浴"
         },
         {
           "id": "f_ac_bathing_tub",
@@ -1345,7 +1371,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "家事"
         },
         {
           "id": "f_ac_housework_none",
@@ -1358,7 +1385,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "家事"
         },
         {
           "id": "f_ac_housework_partial",
@@ -1371,7 +1399,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "家事"
         },
         {
           "id": "f_ac_housework_text",
@@ -1412,7 +1441,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "書字"
         },
         {
           "id": "f_ac_writing_switched",
@@ -1425,7 +1455,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "書字"
         },
         {
           "id": "f_ac_writing_other",
@@ -1438,7 +1469,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "書字"
         },
         {
           "id": "f_ac_writing_text",
@@ -1479,7 +1511,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "PC・スマートフォン・ICT"
         },
         {
           "id": "f_ac_ict_assist",
@@ -1492,7 +1525,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "PC・スマートフォン・ICT"
         },
         {
           "id": "f_ac_communication",
@@ -1518,7 +1552,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "コミュニケーション"
         },
         {
           "id": "f_ac_communication_assist",
@@ -1531,7 +1566,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "コミュニケーション"
         },
         {
           "id": "f_ac_communication_device",
@@ -1772,7 +1808,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "FOIS"
         },
         {
           "id": "f_fois_2",
@@ -1785,7 +1822,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "FOIS"
         },
         {
           "id": "f_fois_3",
@@ -1798,7 +1836,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "FOIS"
         },
         {
           "id": "f_fois_4",
@@ -1811,7 +1850,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "FOIS"
         },
         {
           "id": "f_fois_5",
@@ -1824,7 +1864,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "FOIS"
         },
         {
           "id": "f_fois_6",
@@ -1837,7 +1878,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "FOIS"
         },
         {
           "id": "f_fois_7",
@@ -1850,7 +1892,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "FOIS"
         },
         {
           "id": "f_home_meal",

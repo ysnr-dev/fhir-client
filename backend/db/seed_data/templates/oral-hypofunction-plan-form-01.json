@@ -69,7 +69,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%gender = '男性'"
+          "initial_expression": "%gender = '男性'",
+          "group": "性別"
         },
         {
           "id": "f_pt_female",
@@ -83,7 +84,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%gender = '女性'"
+          "initial_expression": "%gender = '女性'",
+          "group": "性別"
         },
         {
           "id": "f_written_date",
@@ -210,7 +212,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%activeMedications = ''"
+          "initial_expression": "%activeMedications = ''",
+          "group": "服用薬剤"
         },
         {
           "id": "f_med_yes",
@@ -224,7 +227,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%activeMedications != ''"
+          "initial_expression": "%activeMedications != ''",
+          "group": "服用薬剤"
         },
         {
           "id": "f_med_text",
@@ -253,7 +257,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "肺炎の既往"
         },
         {
           "id": "f_pneumonia_yes",
@@ -267,7 +272,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%pastHistory.contains('肺炎') or %conditions.contains('肺炎')"
+          "initial_expression": "%pastHistory.contains('肺炎') or %conditions.contains('肺炎')",
+          "group": "肺炎の既往"
         },
         {
           "id": "f_pneumonia_repeat",
@@ -281,7 +287,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "肺炎の既往"
         },
         {
           "id": "f_weight",
@@ -340,7 +347,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%bmi >= 18.5 and %bmi < 25"
+          "initial_expression": "%bmi >= 18.5 and %bmi < 25",
+          "group": "体格指数"
         },
         {
           "id": "f_bmi_low",
@@ -354,7 +362,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%bmi < 18.5"
+          "initial_expression": "%bmi < 18.5",
+          "group": "体格指数"
         },
         {
           "id": "f_bmi_obese",
@@ -368,7 +377,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%bmi >= 25"
+          "initial_expression": "%bmi >= 25",
+          "group": "体格指数"
         },
         {
           "id": "f_wt_no",
@@ -382,7 +392,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "体重の変化"
         },
         {
           "id": "f_wt_yes",
@@ -396,7 +407,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "体重の変化"
         },
         {
           "id": "f_wt_months",
@@ -439,7 +451,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "体重の変化（増減）"
         },
         {
           "id": "f_wt_down",
@@ -452,7 +465,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "体重の変化（増減）"
         },
         {
           "id": "f_meal_normal",
@@ -466,7 +480,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "食事形態"
         },
         {
           "id": "f_meal_soft",
@@ -480,7 +495,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "食事形態"
         },
         {
           "id": "f_meal_other",
@@ -494,7 +510,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "食事形態"
         },
         {
           "id": "f_meal_text",
@@ -523,7 +540,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "食欲"
         },
         {
           "id": "f_appetite_no",
@@ -537,7 +555,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "食欲"
         },
         {
           "id": "f_appetite_text",
@@ -596,7 +615,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.hygiene = false"
+          "initial_expression": "%oralFunction.low.hygiene = false",
+          "group": "口腔機能（hygiene）"
         },
         {
           "id": "f_fn_hygiene_low",
@@ -610,7 +630,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.hygiene"
+          "initial_expression": "%oralFunction.low.hygiene",
+          "group": "口腔機能（hygiene）"
         },
         {
           "id": "f_fn_dryness_value",
@@ -654,7 +675,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.dryness = false"
+          "initial_expression": "%oralFunction.low.dryness = false",
+          "group": "口腔機能（dryness）"
         },
         {
           "id": "f_fn_dryness_low",
@@ -668,7 +690,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.dryness"
+          "initial_expression": "%oralFunction.low.dryness",
+          "group": "口腔機能（dryness）"
         },
         {
           "id": "f_fn_bite_value",
@@ -712,7 +735,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.bite = false"
+          "initial_expression": "%oralFunction.low.bite = false",
+          "group": "口腔機能（bite）"
         },
         {
           "id": "f_fn_bite_low",
@@ -726,7 +750,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.bite"
+          "initial_expression": "%oralFunction.low.bite",
+          "group": "口腔機能（bite）"
         },
         {
           "id": "f_fn_lip_value",
@@ -755,7 +780,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.lip = false"
+          "initial_expression": "%oralFunction.low.lip = false",
+          "group": "口腔機能（lip）"
         },
         {
           "id": "f_fn_lip_low",
@@ -769,7 +795,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.lip"
+          "initial_expression": "%oralFunction.low.lip",
+          "group": "口腔機能（lip）"
         },
         {
           "id": "f_fn_tip_value",
@@ -798,7 +825,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.tongueTip = false"
+          "initial_expression": "%oralFunction.low.tongueTip = false",
+          "group": "口腔機能（tip）"
         },
         {
           "id": "f_fn_tip_low",
@@ -812,7 +840,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.tongueTip"
+          "initial_expression": "%oralFunction.low.tongueTip",
+          "group": "口腔機能（tip）"
         },
         {
           "id": "f_fn_back_value",
@@ -841,7 +870,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.tongueBack = false"
+          "initial_expression": "%oralFunction.low.tongueBack = false",
+          "group": "口腔機能（back）"
         },
         {
           "id": "f_fn_back_low",
@@ -855,7 +885,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.tongueBack"
+          "initial_expression": "%oralFunction.low.tongueBack",
+          "group": "口腔機能（back）"
         },
         {
           "id": "f_fn_pressure_value",
@@ -884,7 +915,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.tonguePressure = false"
+          "initial_expression": "%oralFunction.low.tonguePressure = false",
+          "group": "口腔機能（pressure）"
         },
         {
           "id": "f_fn_pressure_low",
@@ -898,7 +930,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.tonguePressure"
+          "initial_expression": "%oralFunction.low.tonguePressure",
+          "group": "口腔機能（pressure）"
         },
         {
           "id": "f_fn_chew_value",
@@ -942,7 +975,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.mastication = false"
+          "initial_expression": "%oralFunction.low.mastication = false",
+          "group": "口腔機能（chew）"
         },
         {
           "id": "f_fn_chew_low",
@@ -956,7 +990,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.mastication"
+          "initial_expression": "%oralFunction.low.mastication",
+          "group": "口腔機能（chew）"
         },
         {
           "id": "f_fn_swallow_value",
@@ -1000,7 +1035,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.swallowing = false"
+          "initial_expression": "%oralFunction.low.swallowing = false",
+          "group": "口腔機能（swallow）"
         },
         {
           "id": "f_fn_swallow_low",
@@ -1014,7 +1050,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.swallowing"
+          "initial_expression": "%oralFunction.low.swallowing",
+          "group": "口腔機能（swallow）"
         },
         {
           "id": "f_fn_plaque_no",
@@ -1027,7 +1064,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "プラーク"
         },
         {
           "id": "f_fn_plaque_yes",
@@ -1040,7 +1078,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "プラーク"
         },
         {
           "id": "f_fn_gingivitis_no",
@@ -1053,7 +1092,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "歯肉の炎症"
         },
         {
           "id": "f_fn_gingivitis_yes",
@@ -1066,7 +1106,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "歯肉の炎症"
         },
         {
           "id": "f_fn_mobility_no",
@@ -1079,7 +1120,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "歯の動揺"
         },
         {
           "id": "f_fn_mobility_yes",
@@ -1092,7 +1134,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "歯の動揺"
         },
         {
           "id": "f_fn_oral_denture",
@@ -1121,7 +1164,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.hygiene = false"
+          "initial_expression": "%oralFunction.low.hygiene = false",
+          "group": "管理計画（口腔内の衛生）"
         },
         {
           "id": "f_plan_hygiene_keep",
@@ -1135,7 +1179,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（口腔内の衛生）"
         },
         {
           "id": "f_plan_hygiene_improve",
@@ -1149,7 +1194,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（口腔内の衛生）"
         },
         {
           "id": "f_plan_dryness_ok",
@@ -1163,7 +1209,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.dryness = false"
+          "initial_expression": "%oralFunction.low.dryness = false",
+          "group": "管理計画（口腔内の乾燥）"
         },
         {
           "id": "f_plan_dryness_keep",
@@ -1177,7 +1224,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（口腔内の乾燥）"
         },
         {
           "id": "f_plan_dryness_improve",
@@ -1191,7 +1239,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（口腔内の乾燥）"
         },
         {
           "id": "f_plan_bite_ok",
@@ -1205,7 +1254,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.bite = false"
+          "initial_expression": "%oralFunction.low.bite = false",
+          "group": "管理計画（咬む力）"
         },
         {
           "id": "f_plan_bite_keep",
@@ -1219,7 +1269,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（咬む力）"
         },
         {
           "id": "f_plan_bite_improve",
@@ -1233,7 +1284,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（咬む力）"
         },
         {
           "id": "f_plan_lip_ok",
@@ -1247,7 +1299,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.lip = false"
+          "initial_expression": "%oralFunction.low.lip = false",
+          "group": "管理計画（口唇の動き）"
         },
         {
           "id": "f_plan_lip_keep",
@@ -1261,7 +1314,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（口唇の動き）"
         },
         {
           "id": "f_plan_lip_improve",
@@ -1275,7 +1329,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（口唇の動き）"
         },
         {
           "id": "f_plan_tip_ok",
@@ -1289,7 +1344,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.tongueTip = false"
+          "initial_expression": "%oralFunction.low.tongueTip = false",
+          "group": "管理計画（舌尖の動き）"
         },
         {
           "id": "f_plan_tip_keep",
@@ -1303,7 +1359,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（舌尖の動き）"
         },
         {
           "id": "f_plan_tip_improve",
@@ -1317,7 +1374,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（舌尖の動き）"
         },
         {
           "id": "f_plan_back_ok",
@@ -1331,7 +1389,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.tongueBack = false"
+          "initial_expression": "%oralFunction.low.tongueBack = false",
+          "group": "管理計画（奥舌の動き）"
         },
         {
           "id": "f_plan_back_keep",
@@ -1345,7 +1404,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（奥舌の動き）"
         },
         {
           "id": "f_plan_back_improve",
@@ -1359,7 +1419,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（奥舌の動き）"
         },
         {
           "id": "f_plan_pressure_ok",
@@ -1373,7 +1434,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.tonguePressure = false"
+          "initial_expression": "%oralFunction.low.tonguePressure = false",
+          "group": "管理計画（舌の力）"
         },
         {
           "id": "f_plan_pressure_keep",
@@ -1387,7 +1449,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（舌の力）"
         },
         {
           "id": "f_plan_pressure_improve",
@@ -1401,7 +1464,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（舌の力）"
         },
         {
           "id": "f_plan_chew_ok",
@@ -1415,7 +1479,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.mastication = false"
+          "initial_expression": "%oralFunction.low.mastication = false",
+          "group": "管理計画（咀嚼の機能）"
         },
         {
           "id": "f_plan_chew_keep",
@@ -1429,7 +1494,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（咀嚼の機能）"
         },
         {
           "id": "f_plan_chew_improve",
@@ -1443,7 +1509,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（咀嚼の機能）"
         },
         {
           "id": "f_plan_swallow_ok",
@@ -1457,7 +1524,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralFunction.low.swallowing = false"
+          "initial_expression": "%oralFunction.low.swallowing = false",
+          "group": "管理計画（嚥下の機能）"
         },
         {
           "id": "f_plan_swallow_keep",
@@ -1471,7 +1539,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（嚥下の機能）"
         },
         {
           "id": "f_plan_swallow_improve",
@@ -1485,7 +1554,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "管理計画（嚥下の機能）"
         },
         {
           "id": "f_policy",

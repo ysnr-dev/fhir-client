@@ -69,7 +69,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%gender = '男性'"
+          "initial_expression": "%gender = '男性'",
+          "group": "性別"
         },
         {
           "id": "f_pt_female",
@@ -83,7 +84,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%gender = '女性'"
+          "initial_expression": "%gender = '女性'",
+          "group": "性別"
         },
         {
           "id": "f_pt_birth",
@@ -127,7 +129,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%conditions = ''"
+          "initial_expression": "%conditions = ''",
+          "group": "基礎疾患"
         },
         {
           "id": "f_body_disease_yes",
@@ -141,7 +144,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%conditions != ''"
+          "initial_expression": "%conditions != ''",
+          "group": "基礎疾患"
         },
         {
           "id": "f_body_disease_text",
@@ -170,7 +174,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%activeMedications = ''"
+          "initial_expression": "%activeMedications = ''",
+          "group": "服薬"
         },
         {
           "id": "f_body_medication_yes",
@@ -184,7 +189,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%activeMedications != ''"
+          "initial_expression": "%activeMedications != ''",
+          "group": "服薬"
         },
         {
           "id": "f_body_medication_text",
@@ -213,7 +219,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "肺炎の既往"
         },
         {
           "id": "f_body_pneumonia_yes",
@@ -227,7 +234,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%pastHistory.contains('肺炎') or %conditions.contains('肺炎')"
+          "initial_expression": "%pastHistory.contains('肺炎') or %conditions.contains('肺炎')",
+          "group": "肺炎の既往"
         },
         {
           "id": "f_body_pneumonia_repeat",
@@ -241,7 +249,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "肺炎の既往"
         },
         {
           "id": "f_body_malnutrition_no",
@@ -255,7 +264,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "低栄養リスク"
         },
         {
           "id": "f_body_malnutrition_yes",
@@ -269,7 +279,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "低栄養リスク"
         },
         {
           "id": "f_body_malnutrition_unknown",
@@ -283,7 +294,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "低栄養リスク"
         },
         {
           "id": "f_hygiene_good",
@@ -297,7 +309,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔衛生の状況"
         },
         {
           "id": "f_hygiene_poor",
@@ -311,7 +324,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔衛生の状況"
         },
         {
           "id": "f_hygiene_very_poor",
@@ -325,7 +339,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔衛生の状況"
         },
         {
           "id": "f_dry_no",
@@ -339,7 +354,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔乾燥"
         },
         {
           "id": "f_dry_mild",
@@ -353,7 +369,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔乾燥"
         },
         {
           "id": "f_dry_severe",
@@ -367,7 +384,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔乾燥"
         },
         {
           "id": "f_caries_no",
@@ -381,7 +399,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralCariesTeeth.exists($this = 0)"
+          "initial_expression": "%oralCariesTeeth.exists($this = 0)",
+          "group": "う蝕"
         },
         {
           "id": "f_caries_yes",
@@ -395,7 +414,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralCariesTeeth.exists($this > 0)"
+          "initial_expression": "%oralCariesTeeth.exists($this > 0)",
+          "group": "う蝕"
         },
         {
           "id": "f_caries_urgent_no",
@@ -408,7 +428,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "う蝕（緊急性）"
         },
         {
           "id": "f_caries_urgent_yes",
@@ -421,7 +442,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "う蝕（緊急性）"
         },
         {
           "id": "f_perio_no",
@@ -435,7 +457,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "歯周疾患"
         },
         {
           "id": "f_perio_yes",
@@ -449,7 +472,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "歯周疾患"
         },
         {
           "id": "f_perio_urgent_no",
@@ -462,7 +486,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "歯周疾患（緊急性）"
         },
         {
           "id": "f_perio_urgent_yes",
@@ -475,7 +500,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "歯周疾患（緊急性）"
         },
         {
           "id": "f_soft_tissue_no",
@@ -489,7 +515,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔軟組織疾患"
         },
         {
           "id": "f_soft_tissue_yes",
@@ -503,7 +530,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔軟組織疾患"
         },
         {
           "id": "f_soft_tissue_urgent_no",
@@ -516,7 +544,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "口腔軟組織疾患（緊急性）"
         },
         {
           "id": "f_soft_tissue_urgent_yes",
@@ -529,7 +558,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "口腔軟組織疾患（緊急性）"
         },
         {
           "id": "f_denture_upper_full",
@@ -543,7 +573,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralTeeth.exists((tooth.startsWith('右上') or tooth.startsWith('左上')) and (basic = '57' or basic = '58' or basic = '59')) and %oralTeeth.exists((tooth.startsWith('右上') or tooth.startsWith('左上')) and basic < '50').not()"
+          "initial_expression": "%oralTeeth.exists((tooth.startsWith('右上') or tooth.startsWith('左上')) and (basic = '57' or basic = '58' or basic = '59')) and %oralTeeth.exists((tooth.startsWith('右上') or tooth.startsWith('左上')) and basic < '50').not()",
+          "group": "義歯（上顎）"
         },
         {
           "id": "f_denture_upper_partial",
@@ -557,7 +588,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralTeeth.exists((tooth.startsWith('右上') or tooth.startsWith('左上')) and (basic = '57' or basic = '58' or basic = '59')) and %oralTeeth.exists((tooth.startsWith('右上') or tooth.startsWith('左上')) and basic < '50')"
+          "initial_expression": "%oralTeeth.exists((tooth.startsWith('右上') or tooth.startsWith('左上')) and (basic = '57' or basic = '58' or basic = '59')) and %oralTeeth.exists((tooth.startsWith('右上') or tooth.startsWith('左上')) and basic < '50')",
+          "group": "義歯（上顎）"
         },
         {
           "id": "f_denture_upper_none",
@@ -571,7 +603,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralTeeth.exists() and %oralTeeth.exists((tooth.startsWith('右上') or tooth.startsWith('左上')) and (basic = '57' or basic = '58' or basic = '59')).not()"
+          "initial_expression": "%oralTeeth.exists() and %oralTeeth.exists((tooth.startsWith('右上') or tooth.startsWith('左上')) and (basic = '57' or basic = '58' or basic = '59')).not()",
+          "group": "義歯（上顎）"
         },
         {
           "id": "f_denture_upper_need_no",
@@ -584,7 +617,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "義歯製作等の必要性（上顎）"
         },
         {
           "id": "f_denture_upper_need_yes",
@@ -597,7 +631,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "義歯製作等の必要性（上顎）"
         },
         {
           "id": "f_denture_lower_full",
@@ -611,7 +646,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralTeeth.exists((tooth.startsWith('右下') or tooth.startsWith('左下')) and (basic = '57' or basic = '58' or basic = '59')) and %oralTeeth.exists((tooth.startsWith('右下') or tooth.startsWith('左下')) and basic < '50').not()"
+          "initial_expression": "%oralTeeth.exists((tooth.startsWith('右下') or tooth.startsWith('左下')) and (basic = '57' or basic = '58' or basic = '59')) and %oralTeeth.exists((tooth.startsWith('右下') or tooth.startsWith('左下')) and basic < '50').not()",
+          "group": "義歯（下顎）"
         },
         {
           "id": "f_denture_lower_partial",
@@ -625,7 +661,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralTeeth.exists((tooth.startsWith('右下') or tooth.startsWith('左下')) and (basic = '57' or basic = '58' or basic = '59')) and %oralTeeth.exists((tooth.startsWith('右下') or tooth.startsWith('左下')) and basic < '50')"
+          "initial_expression": "%oralTeeth.exists((tooth.startsWith('右下') or tooth.startsWith('左下')) and (basic = '57' or basic = '58' or basic = '59')) and %oralTeeth.exists((tooth.startsWith('右下') or tooth.startsWith('左下')) and basic < '50')",
+          "group": "義歯（下顎）"
         },
         {
           "id": "f_denture_lower_none",
@@ -639,7 +676,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%oralTeeth.exists() and %oralTeeth.exists((tooth.startsWith('右下') or tooth.startsWith('左下')) and (basic = '57' or basic = '58' or basic = '59')).not()"
+          "initial_expression": "%oralTeeth.exists() and %oralTeeth.exists((tooth.startsWith('右下') or tooth.startsWith('左下')) and (basic = '57' or basic = '58' or basic = '59')).not()",
+          "group": "義歯（下顎）"
         },
         {
           "id": "f_denture_lower_need_no",
@@ -652,7 +690,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "義歯製作等の必要性（下顎）"
         },
         {
           "id": "f_denture_lower_need_yes",
@@ -665,7 +704,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "義歯製作等の必要性（下顎）"
         },
         {
           "id": "f_occlusion_yes",
@@ -678,7 +718,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "咬合接触"
         },
         {
           "id": "f_occlusion_one",
@@ -691,7 +732,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "咬合接触（側）"
         },
         {
           "id": "f_occlusion_both",
@@ -704,7 +746,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "咬合接触（側）"
         },
         {
           "id": "f_occlusion_no",
@@ -717,7 +760,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "咬合接触"
         },
         {
           "id": "f_oral_note",
@@ -760,7 +804,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "舌の運動"
         },
         {
           "id": "f_fn_tongue_fair",
@@ -774,7 +819,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "舌の運動"
         },
         {
           "id": "f_fn_tongue_poor",
@@ -788,7 +834,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "舌の運動"
         },
         {
           "id": "f_fn_lips_good",
@@ -802,7 +849,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "頬、口唇の動き"
         },
         {
           "id": "f_fn_lips_fair",
@@ -816,7 +864,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "頬、口唇の動き"
         },
         {
           "id": "f_fn_lips_poor",
@@ -830,7 +879,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "頬、口唇の動き"
         },
         {
           "id": "f_fn_mouth_open_3",
@@ -844,7 +894,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "開口量"
         },
         {
           "id": "f_fn_mouth_open_2",
@@ -858,7 +909,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "開口量"
         },
         {
           "id": "f_fn_mouth_open_1",
@@ -872,7 +924,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "開口量"
         },
         {
           "id": "f_fn_soft_palate_good",
@@ -886,7 +939,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "軟口蓋の動き"
         },
         {
           "id": "f_fn_soft_palate_fair",
@@ -900,7 +954,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "軟口蓋の動き"
         },
         {
           "id": "f_fn_soft_palate_poor",
@@ -914,7 +969,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "軟口蓋の動き"
         },
         {
           "id": "f_fn_chewing_normal",
@@ -928,7 +984,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "咀嚼運動"
         },
         {
           "id": "f_fn_chewing_jaw_tongue",
@@ -942,7 +999,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "咀嚼運動"
         },
         {
           "id": "f_fn_chewing_jaw",
@@ -955,7 +1013,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "咀嚼運動"
         },
         {
           "id": "f_fn_chewing_little",
@@ -968,7 +1027,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "咀嚼運動"
         },
         {
           "id": "f_fn_speech_clear",
@@ -982,7 +1042,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "発音の状況"
         },
         {
           "id": "f_fn_speech_partly",
@@ -996,7 +1057,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "発音の状況"
         },
         {
           "id": "f_fn_speech_unclear",
@@ -1010,7 +1072,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "発音の状況"
         },
         {
           "id": "f_fn_neck_free",
@@ -1024,7 +1087,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "頸部可動域"
         },
         {
           "id": "f_fn_neck_little",
@@ -1038,7 +1102,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "頸部可動域"
         },
         {
           "id": "f_fn_neck_none",
@@ -1052,7 +1117,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "頸部可動域"
         },
         {
           "id": "f_eat_sitting_good",
@@ -1066,7 +1132,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "座位保持"
         },
         {
           "id": "f_eat_sitting_fair",
@@ -1080,7 +1147,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "座位保持"
         },
         {
           "id": "f_eat_sitting_poor",
@@ -1094,7 +1162,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "座位保持"
         },
         {
           "id": "f_eat_choke_no",
@@ -1108,7 +1177,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "むせ"
         },
         {
           "id": "f_eat_choke_sometimes",
@@ -1122,7 +1192,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "むせ"
         },
         {
           "id": "f_eat_choke_often",
@@ -1136,7 +1207,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "むせ"
         },
         {
           "id": "f_eat_tube_no",
@@ -1150,7 +1222,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "経管栄養"
         },
         {
           "id": "f_eat_tube_yes",
@@ -1164,7 +1237,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%devices.exists(code = 'ngt' or code = 'peg')"
+          "initial_expression": "%devices.exists(code = 'ngt' or code = 'peg')",
+          "group": "経管栄養"
         },
         {
           "id": "f_eat_tube_peg",
@@ -1218,7 +1292,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "経口摂取"
         },
         {
           "id": "f_eat_tube_none",
@@ -1231,7 +1306,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "経口摂取"
         },
         {
           "id": "f_eat_water_plain",
@@ -1245,7 +1321,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "水分"
         },
         {
           "id": "f_eat_water_thick",
@@ -1259,7 +1336,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "水分"
         },
         {
           "id": "f_eat_water_nil",
@@ -1273,7 +1351,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "水分"
         },
         {
           "id": "f_eat_form_normal",
@@ -1399,7 +1478,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔清掃の状況"
         },
         {
           "id": "f_clean_self_partial",
@@ -1413,7 +1493,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔清掃の状況"
         },
         {
           "id": "f_clean_self_full",
@@ -1427,7 +1508,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": ""
+          "initial_expression": "",
+          "group": "口腔清掃の状況"
         },
         {
           "id": "f_clean_hold_possible",

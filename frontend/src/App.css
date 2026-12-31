@@ -35036,6 +35036,45 @@ input.nursing-picker__search {
   width: 100%;
 }
 
+.document-form-props__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.document-form-props__field > button {
+  align-self: flex-start;
+}
+
+.document-form-props__caption {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+}
+
+/* 合計する項目の選択 */
+.document-form-sum {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+.document-form-sum__list {
+  max-height: 50vh;
+  overflow: auto;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.document-form-sum__list label {
+  padding: 4px 0;
+}
+
 /* 入力画面(カルテ右ペイン) */
 .document-form-fill {
   display: flex;
@@ -35155,6 +35194,12 @@ input.nursing-picker__search {
   outline: 2px solid var(--accent);
   outline-offset: 0;
   background: var(--accent-bg);
+}
+
+/* 計算で入る値は手で直せないので、入力欄と見分けられるよう枠を破線にする。 */
+.document-form-input--calculated {
+  border-style: dashed;
+  cursor: default;
 }
 
 .document-form-input--problem,

@@ -39,7 +39,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%gender = '男性'"
+          "initial_expression": "%gender = '男性'",
+          "group": "性別"
         },
         {
           "id": "f_pt_female",
@@ -53,7 +54,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%gender = '女性'"
+          "initial_expression": "%gender = '女性'",
+          "group": "性別"
         },
         {
           "id": "f_pt_age",
@@ -498,7 +500,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "不整脈"
         },
         {
           "id": "f_bf_arrhythmia_no",
@@ -511,7 +514,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "不整脈"
         },
         {
           "id": "f_bf_tone",
@@ -1261,7 +1265,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "寝返り"
         },
         {
           "id": "f_basic_roll_partial",
@@ -1274,7 +1279,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "寝返り"
         },
         {
           "id": "f_basic_roll_assist",
@@ -1287,7 +1293,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "寝返り"
         },
         {
           "id": "f_basic_roll_none",
@@ -1300,7 +1307,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "寝返り"
         },
         {
           "id": "f_basic_sit",
@@ -1326,7 +1334,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "座位保持"
         },
         {
           "id": "f_basic_sit_partial",
@@ -1339,7 +1348,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "座位保持"
         },
         {
           "id": "f_basic_sit_assist",
@@ -1352,7 +1362,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "座位保持"
         },
         {
           "id": "f_basic_sit_none",
@@ -1365,7 +1376,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "座位保持"
         },
         {
           "id": "f_basic_situp",
@@ -1391,7 +1403,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "起き上がり"
         },
         {
           "id": "f_basic_situp_partial",
@@ -1404,7 +1417,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "起き上がり"
         },
         {
           "id": "f_basic_situp_assist",
@@ -1417,7 +1431,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "起き上がり"
         },
         {
           "id": "f_basic_situp_none",
@@ -1430,7 +1445,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "起き上がり"
         },
         {
           "id": "f_basic_stand",
@@ -1456,7 +1472,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "立位保持"
         },
         {
           "id": "f_basic_stand_partial",
@@ -1469,7 +1486,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "立位保持"
         },
         {
           "id": "f_basic_stand_assist",
@@ -1482,7 +1500,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "立位保持"
         },
         {
           "id": "f_basic_stand_none",
@@ -1495,7 +1514,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "立位保持"
         },
         {
           "id": "f_basic_standup",
@@ -1521,7 +1541,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "立ち上がり"
         },
         {
           "id": "f_basic_standup_partial",
@@ -1534,7 +1555,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "立ち上がり"
         },
         {
           "id": "f_basic_standup_assist",
@@ -1547,7 +1569,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "立ち上がり"
         },
         {
           "id": "f_basic_standup_none",
@@ -1560,7 +1583,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "立ち上がり"
         },
         {
           "id": "f_basic_other",
@@ -2550,7 +2574,25 @@
           "align": "center",
           "required": false,
           "initial_expression": "",
-          "transfer_kinds": []
+          "transfer_kinds": [],
+          "calculation": {
+            "kind": "sum",
+            "fields": [
+              "f_fim_eating_start",
+              "f_fim_grooming_start",
+              "f_fim_bathing_start",
+              "f_fim_dress_upper_start",
+              "f_fim_dress_lower_start",
+              "f_fim_toileting_start",
+              "f_fim_bladder_start",
+              "f_fim_bowel_start",
+              "f_fim_transfer_bed_start",
+              "f_fim_transfer_toilet_start",
+              "f_fim_transfer_tub_start",
+              "f_fim_walk_start",
+              "f_fim_stairs_start"
+            ]
+          }
         },
         {
           "id": "f_fim_motor_total_now",
@@ -2565,7 +2607,25 @@
           "align": "center",
           "required": false,
           "initial_expression": "",
-          "transfer_kinds": []
+          "transfer_kinds": [],
+          "calculation": {
+            "kind": "sum",
+            "fields": [
+              "f_fim_eating_now",
+              "f_fim_grooming_now",
+              "f_fim_bathing_now",
+              "f_fim_dress_upper_now",
+              "f_fim_dress_lower_now",
+              "f_fim_toileting_now",
+              "f_fim_bladder_now",
+              "f_fim_bowel_now",
+              "f_fim_transfer_bed_now",
+              "f_fim_transfer_toilet_now",
+              "f_fim_transfer_tub_now",
+              "f_fim_walk_now",
+              "f_fim_stairs_now"
+            ]
+          }
         },
         {
           "id": "f_bi_total_start",
@@ -2580,7 +2640,22 @@
           "align": "center",
           "required": false,
           "initial_expression": "",
-          "transfer_kinds": []
+          "transfer_kinds": [],
+          "calculation": {
+            "kind": "sum",
+            "fields": [
+              "f_bi_eating_start",
+              "f_bi_grooming_start",
+              "f_bi_bathing_start",
+              "f_bi_dressing_start",
+              "f_bi_toileting_start",
+              "f_bi_bladder_start",
+              "f_bi_bowel_start",
+              "f_bi_transfer_start",
+              "f_bi_mobility_start",
+              "f_bi_stairs_start"
+            ]
+          }
         },
         {
           "id": "f_bi_total_now",
@@ -2595,7 +2670,22 @@
           "align": "center",
           "required": false,
           "initial_expression": "",
-          "transfer_kinds": []
+          "transfer_kinds": [],
+          "calculation": {
+            "kind": "sum",
+            "fields": [
+              "f_bi_eating_now",
+              "f_bi_grooming_now",
+              "f_bi_bathing_now",
+              "f_bi_dressing_now",
+              "f_bi_toileting_now",
+              "f_bi_bladder_now",
+              "f_bi_bowel_now",
+              "f_bi_transfer_now",
+              "f_bi_mobility_now",
+              "f_bi_stairs_now"
+            ]
+          }
         },
         {
           "id": "f_fim_comprehension_start",
@@ -2830,7 +2920,17 @@
           "align": "center",
           "required": false,
           "initial_expression": "",
-          "transfer_kinds": []
+          "transfer_kinds": [],
+          "calculation": {
+            "kind": "sum",
+            "fields": [
+              "f_fim_comprehension_start",
+              "f_fim_expression_start",
+              "f_fim_social_start",
+              "f_fim_problem_start",
+              "f_fim_memory_start"
+            ]
+          }
         },
         {
           "id": "f_fim_cognitive_total_now",
@@ -2845,7 +2945,17 @@
           "align": "center",
           "required": false,
           "initial_expression": "",
-          "transfer_kinds": []
+          "transfer_kinds": [],
+          "calculation": {
+            "kind": "sum",
+            "fields": [
+              "f_fim_comprehension_now",
+              "f_fim_expression_now",
+              "f_fim_social_now",
+              "f_fim_problem_now",
+              "f_fim_memory_now"
+            ]
+          }
         },
         {
           "id": "f_fim_total_start",
@@ -2860,7 +2970,14 @@
           "align": "center",
           "required": false,
           "initial_expression": "",
-          "transfer_kinds": []
+          "transfer_kinds": [],
+          "calculation": {
+            "kind": "sum",
+            "fields": [
+              "f_fim_motor_total_start",
+              "f_fim_cognitive_total_start"
+            ]
+          }
         },
         {
           "id": "f_fim_total_now",
@@ -2875,7 +2992,14 @@
           "align": "center",
           "required": false,
           "initial_expression": "",
-          "transfer_kinds": []
+          "transfer_kinds": [],
+          "calculation": {
+            "kind": "sum",
+            "fields": [
+              "f_fim_motor_total_now",
+              "f_fim_cognitive_total_now"
+            ]
+          }
         },
         {
           "id": "f_adl_aids",
@@ -3155,7 +3279,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "嚥下調整食"
         },
         {
           "id": "f_nu_dys_yes",
@@ -3168,7 +3293,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "嚥下調整食"
         },
         {
           "id": "f_nu_dys_code",
@@ -3197,7 +3323,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%admissionAnswers.where(linkId = 'glim_result').value = '該当なし'"
+          "initial_expression": "%admissionAnswers.where(linkId = 'glim_result').value = '該当なし'",
+          "group": "GLIM"
         },
         {
           "id": "f_nu_glim_low",
@@ -3211,7 +3338,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%admissionAnswers.where(linkId = 'glim_result').value = '低栄養'"
+          "initial_expression": "%admissionAnswers.where(linkId = 'glim_result').value = '低栄養'",
+          "group": "GLIM"
         },
         {
           "id": "f_nu_glim_moderate",
@@ -3225,7 +3353,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%admissionAnswers.where(linkId = 'glim_severity').value = '1'"
+          "initial_expression": "%admissionAnswers.where(linkId = 'glim_severity').value = '1'",
+          "group": "GLIM（重症度）"
         },
         {
           "id": "f_nu_glim_severe",
@@ -3239,7 +3368,8 @@
           "font_size": 10,
           "align": "center",
           "required": false,
-          "initial_expression": "%admissionAnswers.where(linkId = 'glim_severity').value = '2'"
+          "initial_expression": "%admissionAnswers.where(linkId = 'glim_severity').value = '2'",
+          "group": "GLIM（重症度）"
         },
         {
           "id": "f_nu_glim_weight_loss",
@@ -3322,7 +3452,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "GLIM 以外の評価"
         },
         {
           "id": "f_nu_other_over",
@@ -3335,7 +3466,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "GLIM 以外の評価"
         },
         {
           "id": "f_nu_other_other",
@@ -3348,7 +3480,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "GLIM 以外の評価"
         },
         {
           "id": "f_nu_other_text",
@@ -3436,7 +3569,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "義歯の使用"
         },
         {
           "id": "f_oral_denture_no",
@@ -3449,7 +3583,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "義歯の使用"
         },
         {
           "id": "f_oral_gum_yes",
@@ -3462,7 +3597,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "歯肉の腫れ、出血"
         },
         {
           "id": "f_oral_gum_no",
@@ -3475,7 +3611,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "歯肉の腫れ、出血"
         },
         {
           "id": "f_oral_plaque_yes",
@@ -3488,7 +3625,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "歯の汚れ"
         },
         {
           "id": "f_oral_plaque_no",
@@ -3501,7 +3639,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "歯の汚れ"
         },
         {
           "id": "f_oral_bite_no",
@@ -3514,7 +3653,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "奥歯でかみしめられる"
         },
         {
           "id": "f_oral_bite_yes",
@@ -3527,7 +3667,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "奥歯でかみしめられる"
         },
         {
           "id": "f_oral_other",
@@ -3607,7 +3748,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_ss_support_2",
@@ -3620,7 +3762,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_ss_care_level_1",
@@ -3633,7 +3776,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_ss_care_level_2",
@@ -3646,7 +3790,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_ss_care_level_3",
@@ -3659,7 +3804,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_ss_care_level_4",
@@ -3672,7 +3818,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_ss_care_level_5",
@@ -3685,7 +3832,8 @@
           "h": 26,
           "font_size": 10,
           "align": "center",
-          "required": false
+          "required": false,
+          "group": "要介護度"
         },
         {
           "id": "f_ss_physical",

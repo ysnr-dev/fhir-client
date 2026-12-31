@@ -1,4 +1,5 @@
-import type { DocumentFormLayout, DocumentFormValues } from "./documentFormLayout";
+import type { DocumentFormField, DocumentFormLayout, DocumentFormValues } from "./documentFormLayout";
+import { isCalculated, withCalculations } from "./documentFormRules";
 import { isDocumentPartner, type DocumentPartner } from "./documentPartner";
 
 // 様式文書の入力途中の控え(docs/features/karte.md「入力途中の内容の保護」)。
@@ -66,27 +67,47 @@ export interface RestoredDocumentForm extends DocumentFormContent {
   conflicts: string[];
 }
 
-/** 控えを保存済みの最新の内容に重ねる。控えで書き換えた項目だけを控えの値にし、ほかは最新の値を残す。 */
+/**
+ * 控えを保存済みの最新の内容に重ねる。控えで書き換えた項目だけを控えの値にし、ほかは最新の値を残す。
+ * グループのチェックはグループごとに 1 つの項目として扱い(両方のチェックが残らないように)、計算の項目は重ねたあとの値で入れ直す。
+ */
 export function restoreDocumentForm(
   layout: DocumentFormLayout,
   draft: DocumentFormDraft,
   latest: DocumentFormContent,
 ): RestoredDocumentForm {
-  const values: DocumentFormValues = {};
-  const conflicts: string[] = [];
+  const conflicts: { label: string; field?: DocumentFormField }[] = [];
   let updated = false;
 
-  function merge(label: string, base: string, mine: string, theirs: string): string {
-    if (theirs !== base) updated = true;
-    if (mine === base) return theirs;
-    if (theirs !== base && theirs !== mine) conflicts.push(label);
+  function merge(label: string, base: string[], mine: string[], theirs: string[], field?: DocumentFormField): string[] {
+    const same = (a: string[], b: string[]) => a.every((value, index) => value === b[index]);
+    if (!same(theirs, base)) updated = true;
+    if (same(mine, base)) return theirs;
+    if (!same(theirs, base) && !same(theirs, mine)) conflicts.push({ label, field });
     return mine;
   }
 
-  const date = merge("診療日", draft.base.date, draft.date, latest.date);
-  for (const { id, label } of layout.fields) {
-    const value = merge(label || id, draft.base.values[id] ?? "", draft.values[id] ?? "", latest.values[id] ?? "");
-    if (value) values[id] = value;
+  const [date] = merge("診療日", [draft.base.date], [draft.date], [latest.date]);
+  const units = new Map<string, DocumentFormField[]>();
+  for (const field of layout.fields) {
+    const key = field.group ? `group:${field.group}` : field.id;
+    units.set(key, [...(units.get(key) ?? []), field]);
   }
-  return { values, date, updated, conflicts };
+  const merged: DocumentFormValues = {};
+  for (const fields of units.values()) {
+    const [field] = fields;
+    const read = (source: DocumentFormValues) => fields.map(({ id }) => source[id] ?? "");
+    const label = field.group || field.label || field.id;
+    merge(label, read(draft.base.values), read(draft.values), read(latest.values), field).forEach((value, index) => {
+      if (value) merged[fields[index].id] = value;
+    });
+  }
+  const values = withCalculations(layout, latest.values, merged);
+  return {
+    values,
+    date,
+    updated,
+    // 計算で決まる項目は選びようが無いので、重なりとして知らせない。
+    conflicts: conflicts.filter(({ field }) => !field || !isCalculated(layout, field, values)).map(({ label }) => label),
+  };
 }

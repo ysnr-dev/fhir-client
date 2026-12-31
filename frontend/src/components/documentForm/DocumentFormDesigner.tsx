@@ -21,6 +21,7 @@ import {
   newField,
   normalizeLayout,
   pageOf,
+  patchFields,
   prepareLayoutForSave,
   pxPerPt,
   removeFields,
@@ -33,6 +34,7 @@ import {
   type DocumentFormPageMeta,
   type ResizeEdge,
 } from "../../fhir/documentFormLayout";
+import { calculationError, groupNames } from "../../fhir/documentFormRules";
 import { formatFileSize } from "../../fhir/patientFileHelpers";
 import { useCardDrag, type DragState } from "../../hooks/useCardDrag";
 import { useUndoableState } from "../../hooks/useUndoableState";
@@ -40,6 +42,7 @@ import { guardUnsaved, useUnsavedGuard } from "../../unsavedGuard";
 import { ErrorBanner } from "../ErrorBanner";
 import { TrashIcon } from "../icons/TrashIcon";
 import { DocumentFormFieldProperties } from "./DocumentFormFieldProperties";
+import { DocumentFormGroupInput } from "./DocumentFormGroupInput";
 import { DocumentFormPage } from "./DocumentFormPage";
 
 // 様式テンプレートのデザイナ。PDF / 画像をページ画像にし、その上にフィールドを置く。
@@ -293,7 +296,7 @@ export default function DocumentFormDesigner({
     setMessage(null);
     if (!name.trim()) return setMessage("名称を入力してください。");
     const prepared = prepareLayoutForSave(layout);
-    const error = validateLayout(prepared, source.metas);
+    const error = validateLayout(prepared, source.metas) ?? calculationError(prepared);
     if (error) return setMessage(error);
     try {
       await save.mutateAsync({
@@ -315,6 +318,11 @@ export default function DocumentFormDesigner({
     () => (selectedIds.size === 1 ? layout.fields.find((f) => selectedIds.has(f.id)) : undefined),
     [layout, selectedIds],
   );
+  // 複数選んだ項目がすべてチェックなら、グループをまとめて付けられる。
+  const selectedChecks = useMemo(() => {
+    const fields = layout.fields.filter((f) => selectedIds.has(f.id));
+    return fields.every((f) => f.type === "checkbox") ? fields : [];
+  }, [layout, selectedIds]);
   const totalBytes = source.metas.reduce((sum, p) => sum + p.byte_size, 0);
   const saving = save.isPending;
 
@@ -495,6 +503,7 @@ export default function DocumentFormDesigner({
           <aside className="document-form-designer__side">
             {selectedField ? (
               <DocumentFormFieldProperties
+                layout={layout}
                 field={selectedField}
                 pages={source.metas}
                 onChange={(next) =>
@@ -502,9 +511,26 @@ export default function DocumentFormDesigner({
                 }
               />
             ) : (
-              <p className="order-select__muted">
-                {selectedIds.size > 1 ? `${selectedIds.size} 件を選択中` : "項目を選択してください"}
-              </p>
+              <>
+                <p className="order-select__muted">
+                  {selectedIds.size > 1 ? `${selectedIds.size} 件を選択中` : "項目を選択してください"}
+                </p>
+                {selectedChecks.length > 1 && (
+                  <div className="document-form-props">
+                    <DocumentFormGroupInput
+                      value={
+                        selectedChecks.every((field) => field.group === selectedChecks[0].group)
+                          ? (selectedChecks[0].group ?? "")
+                          : ""
+                      }
+                      names={groupNames(layout)}
+                      onChange={(group) =>
+                        set(patchFields(layoutRef.current, selectedIds, { group }), { record: true })
+                      }
+                    />
+                  </div>
+                )}
+              </>
             )}
           </aside>
         </div>
