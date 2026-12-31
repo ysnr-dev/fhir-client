@@ -123,6 +123,8 @@ export function usePopulateSources(
     canonicals?: string[];
     /** 回答を結び付ける入院。無ければ今の入院が %admissionAnswers の対象。 */
     encounterId?: string;
+    /** 作成者(%authorName など)にする医療従事者。省くとログイン中の医療従事者、null なら空にする(代行入力の指示医師)。 */
+    authorId?: string | null;
   } = {},
 ) {
   // 施設の変数。式の変数は中の式が読む元データも要るので、参照の判定には中の式を足したものを使う。
@@ -600,7 +602,10 @@ export function usePopulateSources(
 
   const facility = useSelfOrganization();
   const session = useAuthSession();
-  const practitionerId = session.data?.user?.practitioner_id ?? undefined;
+  const practitionerId =
+    options.authorId === undefined
+      ? (session.data?.user?.practitioner_id ?? undefined)
+      : (options.authorId ?? undefined);
   const practitioner = usePractitioner(practitionerId);
   const practitionerRoles = usePractitionerRoles(practitionerId);
 

@@ -9,6 +9,7 @@ import {
   type DeficiencyCounts,
   type DeficiencyItem,
   documentDueCovers,
+  isAwaitingDocumentReview,
   DRAFT_NOTE_ELEMENTS,
   DRAFT_NOTE_TYPE_SEARCH,
   DRAFT_RESPONSE_ELEMENTS,
@@ -23,6 +24,7 @@ import {
   taskDeficiencyTallies,
 } from "../../fhir/recordDeficiencyHelpers";
 import { today } from "../../lib/dates";
+import { DOCUMENT_RETURNED_TASK_CODE } from "../../fhir/documentReviewHelpers";
 import { NOTE_RETURNED_TASK_CODE } from "../../fhir/countersignHelpers";
 import { DOCUMENT_DUE_TASK_CODE } from "../../fhir/documentDueHelpers";
 import { TASK_CODE_SYSTEM } from "../../fhir/taskHelpers";
@@ -246,6 +248,7 @@ export function useDeficiencyDraftNotes(ownerId: string, enabled: boolean) {
 /**
  * 下書きのテンプレートの回答の一覧(1 人ぶん)。表のセルを押したときだけ引く。古い順(滞留の長いものから)。
  * 督促の出ている様式文書の下書きは「文書作成」で数えるので、その人あての未対応の督促が待っているものは除く。
+ * 差戻し・確認待ちの様式文書も「文書差戻し」「文書確認」で数えるので除く。
  */
 export function useDeficiencyDraftResponses(ownerId: string, enabled: boolean) {
   return useQuery({
@@ -257,10 +260,13 @@ export function useDeficiencyDraftResponses(ownerId: string, enabled: boolean) {
       params.set("_sort", "authored");
       params.set("_count", "200");
       const dueParams = new URLSearchParams();
-      dueParams.set("code", `${TASK_CODE_SYSTEM}|${DOCUMENT_DUE_TASK_CODE.code}`);
+      dueParams.set(
+        "code",
+        [DOCUMENT_DUE_TASK_CODE, DOCUMENT_RETURNED_TASK_CODE].map((c) => `${TASK_CODE_SYSTEM}|${c.code}`).join(","),
+      );
       dueParams.set("status", "requested");
       dueParams.set("owner", `Practitioner/${ownerId}`);
-      dueParams.set("_elements", "owner,for,input");
+      dueParams.set("_elements", "code,owner,for,input,focus");
       dueParams.set("_count", "500");
       const [{ data }, dueResult] = await Promise.all([
         searchResource<fhir4.Resource>("QuestionnaireResponse", params),
@@ -272,7 +278,7 @@ export function useDeficiencyDraftResponses(ownerId: string, enabled: boolean) {
       );
       return {
         responses: resourcesOfType<fhir4.QuestionnaireResponse>(data, "QuestionnaireResponse").filter(
-          (response) => !covered.has(draftResponseKey(response, ownerId)),
+          (response) => !isAwaitingDocumentReview(response) && !covered.has(draftResponseKey(response, ownerId)),
         ),
         questionnaires: resourcesOfType<fhir4.Questionnaire>(data, "Questionnaire"),
         patients,

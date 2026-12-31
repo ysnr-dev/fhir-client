@@ -87,6 +87,7 @@ import {
 } from "./consultTaskHelpers";
 import { isTeamRequestServiceRequest, teamRequestResponseIds } from "./teamRequestHelpers";
 import { isDocumentFormResponse } from "./documentFormQuestionnaire";
+import { documentReviewOf } from "./documentReviewHelpers";
 import { teamRequestTaskStatus, teamRequestTasksByOrderId, type TeamRequestTaskStatus } from "./teamRequestTaskHelpers";
 import {
   injectionTaskStatus,
@@ -1423,6 +1424,7 @@ export function buildKarteTimeline(input: KarteTimelineInput): KarteTimelineResu
         day: dayOf(response.authored),
         dateTime: response.authored ?? "",
         label: questionnaire?.title ?? questionnaire?.name ?? KARTE_KIND_LABELS.qr,
+        proxyEntererName: documentReviewOf(response)?.enterer.display,
         response,
         questionnaire,
       };

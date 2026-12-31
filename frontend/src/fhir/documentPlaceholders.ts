@@ -117,6 +117,28 @@ export function documentFormInitialValues(
   return values;
 }
 
+/**
+ * 作成者の変数(%authorName など)で入れた項目を、別の医師の値に替える。入れたときの値のままの項目だけを替え、
+ * 手で書き換えた項目は残す。previous・next は作成者の変数だけの環境でよい(ほかの変数も使う式は評価できないので替えない)。
+ */
+export function replaceAuthorValues(
+  fields: DocumentFormField[],
+  values: DocumentFormValues,
+  previous: Record<string, unknown>,
+  next: Record<string, unknown>,
+): DocumentFormValues {
+  const authored = fields.filter((field) =>
+    placeholderExpression(field.initial_expression ?? "")?.includes("%author"),
+  );
+  const before = documentFormInitialValues(authored, previous);
+  const after = documentFormInitialValues(authored, next);
+  const replaced = { ...values };
+  for (const { id } of authored) {
+    if ((values[id] ?? "") === (before[id] ?? "") && after[id]) replaced[id] = after[id];
+  }
+  return replaced;
+}
+
 /** 差し込む値の対応表。解決できなかったものは入れない(文書に {{ }} のまま残る)。 */
 export function placeholderValues(resolved: ResolvedPlaceholder[]): Map<string, string> {
   return new Map(

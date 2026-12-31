@@ -157,6 +157,9 @@
   書かないので、記録の検索に `_revinclude=Provenance:target` を足して同じ応答で受け取り、最後の代行の活動の
   入力者を読みます(`proxyEntererNamesByTarget`)。
 
+文書作成の様式文書も代行入力の対象で、指示医師が確認して「作成」するまで文書を作りません
+([templates.md](templates.md)「文書作成」、`docs/document-template-design.md` §7.6)。
+
 ## 警告(判断支援)の共通の器
 
 処方・注射・放射線・放射線治療・生理・内視鏡・食事・指導・管理料のフォームとレジメン適用で出す警告は、1 つの型(`Advisory`)と 1 つの表示部品に

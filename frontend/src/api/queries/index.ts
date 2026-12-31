@@ -71,6 +71,7 @@ export * from "./radiotherapy";
 export * from "./dpcForm1";
 export * from "./dpcCoding";
 export * from "./countersign";
+export * from "./documentReview";
 export * from "./lotManagement";
 export * from "./extractQuery";
 export * from "./templateExtract";

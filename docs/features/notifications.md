@@ -14,6 +14,8 @@
 | `order-approval` オーダー承認 | お知らせ | 来歴(`Provenance`) | 指示医師(研修医の活動は指導医ごとに 1 件) | 承認 |
 | `note-countersign` カルテ承認 | お知らせ | 研修医・代行入力の診療記録(`Composition`) | 指導医ごとに 1 件(代行入力は指示医師) | 承認(差戻し・コメントはカルテの詳細から) |
 | `note-returned` カルテ差戻し | お知らせ | 研修医・代行入力の診療記録(`Composition`) | 記録した研修医(代行入力は最後に入力した人) | 対応済(確定し直すと自動) |
+| `document-review` 文書確認 | お知らせ | 事務職が代行入力した様式文書の回答(`QuestionnaireResponse`) | 指示医師 | カルテで文書を開いて作成か差戻し(一覧からは閉じられない) |
+| `document-returned` 文書差戻し | お知らせ | 事務職が代行入力した様式文書の回答(`QuestionnaireResponse`) | 入力した人 | 対応済(確認を依頼し直すと自動) |
 | `document-due` 文書作成 | お知らせ | 退院時サマリーは入院(`Encounter`)、指導・管理料の要件の文書は指導・管理料のオーダー(`ServiceRequest`) | 入院の主治医 / 指示医師 | 対応済(文書の確定・作成で自動) |
 | `dpc-recoding-due` DPC再判定 | お知らせ | 入院(`Encounter`) | 入院の主治医 | 対応済(転棟時・退院時の決定で自動) |
 | `nursing-summary-returned` 看護サマリー差戻し | お知らせ | 看護サマリー(`Composition`) | サマリーの作成者 | 対応済(確定し直すと自動) |
@@ -100,7 +102,7 @@
 | 記録 | 記録の下書き(`Composition` の `status=preliminary`、`type` = 経過記録 11506-3・他科依頼回答 11488-4) | –(行からカルテの詳細へ) |
 | 記録 | テンプレートの下書き(`QuestionnaireResponse` の `status=in-progress` で `source` が医療従事者のもの。様式文書の下書きを含む) | –(行からカルテの右ペインで下書きを開き直す) |
 | 記録 | カルテ承認 `note-countersign`、オーダー承認 `order-approval` | カルテ承認 |
-| 記録 | カルテ差戻し `note-returned`、看護サマリー差戻し `nursing-summary-returned`、DPC再判定 `dpc-recoding-due`、放射線治療レビュー `radiotherapy-review-due` | 通知 |
+| 記録 | カルテ差戻し `note-returned`、文書確認 `document-review`、文書差戻し `document-returned`、看護サマリー差戻し `nursing-summary-returned`、DPC再判定 `dpc-recoding-due`、放射線治療レビュー `radiotherapy-review-due` | 通知 |
 | 記録 | 文書作成 `document-due` | 入退院文書 |
 | 結果 | 検査結果確認 `result-review` | 通知 |
 | 結果 | フォロー推奨 `followup-recommendation`(**期限を過ぎたものだけ**)、患者説明 `result-explanation` | 検査結果フォロー |
@@ -117,7 +119,8 @@
   保存した人。開き直して保存しても変えません)。`source` の無い `in-progress` の回答(DPC 様式1 の未確定など、下書き保存の入口以外で
   書く回答)は数えません。最長の日数は最後に保存した日(`authored`)からです。指導・管理料の要件の文書のように文書作成の督促が出ている
   様式文書の下書きは、督促の宛先が下書きを保存した人と同じなら「文書作成」で数え、下書きでは数えません(督促は文書の id を持たないので、
-  担当者・患者・様式が同じものを同じ文書とみなします)。
+  担当者・患者・様式が同じものを同じ文書とみなします)。事務職が代行入力した様式文書は、確認待ちなら指示医師の「文書確認」、
+  差戻しなら入力した人の「文書差戻し」で数え、下書きでは数えません。
 - 表は担当者ごとの 1 行で、担当者が 2 人以上なら末尾に合計の行を置きます。件数の無いセルは薄い「-」です。列は担当者(所属科を氏名の下に添える)・合計(期限超過の件数を添える)・
   最長(最も古いものからの日数)・種別ごとの件数です。種別の列は、表示中の行に 1 件も無いものを出しません。
   分類(記録・結果・照会・届出)の変わり目に区切りの罫線を引きます。並びは合計の多い順です。宛先・記載者の無いものは「宛先なし」の行にまとめます。自分の行は色を付けます。
@@ -133,10 +136,10 @@
   画面で数えます(500 件 × 20 ページまで)。どれも合計に使うので、上限を超えたら欠けたまま出さずにエラーにします
   (`$count-by` は 5,000 群まで)。
   - `Task/$count-by?by=owner,code&min=authored-on&code=<期限に関わらず数える 11 種別の OR>&status=requested`(件数と最長日数)
-  - `Task/$count-by?by=owner,code&min=authored-on&code=<12 種別の OR>&status=requested&due=lt<今日>`(期限超過の件数。
+  - `Task/$count-by?by=owner,code&min=authored-on&code=<14 種別の OR>&status=requested&due=lt<今日>`(期限超過の件数。
     フォロー推奨はこの件数がそのまま件数になります。今日が期限のものは超過に入りません)
-  - `Task?code=<カルテ差戻し,文書作成>&status=requested&_elements=code,owner,for,input,focus`(下書きを数えから外すための
-    突き合わせ。この 2 種別だけ本文を読みます)
+  - `Task?code=<カルテ差戻し,文書差戻し,文書作成>&status=requested&_elements=code,owner,for,input,focus`(下書きを数えから外すための
+    突き合わせ。この 3 種別だけ本文を読みます)
   - 期限を過ぎたものだけを数える種別のモーダルは `due=lt<今日>` を付けて引きます。
   - `$count-by` の `min` と `due` に対応していない上流では 400 になります(strict で送るため)。
   - `Composition?status=preliminary&type=<経過記録,他科依頼回答>&_elements=author,date`

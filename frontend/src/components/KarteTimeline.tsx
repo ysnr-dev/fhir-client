@@ -21,6 +21,7 @@ import {
 } from "../api/reportsClient";
 import { fetchBinaryBlob, readResource } from "../api/fhirClient";
 import { documentIdOfResponse, isDocumentFormResponse } from "../fhir/documentFormQuestionnaire";
+import { DOCUMENT_EDIT_LOCKED_MESSAGE } from "../fhir/documentReviewHelpers";
 import { parsePatientFile } from "../fhir/patientFileHelpers";
 import {
   isDischargeSummary,
@@ -82,7 +83,8 @@ import { vitalDisplayRows } from "../fhir/vitalHelpers";
 import { ErrorBanner } from "./ErrorBanner";
 import { AnesthesiaChartModal } from "./AnesthesiaChartModal";
 import { ClinicalNoteHistoryModal } from "./ClinicalNoteHistoryModal";
-import { cardMeta, cardStatus, cardTitle, isKarteDraft } from "./karteCardLabels";
+import { useProxyEntry } from "../hooks/useProxyEntry";
+import { cardMeta, cardStatus, cardTitle, isKarteDraft, karteDraftLabel } from "./karteCardLabels";
 import { KarteCardHistoryModal } from "./KarteCardHistoryModal";
 import { cycleDayLabel, regimenOrderOf } from "../fhir/regimenOrderHelpers";
 import { InjectionCancelModal } from "./InjectionCancelModal";
@@ -397,6 +399,7 @@ const KarteCard = memo(function KarteCard({
   highlighted: boolean;
   menuEscapesClipping?: boolean;
 }) {
+  const { proxy } = useProxyEntry();
   // 化学療法の日オーダー(レジメンの印が焼いてある注射・処方)。DO を出さず、削除には注意を添える。
   const regimenDay =
     (item.kind === "injection" || item.kind === "prescription") && item.serviceRequest
@@ -444,7 +447,9 @@ const KarteCard = memo(function KarteCard({
       ? "実施済のため編集できません(放射線検査一覧で取消してから直します)"
       : item.kind === "injection" && item.performs.length > 0
         ? INJECTION_EDIT_LOCKED_MESSAGE
-        : undefined;
+        : proxy && item.kind === "qr" && documentIdOfResponse(item.response)
+          ? DOCUMENT_EDIT_LOCKED_MESSAGE
+          : undefined;
   const hasAnesthesiaPreop = item.kind === "surgery-order" && Boolean(item.anesthesiaPreop);
 
   // 部門の進捗(依頼済・受付済・実施済・中止)。カードだけで分かるよう、メタ行の先頭に添える。
@@ -524,7 +529,7 @@ const KarteCard = memo(function KarteCard({
           <span className={`karte-card__badge karte-card__badge--${item.kind}`}>
             {karteItemKindLabel(item)}
           </span>
-          {draft && <span className="karte-card__draft-badge">下書き</span>}
+          {draft && <span className="karte-card__draft-badge">{karteDraftLabel(item)}</span>}
           <span className="karte-card__title">{cardTitle(item)}</span>
           <ProblemBadge problem={itemProblem(item)} problemsById={problemsById} />
           <PathwayBadge pathway={itemPathway(item)} />

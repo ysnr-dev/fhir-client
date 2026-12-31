@@ -210,6 +210,8 @@ export function buildDocumentFormBundle(args: {
   documentType: PatientFileDocumentType;
   /** 入院中に作った文書なら、その入院。 */
   encounterId?: string;
+  /** 代行入力の文書を確認して作成した医師。 */
+  authenticator?: fhir4.Reference;
   /** 下書きから作るとき、下書きの回答を読んだ版。回答を作らずに更新する(楽観ロック)。 */
   responseEtag?: string;
 }): fhir4.Bundle {
@@ -314,6 +316,7 @@ function buildDocumentReference(args: {
   /** 文書に結び付くリソース(様式の回答)。Bundle 内の urn:uuid でよい。 */
   related?: string[];
   encounterId?: string;
+  authenticator?: fhir4.Reference;
 }): fhir4.DocumentReference {
   const doc: fhir4.DocumentReference = {
     resourceType: "DocumentReference",
@@ -343,6 +346,7 @@ function buildDocumentReference(args: {
       ...(args.related?.length ? { related: args.related.map((reference) => ({ reference })) } : {}),
     };
   }
+  if (args.authenticator) doc.authenticator = args.authenticator;
   if (args.practitionerId) {
     doc.author = [
       { reference: `Practitioner/${args.practitionerId}`, display: args.practitionerName || undefined },

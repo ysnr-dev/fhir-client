@@ -10,6 +10,12 @@ import { CONSULT_NOTE_TYPE, PROGRESS_NOTE_TYPE } from "./clinicalNoteHelpers";
 import { NOTE_COUNTERSIGN_TASK_CODE, NOTE_RETURNED_TASK_CODE } from "./countersignHelpers";
 import { DOCUMENT_DUE_TASK_CODE, documentDueTemplateCodes } from "./documentDueHelpers";
 import { documentDraftOfResponse } from "./documentFormQuestionnaire";
+import {
+  DOCUMENT_RETURNED_TASK_CODE,
+  DOCUMENT_REVIEW_TASK_CODE,
+  documentReviewOf,
+  reviewedResponseIdOf,
+} from "./documentReviewHelpers";
 import { DPC_RECODING_DUE_TASK_CODE } from "./dpcRecodingDueHelpers";
 import { FOLLOW_UP_TASK_CODE } from "./followUpHelpers";
 import { notificationCodeOf, taskInputOf } from "./notificationHelpers";
@@ -68,6 +74,8 @@ export const RECORD_DEFICIENCY_KINDS: RecordDeficiencyKind[] = [
     link: "/notifications",
   },
   { code: DOCUMENT_DUE_TASK_CODE.code, source: "task", label: "文書作成", group: "記録", link: "/admission-documents" },
+  { code: DOCUMENT_REVIEW_TASK_CODE.code, source: "task", label: "文書確認", group: "記録", link: "/notifications" },
+  { code: DOCUMENT_RETURNED_TASK_CODE.code, source: "task", label: "文書差戻し", group: "記録", link: "/notifications" },
   { code: DPC_RECODING_DUE_TASK_CODE.code, source: "task", label: "DPC再判定", group: "記録", link: "/notifications" },
   {
     code: RADIOTHERAPY_REVIEW_DUE_TASK_CODE.code,
@@ -106,11 +114,13 @@ export const RECORD_DEFICIENCY_CODES = taskCodeSearch(TASK_KINDS);
 export const RECORD_DEFICIENCY_OPEN_CODES = taskCodeSearch(TASK_KINDS.filter((kind) => !kind.overdueOnly));
 
 /**
- * 下書きを数えから外す Task(カルテ差戻しと文書作成の督促)。件数は上流が数えるが、どの記録・様式文書を
- * 指すかは本文に要るので、この 2 種別だけ要る要素で読む(_elements は JSON キー完全一致)。
+ * 下書きを数えから外す Task(カルテ差戻し・文書差戻しと文書作成の督促)。件数は上流が数えるが、どの記録・様式文書を
+ * 指すかは本文に要るので、この 3 種別だけ要る要素で読む(_elements は JSON キー完全一致)。
  */
 export const COVERING_TASK_CODES = taskCodeSearch(
-  TASK_KINDS.filter((kind) => [NOTE_RETURNED_TASK_CODE.code, DOCUMENT_DUE_TASK_CODE.code].includes(kind.code)),
+  TASK_KINDS.filter((kind) =>
+    [NOTE_RETURNED_TASK_CODE.code, DOCUMENT_RETURNED_TASK_CODE.code, DOCUMENT_DUE_TASK_CODE.code].includes(kind.code),
+  ),
 );
 export const COVERING_TASK_ELEMENTS = "code,owner,for,input,focus";
 
@@ -165,7 +175,7 @@ export interface DeficiencyCounts {
   tallies: DeficiencyTally[];
   /**
    * Task が数えている記録のキー。同じキーの下書きは数えない(同じ記録を 2 度数えない)。
-   * カルテ差戻しは差し戻した記録、文書作成の督促は待っている様式文書。
+   * カルテ差戻し・文書差戻しは差し戻した記録、文書作成の督促は待っている様式文書。
    */
   covered: string[];
 }
@@ -228,6 +238,7 @@ export function taskDeficiencyTallies(
  * 同じ人が同じ患者のその様式の督促と下書きを持っていれば同じ文書とみなす)。
  */
 const noteKey = (compositionId: string) => `Composition/${compositionId}`;
+const responseKey = (responseId: string) => `QuestionnaireResponse/${responseId}`;
 const documentKey = (ownerId: string, patientId: string, templateCode: string) =>
   `document:${ownerId}|${patientId}|${templateCode}`;
 
@@ -240,6 +251,10 @@ function taskCovers(task: fhir4.Task, kindCode: string): string[] {
   if (kindCode === NOTE_RETURNED_TASK_CODE.code) {
     const noteId = returnedNoteIdOf(task);
     return noteId ? [noteKey(noteId)] : [];
+  }
+  if (kindCode === DOCUMENT_RETURNED_TASK_CODE.code) {
+    const responseId = reviewedResponseIdOf(task);
+    return responseId ? [responseKey(responseId)] : [];
   }
   if (kindCode === DOCUMENT_DUE_TASK_CODE.code) {
     const ownerId = referenceId(task.owner?.reference);
@@ -277,19 +292,25 @@ export function draftResponseOwnerId(response: fhir4.QuestionnaireResponse): str
   return reference?.startsWith("Practitioner/") ? (referenceId(reference) ?? null) : null;
 }
 
-/** 下書きの回答が様式文書の下書きなら、文書作成の督促と突き合わせるキー。ほかは回答自身。 */
+/** 下書きの回答が様式文書の下書きなら、文書作成の督促と突き合わせるキー。差戻しとほかは回答自身。 */
 export function draftResponseKey(response: fhir4.QuestionnaireResponse, ownerId: string): string {
-  const templateCode = documentDraftOfResponse(response)?.templateCode;
+  const returned = documentReviewOf(response)?.state === "returned";
+  const templateCode = returned ? undefined : documentDraftOfResponse(response)?.templateCode;
   const patientId = referenceId(response.subject?.reference);
   return templateCode && patientId
     ? documentKey(ownerId, patientId, templateCode)
-    : `QuestionnaireResponse/${response.id ?? ""}`;
+    : responseKey(response.id ?? "");
 }
 
-/** 下書きの回答を数える形にする。保存した医療従事者が分からないものは null。 */
+/** 指示医師の確認待ちの様式文書か。指示医師あての「文書確認」で数えるので、下書きでは数えない。 */
+export function isAwaitingDocumentReview(response: fhir4.QuestionnaireResponse): boolean {
+  return documentReviewOf(response)?.state === "requested";
+}
+
+/** 下書きの回答を数える形にする。保存した医療従事者が分からないものと、確認待ちのものは null。 */
 export function draftResponseDeficiencyItem(response: fhir4.QuestionnaireResponse): DeficiencyItem | null {
   const ownerId = draftResponseOwnerId(response);
-  if (!ownerId) return null;
+  if (!ownerId || isAwaitingDocumentReview(response)) return null;
   return {
     kindCode: DRAFT_RESPONSE_KIND_CODE,
     ownerId,
@@ -298,7 +319,7 @@ export function draftResponseDeficiencyItem(response: fhir4.QuestionnaireRespons
   };
 }
 
-/** 文書作成の督促が待っている様式文書のキー。下書きの一覧から督促で数えるものを除くのに使う。 */
+/** 督促・差戻しで数えている様式文書のキー。下書きの一覧からそれらを除くのに使う。 */
 export function documentDueCovers(tasks: readonly fhir4.Task[]): Set<string> {
   return new Set(taskCoveredKeys(tasks));
 }

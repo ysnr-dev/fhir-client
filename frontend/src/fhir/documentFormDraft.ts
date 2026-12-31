@@ -11,6 +11,8 @@ export interface DocumentFormContent {
 export interface DocumentFormDraft extends DocumentFormContent {
   /** 入力を始めたときの内容。どの項目を書き換えたかを見分けるのに使う。 */
   base: DocumentFormContent;
+  /** 代行入力なら、医師氏名などに入れた指示医師の id。 */
+  authorId?: string;
 }
 
 function isContent(value: unknown): value is DocumentFormContent {
@@ -29,8 +31,14 @@ export function parseDocumentFormDraft(payload: string): DocumentFormDraft | nul
   try {
     const draft: unknown = JSON.parse(payload);
     if (!isContent(draft)) return null;
-    const { base } = draft as Partial<DocumentFormDraft>;
-    return isContent(base) ? { values: draft.values, date: draft.date, base } : null;
+    const { base, authorId } = draft as Partial<DocumentFormDraft>;
+    if (!isContent(base)) return null;
+    return {
+      values: draft.values,
+      date: draft.date,
+      base,
+      ...(typeof authorId === "string" ? { authorId } : {}),
+    };
   } catch {
     return null;
   }

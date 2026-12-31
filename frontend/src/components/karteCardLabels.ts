@@ -8,6 +8,7 @@ import { implantLabel } from "../fhir/implantHelpers";
 import { statusLabel } from "../fhir/clinicalNoteHelpers";
 import { injectionSeriesLabel, summarizeInjectionServiceRequest } from "../fhir/injectionHelpers";
 import { injectionTaskStatusDisplay } from "../fhir/injectionTaskHelpers";
+import { DOCUMENT_REVIEW_STATE_LABELS, documentReviewOf } from "../fhir/documentReviewHelpers";
 import { departmentOf, orderContextSummary, orderRequester } from "../fhir/orderHeader";
 import { summarizeServiceRequest } from "../fhir/prescriptionHelpers";
 import { summarizeQuestionnaireResponse } from "../fhir/questionnaireResponseHelpers";
@@ -43,6 +44,13 @@ export function isKarteDraft(item: KarteTimelineItem): boolean {
   if (item.kind === "note") return item.note.status === "preliminary";
   if (item.kind === "qr") return item.response.status === "in-progress";
   return false;
+}
+
+/** 下書きのカードの印。代行入力の様式文書は、指示医師の確認の段階を出す。 */
+export function karteDraftLabel(item: KarteTimelineItem): string {
+  if (!isKarteDraft(item)) return "";
+  const review = item.kind === "qr" ? documentReviewOf(item.response) : null;
+  return DOCUMENT_REVIEW_STATE_LABELS[review?.state ?? "draft"];
 }
 
 export function cardTitle(item: KarteTimelineItem): string {

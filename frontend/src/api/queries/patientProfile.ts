@@ -37,6 +37,7 @@ import {
   downloadQuestionnaireExport,
   parseTransferImport,
 } from "../../fhir/questionnaireTransfer";
+import { documentReviewOf } from "../../fhir/documentReviewHelpers";
 import { observationExtractEnabled, responseDeleteBundle, responseSaveBundle } from "../../fhir/observationExtract";
 import { resourceFromBundleResponse } from "../../fhir/schemaImage";
 import { createReportLayout, fetchReportLayout, fetchReportLayouts, updateReportLayout } from "../adminClient";
@@ -51,6 +52,7 @@ import {
   typeOperation,
   updateResource,
 } from "../fhirClient";
+import { documentReviewCancelEntries } from "./documentReview";
 import { useBloodTypeResultItems } from "../masterQueries/lab";
 import { hasNextPage, hasRelation, NOTIFICATION_TASK_KEY, resourcesOfType, saveWithImages, searchAllPages } from "./core";
 
@@ -1070,7 +1072,14 @@ export function useDeleteQuestionnaireResponse() {
         await postBundle(responseWithDocumentDeleteBundle(id, documentId));
         return;
       }
+      // 確認待ち・差戻しの文書を消したら、残った通知も取り下げる。
+      const taskEntries = documentReviewOf(response) ? await documentReviewCancelEntries(id) : [];
       const observationRefs = await fetchDerivedObservationRefs([id]);
+      if (taskEntries.length) {
+        const bundle = responseDeleteBundle(id, observationRefs);
+        await postBundle({ ...bundle, entry: [...(bundle.entry ?? []), ...taskEntries] });
+        return;
+      }
       if (!observationRefs.length) return deleteResource("QuestionnaireResponse", id);
       await postBundle(responseDeleteBundle(id, observationRefs));
     },
@@ -1078,6 +1087,7 @@ export function useDeleteQuestionnaireResponse() {
       queryClient.invalidateQueries({ queryKey: ["QuestionnaireResponse", "search"] });
       queryClient.invalidateQueries({ queryKey: ["Observation", "search"] });
       if (response.basedOn?.length) queryClient.invalidateQueries({ queryKey: ["ServiceRequest"] });
+      if (documentReviewOf(response)) queryClient.invalidateQueries({ queryKey: NOTIFICATION_TASK_KEY });
       queryClient.invalidateQueries({ queryKey: ["DocumentReference", "search"] });
     },
   });

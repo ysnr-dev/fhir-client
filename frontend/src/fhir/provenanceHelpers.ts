@@ -342,21 +342,22 @@ export function buildPathwayApplyProvenanceEntry(
 }
 
 /**
- * 診療記録の代行入力の来歴。対象は記録(Composition)で、指示医師は記録の author。
- * 承認は来歴ではなく記録の署名(attester)に付ける(countersignHelpers)。ここは「誰が入力したか」の記録。
+ * 診療記録・文書の代行入力の来歴。対象は記録(Composition)か、文書(DocumentReference)とその回答
+ * (QuestionnaireResponse)で、指示医師は記録・文書の作成者。ここは「誰が入力したか」の記録で、承認は記録の署名
+ * (countersignHelpers の attester)や文書の確認(documentReviewHelpers)の側に持つ。
  */
 export function buildNoteProvenanceEntry(
-  compositionReference: string,
+  targetReference: string,
   author: fhir4.Reference,
   activity: "CREATE" | "UPDATE",
   enterer: OrderEnterer,
   /** 編集のもとにした版(meta.versionId)。変更履歴が次の版の編集者として読む。 */
   baseVersionId?: string,
 ): fhir4.BundleEntry {
-  const entry = provenanceEntry([compositionReference], author, activity, enterer);
+  const entry = provenanceEntry([targetReference], author, activity, enterer);
   if (baseVersionId) {
     (entry.resource as fhir4.Provenance).entity = [
-      { role: "revision", what: { reference: `${compositionReference}/_history/${baseVersionId}` } },
+      { role: "revision", what: { reference: `${targetReference}/_history/${baseVersionId}` } },
     ];
   }
   return entry;

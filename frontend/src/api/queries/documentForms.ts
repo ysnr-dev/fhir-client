@@ -14,6 +14,7 @@ import { DOCUMENT_TEMPLATES_KEY } from "../adminQueries";
 import { createResource, postBundle, searchResource } from "../fhirClient";
 import { postDocumentFormPdf } from "../reportsClient";
 import { invalidateDocumentFeeLink } from "./files";
+import { fetchDocumentReviewTasks } from "./documentReview";
 import { useWithOrderProvenance } from "./provenance";
 import {
   fieldSetChanged,
@@ -33,6 +34,14 @@ import {
   responseDocumentDraftExtension,
   responseDocumentExtension,
 } from "../../fhir/documentFormQuestionnaire";
+import {
+  buildDocumentReviewEntries,
+  documentReviewExtension,
+  documentReviewOf,
+  type DocumentReview,
+  type DocumentReviewAction,
+} from "../../fhir/documentReviewHelpers";
+import type { OrderEnterer } from "../../fhir/provenanceHelpers";
 import { sortByReportOrder } from "../../fhir/documentFormTransfer";
 import { buildKarteTimeline, type KarteTimelineItem } from "../../fhir/karteTimeline";
 import {
@@ -54,7 +63,7 @@ import { documentFormExportFileName, parseDocumentFormImport } from "../../fhir/
 import { readFileAsDataUrl } from "../../fhir/schemaImage";
 import { downloadBlob } from "../../lib/download";
 import { resourcesOfType } from "../../fhir/shared";
-import { hasRelation } from "./core";
+import { hasRelation, NOTIFICATION_TASK_KEY } from "./core";
 import { karteOrderParams } from "./karte";
 
 // --- 様式テンプレート(docs/document-template-design.md §7) --------------------
@@ -305,6 +314,10 @@ export interface SaveDocumentFormDocumentArgs {
   draft?: boolean;
   /** 下書きを開き直しているなら、読んだ時点の下書きの回答。下書きの保存し直しも「作成」もこの回答を更新する。 */
   draftResponse?: { response: fhir4.QuestionnaireResponse; responseEtag: string };
+  /** 事務職が代行入力した文書なら、保存後の確認の状態。再編集では元の値を残す。 */
+  review?: DocumentReview;
+  /** 確認依頼・差戻し・確認(作成)なら、その操作と行った人。通知を同じ transaction で動かす。 */
+  reviewAction?: { action: DocumentReviewAction; actor: OrderEnterer };
   /** 再編集なら、読んだ時点の文書と回答(版を固定したもの)。 */
   existing?: {
     doc: fhir4.DocumentReference;
@@ -322,10 +335,26 @@ function previousResponse(args: SaveDocumentFormDocumentArgs) {
   return { response, date: documentDraftOfResponse(response)?.date ?? "" };
 }
 
+/** 確認依頼・差戻し・確認で動かす通知の entry。 */
+async function reviewEntries(args: SaveDocumentFormDocumentArgs, responseReference: string): Promise<fhir4.BundleEntry[]> {
+  const { review, reviewAction, draftResponse } = args;
+  if (!review || !reviewAction) return [];
+  const responseId = draftResponse?.response.id;
+  return buildDocumentReviewEntries({
+    ...reviewAction,
+    review,
+    responseReference,
+    created: !responseId,
+    patientId: args.patient.id ?? "",
+    title: args.title,
+    tasks: responseId ? await fetchDocumentReviewTasks(responseId) : [],
+  });
+}
+
 /**
  * 表示用 PDF を backend で作り、回答(QuestionnaireResponse)と一緒に 1 本の transaction で保存する。
  * 再編集は回答を PUT、PDF は新しい Binary、DocumentReference を向け替え(旧 Binary は履歴が参照するので残す)。
- * 下書き(draft)は回答だけを保存して null を返す。
+ * 下書き(draft)は回答だけを保存して null を返す。確認依頼・差戻しも下書きの保存で、通知を一緒に書く。
  */
 export function useSaveDocumentFormDocument() {
   const queryClient = useQueryClient();
@@ -333,6 +362,8 @@ export function useSaveDocumentFormDocument() {
   return useMutation({
     mutationFn: async (args: SaveDocumentFormDocumentArgs): Promise<Blob | null> => {
       const previous = previousResponse(args);
+      const review = args.review ?? documentReviewOf(args.existing?.response);
+      const reviewExtension = review ? [documentReviewExtension(review)] : [];
       const responseArgs = {
         questionnaire: args.questionnaire,
         patient: args.patient,
@@ -346,25 +377,28 @@ export function useSaveDocumentFormDocument() {
       if (args.draft) {
         const response = buildQuestionnaireResponse({
           ...responseArgs,
-          extension: [responseDocumentDraftExtension({ title: args.title, date: args.date })],
+          extension: [responseDocumentDraftExtension({ title: args.title, date: args.date }), ...reviewExtension],
           draft: true,
           sourcePractitionerId: args.practitionerId,
         });
+        const responseUrl = args.draftResponse
+          ? `QuestionnaireResponse/${response.id}`
+          : `urn:uuid:${crypto.randomUUID()}`;
         const entry: fhir4.BundleEntry = args.draftResponse
           ? {
               resource: response,
               request: {
                 method: "PUT",
-                url: `QuestionnaireResponse/${response.id}`,
+                url: responseUrl,
                 ifMatch: args.draftResponse.responseEtag,
               },
             }
           : {
-              fullUrl: `urn:uuid:${crypto.randomUUID()}`,
+              fullUrl: responseUrl,
               resource: response,
               request: { method: "POST", url: "QuestionnaireResponse" },
             };
-        await postBundle({ resourceType: "Bundle", type: "transaction", entry: [entry] });
+        await postBundle({ resourceType: "Bundle", type: "transaction", entry: [entry, ...(await reviewEntries(args, responseUrl))] });
         return null;
       }
       const blob = await postDocumentFormPdf(args.template.id, pdfFieldPayload(args.layout, args.values));
@@ -380,7 +414,7 @@ export function useSaveDocumentFormDocument() {
         : `urn:uuid:${crypto.randomUUID()}`;
       const response = buildQuestionnaireResponse({
         ...responseArgs,
-        extension: [responseDocumentExtension(documentUrl)],
+        extension: [responseDocumentExtension(documentUrl), ...reviewExtension],
       });
 
       const documentType: PatientFileDocumentType = { code: args.template.code, name: args.template.name };
@@ -409,8 +443,12 @@ export function useSaveDocumentFormDocument() {
             practitionerName: args.practitionerName,
             documentType,
             encounterId: args.encounterId,
+            authenticator: args.reviewAction?.action.kind === "approve" ? args.review?.author : undefined,
             responseEtag: args.draftResponse?.responseEtag,
           });
+      if (args.draftResponse) {
+        bundle.entry?.push(...(await reviewEntries(args, `QuestionnaireResponse/${args.draftResponse.response.id}`)));
+      }
       if (args.extraEntries && !args.existing) {
         const extra = await args.extraEntries(documentUrl);
         await postBundle(withProvenance({ ...bundle, entry: [...(bundle.entry ?? []), ...extra] }));
@@ -423,6 +461,7 @@ export function useSaveDocumentFormDocument() {
     onSuccess: (_blob, args) => {
       queryClient.invalidateQueries({ queryKey: ["DocumentReference", "search"] });
       queryClient.invalidateQueries({ queryKey: ["QuestionnaireResponse"] });
+      if (args.reviewAction) queryClient.invalidateQueries({ queryKey: NOTIFICATION_TASK_KEY });
       if (args.existing) {
         queryClient.invalidateQueries({ queryKey: ["DocumentReference", args.existing.doc.id] });
       } else if (args.extraEntries) {

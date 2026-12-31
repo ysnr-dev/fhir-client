@@ -1779,7 +1779,8 @@ function facilityValues(facility: PopulateSources["facility"]): Record<string, s
   };
 }
 
-function authorValues(author: PopulateSources["author"]): Record<string, string> {
+/** 作成者の変数(%authorName など)。 */
+export function authorValues(author: PopulateSources["author"]): Record<string, string> {
   if (!author) return { authorName: "", authorKana: "", authorRole: "", authorDepartment: "" };
   const { practitioner, roles } = author;
   const role = baseRoleOf(roles);

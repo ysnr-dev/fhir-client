@@ -148,6 +148,18 @@ import {
   mealAllergyCheckRowOf,
   type MealAllergyCheckRow,
 } from "../../fhir/mealAllergyTaskHelpers";
+import {
+  DOCUMENT_RETURNED_DONE_NOTE,
+  DOCUMENT_RETURNED_TASK_CODE,
+  DOCUMENT_REVIEW_DONE_NOTE,
+  DOCUMENT_REVIEW_TASK_CODE,
+  documentReviewRowOf,
+  type DocumentReviewRow,
+} from "../../fhir/documentReviewHelpers";
+import {
+  DocumentReturnedNotificationCells,
+  DocumentReviewNotificationCells,
+} from "./DocumentReviewNotificationCells";
 import { MealAllergyCheckNotificationCells } from "./MealAllergyCheckNotificationCells";
 import {
   TEAM_REQUEST_TASK_CODE,
@@ -440,6 +452,37 @@ const noteReturnedKind = defineNotificationKind<NoteReturnedRow>({
     Boolean(practitionerId && row.task.owner?.reference === `Practitioner/${practitionerId}`),
 });
 
+/** 確認・差戻しの文書を、カルテの右ペインで開き直した状態のカルテ。 */
+function documentReviewKarteLink(row: DocumentReviewRow): string | null {
+  if (!row.patientId || !row.responseId) return null;
+  const params = new URLSearchParams();
+  params.set(KARTE_OPEN_PARAM, formatKarteOpen({ kind: "document-draft", responseId: row.responseId }));
+  return `/patients/${row.patientId}/karte?${params.toString()}`;
+}
+
+const documentReviewKind = defineNotificationKind<DocumentReviewRow>({
+  code: DOCUMENT_REVIEW_TASK_CODE.code,
+  label: DOCUMENT_REVIEW_TASK_CODE.display,
+  toRow: documentReviewRowOf,
+  Cells: DocumentReviewNotificationCells,
+  karteLink: documentReviewKarteLink,
+  // 内容を見て「作成」すると文書ができるので、一覧の一括対応には乗せない(作成・差戻しで閉じる)。
+  action: { label: "確認", noteText: DOCUMENT_REVIEW_DONE_NOTE },
+  canAct: () => false,
+});
+
+const documentReturnedKind = defineNotificationKind<DocumentReviewRow>({
+  code: DOCUMENT_RETURNED_TASK_CODE.code,
+  label: DOCUMENT_RETURNED_TASK_CODE.display,
+  toRow: documentReviewRowOf,
+  Cells: DocumentReturnedNotificationCells,
+  karteLink: documentReviewKarteLink,
+  // 確認を依頼し直せば自動で閉じる。ここからは手で閉じる。
+  action: { label: "対応済", noteText: DOCUMENT_RETURNED_DONE_NOTE },
+  canAct: (row, practitionerId) =>
+    Boolean(practitionerId && row.task.owner?.reference === `Practitioner/${practitionerId}`),
+});
+
 /** 照会したオーダーを詳細モーダルで開いた状態のカルテ(回答もそこから)。 */
 function rxInquiryKarteLink(row: RxInquiryRow): string | null {
   if (!row.patientId || !row.orderId) return null;
@@ -609,6 +652,8 @@ export const NOTIFICATION_KINDS: NotificationKindDef<any>[] = [
   nursingSummaryReturnedKind,
   noteCountersignKind,
   noteReturnedKind,
+  documentReviewKind,
+  documentReturnedKind,
   rxInquiryKind,
   rxInquiryAnsweredKind,
   mealAllergyCheckKind,

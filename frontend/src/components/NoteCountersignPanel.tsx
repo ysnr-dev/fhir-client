@@ -33,6 +33,7 @@ import { dateTimeLabel, dateTimeSecondsLabel } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { TrashIcon } from "./icons/TrashIcon";
 import { Modal } from "./Modal";
+import { ReturnReasonModal } from "./ReturnReasonModal";
 
 // 診療記録の承認(docs/countersign-design.md)。記録の詳細に置き、状態・承認者・差戻し理由・
 // コメント歴を出す。研修医の記録は受け持つ指導医、代行入力の記録は指示医師(作成者)本人に
@@ -216,7 +217,7 @@ export function NoteCountersignPanel({ note }: { note: fhir4.Composition }) {
       )}
 
       {returning && (
-        <ReasonModal title="差戻し" submitting={review.isPending} onSubmit={sendBack} onClose={() => setReturning(false)} />
+        <ReturnReasonModal submitting={review.isPending} onSubmit={sendBack} onClose={() => setReturning(false)} />
       )}
       {editing && !saveTask.isPending && (
         <EditCommentModal
@@ -227,36 +228,6 @@ export function NoteCountersignPanel({ note }: { note: fhir4.Composition }) {
         />
       )}
     </fieldset>
-  );
-}
-
-// Modal はポータルではないので <form> は書かない。
-function ReasonModal({
-  title,
-  submitting,
-  onSubmit,
-  onClose,
-}: {
-  title: string;
-  submitting: boolean;
-  onSubmit: (reason: string) => void;
-  onClose: () => void;
-}) {
-  const [reason, setReason] = useState("");
-  return (
-    <Modal title={title} onClose={onClose}>
-      <div className="prescription-form">
-        <label>
-          理由
-          <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
-        </label>
-        <div className="lab-order-item__actions">
-          <button type="button" disabled={!reason.trim() || submitting} onClick={() => onSubmit(reason.trim())}>
-            差戻し
-          </button>
-        </div>
-      </div>
-    </Modal>
   );
 }
 

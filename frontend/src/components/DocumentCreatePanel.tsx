@@ -7,11 +7,14 @@ import { useDocumentTemplateUsages, useUpdateDocumentTemplateUsage } from "../ap
 import {
   useCreatePatientFiles,
   useDocumentFormDrafts,
+  useDocumentReviewTasks,
   useLatestQuestionnaireResponse,
   usePatient,
   usePatientAdmission,
   usePatientFileDocument,
   usePopulateSources,
+  usePractitioner,
+  usePractitionerRoles,
   useQuestionnaireByCanonical,
   useQuestionnaireResponse,
   useSaveDocumentFormDocument,
@@ -44,9 +47,18 @@ import {
   withoutCopiedValues,
 } from "../fhir/documentFormQuestionnaire";
 import {
+  DOCUMENT_EDIT_LOCKED_MESSAGE,
+  DOCUMENT_REVIEW_STATE_LABELS,
+  documentFormActions,
+  documentReturnOf,
+  documentReviewOf,
+  type DocumentReview,
+} from "../fhir/documentReviewHelpers";
+import {
   documentFormInitialValues,
   placeholderExpression,
   placeholderValues,
+  replaceAuthorValues,
   resolvePlaceholders,
   type PlaceholderStatus,
 } from "../fhir/documentPlaceholders";
@@ -56,10 +68,12 @@ import {
   OFFICE_CONTENT_TYPES,
   officeTemplateKindOf,
 } from "../fhir/officeTemplate";
+import { referenceId } from "../fhir/shared";
 import { formatFileSize, parsePatientFile, PATIENT_FILE_MAX_BYTES } from "../fhir/patientFileHelpers";
 import { isPatientMismatch } from "../fhir/patientHelpers";
-import { buildPopulateContext } from "../fhir/populateContext";
+import { authorValues, buildPopulateContext } from "../fhir/populateContext";
 import { practitionerDisplayName } from "../fhir/practitionerHelpers";
+import { buildNoteProvenanceEntry } from "../fhir/provenanceHelpers";
 import { containedPractitionerName, DEFAULT_INSTITUTION_NUMBER } from "../fhir/questionnaireResponseHelpers";
 import { readFileAsDataUrl } from "../fhir/schemaImage";
 import { useDocumentFeeLink } from "../hooks/useDocumentFeeLink";
@@ -67,6 +81,7 @@ import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { useFormDraft, type FormDraftHandle } from "../hooks/useFormDraft";
 import { useOrderContext } from "../hooks/useOrderContext";
+import { useProxyEntry } from "../hooks/useProxyEntry";
 import { useSelfInstitutionNumber } from "../hooks/useSelfInstitutionNumber";
 import { formatDateTime, localDay, today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
@@ -77,6 +92,7 @@ import { documentTemplateCategories } from "./documentTemplateCategories";
 import { DocumentFormFill } from "./documentForm/DocumentFormFill";
 import { DocumentFormPreviewModal } from "./documentForm/DocumentFormPreviewModal";
 import { ErrorBanner } from "./ErrorBanner";
+import { ReturnReasonModal } from "./ReturnReasonModal";
 import { FormDraftChoice } from "./FormDraftChoice";
 import { FormDraftStatus } from "./FormDraftStatus";
 
@@ -88,6 +104,10 @@ import { FormDraftStatus } from "./FormDraftStatus";
 // 一緒に保存する。作った文書はファイルタブの「内容編集」から同じ画面で直せる(edit)。
 // 作る文書を算定の要件に持つ指導・管理料があれば、「作成」で算定の確認を挟み、選んだ項目を
 // 文書と同じ transaction で算定する(docs/medical-management-order-design.md §6)。
+// 事務職は、ヘッダーで選んだ指示医師の文書として代行入力する。様式は「作成」の代わりに「確認依頼」で指示医師に
+// 回し、指示医師が「作成」するまで PDF と文書を作らない(docs/document-template-design.md §7.6)。
+
+const NO_AUTHOR_MESSAGE = "カルテ画面のヘッダーで指示医師を選んでください。";
 
 const STATUS_NOTES: Partial<Record<PlaceholderStatus, string>> = {
   empty: "(該当なし)",
@@ -97,6 +117,17 @@ const STATUS_NOTES: Partial<Record<PlaceholderStatus, string>> = {
 
 function extensionOf(fileName: string): string {
   return /\.[^.]+$/.exec(fileName)?.[0].toLowerCase() ?? "";
+}
+
+/** その医療従事者を作成者にしたときの、作成者の変数(%authorName など)の環境。読み込み中は undefined。 */
+function useAuthorContext(
+  patient: fhir4.Patient,
+  practitionerId: string | undefined,
+): Record<string, unknown> | undefined {
+  const { data } = usePractitioner(practitionerId);
+  const { roles, isSuccess } = usePractitionerRoles(practitionerId);
+  if (!practitionerId) return { patient, ...authorValues(null) };
+  return data && isSuccess ? { patient, ...authorValues({ practitioner: data.data, roles }) } : undefined;
 }
 
 /** 診療日が今の入院の期間に入っていれば、その入院の id。 */
@@ -152,6 +183,7 @@ function DocumentCreateBody({
   const templates = useDocumentTemplates(true);
   const { data: patientResult, error: patientError } = usePatient(patientId);
   const { practitionerId, practitioner } = useCurrentPractitioner();
+  const proxy = useProxyEntry();
   const createFiles = useCreatePatientFiles();
   const queryClient = useQueryClient();
 
@@ -212,17 +244,21 @@ function DocumentCreateBody({
         : [],
     [isForm, template],
   );
-  const populate = usePopulateSources(patientId, { expressions, canonicals });
+  const populate = usePopulateSources(patientId, {
+    expressions,
+    canonicals,
+    authorId: proxy.proxy ? (proxy.author?.id ?? null) : undefined,
+  });
 
   const patient = patientResult?.data;
   // 読めなかった記録があるまま差し込むと「該当なし」と見分けが付かないので、読み直せるまで値を作らない。
   const sourcesFailed = Boolean(populate.error) && expressions.some(Boolean);
   const context = useMemo(
     () =>
-      patient && !populate.isLoading && !sourcesFailed
+      patient && proxy.ready && !populate.isLoading && !sourcesFailed
         ? buildPopulateContext({ patient, ...populate.sources })
         : undefined,
-    [patient, populate.isLoading, populate.sources, sourcesFailed],
+    [patient, proxy.ready, populate.isLoading, populate.sources, sourcesFailed],
   );
 
   const resolved = useMemo(
@@ -233,6 +269,10 @@ function DocumentCreateBody({
   async function handleCreate(feeItems: ManagementFeeItem[]) {
     if (!template || !file.data || !kind || !resolved) return;
     setMessage(null);
+    const author = proxy.author ? { reference: `Practitioner/${proxy.author.id}`, display: proxy.author.name } : null;
+    const enterer =
+      practitionerId && practitioner ? { practitionerId, display: practitionerDisplayName(practitioner) } : null;
+    const feeEntries = fee.extraEntries({ items: feeItems, date, title: fileTitle });
     setBuilding(true);
     try {
       const bytes = fillOfficeTemplate(file.data, kind, placeholderValues(resolved));
@@ -254,11 +294,14 @@ function DocumentCreateBody({
           template.file_category_code && template.file_category_name
             ? { code: template.file_category_code, name: template.file_category_name }
             : null,
-        practitionerId: practitionerId ?? undefined,
-        practitionerName: practitioner ? practitionerDisplayName(practitioner) : undefined,
+        practitionerId: proxy.author?.id ?? practitionerId ?? undefined,
+        practitionerName: proxy.author?.name ?? enterer?.display,
         documentType: { code: template.code, name: template.name },
         encounterId,
-        extraEntries: fee.extraEntries({ items: feeItems, date, title: fileTitle }),
+        extraEntries: async (documentReference) => [
+          ...(await feeEntries(documentReference)),
+          ...(author && enterer ? [buildNoteProvenanceEntry(documentReference, author, "CREATE", enterer)] : []),
+        ],
       });
       if (result.errors.length > 0) {
         setMessage(result.errors.join(" "));
@@ -275,6 +318,14 @@ function DocumentCreateBody({
     }
   }
 
+  function handleCreateClick() {
+    const missingAuthor = proxy.proxy && !proxy.author;
+    setMessage(missingAuthor ? NO_AUTHOR_MESSAGE : null);
+    if (missingAuthor) return;
+    if (fee.candidates.length > 0) setConfirming(true);
+    else void handleCreate([]);
+  }
+
   const loadingValues = Boolean(template) && !isForm && !sourcesFailed && (file.isLoading || !context);
   const unsupported = Boolean(template && !isForm && file.data && !kind);
   const busy = building || createFiles.isPending || !fee.ready;
@@ -284,7 +335,7 @@ function DocumentCreateBody({
       <ErrorBanner error={templates.error} />
       <ErrorBanner error={usages.error ?? updateUsage.error} />
       <ErrorBanner error={patientError} />
-      <ErrorBanner error={populate.error} />
+      <ErrorBanner error={proxy.error ?? populate.error} />
       {template && sourcesFailed && (
         <div>
           <button
@@ -379,7 +430,7 @@ function DocumentCreateBody({
           <button
             type="button"
             disabled={busy || !resolved}
-            onClick={() => (fee.candidates.length > 0 ? setConfirming(true) : void handleCreate([]))}
+            onClick={handleCreateClick}
           >
             {building || createFiles.isPending ? "作成中..." : "作成"}
           </button>
@@ -436,6 +487,9 @@ interface DocumentFormEntryProps {
 
 const FORM_DRAFT_KIND = "document-form";
 
+/** 保存のしかた。下書き保存・確認依頼(事務職)・差戻し(指示医師)は回答だけを残し、作成で文書にする。 */
+type SaveMode = "draft" | "request" | "return" | "create";
+
 /**
  * 入力途中の控えがあれば復元か破棄を選んでから、様式の入力を始める。控えは新規なら様式ごと、
  * 下書きと再編集なら文書ごとに 1 つ持つ。
@@ -483,7 +537,7 @@ function DocumentFormEntry(props: DocumentFormEntryProps) {
       layout={layout}
       autosave={autosave}
       opened={opened ?? (autosave.restored ? autosave.restored.value.base : null)}
-      restored={autosave.restored ? restorable : null}
+      restored={autosave.restored && restorable ? { ...restorable, authorId: autosave.restored.value.authorId } : null}
     />
   );
 }
@@ -525,7 +579,7 @@ function DocumentFormEditor({
   /** 書きかけかどうかを比べる元の内容。初期値をこれから入れる新規では null。 */
   opened: DocumentFormContent | null;
   /** 控えから戻す内容。 */
-  restored: RestoredDocumentForm | null;
+  restored: (RestoredDocumentForm & { authorId?: string }) | null;
 }) {
   const canonical =
     template.questionnaire_url && template.questionnaire_version
@@ -534,18 +588,48 @@ function DocumentFormEditor({
   const { questionnaire, isLoading: questionnaireLoading, error: questionnaireError } =
     useQuestionnaireByCanonical(canonical);
   const { practitionerId, practitioner } = useCurrentPractitioner();
+  const proxy = useProxyEntry();
+  const review = documentReviewOf(existing?.response ?? draft?.response);
+  const actions = documentFormActions({ proxy: proxy.proxy, practitionerId, review, existing: Boolean(existing) });
+  // 代行入力の指示医師。ヘッダーで選んでいなければ、前に入力したときの指示医師のまま。
+  const reviewAuthorId = referenceId(review?.author.reference);
+  const proxyAuthor = proxy.proxy
+    ? (proxy.author ?? (reviewAuthorId ? { id: reviewAuthorId, name: review?.author.display ?? "" } : null))
+    : null;
   const institutionNumber = useSelfInstitutionNumber();
   const department = useOrderContext();
   const encounterId = useAdmissionOn(patientId, date);
   const save = useSaveDocumentFormDocument();
+  const reviewTasks = useDocumentReviewTasks(review?.state === "returned" && !existing ? draft?.response.id : undefined);
+  const returned = documentReturnOf(reviewTasks.data ?? []);
+  const practitionerName = practitioner ? practitionerDisplayName(practitioner) : "";
   const updateUsage = useUpdateDocumentTemplateUsage(practitionerId);
   // 算定の候補は新規のときだけ出す(再編集では算定も督促も動かさない)。
-  const fee = useDocumentFeeLink(patientId, existing ? undefined : template.code);
+  const fee = useDocumentFeeLink(patientId, existing || proxy.proxy ? undefined : template.code);
   const [confirming, setConfirming] = useState(false);
   const saved = existing?.response ?? draft?.response;
   const [opened, setOpened] = useState(initial);
   const [values, setValues] = useState<DocumentFormValues | null>(restored?.values ?? initial?.values ?? null);
   const [message, setMessage] = useState(() => (restored ? restoredNotice(restored) : null));
+
+  const [returning, setReturning] = useState(false);
+
+  // 医師氏名などに入れた指示医師。ヘッダーで替えたら、入れた値のままの項目を替えた医師のものにする。
+  const [valuesAuthorId, setValuesAuthorId] = useState<string | undefined>(
+    restored?.authorId ?? reviewAuthorId ?? referenceId(draft?.response.source?.reference),
+  );
+  const valuesAuthor = useAuthorContext(patient, valuesAuthorId);
+  const nextAuthor = useAuthorContext(patient, proxyAuthor?.id);
+  const proxyAuthorId = proxyAuthor?.id;
+  useEffect(() => {
+    if (existing || !values || !proxyAuthorId || proxyAuthorId === valuesAuthorId || !valuesAuthor || !nextAuthor) return;
+    const replace = (current: DocumentFormValues) =>
+      replaceAuthorValues(layout.fields, current, valuesAuthor, nextAuthor);
+    setValues(replace(values));
+    // 新規の初期値なので、書き換えた項目には数えない。
+    if (!draft) setOpened((current) => current && { ...current, values: replace(current.values) });
+    setValuesAuthorId(proxyAuthorId);
+  }, [existing, draft, values, proxyAuthorId, valuesAuthorId, valuesAuthor, nextAuthor, layout]);
 
   const [preview, setPreview] = useState<Blob | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -562,8 +646,8 @@ function DocumentFormEditor({
   const unsaved = useMemo<DocumentFormDraft | null>(() => {
     if (!values || !opened) return null;
     const edited = !sameDocumentFormValues(layout, values, opened.values) || (Boolean(saved) && date !== opened.date);
-    return edited ? { values, date, base: opened } : null;
-  }, [layout, values, date, opened, saved]);
+    return edited ? { values, date, base: opened, ...(proxy.proxy ? { authorId: valuesAuthorId ?? "" } : {}) } : null;
+  }, [layout, values, date, opened, saved, proxy.proxy, valuesAuthorId]);
   const { change: changeAutosave } = autosave;
   useEffect(() => changeAutosave(unsaved), [changeAutosave, unsaved]);
   useUnsavedGuard(unsaved, autosave.available ? { keep: autosave.flush, discard: autosave.clear } : {});
@@ -596,13 +680,28 @@ function DocumentFormEditor({
     const initial = documentFormInitialValues(layout.fields, context);
     setOpened({ values: initial, date });
     setValues(initial);
-  }, [values, saved, context, layout, date]);
+    setValuesAuthorId(proxyAuthorId);
+  }, [values, saved, context, layout, date, proxyAuthorId]);
 
   function handleDraftSave() {
     if (!values) return;
     const stale = staleOptionMessage(layout, values);
     if (stale) setMessage(stale);
-    else void handleSave([], true);
+    else if (confirmProxyAuthor()) void handleSave("draft");
+  }
+
+  /** 代行入力なら指示医師が決まっているか。前と違う指示医師に替わるときは確かめる。 */
+  function confirmProxyAuthor(): boolean {
+    if (!proxy.proxy) return true;
+    if (!proxyAuthor) {
+      setMessage(NO_AUTHOR_MESSAGE);
+      return false;
+    }
+    return (
+      !review ||
+      proxyAuthor.id === reviewAuthorId ||
+      window.confirm(`指示医師が ${review.author.display ?? ""} から ${proxyAuthor.name} に替わります。よろしいですか?`)
+    );
   }
 
   /** いまの値で PDF を作って見せる(保存しない)。書きかけでも見られるように、必須の項目は問わない。 */
@@ -642,15 +741,44 @@ function DocumentFormEditor({
     ) {
       return;
     }
-    if (fee.candidates.length > 0) setConfirming(true);
-    else void handleSave([]);
+    if (actions.request) {
+      if (confirmProxyAuthor()) void handleSave("request");
+    } else if (fee.candidates.length > 0) setConfirming(true);
+    else void handleSave("create");
   }
 
-  async function handleSave(feeItems: ManagementFeeItem[], asDraft = false) {
+  /** 保存後の確認の状態。代行入力でない文書は undefined。 */
+  function reviewAfter(mode: SaveMode): DocumentReview | undefined {
+    const self = practitionerId
+      ? { reference: `Practitioner/${practitionerId}`, display: practitionerName || undefined }
+      : undefined;
+    if (proxyAuthor && self) {
+      return {
+        state: mode === "request" ? "requested" : review?.state === "returned" ? "returned" : "draft",
+        author: { reference: `Practitioner/${proxyAuthor.id}`, display: proxyAuthor.name || undefined },
+        enterer: self,
+      };
+    }
+    if (!review) return undefined;
+    if (mode === "return") return { ...review, state: "returned" };
+    return mode === "create" ? { ...review, state: "approved", author: self ?? review.author } : review;
+  }
+
+  async function handleSave(
+    mode: SaveMode,
+    { feeItems = [], reason = "" }: { feeItems?: ManagementFeeItem[]; reason?: string } = {},
+  ) {
     if (!values || !questionnaire) return;
     setMessage(null);
     const documentTitle = title.trim() || template.name;
-    const practitionerName = practitioner ? practitionerDisplayName(practitioner) : "";
+    const asDraft = mode !== "create";
+    const nextReview = existing ? undefined : reviewAfter(mode);
+    const actor = practitionerId ? { practitionerId, display: practitionerName } : null;
+    // 作成済みの文書や代行入力の下書きをほかの人が直しても、記入者は元のまま残す。
+    const keptAuthorName =
+      existing || (review && asDraft && !proxyAuthor)
+        ? containedPractitionerName((existing ?? draft)?.response as fhir4.QuestionnaireResponse)
+        : "";
     try {
       await save.mutateAsync({
         template,
@@ -662,12 +790,20 @@ function DocumentFormEditor({
         date,
         draft: asDraft,
         draftResponse: draft,
+        review: nextReview,
+        reviewAction:
+          nextReview && actor && mode !== "draft"
+            ? {
+                action:
+                  mode === "return" ? { kind: "return", reason } : { kind: mode === "request" ? "request" : "approve" },
+                actor,
+              }
+            : undefined,
         extraEntries:
           existing || asDraft ? undefined : fee.extraEntries({ items: feeItems, date, title: documentTitle }),
         meta: {
           status: "completed",
-          // 作成済みの文書を直しても、記入者は作った人のまま残す。
-          authorName: (existing && containedPractitionerName(existing.response)) || practitionerName,
+          authorName: keptAuthorName || proxyAuthor?.name || practitionerName,
           institutionNumber: institutionNumber || DEFAULT_INSTITUTION_NUMBER,
         },
         practitionerId: practitionerId ?? undefined,
@@ -677,7 +813,7 @@ function DocumentFormEditor({
         existing,
       });
       autosave.clear();
-      if (!existing) updateUsage.mutate({ templateCode: template.code, used: true });
+      if (!existing && mode !== "return") updateUsage.mutate({ templateCode: template.code, used: true });
       onSaved();
     } catch (err) {
       setMessage(
@@ -692,11 +828,34 @@ function DocumentFormEditor({
     }
   }
 
-  const busy = save.isPending;
-  const ready = values !== null && Boolean(questionnaire) && (Boolean(existing) || fee.ready);
+  const busy = save.isPending || !proxy.ready;
+  const ready = values !== null && Boolean(questionnaire) && (Boolean(existing) || proxy.proxy || fee.ready);
   const draftReady = values !== null && Boolean(questionnaire);
   const notice = (
     <>
+      {review && !existing && review.state !== "draft" && (
+        <dl className="document-create__review">
+          <div>
+            <dt>状態</dt>
+            <dd>{DOCUMENT_REVIEW_STATE_LABELS[review.state]}</dd>
+          </div>
+          <div>
+            <dt>指示医師</dt>
+            <dd>{review.author.display}</dd>
+          </div>
+          <div>
+            <dt>入力者</dt>
+            <dd>{review.enterer.display}</dd>
+          </div>
+          {review.state === "returned" && returned && (
+            <div>
+              <dt>差戻し理由</dt>
+              <dd>{`${returned.reason}${returned.by && ` (${returned.by})`}`}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+      <ErrorBanner error={proxy.error ?? reviewTasks.error} />
       {!existing && <ErrorBanner error={fee.error} />}
       {message ? (
         <div className="error-banner" role="alert">
@@ -775,14 +934,21 @@ function DocumentFormEditor({
               >
                 プレビュー
               </button>
-              {!existing && (
+              {actions.draft && (
                 <button type="button" disabled={busy || !draftReady} onClick={handleDraftSave}>
                   下書き保存
                 </button>
               )}
-              <button type="button" disabled={busy || !ready} onClick={handleSubmit}>
-                {busy ? "保存中..." : existing ? "更新" : "作成"}
-              </button>
+              {actions.sendBack && (
+                <button type="button" disabled={busy || !draftReady} onClick={() => setReturning(true)}>
+                  差戻し
+                </button>
+              )}
+              {(actions.create || actions.request) && (
+                <button type="button" disabled={busy || !ready} onClick={handleSubmit}>
+                  {save.isPending ? "保存中..." : existing ? "更新" : actions.request ? "確認依頼" : "作成"}
+                </button>
+              )}
             </>
           }
         />
@@ -796,9 +962,19 @@ function DocumentFormEditor({
           awaitedCodes={fee.awaitedCodes}
           onConfirm={(feeItems) => {
             setConfirming(false);
-            void handleSave(feeItems);
+            void handleSave("create", { feeItems });
           }}
           onClose={() => setConfirming(false)}
+        />
+      )}
+      {returning && (
+        <ReturnReasonModal
+          submitting={busy}
+          onSubmit={(reason) => {
+            setReturning(false);
+            void handleSave("return", { reason });
+          }}
+          onClose={() => setReturning(false)}
         />
       )}
     </>
@@ -884,6 +1060,7 @@ function DocumentFormEditPanel({
   const responseId = file?.relatedResponseId ?? undefined;
   const responseQuery = useEditSnapshot(useQuestionnaireResponse(responseId), responseId);
   const templates = useDocumentTemplates(false);
+  const proxy = useProxyEntry();
   const { data: patientResult, error: patientError } = usePatient(patientId);
 
   const template = templates.data?.find((item) => item.code === file?.documentTypeCode);
@@ -899,6 +1076,7 @@ function DocumentFormEditPanel({
   let notice: string | null = null;
   if (!loading) {
     if (doc && isPatientMismatch(patientId, doc.subject)) notice = "指定された文書は別の患者のものです。";
+    else if (proxy.proxy) notice = DOCUMENT_EDIT_LOCKED_MESSAGE;
     else if (doc && !file?.relatedResponseId) notice = "この文書は様式テンプレートから作ったものではありません。";
     else if (doc && !template) notice = "この文書のテンプレートが見つかりません。";
     else if (template && template.kind !== "form") notice = "このテンプレートは様式ではありません。";

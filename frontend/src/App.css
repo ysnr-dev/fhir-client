@@ -30150,6 +30150,31 @@ body.page-home .app__main {
   color: var(--text);
 }
 
+/* 代行入力の様式文書の状態・指示医師・入力者・差戻し理由。様式の表示を狭めないよう 1 行に流す。 */
+.document-create__review {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.document-create__review > div {
+  display: flex;
+  gap: 6px;
+}
+
+.document-create__review dt {
+  flex: none;
+  color: var(--text);
+}
+
+.document-create__review dd {
+  margin: 0;
+  color: var(--text-h);
+  white-space: pre-wrap;
+}
+
 .document-create__drafts {
   display: flex;
   flex-wrap: wrap;

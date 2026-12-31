@@ -29,6 +29,7 @@ import { Pagination } from "./Pagination";
 import { PatientFileGrid } from "./PatientFileGrid";
 import { PatientFileTable } from "./PatientFileTable";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
+import { useProxyEntry } from "../hooks/useProxyEntry";
 import { resourcesOfType } from "../fhir/shared";
 import { LoadingSpinner } from "./LoadingSpinner";
 
@@ -306,6 +307,7 @@ function DetailPanel({
   onEditDocument?: (documentId: string) => void;
 }) {
   const { data: result, isLoading, error: loadError } = usePatientFileDocument(fileId);
+  const { proxy } = useProxyEntry();
 
   const doc = result?.data;
   // URL の患者と DocumentReference.subject が食い違う場合は他患者のものなので表示しない。
@@ -343,7 +345,7 @@ function DetailPanel({
                 <dt>更新日時</dt>
                 <dd>{dateTimeLabel(file.lastUpdated) || "-"}</dd>
               </dl>
-              {file.relatedResponseId && onEditDocument && (
+              {file.relatedResponseId && onEditDocument && !proxy && (
                 <div className="karte-file-detail__actions">
                   <button type="button" onClick={() => onEditDocument(file.id)}>
                     内容編集
