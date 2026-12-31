@@ -653,6 +653,17 @@ export function pathwayTabLink(patientId: string, applicationId: string): string
   return `/patients/${patientId}/karte?${KARTE_TAB_PARAM}=pathway&${KARTE_VIEW_PARAM}=${encodeURIComponent(applicationId)}`;
 }
 
+/** 化学療法タブの表示。`detail@{適用の id}` は、その適用のレジメン詳細。 */
+export function parseChemoView(view: string): { key: string; regimenSrId: string | null } {
+  const [key, regimenSrId] = view.split("@");
+  return { key, regimenSrId: regimenSrId || null };
+}
+
+/** カルテの化学療法タブを、その適用のレジメン詳細で開くリンク。 */
+export function chemoTabLink(patientId: string, regimenSrId: string): string {
+  return `/patients/${patientId}/karte?${KARTE_TAB_PARAM}=chemo&${KARTE_VIEW_PARAM}=${encodeURIComponent(`detail@${regimenSrId}`)}`;
+}
+
 export function formatPathwaySheetView(view: PathwaySheetView): string | null {
   if (!view.applyId && !view.mode && !view.eventId && !view.fullscreen) return null;
   return [

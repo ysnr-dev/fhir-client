@@ -162,6 +162,45 @@ export function useHeldRegimenIds(orders: (fhir4.ServiceRequest | undefined)[]):
   return held;
 }
 
+/** 検索の応答(日オーダー・薬剤・Task)から、レジメンの日オーダーを投与日の順に組み立てる。 */
+export function regimenDayOrdersOf(resources: fhir4.Resource[]): RegimenDayOrder[] {
+  const ofType = <T extends fhir4.Resource>(type: T["resourceType"]) =>
+    resources.filter((r): r is T => r.resourceType === type);
+  const tasks = ofType<fhir4.Task>("Task");
+  const mrsByOrderId = new Map<string, fhir4.MedicationRequest[]>();
+  for (const mr of ofType<fhir4.MedicationRequest>("MedicationRequest")) {
+    for (const reference of mr.basedOn ?? []) {
+      const orderId = referenceId(reference.reference);
+      if (!orderId) continue;
+      mrsByOrderId.set(orderId, [...(mrsByOrderId.get(orderId) ?? []), mr]);
+    }
+  }
+  const injectionTasks = injectionTasksByOrderId(tasks);
+  const rxTasks = rxTasksByOrderId(tasks);
+  const decisions = regimenDecisionsByOrderId(tasks);
+
+  return ofType<fhir4.ServiceRequest>("ServiceRequest")
+    .flatMap((sr): RegimenDayOrder[] => {
+      const ref = regimenOrderOf(sr);
+      if (!ref || !sr.id) return [];
+      const kind = regimenDayOrderKind(sr);
+      const task = kind === "injection" ? injectionTasks.get(sr.id) : rxTasks.get(sr.id);
+      return [
+        {
+          kind,
+          serviceRequest: sr,
+          medicationRequests: sortByRp(mrsByOrderId.get(sr.id) ?? []),
+          task,
+          decision: decisions.get(sr.id),
+          ref,
+          date: orderDay(sr),
+          status: (task?.status ?? "requested") as RegimenDayOrder["status"],
+        },
+      ];
+    })
+    .sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
+}
+
 /**
  * レジメンから出た日オーダー(注射・処方)を、適用(instanceId = 日オーダーの requisition)
  * ごとにまとめて引く。requisition はカンマで OR にできるので患者の全適用を 1 検索で読める。
@@ -173,66 +212,25 @@ export function useRegimenDayOrders(patientId: string | undefined, instanceIds: 
   return useQuery({
     queryKey: ["ServiceRequest", "search", "regimen-orders", patientId, ids.join(",")],
     queryFn: async (): Promise<RegimenDayOrder[]> => {
-      const requests: fhir4.ServiceRequest[] = [];
-      const medicationRequests: fhir4.MedicationRequest[] = [];
-      const tasks: fhir4.Task[] = [];
-      const params = new URLSearchParams();
+      const params = regimenDayOrderParams(ids);
       params.set("patient", `Patient/${patientId}`);
-      params.set("requisition", ids.map((id) => `${REGIMEN_INSTANCE_SYSTEM}|${id}`).join(","));
-      params.set("based-on:missing", "true");
       params.set("_sort", "occurrence");
       params.set("_count", "500");
       params.append("_revinclude", "MedicationRequest:based-on");
-      params.append("_revinclude", "Task:focus");
       const { data: bundle } = await searchResource<fhir4.Resource>("ServiceRequest", params);
-      for (const entry of bundle.entry ?? []) {
-        const resource = entry.resource;
-        if (!resource) continue;
-        if (resource.resourceType === "ServiceRequest") {
-          const sr = resource as fhir4.ServiceRequest;
-          if (regimenOrderOf(sr)) requests.push(sr);
-        } else if (resource.resourceType === "MedicationRequest") {
-          medicationRequests.push(resource as fhir4.MedicationRequest);
-        } else if (resource.resourceType === "Task") {
-          tasks.push(resource as fhir4.Task);
-        }
-      }
-
-      const mrsByOrderId = new Map<string, fhir4.MedicationRequest[]>();
-      for (const mr of medicationRequests) {
-        for (const reference of mr.basedOn ?? []) {
-          const orderId = referenceId(reference.reference);
-          if (!orderId) continue;
-          mrsByOrderId.set(orderId, [...(mrsByOrderId.get(orderId) ?? []), mr]);
-        }
-      }
-      const injectionTasks = injectionTasksByOrderId(tasks);
-      const rxTasks = rxTasksByOrderId(tasks);
-      const decisions = regimenDecisionsByOrderId(tasks);
-
-      return requests
-        .map((sr): RegimenDayOrder | null => {
-          const ref = regimenOrderOf(sr);
-          if (!ref || !sr.id) return null;
-          const kind = regimenDayOrderKind(sr);
-          const task = kind === "injection" ? injectionTasks.get(sr.id) : rxTasks.get(sr.id);
-          const status = (task?.status ?? "requested") as RegimenDayOrder["status"];
-          return {
-            kind,
-            serviceRequest: sr,
-            medicationRequests: sortByRp(mrsByOrderId.get(sr.id) ?? []),
-            task,
-            decision: decisions.get(sr.id),
-            ref,
-            date: orderDay(sr),
-            status,
-          };
-        })
-        .filter((o): o is RegimenDayOrder => o !== null)
-        .sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
+      return regimenDayOrdersOf((bundle.entry ?? []).flatMap((entry) => entry.resource ?? []));
     },
     enabled: Boolean(patientId) && ids.length > 0,
   });
+}
+
+/** 適用(instanceId)から出た日オーダーを、進捗・投与可否の Task と一緒に引く検索条件。 */
+export function regimenDayOrderParams(instanceIds: string[]): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set("requisition", instanceIds.map((id) => `${REGIMEN_INSTANCE_SYSTEM}|${id}`).join(","));
+  params.set("based-on:missing", "true");
+  params.append("_revinclude", "Task:focus");
+  return params;
 }
 
 /** 日オーダーの中止・中止取消で、オーダーの status を揃えるエントリ。 */

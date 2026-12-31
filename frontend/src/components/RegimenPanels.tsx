@@ -520,22 +520,63 @@ export function RegimenMoveModal({
   );
 }
 
+/** 患者をまたぐ一覧から開く完了の確認。適用のヘッダと日オーダーをここで読む。 */
+export function RegimenCompleteLoader({
+  patientId,
+  regimenSrId,
+  patientLabel,
+  onClose,
+}: {
+  patientId: string;
+  regimenSrId: string;
+  patientLabel: string;
+  onClose: () => void;
+}) {
+  const { application, header, orders, isPending, error } = useRegimenApplication(patientId, regimenSrId);
+  if (isPending || error || !application || !header) {
+    return (
+      <Modal title={`レジメンの完了 ${patientLabel}`} onClose={onClose}>
+        {isPending ? <p>読み込み中...</p> : <ErrorBanner error={error ?? new Error("レジメンの適用が見つかりません")} />}
+      </Modal>
+    );
+  }
+  return (
+    <RegimenCompleteModal
+      application={application}
+      header={header}
+      orders={orders}
+      patientLabel={patientLabel}
+      onClose={onClose}
+      onDone={onClose}
+    />
+  );
+}
+
 interface RegimenCompleteModalProps {
   application: RegimenApplication;
   header: fhir4.ServiceRequest;
   orders: RegimenDayOrder[];
+  /** 患者の見出しが無い画面から開くときに、モーダルの見出しに添える氏名。 */
+  patientLabel?: string;
   onClose: () => void;
   onDone: () => void;
 }
 
 /** レジメンの完了の確認(§7.6 C-1)。残っている日オーダーを一緒に止めるかを選ぶ(§8.31)。 */
-export function RegimenCompleteModal({ application, header, orders, onClose, onDone }: RegimenCompleteModalProps) {
+export function RegimenCompleteModal({
+  application,
+  header,
+  orders,
+  patientLabel,
+  onClose,
+  onDone,
+}: RegimenCompleteModalProps) {
   const updateStatus = useUpdateRegimenStatus();
   const stops = useMemo(() => planRegimenOrderStops(orders, today()), [orders]);
   const [checks, setChecks] = useState<Map<string, boolean>>(new Map());
 
   return (
-    <Modal title="レジメンの完了" onClose={onClose}>
+    <Modal title={["レジメンの完了", patientLabel].filter(Boolean).join(" ")} onClose={onClose}>
       <ErrorBanner error={updateStatus.error} />
       <p>{`${application.name} を完了にします。`}</p>
       <RegimenOrderStopList stops={stops} checks={checks} onChange={setChecks} />

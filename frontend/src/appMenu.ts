@@ -67,6 +67,8 @@ export const APP_MENU: AppMenuEntry[] = [
       { label: "未完了記録一覧", to: "/record-deficiencies" },
       // 進行中のクリニカルパス。次のフェーズの適用と終了をまとめて行う(docs/clinical-pathway-design.md §7.19)。
       { label: "パス一覧", to: "/pathway-worklist" },
+      // 適用中の化学療法レジメン。次クールの登録と完了をまとめて行う(docs/chemo-regimen-design.md §8.38)。
+      { label: "化学療法一覧", to: "/regimen-worklist" },
       // 入院診療計画書・退院時サマリー・看護サマリーの作成状況と期限(docs/bed-management-design.md §4)。
       { label: "入退院文書", to: "/admission-documents" },
       // よく出すオーダーのひとまとめ(オーダーセット)。出すのは診療科の医師なので部門業務ではなく

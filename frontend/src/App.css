@@ -24688,6 +24688,26 @@ button.nursing-worksheet__mark {
   font-weight: 600;
 }
 
+/* 化学療法一覧。 */
+.regimen-worklist {
+  --sticky-fix-1-w: 90px;
+  --sticky-fix-2-w: 130px;
+}
+
+.regimen-worklist .regimen-adverse__grade,
+.regimen-worklist__issue {
+  margin-right: 6px;
+}
+
+.regimen-worklist .regimen-decision__mark {
+  margin-left: 6px;
+}
+
+.regimen-worklist__issue {
+  color: var(--warning);
+  white-space: nowrap;
+}
+
 /* 予定外の追加。タスクは分類 2 つ + 名称。 */
 /* 予定外のタスクの見出し行。分類・名称・オーダー種別・外すを 1 行に収め、
    狭いときは名称から縮める(オーダーの本体は下に開く)。部品の大きさは

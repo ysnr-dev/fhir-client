@@ -25,6 +25,7 @@ import {
 import type { TumorResponseSeries } from "../fhir/tumorResponseHelpers";
 import { localDay, toDateInput, today, WEEKDAY_LABELS } from "../lib/dates";
 import { useHolidays } from "../api/masterQueries";
+import { parseChemoView } from "../karteUrl";
 import { calendarWeekday } from "../lib/holidays";
 import { ErrorBanner } from "./ErrorBanner";
 import { ClockIcon } from "./icons/ClockIcon";
@@ -63,7 +64,7 @@ interface KarteChemoTabProps {
   patientId: string;
   /** 表示の既定を決める日(診療ダッシュボードの基準日)。無ければ今日。 */
   baseDate?: string;
-  /** URL から渡される表示。"detail" ならレジメン詳細、空なら暦。 */
+  /** URL から渡される表示。"detail" ならレジメン詳細、空なら暦。"detail@{適用の id}" で適用を指す。 */
   view: string;
   onViewChange: (view: string | null) => void;
   /** 投与日の日オーダー(注射・処方)の編集を右ペインで開く。 */
@@ -114,12 +115,13 @@ function monthOf(date: string): Date {
 
 export function KarteChemoTab({
   patientId,
-  view,
+  view: urlView,
   onViewChange,
   onEditOrder,
   onEditHeader,
   baseDate,
 }: KarteChemoTabProps) {
+  const { key: view, regimenSrId: linkedId } = parseChemoView(urlView);
   const applications = useRegimenApplications(patientId);
   const adverseEvents = usePatientAdverseEvents(patientId);
   const tumorResponses = usePatientTumorResponses(patientId);
@@ -133,7 +135,13 @@ export function KarteChemoTab({
       }),
     [list],
   );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(linkedId);
+  // URL が別の適用を指したら、その適用に切り替える。
+  const [seenLinkedId, setSeenLinkedId] = useState(linkedId);
+  if (linkedId !== seenLinkedId) {
+    setSeenLinkedId(linkedId);
+    if (linkedId) setSelectedId(linkedId);
+  }
   const selected: RegimenApplication | null =
     sorted.find((a) => a.id === selectedId) ?? sorted[0] ?? null;
 
