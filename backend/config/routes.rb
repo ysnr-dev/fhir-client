@@ -614,6 +614,8 @@ Rails.application.routes.draw do
     resource :home_layout, only: %i[show update destroy]
     # カルテ右ペインの頻用メニュー。ログイン中の医療従事者につき 1 つ(docs/features/karte.md)。
     resource :karte_pane_favorite, only: %i[show update]
+    # 文書作成のテンプレートの頻用と最近。ログイン中の医療従事者 × テンプレートにつき 1 つ(docs/features/templates.md)。
+    resources :document_template_usages, only: %i[index update], param: :template_code
     # 入力途中のフォームの控え。利用者 × フォーム × 患者 × 対象につき 1 つ(docs/features/karte.md)。
     resource :form_draft, only: %i[show update destroy]
     # カルテの重要日。患者と診療日につき 1 つ、利用者の間で共有する(docs/features/karte.md)。

@@ -3,7 +3,8 @@ import type { DocumentTemplateSummary } from "../api/adminClient";
 import { useQuestionnaireCategories } from "../api/adminQueries";
 import { isDocumentFormQuestionnaire } from "../fhir/documentFormQuestionnaire";
 import { groupTemplatesByCategory } from "../fhir/questionnaireCategory";
-import { CategorizedSelect, type CategorizedOption, type CategorizedSelectCategory } from "./CategorizedSelect";
+import type { CategorizedOption, CategorizedSelectCategory } from "./categorizedOptions";
+import { CategorizedSelect } from "./CategorizedSelect";
 
 // テンプレート(Questionnaire)選択のプルダウン。左にテンプレートカテゴリ、右にテンプレートを並べ、
 // カテゴリ未設定のテンプレートは左の末尾の「未分類」にまとめる。

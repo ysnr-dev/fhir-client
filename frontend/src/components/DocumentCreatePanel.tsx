@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { documentTemplatePageUrl, type DocumentTemplateSummary } from "../api/adminClient";
 import { useDocumentTemplateFile, useDocumentTemplates } from "../api/adminQueries";
 import { useCurrentPractitioner } from "../api/authQueries";
+import { useDocumentTemplateUsages, useUpdateDocumentTemplateUsage } from "../api/masterQueries";
 import {
   useCreatePatientFiles,
   useDocumentFormDrafts,
@@ -70,8 +71,9 @@ import { useSelfInstitutionNumber } from "../hooks/useSelfInstitutionNumber";
 import { formatDateTime, localDay, today } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
 import { guardUnsaved, useUnsavedGuard } from "../unsavedGuard";
-import { CategorizedSelect, type CategorizedSelectCategory } from "./CategorizedSelect";
+import { CategorizedSelect } from "./CategorizedSelect";
 import { DocumentFeeConfirmModal } from "./DocumentFeeConfirmModal";
+import { documentTemplateCategories } from "./documentTemplateCategories";
 import { DocumentFormFill } from "./documentForm/DocumentFormFill";
 import { DocumentFormPreviewModal } from "./documentForm/DocumentFormPreviewModal";
 import { ErrorBanner } from "./ErrorBanner";
@@ -92,15 +94,6 @@ const STATUS_NOTES: Partial<Record<PlaceholderStatus, string>> = {
   unknown: "一覧にありません",
   error: "式を評価できません",
 };
-
-// テンプレートの選択肢は種類で分ける(画面で入力して PDF を残すものか、ファイルを作ってダウンロードするものか)。
-// ファイルカテゴリ未設定のテンプレートを表す左の列の項目。
-const UNCATEGORIZED = "uncategorized";
-
-const TEMPLATE_GROUPS: { kind: DocumentTemplateSummary["kind"]; label: string }[] = [
-  { kind: "form", label: "様式" },
-  { kind: "office", label: "Word / Excel" },
-];
 
 function extensionOf(fileName: string): string {
   return /\.[^.]+$/.exec(fileName)?.[0].toLowerCase() ?? "";
@@ -171,26 +164,18 @@ function DocumentCreateBody({
   const [building, setBuilding] = useState(false);
 
   const items = useMemo(() => templates.data ?? [], [templates.data]);
-  // 左に出すのは、テンプレートが 1 件でも入っているファイルカテゴリだけ。未設定は末尾の「未分類」。
-  // 右はカテゴリの中を種類(様式 / Word・Excel)ごとに見出しを付けて並べる。
-  const categories = useMemo<CategorizedSelectCategory[]>(() => {
-    const byKey = new Map<string, CategorizedSelectCategory>();
-    for (const group of TEMPLATE_GROUPS) {
-      for (const item of items) {
-        if (item.kind !== group.kind) continue;
-        const key = item.file_category_code ?? UNCATEGORIZED;
-        let category = byKey.get(key);
-        if (!category) {
-          category = { key, label: item.file_category_name ?? "未分類", options: [] };
-          byKey.set(key, category);
-        }
-        category.options.push({ id: String(item.id), label: item.name, section: group.label });
-      }
-    }
-    const uncategorized = byKey.get(UNCATEGORIZED);
-    byKey.delete(UNCATEGORIZED);
-    return uncategorized ? [...byKey.values(), uncategorized] : [...byKey.values()];
-  }, [items]);
+  const usages = useDocumentTemplateUsages(practitionerId);
+  const updateUsage = useUpdateDocumentTemplateUsage(practitionerId);
+  const categories = useMemo(() => documentTemplateCategories(items, usages.data ?? []), [items, usages.data]);
+  const favoriteIds = useMemo(() => {
+    const codes = new Set((usages.data ?? []).filter((usage) => usage.favorite).map((usage) => usage.template_code));
+    return new Set(items.filter((item) => codes.has(item.code)).map((item) => String(item.id)));
+  }, [items, usages.data]);
+
+  function toggleFavorite(id: string, favorite: boolean) {
+    const target = items.find((item) => String(item.id) === id);
+    if (target) updateUsage.mutate({ templateCode: target.code, favorite });
+  }
 
   const template =
     pickedId === null
@@ -281,6 +266,7 @@ function DocumentCreateBody({
       }
       // 保存できてから渡す(カルテに無い文書が手元にだけ残らないように)。
       downloadBlob(blob, fileTitle);
+      updateUsage.mutate({ templateCode: template.code, used: true });
       onSaved();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "文書を作成できませんでした。");
@@ -296,6 +282,7 @@ function DocumentCreateBody({
   return (
     <div className="karte-file-form document-create">
       <ErrorBanner error={templates.error} />
+      <ErrorBanner error={usages.error ?? updateUsage.error} />
       <ErrorBanner error={patientError} />
       <ErrorBanner error={populate.error} />
       {template && sourcesFailed && (
@@ -333,6 +320,7 @@ function DocumentCreateBody({
             });
           }}
           label="テンプレート"
+          favorites={practitionerId && usages.data ? { ids: favoriteIds, onToggle: toggleFavorite } : undefined}
         />
         <label>
           診療日
@@ -550,6 +538,7 @@ function DocumentFormEditor({
   const department = useOrderContext();
   const encounterId = useAdmissionOn(patientId, date);
   const save = useSaveDocumentFormDocument();
+  const updateUsage = useUpdateDocumentTemplateUsage(practitionerId);
   // 算定の候補は新規のときだけ出す(再編集では算定も督促も動かさない)。
   const fee = useDocumentFeeLink(patientId, existing ? undefined : template.code);
   const [confirming, setConfirming] = useState(false);
@@ -688,6 +677,7 @@ function DocumentFormEditor({
         existing,
       });
       autosave.clear();
+      if (!existing) updateUsage.mutate({ templateCode: template.code, used: true });
       onSaved();
     } catch (err) {
       setMessage(

@@ -74,6 +74,8 @@ class DocumentTemplate < ApplicationRecord
   validate :file_must_be_office_document, if: :office?
   validate :form_shape, if: :form?
 
+  after_destroy { DocumentTemplateUsage.where(template_code: code).delete_all }
+
   scope :ordered, -> { order(:display_order, :id) }
   # 一覧では本体(数 MB)を読み込まない。
   scope :without_data, -> { select(column_names - [ "data" ]) }

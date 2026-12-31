@@ -51,6 +51,7 @@ export * from "./clinicalDashboard";
 export * from "./favoriteCondition";
 export * from "./patientFolder";
 export * from "./homeLayout";
+export * from "./documentTemplateUsage";
 export * from "./kartePaneFavorite";
 export * from "./formDraft";
 export * from "./nursingAssignment";

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_30_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_31_090000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -173,6 +173,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_100000) do
     t.datetime "updated_at", null: false
     t.index ["document_template_id", "page_number"], name: "index_document_template_pages_on_template_and_number", unique: true
     t.index ["document_template_id"], name: "index_document_template_pages_on_document_template_id"
+  end
+
+  create_table "document_template_usages", force: :cascade do |t|
+    t.string "practitioner_id", null: false
+    t.string "template_code", null: false
+    t.boolean "favorite", default: false, null: false
+    t.datetime "used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["practitioner_id", "template_code"], name: "index_document_template_usages_on_owner_and_template", unique: true
   end
 
   create_table "document_templates", force: :cascade do |t|

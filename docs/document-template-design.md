@@ -144,6 +144,9 @@ API は `/admin/document_templates`(認証はアプリ本体のログイン。�
 `GET /admin/document_templates/:id/pages/:number`(様式のページ画像)で取る。
 登録・更新は本体を base64 にして JSON で送る(`file_data` / `pages`。省けば本体は据え置き)。
 
+選択肢の「頻用」と「最近」は、`document_template_usages` に医療従事者 × テンプレートの `code` で 1 行ずつ持つ
+(`favorite` と `used_at`)。上流の DocumentReference は作成者で検索できないので、使った日時は作成・下書き保存のときに記録する。
+
 ## 6. 作成した文書の保存と差し替え
 
 ［事実］保存は患者ファイルと同じ `Binary` + `DocumentReference`(`docs/patient-file-design.md`)。
