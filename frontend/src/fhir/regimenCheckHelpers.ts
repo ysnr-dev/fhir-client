@@ -1,26 +1,34 @@
 import { type Advisory, advisoryKey, severityOf } from "./advisoryHelpers";
 import type { RegimenLabCriterion } from "../api/masterClient";
 import { diffDays, localDay } from "../lib/dates";
+import {
+  labJlac11CodeOf,
+  labResultItemCodeOf,
+  observationItemName,
+  observationValueDisplay,
+  qualitativeOutcomeOf,
+} from "./labResultHelpers";
+import { REGIMEN_EXPECTED_RESULT_OPTIONS } from "./regimenHelpers";
+import { displayOf } from "./shared";
 
 /**
  * 投与前チェック(レジメンの適応基準と直近の検査結果の突き合わせ)。
  *
- * レジメンマスタは適応基準を「検査項目(JLAC11 の分析物 5 桁)+ 下限 / 上限」で持つ
- * (`docs/chemo-regimen-design.md` §5)。ここではそれを患者の直近の検査結果に当てて、
+ * レジメンマスタは適応基準を「検査項目(結果項目コードか JLAC11 の分析物 5 桁)+ 下限 / 上限か定性の期待値」
+ * で持つ(`docs/chemo-regimen-design.md` §5・§8.37)。ここではそれを患者の直近の検査結果に当てて、
  * 適用フォーム・次クール登録フォームの上に出す表を組む。
  *
  * ［決定］基準外でも**登録は止めない**。減量して続ける、当日の再検を待つ、といった
  * 判断は医師のもので、システムが塞ぐものではない。読める形にすることだけを担う。
  */
 
-const JLAC11_SYSTEM = "http://fhir-client.local/CodeSystem/jlac11";
 const ANALYTE_LENGTH = 5;
 
-/** 開始日から見て何日前までの結果を「直近」とみなすか。これより古ければ印を出す。 */
-export const LAB_RESULT_STALE_DAYS = 7;
+/** 開始日から見て何日前までの結果を「直近」とみなすか(基準ごとの有効日数が無いとき)。これより古ければ印を出す。 */
+const LAB_RESULT_STALE_DAYS = 7;
 
 function analyteOf(observation: fhir4.Observation): string {
-  const jlac = observation.code?.coding?.find((c) => c.system === JLAC11_SYSTEM)?.code ?? "";
+  const jlac = labJlac11CodeOf(observation);
   return jlac.length >= ANALYTE_LENGTH ? jlac.slice(0, ANALYTE_LENGTH) : "";
 }
 
@@ -58,14 +66,15 @@ export function convertToUnit(value: number, from: string, to: string): number |
 }
 
 /**
- * 分析物コードを持たない基準行(CCr・eGFR など計算値)の名寄せ。
+ * 計算値で判定する基準行(CCr・eGFR・好中球数)の名寄せ。
  * 検査項目マスタに無い項目は名称だけで登録できる(§5)ので、名称から拾う。
  */
-export type DerivedKey = "ccr" | "egfr";
+export type DerivedKey = "ccr" | "egfr" | "anc";
 
 const DERIVED_PATTERNS: { key: DerivedKey; pattern: RegExp }[] = [
   { key: "ccr", pattern: /ccr|クレアチニンクリアランス|クレアチニン・クリアランス/i },
   { key: "egfr", pattern: /egfr|推算糸球体|糸球体濾過|糸球体ろ過/i },
+  { key: "anc", pattern: /(?<!核)好中球(絶対|実)?数|(?<![a-z])anc(?![a-z])/i },
 ];
 
 export function derivedKeyOf(itemName: string): DerivedKey | null {
@@ -74,7 +83,7 @@ export function derivedKeyOf(itemName: string): DerivedKey | null {
 }
 
 /** 計算値の既定の単位。基準の単位が空でも表示できるようにする。 */
-const DERIVED_UNITS: Record<DerivedKey, string> = {
+const DERIVED_UNITS: Record<Exclude<DerivedKey, "anc">, string> = {
   ccr: "mL/分",
   egfr: "mL/分/1.73m²",
 };
@@ -83,17 +92,17 @@ export type LabCheckStatus = "ok" | "out" | "unknown";
 
 export interface LabCriterionCheck {
   criterion: RegimenLabCriterion;
-  /** 基準の表示(「≦ 1.5」「≧ 1500」「1000〜3000」)。 */
+  /** 基準の表示(「≦ 1.5」「≧ 1500」「1000〜3000」「陰性」)。 */
   range: string;
-  /** 直近の値。取れなければ null。 */
-  value: number | null;
+  /** 直近の値の表示。取れなければ空。 */
+  value: string;
   unit: string;
-  /** 採取日(計算値は元にしたクレアチニンの採取日)。 */
+  /** 採取日(計算値は元にした結果の採取日)。 */
   date: string;
-  /** 検査結果ではなく計算値(CCr・eGFR)か。 */
+  /** 検査結果ではなく計算値(CCr・eGFR・好中球数)か。 */
   derived: boolean;
   status: LabCheckStatus;
-  /** 判定できなかった理由や注記。空なら注記なし。 */
+  /** 判定できなかった理由や計算の内訳。空なら注記なし。 */
   note: string;
   /** 開始日から見て古い結果か。 */
   stale: boolean;
@@ -104,6 +113,8 @@ export interface LabCheckSummary {
   out: number;
   /** 値が取れない件数(未検・計算不能)。 */
   missing: number;
+  /** 値はあるが判定できない件数(単位違い・読み取れない定性)。 */
+  unjudged: number;
   /** 古い結果の件数。 */
   stale: number;
 }
@@ -121,9 +132,10 @@ export function regimenLabAdvisory(summary: LabCheckSummary): Advisory | null {
       message: `適応基準を外れる項目が ${summary.out} 件あります`,
     };
   }
-  if (summary.missing > 0 || summary.stale > 0) {
+  if (summary.missing > 0 || summary.unjudged > 0 || summary.stale > 0) {
     const parts = [
       summary.missing > 0 ? `値が取れない項目 ${summary.missing} 件` : "",
+      summary.unjudged > 0 ? `判定できない項目 ${summary.unjudged} 件` : "",
       summary.stale > 0 ? `古い結果 ${summary.stale} 件` : "",
     ].filter(Boolean);
     return {
@@ -159,6 +171,7 @@ function fmt(value: number): string {
 }
 
 export function criterionRangeLabel(criterion: RegimenLabCriterion): string {
+  if (criterion.expected_result) return displayOf(REGIMEN_EXPECTED_RESULT_OPTIONS, criterion.expected_result);
   const lower = limitOf(criterion.lower_limit);
   const upper = limitOf(criterion.upper_limit);
   const unit = criterion.unit ?? "";
@@ -169,25 +182,91 @@ export function criterionRangeLabel(criterion: RegimenLabCriterion): string {
   return "—";
 }
 
-/** 直近の結果(同じ分析物が複数あれば採取日の新しいもの)。 */
-function latestOf(
-  observations: fhir4.Observation[],
-  analyte: string,
-): { value: number; unit: string; date: string } | null {
-  const sorted = [...observations].sort((a, b) =>
-    (b.effectiveDateTime ?? "").localeCompare(a.effectiveDateTime ?? ""),
+function newestFirst(observations: fhir4.Observation[]): fhir4.Observation[] {
+  return [...observations].sort((a, b) => (b.effectiveDateTime ?? "").localeCompare(a.effectiveDateTime ?? ""));
+}
+
+/**
+ * 基準の項目の結果か。結果項目コードを持つ基準は、同じ分析物の別の項目(定性と定量など)を拾わないよう
+ * コードで当て、施設コードの無い結果だけ分析物で当てる。
+ */
+function isResultOf(observation: fhir4.Observation, criterion: RegimenLabCriterion): boolean {
+  const itemCode = labResultItemCodeOf(observation);
+  if (criterion.result_item_code && itemCode) return itemCode === criterion.result_item_code;
+  return Boolean(criterion.analyte_code) && analyteOf(observation) === criterion.analyte_code;
+}
+
+interface NumericResult {
+  value: number;
+  unit: string;
+  date: string;
+  /** 計算値の内訳。 */
+  note: string;
+}
+
+/** 直近の数値の結果(複数あれば採取日の新しいもの)。 */
+function latestNumeric(observations: fhir4.Observation[], criterion: RegimenLabCriterion): NumericResult | null {
+  const found = newestFirst(observations).find(
+    (o) => isResultOf(o, criterion) && o.valueQuantity?.value !== undefined,
   );
-  for (const observation of sorted) {
-    if (analyteOf(observation) !== analyte) continue;
-    const quantity = observation.valueQuantity;
-    if (quantity?.value === undefined) continue;
+  if (found?.valueQuantity?.value === undefined) return null;
+  return {
+    value: found.valueQuantity.value,
+    unit: found.valueQuantity.unit ?? "",
+    date: localDay(found.effectiveDateTime),
+    note: "",
+  };
+}
+
+const WBC_ANALYTE = "B1002";
+const ANC_UNIT = "/μL";
+
+/** 白血球分画の項目。seed の結果項目コードか、施設で付けた名称で見分ける。 */
+const NEUTROPHIL_ITEMS = {
+  total: { code: "160191510-01", name: /^好中球(比率|百分率)?$/ },
+  segmented: { code: "", name: /^分葉核(好中)?球$/ },
+  band: { code: "160008210-01", name: /^桿状核(好中)?球$/ },
+};
+
+/** 白血球分画の値(%)。 */
+function fractionOf(observations: fhir4.Observation[], item: { code: string; name: RegExp }): number | null {
+  const found = observations.find((o) => {
+    if (o.valueQuantity?.value === undefined || parseUnit(o.valueQuantity.unit ?? "").base !== "%") return false;
+    const name = observationItemName(o).normalize("NFKC").replace(/\s|\(%\)|%/g, "");
+    return (item.code !== "" && labResultItemCodeOf(o) === item.code) || item.name.test(name);
+  });
+  return found?.valueQuantity?.value ?? null;
+}
+
+/**
+ * 好中球数 = 白血球数 × 好中球の割合。**同じ採血**(採取日時が同じ結果)の組だけで計算し、いちばん新しい組を採る。
+ * 「好中球」があればそれを全体の割合とみなし、桿状核球は足さない(多く見積もらないため)。無ければ
+ * 分葉核球 + 桿状核球で出す。
+ */
+function neutrophilCount(observations: fhir4.Observation[]): NumericResult | string {
+  const counts = newestFirst(observations).filter(
+    (o) => analyteOf(o) === WBC_ANALYTE && o.valueQuantity?.value !== undefined,
+  );
+  if (counts.length === 0) return "未検";
+  for (const wbc of counts) {
+    const drawn = observations.filter((o) => o.effectiveDateTime === wbc.effectiveDateTime);
+    const total = fractionOf(drawn, NEUTROPHIL_ITEMS.total);
+    const segmented = fractionOf(drawn, NEUTROPHIL_ITEMS.segmented);
+    const band = fractionOf(drawn, NEUTROPHIL_ITEMS.band) ?? 0;
+    const percent = total ?? (segmented === null ? null : segmented + band);
+    if (percent === null) continue;
+    const { value = 0, unit = "" } = wbc.valueQuantity ?? {};
+    const count = unit ? convertToUnit(value, unit, ANC_UNIT) : null;
+    if (count === null) return `白血球数の単位(${unit || "なし"})から計算できません`;
+    const parts = total !== null ? `好中球 ${total}%` : `分葉核 ${segmented}% + 桿状核 ${band}%`;
     return {
-      value: quantity.value,
-      unit: quantity.unit ?? "",
-      date: localDay(observation.effectiveDateTime),
+      value: Math.round((count * percent) / 100),
+      unit: ANC_UNIT,
+      date: localDay(wbc.effectiveDateTime),
+      note: `白血球数 ${value} ${unit} × ${parts}`,
     };
   }
-  return null;
+  return "同じ採血の好中球の分画がありません";
 }
 
 export interface DerivedValues {
@@ -197,6 +276,37 @@ export interface DerivedValues {
   date: string;
   /** 算出できなかった理由(CCr / eGFR で共通に使える文言)。 */
   unavailable: string;
+}
+
+/** 計算値の結果。計算できなければ理由の文字列。 */
+function derivedResult(
+  key: DerivedKey,
+  observations: fhir4.Observation[],
+  derived: DerivedValues,
+): NumericResult | string {
+  if (key === "anc") return neutrophilCount(observations);
+  const value = derived[key];
+  if (value === null) return derived.unavailable || "算出できません";
+  return { value, unit: DERIVED_UNITS[key], date: derived.date, note: "" };
+}
+
+/** 定性の基準の判定。値から陽性・陰性を読めなければ判定しない。 */
+function checkQualitative(
+  criterion: RegimenLabCriterion,
+  observations: fhir4.Observation[],
+  base: LabCriterionCheck,
+  staleOn: (date: string) => boolean,
+): LabCriterionCheck {
+  const found = newestFirst(observations).find(
+    (o) => isResultOf(o, criterion) && observationValueDisplay(o).value !== "",
+  );
+  if (!found) return { ...base, note: "未検" };
+  const { value, unit } = observationValueDisplay(found);
+  const date = localDay(found.effectiveDateTime);
+  const read = { ...base, value, unit, date, stale: staleOn(date) };
+  const outcome = found.valueQuantity ? "" : qualitativeOutcomeOf(value);
+  if (!outcome) return { ...read, note: "陽性・陰性を読み取れないため判定していません" };
+  return { ...read, status: outcome === criterion.expected_result ? "ok" : "out" };
 }
 
 /**
@@ -211,11 +321,10 @@ function checkOne(
   derived: DerivedValues,
   startDate: string,
 ): LabCriterionCheck {
-  const range = criterionRangeLabel(criterion);
   const base: LabCriterionCheck = {
     criterion,
-    range,
-    value: null,
+    range: criterionRangeLabel(criterion),
+    value: "",
     unit: criterion.unit ?? "",
     date: "",
     derived: false,
@@ -223,64 +332,51 @@ function checkOne(
     note: "",
     stale: false,
   };
+  const staleOn = (date: string) =>
+    Boolean(date && startDate) && diffDays(date, startDate) > validDaysOf(criterion);
 
-  const derivedKey = criterion.analyte_code ? null : derivedKeyOf(criterion.item_name);
-  let value: number | null = null;
-  let unit = criterion.unit ?? "";
-  let date = "";
-
-  if (derivedKey) {
-    value = derived[derivedKey];
-    unit = criterion.unit || DERIVED_UNITS[derivedKey];
-    date = derived.date;
-    if (value === null) {
-      return { ...base, derived: true, unit, note: derived.unavailable || "算出できません" };
-    }
-  } else if (criterion.analyte_code) {
-    const found = latestOf(observations, criterion.analyte_code);
-    if (!found) return { ...base, note: "未検" };
-    date = found.date;
-    unit = found.unit || criterion.unit || "";
-    // 基準の単位に換算してから比べる。換算できなければ結果の単位のまま表示する。
-    const converted = criterion.unit ? convertToUnit(found.value, found.unit, criterion.unit) : found.value;
-    if (converted === null) {
-      return {
-        ...base,
-        value: found.value,
-        unit,
-        date,
-        note: `単位が異なるため判定していません(基準 ${criterion.unit})`,
-        stale: isStale(date, startDate),
-      };
-    }
-    value = converted;
-    unit = criterion.unit || found.unit || "";
-  } else {
-    return { ...base, note: "検査項目が特定できません" };
+  const coded = Boolean(criterion.result_item_code || criterion.analyte_code);
+  if (criterion.expected_result) {
+    return coded
+      ? checkQualitative(criterion, observations, base, staleOn)
+      : { ...base, note: "検査項目が特定できません" };
   }
 
+  // 計算値の項目は、検査結果として届いていればそれを使い、無いか計算値の方が新しければ計算値を使う。
+  const key = derivedKeyOf(criterion.item_name);
+  const measured = coded ? latestNumeric(observations, criterion) : null;
+  const calculated = key && (!coded || key === "anc") ? derivedResult(key, observations, derived) : null;
+  const useCalculated =
+    calculated !== null && (measured === null || (typeof calculated !== "string" && calculated.date > measured.date));
+  const found = useCalculated ? calculated : measured;
+  if (found === null) return { ...base, note: coded ? "未検" : "検査項目が特定できません" };
+  if (typeof found === "string") return { ...base, derived: true, note: found };
+
+  const read = {
+    ...base,
+    value: fmt(found.value),
+    unit: found.unit,
+    date: found.date,
+    derived: useCalculated,
+    note: found.note,
+    stale: staleOn(found.date),
+  };
+  // eGFR・CCr は計算式で単位が決まるので、基準の単位の書き方(mL/min など)に合わせて出すだけにする。
+  const fixedUnit = useCalculated && key !== "anc";
+  const value = criterion.unit && !fixedUnit ? convertToUnit(found.value, found.unit, criterion.unit) : found.value;
+  if (value === null) return { ...read, note: `単位が異なるため判定していません(基準 ${criterion.unit})` };
+
+  const shown = { ...read, value: fmt(value), unit: criterion.unit || found.unit };
   const lower = limitOf(criterion.lower_limit);
   const upper = limitOf(criterion.upper_limit);
-  const stale = isStale(date, startDate);
-  if (lower === null && upper === null) {
-    return { ...base, value, unit, date, derived: Boolean(derivedKey), note: "基準の設定なし", stale };
-  }
-
+  if (lower === null && upper === null) return { ...shown, note: "基準の設定なし" };
   const out = (lower !== null && value < lower) || (upper !== null && value > upper);
-  return {
-    ...base,
-    value,
-    unit,
-    date,
-    derived: Boolean(derivedKey),
-    status: out ? "out" : "ok",
-    stale,
-  };
+  return { ...shown, status: out ? "out" : "ok" };
 }
 
-function isStale(date: string, startDate: string): boolean {
-  if (!date || !startDate) return false;
-  return diffDays(date, startDate) > LAB_RESULT_STALE_DAYS;
+/** 結果を使える日数。基準ごとに決めていなければ既定。 */
+export function validDaysOf(criterion: Pick<RegimenLabCriterion, "valid_days">): number {
+  return criterion.valid_days ?? LAB_RESULT_STALE_DAYS;
 }
 
 export function checkLabCriteria(
@@ -292,10 +388,15 @@ export function checkLabCriteria(
   return criteria.map((criterion) => checkOne(criterion, observations, derived, startDate));
 }
 
+function hasLimit(criterion: RegimenLabCriterion): boolean {
+  return Boolean(criterion.expected_result || criterion.lower_limit || criterion.upper_limit);
+}
+
 export function summarizeLabChecks(checks: LabCriterionCheck[]): LabCheckSummary {
   return {
     out: checks.filter((c) => c.status === "out").length,
-    missing: checks.filter((c) => c.value === null).length,
+    missing: checks.filter((c) => c.value === "").length,
+    unjudged: checks.filter((c) => c.value !== "" && c.status === "unknown" && hasLimit(c.criterion)).length,
     stale: checks.filter((c) => c.stale).length,
   };
 }

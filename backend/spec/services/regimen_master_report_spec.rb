@@ -74,6 +74,15 @@ RSpec.describe RegimenMasterReport do
     expect(text).not_to include("3600mg")
   end
 
+  it "prints a qualitative criterion with the days a result stays valid" do
+    Master::RegimenLabCriterion.create!(regimen_code: "000001", category: "other", item_name: "HBs抗原",
+                                        expected_result: "negative", valid_days: 180)
+
+    text = page_texts(described_class.new(regimen.id, gateway:).generate).join
+
+    expect(text).to include("HBs抗原（その他）", "陰性", "180日以内の結果")
+  end
+
   it "breaks pages and repeats the step heading when the drugs continue" do
     step = Master::RegimenStep.find_by(name: "オキサリプラチン")
     60.times do |i|

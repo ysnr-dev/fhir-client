@@ -1,9 +1,11 @@
 import type {
+  LabResultItem,
   Medicine,
   RegimenDetail,
   RegimenDoseBasis,
   RegimenDrugRole,
   RegimenEmeticRisk,
+  RegimenExpectedResult,
   RegimenLabCategory,
   RegimenPayload,
   RegimenPurpose,
@@ -195,11 +197,14 @@ export interface RegimenIndicationDraft {
 export interface RegimenLabCriterionDraft {
   key: number;
   category: RegimenLabCategory;
+  resultItemCode: string;
   analyteCode: string;
   itemName: string;
   unit: string;
   lowerLimit: string;
   upperLimit: string;
+  expectedResult: RegimenExpectedResult | "";
+  validDays: string;
   note: string;
 }
 
@@ -369,15 +374,38 @@ export function defaultDrugSettings(medicine: Medicine, usageType: RegimenStepUs
   return fallback;
 }
 
+/** 定性の基準の選択肢。 */
+export const REGIMEN_EXPECTED_RESULT_OPTIONS: { code: RegimenExpectedResult; display: string }[] = [
+  { code: "negative", display: "陰性" },
+  { code: "positive", display: "陽性" },
+];
+
+const MAX_LAB_VALID_DAYS = 36500;
+
+/** 検査結果項目マスタから選んだ項目を基準の行に写す。項目の型に合わない側の基準は空に戻す。 */
+export function labCriterionPatchOf(item: LabResultItem): Partial<RegimenLabCriterionDraft> {
+  const numeric = item.data_type === "PQ";
+  return {
+    resultItemCode: item.result_item_code,
+    analyteCode: item.jlac11_code?.slice(0, 5) ?? "",
+    itemName: item.name,
+    unit: numeric ? (item.display_unit ?? "") : "",
+    ...(numeric ? { expectedResult: "" } : { lowerLimit: "", upperLimit: "" }),
+  };
+}
+
 export function emptyLabCriterionDraft(): RegimenLabCriterionDraft {
   return {
     key: newDraftKey(),
     category: "blood",
+    resultItemCode: "",
     analyteCode: "",
     itemName: "",
     unit: "",
     lowerLimit: "",
     upperLimit: "",
+    expectedResult: "",
+    validDays: "",
     note: "",
   };
 }
@@ -452,11 +480,14 @@ export function draftFromRegimen(detail: RegimenDetail): RegimenDraft {
     labCriteria: detail.lab_criteria.map((c) => ({
       key: newDraftKey(),
       category: c.category,
+      resultItemCode: inputText(c.result_item_code),
       analyteCode: inputText(c.analyte_code),
       itemName: c.item_name,
       unit: inputText(c.unit),
       lowerLimit: inputText(c.lower_limit),
       upperLimit: inputText(c.upper_limit),
+      expectedResult: c.expected_result ?? "",
+      validDays: inputText(c.valid_days),
       note: inputText(c.note),
     })),
     adverseEvents: detail.adverse_events.map((a) => ({
@@ -538,11 +569,14 @@ export function payloadFromDraft(draft: RegimenDraft): RegimenPayload {
     }),
     lab_criteria: draft.labCriteria.map((c) => ({
       category: c.category,
+      result_item_code: textOrNull(c.resultItemCode),
       analyte_code: textOrNull(c.analyteCode),
       item_name: c.itemName.trim(),
       unit: textOrNull(c.unit),
       lower_limit: numOrNull(c.lowerLimit),
       upper_limit: numOrNull(c.upperLimit),
+      expected_result: c.expectedResult || null,
+      valid_days: numOrNull(c.validDays),
       note: textOrNull(c.note),
     })),
     adverse_events: draft.adverseEvents.map((a) => ({
@@ -600,6 +634,13 @@ export function validateRegimenDraft(draft: RegimenDraft): string | null {
     const upper = numOrNull(c.upperLimit);
     if (lower !== null && upper !== null && lower >= upper) {
       return `検査基準 ${index + 1}(${c.itemName})の上限は下限より大きくしてください`;
+    }
+    if (c.expectedResult && (lower !== null || upper !== null)) {
+      return `検査基準 ${index + 1}(${c.itemName})は、定性か下限・上限のどちらか一方を入力してください`;
+    }
+    const validDays = numOrNull(c.validDays);
+    if (validDays !== null && (!Number.isInteger(validDays) || validDays < 1 || validDays > MAX_LAB_VALID_DAYS)) {
+      return `検査基準 ${index + 1}(${c.itemName})の有効日数は 1〜${MAX_LAB_VALID_DAYS} の整数で入力してください`;
     }
   }
   for (const [index, a] of draft.adverseEvents.entries()) {

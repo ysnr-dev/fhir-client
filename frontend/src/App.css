@@ -14678,6 +14678,24 @@ body.page-wide-md-toc .app__main {
   color: var(--text-h);
 }
 
+/* 化学療法の確認。 */
+.rx-verification__regimen {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rx-verification__patient .regimen-check__verdict--out,
+.rx-verification__doses .regimen-check__verdict--out {
+  margin-left: 6px;
+}
+
+.rx-verification__doses th,
+.rx-verification__doses td {
+  font-size: 12px;
+  vertical-align: top;
+}
+
 /* 監査結果の入力。上の内容表示(.prescription-detail fieldset)と同じ枠にそろえる。 */
 .rx-verification__result {
   display: flex;
@@ -22952,6 +22970,19 @@ button.nursing-worksheet__mark {
 
 .regimen-editor__rows input.regimen-editor__code-input {
   width: 80px;
+}
+
+.regimen-editor__rows input.regimen-editor__item-code-input {
+  width: 112px;
+}
+
+.regimen-editor__rows select.regimen-editor__category-input {
+  width: 92px;
+}
+
+.regimen-editor__rows input.regimen-editor__second-input {
+  display: block;
+  margin-top: 4px;
 }
 
 .regimen-editor__suffix {

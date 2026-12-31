@@ -85,7 +85,7 @@ interface Advisory {
 | `pregnancy` | 妊娠・授乳 | 患者状態 | info | `pregnancyAdvisory` |
 | `infection` | 感染症 | 患者状態 | info | `infectionAdvisory` |
 | `meal-allergy` | 食物アレルギーの反映 | 食事 | info | `useMealAllergyAdvisories`、食事オーダーの編集 |
-| `regimen-lab` | 適応基準 | レジメン | warning(基準外)/ info(未検・古い) | `regimenLabAdvisory` |
+| `regimen-lab` | 適応基準 | レジメン | warning(基準外)/ info(未検・判定できない・古い) | `regimenLabAdvisory` |
 | `regimen-weight` | 体重の変化 | レジメン | warning | `regimenWeightAdvisory` |
 | `regimen-dose` | 投与量(標準量の 110% 超・上限超過・引き継いだ AUC の量と GFR の変化) | レジメン | warning / info(いまの GFR が分からない) | `regimenDoseAdvisories` |
 | `regimen-cumulative` | 累積投与量 | レジメン | warning(上限超過)/ info(確認できない) | `regimenCumulativeAdvisories` |

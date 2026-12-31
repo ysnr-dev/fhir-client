@@ -41,10 +41,11 @@ import { InjectionDetailPanel } from "./InjectionDetailPanel";
 import { usePatientFactors, useMedicationAdvisories } from "./MedicineWarnings";
 import { Modal } from "./Modal";
 import { PrescriptionDetailPanel } from "./PrescriptionDetailPanel";
+import { RegimenVerification } from "./RegimenVerification";
 import { OrderRxInquiryNotes } from "./RxInquiryHistory";
 
 // 処方監査(docs/rx-verification-design.md §3.2)。処方・注射の内容と患者の状態(アレルギー・腎機能)、
-// 登録時と同じ薬剤の警告を並べ、監査結果と介入(プレアボイド)を記録して監査済にする。
+// 登録時と同じ薬剤の警告、化学療法なら投与量・間隔・検査値を並べ、監査結果と介入(プレアボイド)を記録して監査済にする。
 // 監査済のものを開き直すと結果を上書きできる。
 
 export function RxVerificationModal({
@@ -163,6 +164,13 @@ export function RxVerificationModal({
 
         <PatientState patientId={patientId} />
         <AdvisoryNotice advisories={advisories} />
+        {serviceRequest && (
+          <RegimenVerification
+            patientId={patientId}
+            serviceRequest={serviceRequest}
+            medicationRequests={medicationRequests}
+          />
+        )}
 
         {detail.isLoading ? (
           <p>読み込み中...</p>

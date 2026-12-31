@@ -1,15 +1,9 @@
 import { useState } from "react";
 import { useRegimen } from "../api/masterQueries";
 import {
-  useBodyMeasures,
   useOrderEnterer,
-  usePatient,
-  useRecentLabResults,
   useSaveRegimenDecision,
 } from "../api/queries";
-import { summarizeBodyMeasures, summarizeRenal } from "../fhir/bodyMeasureHelpers";
-import { calculateAge } from "../fhir/patientHelpers";
-import { checkLabCriteria, summarizeLabChecks } from "../fhir/regimenCheckHelpers";
 import {
   REGIMEN_DECISION_LABELS,
   regimenDecisionOf,
@@ -18,6 +12,7 @@ import {
 } from "../fhir/regimenDecisionHelpers";
 import type { RegimenApplication, RegimenDayOrder } from "../fhir/regimenOrderHelpers";
 import { useIsDoctorLogin } from "../hooks/useIsDoctorLogin";
+import { useRegimenLabChecks } from "../hooks/useRegimenLabChecks";
 import { dateTimeLabel } from "../lib/dates";
 import { ErrorBanner } from "./ErrorBanner";
 import { RegimenLabCheck } from "./RegimenPreCheck";
@@ -90,11 +85,12 @@ export function RegimenDecisionFields({
   todays: RegimenDayOrder[];
 }) {
   const master = useRegimen(application.code || null);
-  // 投与日より後の結果では判定しない(過去の投与日を開いたときに、後から出た値で見ないため)。
-  const labResults = useRecentLabResults(patientId, { until: date });
-  const { observations } = labResults;
-  const body = useBodyMeasures(patientId);
-  const patient = usePatient(patientId).data?.data;
+  const { checks, summary, labResults } = useRegimenLabChecks({
+    patientId,
+    criteria: master.data?.lab_criteria,
+    date,
+    fallbackWeight: application.weight,
+  });
   const enterer = useOrderEnterer();
   const isDoctor = useIsDoctorLogin();
   const save = useSaveRegimenDecision();
@@ -107,25 +103,6 @@ export function RegimenDecisionFields({
   const state = combinedState(decisions);
   const decided = decisions.find((d) => d.state !== "pending");
   const withdrawable = targets.filter((o) => o.decision?.status === "completed");
-
-  const measures = summarizeBodyMeasures(body.observations);
-  const renal = summarizeRenal(observations, {
-    age: patient?.birthDate ? calculateAge(patient.birthDate) : undefined,
-    gender: patient?.gender,
-    weight: measures.weight?.value ?? application.weight,
-  });
-  const checks = checkLabCriteria(
-    master.data?.lab_criteria ?? [],
-    observations,
-    {
-      ccr: renal.ccr,
-      egfr: renal.egfr,
-      date: renal.creatinine?.date ?? "",
-      unavailable: renal.ccrUnavailable || renal.egfrUnavailable || "クレアチニンの結果がありません",
-    },
-    date,
-  );
-  const summary = summarizeLabChecks(checks);
 
   function handleGo() {
     if (!enterer) return;

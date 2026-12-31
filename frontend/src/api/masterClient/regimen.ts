@@ -113,16 +113,25 @@ export interface RegimenStep {
   drugs: RegimenDrug[];
 }
 
+/** 定性の基準(陰性であること / 陽性であること)。 */
+export type RegimenExpectedResult = "negative" | "positive";
+
 export interface RegimenLabCriterion {
   id: number;
   display_order: number | null;
   category: RegimenLabCategory;
+  /** 検査結果項目マスタのコード。あれば分析物より先に、この項目の結果だけを引き当てる。 */
+  result_item_code: string | null;
   /** JLAC11 分析物コード(5 桁)。計算値(CCr など)は null。 */
   analyte_code: string | null;
   item_name: string;
   unit: string | null;
   lower_limit: string | null;
   upper_limit: string | null;
+  /** 定性の基準。下限・上限とは一緒に持たない。 */
+  expected_result: RegimenExpectedResult | null;
+  /** 投与日の何日前までの結果を使うか。null は既定(`LAB_RESULT_STALE_DAYS`)。 */
+  valid_days: number | null;
   note: string | null;
 }
 
@@ -176,11 +185,14 @@ export interface RegimenStepPayload {
 
 export interface RegimenLabCriterionPayload {
   category: RegimenLabCategory;
+  result_item_code?: string | null;
   analyte_code?: string | null;
   item_name: string;
   unit?: string | null;
   lower_limit?: number | null;
   upper_limit?: number | null;
+  expected_result?: RegimenExpectedResult | null;
+  valid_days?: number | null;
   note?: string | null;
 }
 

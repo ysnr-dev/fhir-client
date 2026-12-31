@@ -1,7 +1,7 @@
 import type { RegimenDetail } from "../api/masterClient";
 import { adverseEventLabel, type AdverseEventRecord } from "../fhir/adverseEventHelpers";
 import type { BodyChange, LabCheckSummary, LabCriterionCheck } from "../fhir/regimenCheckHelpers";
-import { LAB_RESULT_STALE_DAYS } from "../fhir/regimenCheckHelpers";
+import { validDaysOf } from "../fhir/regimenCheckHelpers";
 import type { CumulativeDoseCheck } from "../fhir/regimenCumulativeHelpers";
 import {
   CTCAE_GRADE_OPTIONS,
@@ -59,7 +59,8 @@ export function RegimenLabCheck({
   const notes = [
     summary.out > 0 ? `基準外 ${summary.out} 件` : "",
     summary.missing > 0 ? `値なし ${summary.missing} 件` : "",
-    summary.stale > 0 ? `${LAB_RESULT_STALE_DAYS} 日より前の結果 ${summary.stale} 件` : "",
+    summary.unjudged > 0 ? `判定できない ${summary.unjudged} 件` : "",
+    summary.stale > 0 ? `古い結果 ${summary.stale} 件` : "",
   ].filter(Boolean);
 
   return (
@@ -67,7 +68,7 @@ export function RegimenLabCheck({
       title="投与前チェック"
       summary={notes.length > 0 ? notes.join(" · ") : "すべて適合"}
       summaryClassName={summary.out > 0 ? "regimen-apply__fold-summary--out" : ""}
-      open={summary.out > 0 || summary.missing > 0}
+      open={summary.out > 0 || summary.missing > 0 || summary.unjudged > 0}
     >
       <table className="master-search__table regimen-check__table">
         <thead>
@@ -90,7 +91,7 @@ export function RegimenLabCheck({
               </td>
               <td>{check.range}</td>
               <td>
-                {check.value !== null ? (
+                {check.value ? (
                   <>
                     {check.value}
                     {check.unit && ` ${check.unit}`}
@@ -102,7 +103,14 @@ export function RegimenLabCheck({
               </td>
               <td>
                 {check.date || "—"}
-                {check.stale && <span className="regimen-check__stale">古い</span>}
+                {check.stale && (
+                  <span
+                    className="regimen-check__stale"
+                    title={`有効な結果は ${validDaysOf(check.criterion)} 日前まで`}
+                  >
+                    古い
+                  </span>
+                )}
               </td>
               <td>
                 {check.status === "out" && <span className="regimen-check__verdict--out">基準外</span>}

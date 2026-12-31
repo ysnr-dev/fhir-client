@@ -40,7 +40,8 @@ module Master
     STEP_ATTRS = %w[name days usage_type route_code method_code line_code infusion_minutes rate
                     device_note usage_code dose_days note].freeze
     DRUG_ATTRS = %w[drug_role medicine_code dose_basis dose_value dose_unit dose_max dose_table note].freeze
-    LAB_CRITERION_ATTRS = %w[category analyte_code item_name unit lower_limit upper_limit note].freeze
+    LAB_CRITERION_ATTRS = %w[category result_item_code analyte_code item_name unit lower_limit upper_limit
+                             expected_result valid_days note].freeze
     ADVERSE_EVENT_ATTRS = %w[term grade note].freeze
     USAGE_ATTRS = %i[
       id usage_code usage_name basic_usage_category_code basic_usage_category

@@ -153,6 +153,29 @@ RSpec.describe "Master::Regimens", type: :request do
       expect(body["adverse_events"][0]["note"]).to eq("保湿")
     end
 
+    it "適応基準の結果項目コード・定性の基準・有効日数を保存し、複製にも写す" do
+      criterion = { "category" => "other", "result_item_code" => "160046810", "analyte_code" => "V2010",
+                    "item_name" => "HBs抗原", "expected_result" => "negative", "valid_days" => 180 }
+      post "/master/regimens", params: { name: "HBV 確認", treatment_days: 1, rest_days: 20,
+                                         lab_criteria: [criterion] }, as: :json
+
+      expect(response).to have_http_status(:created)
+      expect(body["lab_criteria"][0]).to include(criterion)
+
+      post "/master/regimens/#{body['id']}/copy", as: :json
+      expect(body["lab_criteria"][0]).to include(criterion)
+    end
+
+    it "定性の基準と下限・上限の併用、範囲外の有効日数を弾く" do
+      [{ expected_result: "negative", upper_limit: 1 }, { expected_result: "maybe" }, { valid_days: 0 },
+       { valid_days: 1.5 }].each do |attrs|
+        post "/master/regimens", params: { name: "不正", treatment_days: 1, rest_days: 20,
+                                           lab_criteria: [{ category: "other", item_name: "HBs抗原", **attrs }] }, as: :json
+        expect(response).to have_http_status(:unprocessable_content), attrs.inspect
+      end
+      expect(Master::Regimen.where(name: "不正")).to be_empty
+    end
+
     it "自動採番はサンプルの 9000xx 帯を数えない" do
       create_regimen("900010", "サンプル")
 

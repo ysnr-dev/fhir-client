@@ -85,7 +85,7 @@ export const REGIMEN_DECISION_LABELS: Record<RegimenDecisionState, string> = {
 
 /** 投与前チェック 1 行を、確認した時点の記録として残す文字列にする。 */
 function checkLine(check: LabCriterionCheck): string {
-  const value = check.value !== null ? `${check.value}${check.unit ? ` ${check.unit}` : ""}` : "—";
+  const value = check.value ? `${check.value}${check.unit ? ` ${check.unit}` : ""}` : "—";
   const verdict = check.status === "out" ? "基準外" : check.status === "ok" ? "適合" : check.note || "判定なし";
   const date = check.date ? ` ${check.date}` : "";
   return `${check.criterion.item_name} ${value}(${check.range})${date} ${verdict}`;

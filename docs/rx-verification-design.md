@@ -112,6 +112,8 @@ true にすると、未監査の行では処方一覧の「調剤登録」・注
 - 登録時と同じ薬剤の警告: 保存済みのオーダーをフォームの値に戻し(`parsePrescriptionForm` / `parseInjectionForm`)、
   `useMedicationAdvisories` に通して `AdvisoryNotice` で出す。台帳(advisory_events)には送らない(無視の理由を問う場面ではない)。
   患者ごとの検索が積み上がらないよう、一覧の行ごとには回さず画面を開いたときだけ回す。
+- 化学療法の日オーダーでは、投与間隔・レジメンの基準から計算し直した量・前クールの量・投与前チェック・有害事象(`RegimenVerification`。
+  `docs/chemo-regimen-design.md` §8.37)。
 - オーダーの内容(処方は `PrescriptionDetailPanel`、注射は `InjectionDetailPanel`)と疑義照会の履歴。
 - 監査結果: 問題なし / 介入あり。介入ありで介入種別(チェックボックス、複数)・介入内容・処方医の対応。種別が無いと保存しない。
 - ボタン: 「監査済」「疑義照会」(監査を閉じて照会を開く)「閉じる」。Task は開いたときに詳細で読み直した版を `ifMatch` 付きで PUT する。

@@ -1,6 +1,7 @@
 import type {
   RegimenDetail,
   RegimenDrug,
+  RegimenExpectedResult,
   RegimenLabCriterion,
   RegimenStatus,
   RegimenStep,
@@ -20,6 +21,7 @@ import {
   USAGE_TYPE_OPTIONS,
   USAGE_TYPE_SYSTEM,
 } from "./injectionHelpers";
+import { INTERPRETATION_SYSTEM, RESULT_ITEM_SYSTEM } from "./labResultHelpers";
 import {
   MEDICINE_CODE_SYSTEM,
   UNITS_OF_MEASURE_SYSTEM,
@@ -317,10 +319,19 @@ function buildUseContext(regimen: RegimenDetail): fhir4.UsageContext[] {
   return result;
 }
 
+const EXPECTED_RESULT_CODING: Record<RegimenExpectedResult, fhir4.Coding> = {
+  negative: { system: INTERPRETATION_SYSTEM, code: "NEG", display: "Negative" },
+  positive: { system: INTERPRETATION_SYSTEM, code: "POS", display: "Positive" },
+};
+
 function labCriterionExtension(criterion: RegimenLabCriterion): fhir4.Extension {
   const limit = (raw: string | null) => (raw !== null ? quantity(Number(raw), criterion.unit) : undefined);
   const low = limit(criterion.lower_limit);
   const high = limit(criterion.upper_limit);
+  const codings: fhir4.Coding[] = [
+    { system: RESULT_ITEM_SYSTEM, code: criterion.result_item_code ?? "", display: criterion.item_name },
+    { system: JLAC11_ANALYTE_SYSTEM, code: criterion.analyte_code ?? "", display: criterion.item_name },
+  ].filter((coding) => coding.code !== "");
   const parts: fhir4.Extension[] = [
     {
       url: "category",
@@ -329,14 +340,16 @@ function labCriterionExtension(criterion: RegimenLabCriterion): fhir4.Extension 
     {
       url: "code",
       valueCodeableConcept: {
-        ...(criterion.analyte_code
-          ? { coding: [{ system: JLAC11_ANALYTE_SYSTEM, code: criterion.analyte_code, display: criterion.item_name }] }
-          : {}),
+        ...(codings.length > 0 ? { coding: codings } : {}),
         text: criterion.item_name,
       },
     },
   ];
   if (low || high) parts.push({ url: "range", valueRange: { ...(low ? { low } : {}), ...(high ? { high } : {}) } });
+  if (criterion.expected_result) {
+    parts.push({ url: "expected", valueCoding: EXPECTED_RESULT_CODING[criterion.expected_result] });
+  }
+  if (criterion.valid_days !== null) parts.push({ url: "validDays", valueInteger: criterion.valid_days });
   if (criterion.note) parts.push({ url: "note", valueString: criterion.note });
   return { url: REGIMEN_LAB_CRITERION_EXT_URL, extension: parts };
 }

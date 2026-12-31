@@ -1,5 +1,6 @@
 import { type Advisory, advisoryKey, severityOf } from "./advisoryHelpers";
 import { today } from "../lib/dates";
+import { qualitativeOutcomeOf } from "./labResultHelpers";
 import { LOINC_SYSTEM } from "./shared";
 
 /**
@@ -223,9 +224,6 @@ export function infectionLabCodeBelow(types: readonly InfectionType[]): string {
     .join(",");
 }
 
-const POSITIVE_PATTERN = /陽性|\(\+\)|positive|reactive/i;
-const NEGATIVE_PATTERN = /陰性|\(-\)|negative|non-?reactive/i;
-
 /**
  * 検査結果の陽性・陰性。判定できなければ undetermined を返す。
  *
@@ -245,8 +243,8 @@ export function labResultOutcome(observation: fhir4.Observation): string {
     .filter(Boolean)
     .join(" ");
 
-  if (POSITIVE_PATTERN.test(text)) return "positive";
-  if (NEGATIVE_PATTERN.test(text)) return "negative";
+  const outcome = qualitativeOutcomeOf(text);
+  if (outcome) return outcome;
 
   // 値から読めないときだけ異常フラグを見る。異常(A/H/L など)なら陽性寄りとして
   // 拾い、正常("N")や未設定は判定できないものとして扱う。

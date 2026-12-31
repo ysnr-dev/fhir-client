@@ -16,6 +16,7 @@ module Reports
     USAGE_TYPE_LABELS = { "drip" => "点滴", "one-shot" => "ワンショット", "oral" => "内服" }.freeze
     LAB_CATEGORY_LABELS = { "renal" => "腎機能", "hepatic" => "肝機能", "blood" => "血液検査",
                             "other" => "その他" }.freeze
+    EXPECTED_RESULT_LABELS = { "negative" => "陰性", "positive" => "陽性" }.freeze
     # frontend の injectionHelpers.ts の ROUTE_OPTIONS / LINE_OPTIONS と同じ定義。
     ROUTE_LABELS = { "IV" => "静脈内", "IM" => "筋肉内", "SC" => "皮下", "ID" => "皮内", "IA" => "動脈内",
                      "IT" => "髄腔内", "IP" => "腹腔内" }.freeze
@@ -199,12 +200,15 @@ module Reports
     def lab_rows
       @regimen.lab_criteria.flat_map do |criterion|
         label = "#{criterion.item_name}（#{LAB_CATEGORY_LABELS.fetch(criterion.category, criterion.category)}）"
-        body_rows([label, range_label(criterion), criterion.note].compact_blank.join("　"))
+        valid = criterion.valid_days ? "#{criterion.valid_days}日以内の結果" : nil
+        body_rows([label, range_label(criterion), valid, criterion.note].compact_blank.join("　"))
       end
     end
 
     # frontend の criterionRangeLabel と同じ書き方。
     def range_label(criterion)
+      return EXPECTED_RESULT_LABELS.fetch(criterion.expected_result) if criterion.expected_result.present?
+
       lower = RegimenNumber.format(criterion.lower_limit)
       upper = RegimenNumber.format(criterion.upper_limit)
       suffix = criterion.unit.present? ? " #{criterion.unit}" : ""

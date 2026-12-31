@@ -1077,7 +1077,7 @@ export function specimenNamesById(specimens: fhir4.Specimen[]): Map<string, stri
 }
 
 // Observation.value[x] の表示値と単位。PQ 以外に単位はない。
-function observationValueDisplay(obs: fhir4.Observation): { value: string; unit: string } {
+export function observationValueDisplay(obs: fhir4.Observation): { value: string; unit: string } {
   if (obs.valueQuantity) {
     return {
       value: obs.valueQuantity.value != null ? String(obs.valueQuantity.value) : "",
@@ -1093,8 +1093,22 @@ function observationValueDisplay(obs: fhir4.Observation): { value: string; unit:
   return { value: obs.valueString ?? "", unit: "" };
 }
 
+const POSITIVE_TEXT = /陽性|\(\d*\+\)|positive|reactive/i;
+const NEGATIVE_TEXT = /陰性|\(-\)|negative/i;
+const POSITIVE_SIGN = /^\d*\+{1,4}$/;
+const NEGATIVE_SIGN = /^-$/;
+
+/** 定性の結果の文字列(「陽性」「(-)」「2+」「non-reactive」など)から読む陽性・陰性。読めなければ空。 */
+export function qualitativeOutcomeOf(text: string): "positive" | "negative" | "" {
+  const normalized = text.normalize("NFKC").replace(/−/g, "-").replace(/non-?\s?reactive/gi, "negative");
+  const words = normalized.split(/\s+/);
+  if (POSITIVE_TEXT.test(normalized) || words.some((word) => POSITIVE_SIGN.test(word))) return "positive";
+  if (NEGATIVE_TEXT.test(normalized) || words.some((word) => NEGATIVE_SIGN.test(word))) return "negative";
+  return "";
+}
+
 // Observation の項目名。施設コードの coding → JLAC11 の coding → text の順に読む。
-function observationItemName(obs: fhir4.Observation): string {
+export function observationItemName(obs: fhir4.Observation): string {
   return (
     codingBySystem(obs.code.coding, RESULT_ITEM_SYSTEM)?.display ??
     codingBySystem(obs.code.coding, JLAC11_SYSTEM)?.display ??

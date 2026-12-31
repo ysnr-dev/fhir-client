@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import type { CtcaeTerm, Disease, JlacItem, Medicine, MedicineUsage } from "../api/masterClient";
+import type { CtcaeTerm, Disease, LabResultItem, Medicine, MedicineUsage } from "../api/masterClient";
 import { useFormularyRankLookup, useMedicineDoseFactors, useRegimen, useRegimenMutations } from "../api/masterQueries";
 import { usePractitionerOptions, useSelfDepartments } from "../api/queries";
 import { regimenPublicPdfUrl } from "../api/reportsClient";
@@ -10,7 +10,7 @@ import { ErrorBanner } from "../components/ErrorBanner";
 import { RegimenDoseTableEditor } from "../components/RegimenDoseTableEditor";
 import { RegimenGuide } from "../components/RegimenGuide";
 import { CtcaeTermSearchModal } from "../components/CtcaeTermSearchModal";
-import { JlacItemSearchModal } from "../components/JlacItemSearchModal";
+import { LabResultItemSearchModal } from "../components/LabResultItemSearchModal";
 import { MedicineSearchModal } from "../components/MedicineSearchModal";
 import { RE_SECTIONS, RegimenEditorToc, regimenStepAnchorId } from "../components/RegimenEditorToc";
 import { FormularyMark } from "../components/MedicineWarnings";
@@ -37,6 +37,8 @@ import {
   emptyDrugDraft,
   medicineRetirementNote,
   emptyLabCriterionDraft,
+  labCriterionPatchOf,
+  REGIMEN_EXPECTED_RESULT_OPTIONS,
   emptyRegimenDraft,
   emptyStepDraft,
   parseDays,
@@ -499,12 +501,12 @@ export function RegimenEditorPage() {
                 <thead>
                   <tr>
                     <th className="rad-item__compact">区分</th>
-                    <th>検査項目</th>
-                    <th className="rad-item__compact">分析物</th>
+                    <th>検査項目・備考</th>
+                    <th className="rad-item__compact">項目コード・分析物</th>
                     <th className="rad-item__compact">単位</th>
-                    <th className="rad-item__compact">下限</th>
-                    <th className="rad-item__compact">上限</th>
-                    <th>備考</th>
+                    <th className="rad-item__compact">下限・上限</th>
+                    <th className="rad-item__compact">定性</th>
+                    <th className="rad-item__compact">有効日数</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -513,6 +515,7 @@ export function RegimenEditorPage() {
                     <tr key={row.key}>
                       <td className="rad-item__compact">
                         <select
+                          className="regimen-editor__category-input"
                           value={row.category}
                           onChange={(e) =>
                             updateLabCriterion(row.key, {
@@ -543,14 +546,31 @@ export function RegimenEditorPage() {
                             選択
                           </button>
                         </div>
+                        <input
+                          type="text"
+                          className="regimen-editor__second-input"
+                          value={row.note}
+                          onChange={(e) => updateLabCriterion(row.key, { note: e.target.value })}
+                          placeholder="備考"
+                          aria-label="備考"
+                        />
                       </td>
                       <td className="rad-item__compact">
                         <input
                           type="text"
-                          className="regimen-editor__code-input"
+                          className="regimen-editor__item-code-input"
+                          value={row.resultItemCode}
+                          onChange={(e) => updateLabCriterion(row.key, { resultItemCode: e.target.value })}
+                          placeholder="項目コード"
+                          aria-label="項目コード"
+                        />
+                        <input
+                          type="text"
+                          className="regimen-editor__item-code-input regimen-editor__second-input"
                           value={row.analyteCode}
                           onChange={(e) => updateLabCriterion(row.key, { analyteCode: e.target.value })}
                           placeholder="JLAC11"
+                          aria-label="分析物"
                         />
                       </td>
                       <td className="rad-item__compact">
@@ -568,22 +588,45 @@ export function RegimenEditorPage() {
                           className="regimen-editor__num-input"
                           value={row.lowerLimit}
                           onChange={(e) => updateLabCriterion(row.key, { lowerLimit: e.target.value })}
+                          placeholder="下限"
+                          aria-label="下限"
                         />
+                        <input
+                          type="number"
+                          step="any"
+                          className="regimen-editor__num-input regimen-editor__second-input"
+                          value={row.upperLimit}
+                          onChange={(e) => updateLabCriterion(row.key, { upperLimit: e.target.value })}
+                          placeholder="上限"
+                          aria-label="上限"
+                        />
+                      </td>
+                      <td className="rad-item__compact">
+                        <select
+                          className="regimen-editor__unit-input"
+                          value={row.expectedResult}
+                          onChange={(e) =>
+                            updateLabCriterion(row.key, {
+                              expectedResult: e.target.value as RegimenLabCriterionDraft["expectedResult"],
+                            })
+                          }
+                        >
+                          <option value="">-</option>
+                          {REGIMEN_EXPECTED_RESULT_OPTIONS.map((o) => (
+                            <option key={o.code} value={o.code}>
+                              {o.display}
+                            </option>
+                          ))}
+                        </select>
                       </td>
                       <td className="rad-item__compact">
                         <input
                           type="number"
-                          step="any"
-                          className="regimen-editor__num-input"
-                          value={row.upperLimit}
-                          onChange={(e) => updateLabCriterion(row.key, { upperLimit: e.target.value })}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          type="text"
-                          value={row.note}
-                          onChange={(e) => updateLabCriterion(row.key, { note: e.target.value })}
+                          min={1}
+                          className="regimen-editor__unit-input"
+                          value={row.validDays}
+                          onChange={(e) => updateLabCriterion(row.key, { validDays: e.target.value })}
+                          placeholder="7"
                         />
                       </td>
                       <td className="master-search__actions">
@@ -870,15 +913,10 @@ export function RegimenEditorPage() {
         />
       )}
       {picker?.kind === "lab" && (
-        <JlacItemSearchModal
-          onSelect={(item: JlacItem) => {
+        <LabResultItemSearchModal
+          onSelect={(item: LabResultItem) => {
             setPicker(null);
-            updateLabCriterion(picker.criterionKey, {
-              // 材料・測定法の違いをまとめるため分析物(先頭 5 桁)だけを持つ。
-              analyteCode: item.jlac11_code.slice(0, 5),
-              itemName: item.fhir_item_name ?? item.abbreviation ?? item.major_item ?? "",
-              unit: item.display_unit ?? "",
-            });
+            updateLabCriterion(picker.criterionKey, labCriterionPatchOf(item));
           }}
           onClose={() => setPicker(null)}
         />

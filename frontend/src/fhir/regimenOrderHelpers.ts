@@ -738,7 +738,7 @@ function planTableDose(
 }
 
 /** 薬剤 1 件の投与量。用量表の薬剤は段階(`level`)、それ以外は率で決まる。 */
-function planDose(
+export function planDose(
   step: RegimenStep,
   drug: RegimenDrug,
   body: RegimenBody,
@@ -974,7 +974,7 @@ export function planSteps(
 }
 
 /** 前クールの編集で用量表の別の規格に替えていれば、その規格の行に当て直す。 */
-function dosesByStrength(step: RegimenStep, matched: Map<number, PreviousDose>): Map<number, PreviousDose> {
+export function dosesByStrength(step: RegimenStep, matched: Map<number, PreviousDose>): Map<number, PreviousDose> {
   const doses = new Map(matched);
   for (const drug of step.drugs) {
     const prev = matched.get(drug.id);
@@ -1023,7 +1023,7 @@ function carryOverGroup(rows: RegimenDrugPlan[], doses: Map<number, PreviousDose
  * (§8.13 N-2)。同じ医薬品が複数のステップにあるとき(mFOLFOX6 の 5-FU 急速静注と持続点滴)は RP の順に当てるが、
  * 片方を編集で消していると数が合わず、持続点滴の量を急速静注に入れてしまうので当てない。
  */
-function matchPreviousDoses(regimen: RegimenDetail, doses: PreviousDose[]): Map<number, PreviousDose> {
+export function matchPreviousDoses(regimen: RegimenDetail, doses: PreviousDose[]): Map<number, PreviousDose> {
   const matched = new Map<number, PreviousDose>();
   const drugs = regimen.steps.flatMap((step) => step.drugs);
   const ids = new Set(drugs.map((drug) => drug.id));
@@ -1039,7 +1039,7 @@ function matchPreviousDoses(regimen: RegimenDetail, doses: PreviousDose[]): Map<
 }
 
 /** 量を力価の単位に直す。換算マスタに無い単位は製剤数とみなす(`toMilliliters` と同じ)。換算できなければ null。 */
-function toAmountUnit(
+export function toAmountUnit(
   value: number,
   unit: string,
   medicineCode: string,
@@ -2129,7 +2129,7 @@ export function nextCycleOf(
   return { cycle: last + 1, startDate: addDays(lastStart, application.cycleDays) };
 }
 
-function medicationNameOf(mr: fhir4.MedicationRequest): string {
+export function medicationNameOf(mr: fhir4.MedicationRequest): string {
   return mr.medicationCodeableConcept?.text ?? mr.medicationCodeableConcept?.coding?.[0]?.display ?? "";
 }
 
