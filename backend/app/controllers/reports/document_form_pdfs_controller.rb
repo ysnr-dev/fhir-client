@@ -19,9 +19,7 @@ module Reports
     # POST /reports/document_forms/:template_id/pdf  { fields: [{ link_id, text, image }, ...] }
     # image は画像項目の data URL(PNG / JPEG)。
     def create
-      template = DocumentTemplate.without_data.find(params[:template_id])
-      raise NotFormTemplate unless template.form?
-
+      template = form_template
       pdf = DocumentFormRenderer.new(template: template, values: values_param).render
       send_data pdf,
                 filename: "#{template.name}.pdf",
@@ -29,7 +27,21 @@ module Reports
                 disposition: "inline"
     end
 
+    # POST /reports/document_forms/:template_id/check  { fields: [{ link_id, text }, ...] }
+    # 入力中に、PDF にすると出し切れない項目を知らせる。
+    def check
+      problems = DocumentFormRenderer.new(template: form_template, values: values_param).problems
+      render json: { problems: problems.map { |problem| problem.to_h.slice(:link_id, :overflow, :missing) } }
+    end
+
     private
+
+    def form_template
+      template = DocumentTemplate.without_data.find(params[:template_id])
+      raise NotFormTemplate unless template.form?
+
+      template
+    end
 
     def values_param
       raw = params[:fields]

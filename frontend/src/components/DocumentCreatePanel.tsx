@@ -17,9 +17,11 @@ import {
 } from "../api/queries";
 import { FhirError } from "../api/fhirClient";
 import type { ManagementFeeItem } from "../api/masterClient";
+import { useDocumentFormProblems } from "../api/reportsClient";
 import {
   missingRequiredLabels,
   normalizeLayout,
+  pdfFieldPayload,
   sameDocumentFormValues,
   type DocumentFormLayout,
   type DocumentFormValues,
@@ -52,6 +54,7 @@ import { practitionerDisplayName } from "../fhir/practitionerHelpers";
 import { containedPractitionerName, DEFAULT_INSTITUTION_NUMBER } from "../fhir/questionnaireResponseHelpers";
 import { readFileAsDataUrl } from "../fhir/schemaImage";
 import { useDocumentFeeLink } from "../hooks/useDocumentFeeLink";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useEditSnapshot } from "../hooks/useEditSnapshot";
 import { useOrderContext } from "../hooks/useOrderContext";
 import { useSelfInstitutionNumber } from "../hooks/useSelfInstitutionNumber";
@@ -469,6 +472,14 @@ function DocumentFormEntry({
   const [values, setValues] = useState(opened.values);
   const [message, setMessage] = useState<string | null>(null);
 
+  const settledValues = useDebouncedValue(values, 500);
+  // 画像は文字あふれの判定に使わない。
+  const checkedFields = useMemo(
+    () => (settledValues ? pdfFieldPayload(layout, settledValues).filter((item) => !item.image) : []),
+    [layout, settledValues],
+  );
+  const problems = useDocumentFormProblems(template, checkedFields);
+
   // 新規の診療日はテンプレートの選び直しでも残るので、診療日だけの違いは保存済みのものを直すときに限る。
   const edited =
     values !== null &&
@@ -638,6 +649,7 @@ function DocumentFormEntry({
           imageUrlOf={(pageNumber) => documentTemplatePageUrl(template, pageNumber)}
           values={values}
           onChange={setValues}
+          problems={problems}
           notice={notice}
           actions={
             <>

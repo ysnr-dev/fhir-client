@@ -22,18 +22,40 @@ module Reports
     MAX_IMAGE_BYTESIZE = 2.megabytes
     IMAGE_SIGNATURES = { "\x89PNG".b => :png, "\xFF\xD8\xFF".b => :jpeg }.freeze
 
+    # 紙に出し切れない項目。overflow は入り切らない文字数(無ければ nil)、missing は印字できない文字。
+    Problem = Struct.new(:link_id, :label, :overflow, :missing, keyword_init: true) do
+      def messages
+        [
+          missing.any? ? "#{label}: 「#{missing.join('」「')}」は印字できません。別の文字にしてください。" : nil,
+          overflow ? "#{label}: 枠に入り切りません(約 #{overflow} 文字超過)。" : nil
+        ].compact
+      end
+    end
+
     # values: { field id => { "text" => 表示文字列, "image" => 画像の data URL } }
     def initialize(template:, values:)
       @template = template
       @values = values
       @printable = PrintableText.new(FONT_PATH)
-      @problems = []
+    end
+
+    # 値を描かずに測り、紙に出し切れない項目を項目の並び順に返す(ページ画像は読まない)。
+    def problems
+      pdf = new_document
+      pdf.start_new_page
+      pdf.font(FONT_NAME)
+      scales = @template.pages.without_data.to_h { |page| [ page.page_number, page.width_pt.to_f / page.width_px ] }
+      @template.fields.filter_map do |field|
+        scale = scales[field["page"]]
+        problem_of(pdf, field, scale) if scale && field["type"] != "image"
+      end
     end
 
     def render
-      pdf = Prawn::Document.new(skip_page_creation: true, margin: 0, compress: true)
-      pdf.font_families.update(FONT_NAME => { normal: FONT_PATH.to_s })
+      found = problems
+      raise InvalidRequest, found.flat_map(&:messages).join("\n") if found.any?
 
+      pdf = new_document
       fields_by_page = @template.fields.group_by { |field| field["page"] }
       @template.pages.ordered.each do |page|
         width = page.width_pt.to_f
@@ -48,12 +70,38 @@ module Reports
           draw_field(pdf, field, scale, height)
         end
       end
-      raise InvalidRequest, @problems.join("\n") if @problems.any?
 
       pdf.render
     end
 
     private
+
+    def new_document
+      pdf = Prawn::Document.new(skip_page_creation: true, margin: 0, compress: true)
+      pdf.font_families.update(FONT_NAME => { normal: FONT_PATH.to_s })
+      pdf
+    end
+
+    def problem_of(pdf, field, scale)
+      text, missing = @printable.convert(@values.dig(field["id"], "text"))
+      return if text.blank?
+
+      overflow = overflow_of(pdf, field, text, scale)
+      return if missing.empty? && overflow.zero?
+
+      Problem.new(link_id: field["id"], label: field["label"].presence || field["id"],
+                  overflow: overflow.zero? ? nil : overflow, missing: missing)
+    end
+
+    # 描かずに測り、入り切らない文字数を返す。
+    def overflow_of(pdf, field, text, scale)
+      # 桁違いに長い文章は、測るのに時間が掛かるので先頭だけを測り、残りは超過に数える。
+      measured = text[0, MAX_TEXT_LENGTH]
+      rest = text_box(pdf, field, measured, [ 0, 0 ], field["w"] * scale, field["h"] * scale).render(dry_run: true)
+      (rest.blank? ? 0 : rest.length) + text.length - measured.length
+    rescue Prawn::Errors::CannotFit
+      text.length
+    end
 
     def draw_field(pdf, field, scale, page_height)
       value = @values[field["id"]] || {}
@@ -64,23 +112,14 @@ module Reports
       mask(pdf, at, width, height) if field["mask"]
       return draw_image(pdf, field, value["image"], at, width, height) if field["type"] == "image"
 
-      text, missing = @printable.convert(value["text"])
-      return if text.empty?
-
-      raise InvalidRequest, "値が長すぎます(#{label_of(field)})" if text.length > MAX_TEXT_LENGTH
-
-      if missing.any?
-        @problems << "#{label_of(field)}: 「#{missing.join('」「')}」は印字できません。別の文字にしてください。"
-        return
-      end
-      rest = draw_text(pdf, field, text, at, width, height)
-      @problems << "#{label_of(field)}: 枠に入り切りません(約 #{rest.length} 文字超過)。" if rest.present?
+      text, = @printable.convert(value["text"])
+      text_box(pdf, field, text, at, width, height).render if text.present?
     end
 
-    # 描き切れなかった文字を返す。
-    def draw_text(pdf, field, text, at, width, height)
-      pdf.text_box(
+    def text_box(pdf, field, text, at, width, height)
+      Prawn::Text::Box.new(
         text,
+        document: pdf,
         at: at,
         width: width,
         height: height,
@@ -90,12 +129,6 @@ module Reports
         overflow: :shrink_to_fit,
         min_font_size: MIN_FONT_SIZE
       )
-    rescue Prawn::Errors::CannotFit
-      text
-    end
-
-    def label_of(field)
-      field["label"].presence || field["id"]
     end
 
     # 画像は箱に収まるよう縮め(縦横比は保つ)、左上に寄せる(画面の object-fit: contain と同じ)。

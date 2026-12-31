@@ -34993,6 +34993,11 @@ input.nursing-picker__search {
   font-size: 13px;
 }
 
+.document-form-fill__problems {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
 .document-form-fill__actions {
   margin-left: auto;
   display: flex;
@@ -35054,6 +35059,27 @@ input.nursing-picker__search {
   outline: 2px solid var(--accent);
   outline-offset: 0;
   background: var(--accent-bg);
+}
+
+.document-form-input--problem,
+.document-form-input--problem:focus {
+  border-color: var(--danger);
+  outline: 2px solid var(--danger);
+  outline-offset: 0;
+}
+
+/* 枠の右下に下げて、入力中の文字に重ねない。 */
+.document-form-input__problem {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0;
+  padding: 0 0.4em;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--paper);
+  background: var(--danger);
+  pointer-events: none;
 }
 
 .document-form-input--textarea {

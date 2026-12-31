@@ -217,6 +217,7 @@ Rails.application.routes.draw do
     post "oral_exam_file", to: "oral_exam_files#create"
     # 様式テンプレート(文書作成)の表示用 PDF。画面が整形した値をページ画像の上に描く。
     post "document_forms/:template_id/pdf", to: "document_form_pdfs#create"
+    post "document_forms/:template_id/check", to: "document_form_pdfs#check"
   end
 
   # 国内マスタデータ（FHIR リソースではないプレーンな JSON REST）

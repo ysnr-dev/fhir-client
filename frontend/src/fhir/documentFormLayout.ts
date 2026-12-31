@@ -401,6 +401,36 @@ export function pdfFieldPayload(layout: DocumentFormLayout, values: DocumentForm
     .filter((item) => item.text !== "" || item.image);
 }
 
+/** PDF にすると紙に出し切れない項目(判定は backend の Reports::DocumentFormRenderer)。 */
+export interface DocumentFormProblem {
+  link_id: string;
+  /** 入り切らない文字数。収まるときは null。 */
+  overflow: number | null;
+  /** 印字できない文字。 */
+  missing: string[];
+}
+
+export function problemText(problem: DocumentFormProblem): string {
+  return [
+    problem.overflow ? `約 ${problem.overflow} 文字超過` : "",
+    problem.missing.length > 0 ? `印字不可: ${problem.missing.join(" ")}` : "",
+  ]
+    .filter(Boolean)
+    .join(" / ");
+}
+
+/** 直す必要のある項目を紙の上から順に返す。判定のあとで空にした項目は除く。 */
+export function problemFields(
+  layout: DocumentFormLayout,
+  problems: DocumentFormProblem[],
+  values: DocumentFormValues,
+): DocumentFormField[] {
+  const ids = new Set(problems.map((problem) => problem.link_id));
+  return layout.fields
+    .filter((field) => ids.has(field.id) && values[field.id])
+    .sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x);
+}
+
 /** 入力値が同じか(未入力の項目と空文字は区別しない)。 */
 export function sameDocumentFormValues(layout: DocumentFormLayout, a: DocumentFormValues, b: DocumentFormValues): boolean {
   return layout.fields.every((field) => (a[field.id] ?? "") === (b[field.id] ?? ""));

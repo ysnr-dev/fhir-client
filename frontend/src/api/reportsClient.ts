@@ -1,7 +1,7 @@
 // 帳票出力(/reports/*)のクライアント。認証は /fhir と同水準
 // (ログインセッション Cookie。非 GET は CSRF トークンを付ける)。
-import { useQueries, useQuery } from "@tanstack/react-query";
-import type { PdfFieldPayload } from "../fhir/documentFormLayout";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
+import type { DocumentFormProblem, PdfFieldPayload } from "../fhir/documentFormLayout";
 import type { LabLabelScope } from "../fhir/labSpecimenHelpers";
 import { notifyUnauthorized, withCsrfHeaders } from "./session";
 
@@ -40,6 +40,44 @@ export async function postDocumentFormPdf(templateId: number, fields: PdfFieldPa
     throw new Error(message);
   }
   return res.blob();
+}
+
+const NO_PROBLEMS: DocumentFormProblem[] = [];
+
+async function postDocumentFormCheck(
+  templateId: number,
+  fields: PdfFieldPayload[],
+  signal: AbortSignal,
+): Promise<DocumentFormProblem[]> {
+  const res = await fetch(`/reports/document_forms/${templateId}/check`, {
+    method: "POST",
+    headers: withCsrfHeaders("POST", { "Content-Type": "application/json" }),
+    body: JSON.stringify({ fields }),
+    signal,
+  });
+  if (res.status === 401) notifyUnauthorized();
+  if (!res.ok) throw new Error(`様式の文字あふれを確認できませんでした (HTTP ${res.status})`);
+  return ((await res.json()) as { problems: DocumentFormProblem[] }).problems;
+}
+
+/**
+ * 様式に入力した値のうち、PDF にすると紙に出し切れない項目。入力の補助なので、確認できないときは
+ * 何も返さない(作成のときに backend が同じ判定で止める)。
+ */
+export function useDocumentFormProblems(
+  template: { id: number; questionnaire_version?: string | null },
+  fields: PdfFieldPayload[],
+): DocumentFormProblem[] {
+  const { data } = useQuery({
+    queryKey: ["document-form-check", template.id, template.questionnaire_version, fields],
+    queryFn: ({ signal }) => postDocumentFormCheck(template.id, fields, signal),
+    enabled: fields.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
+  return data ?? NO_PROBLEMS;
 }
 
 /** 複数オーダーの検体ラベルを order の順に 1 つにまとめた PDF。 */

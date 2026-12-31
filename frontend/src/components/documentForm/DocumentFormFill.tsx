@@ -1,13 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import {
   CHECKED_VALUE,
   fieldStyle,
   fieldsOnPage,
   pageOf,
+  problemFields,
+  problemText,
   pxPerPt,
   type DocumentFormField,
   type DocumentFormLayout,
   type DocumentFormPageMeta,
+  type DocumentFormProblem,
   type DocumentFormValues,
 } from "../../fhir/documentFormLayout";
 import { isStaleOption } from "../../fhir/documentFormQuestionnaire";
@@ -19,6 +23,11 @@ import { OrderTransferModal } from "./OrderTransferModal";
 // 様式の見た目のまま入力する画面。ページ画像の上に、デザイナで置いた位置に入力欄を重ねる。
 // 幅はペインに合わせて縮め(zoom)、最大化では右ペイン全体(ボタン列の上まで)、全画面では画面幅いっぱいに広げる。
 
+const inputId = (fieldId: string) => `document-form-input-${fieldId}`;
+
+// 紙の縮尺に関わらず、あふれの表示を画面で読める大きさにする(画面の px)。
+const PROBLEM_FONT_SIZE = 12;
+
 type FillView = "normal" | "maximized" | "fullscreen";
 
 export function DocumentFormFill({
@@ -28,6 +37,7 @@ export function DocumentFormFill({
   imageUrlOf,
   values,
   onChange,
+  problems,
   actions,
   notice,
 }: {
@@ -37,6 +47,8 @@ export function DocumentFormFill({
   imageUrlOf: (pageNumber: number) => string;
   values: DocumentFormValues;
   onChange: (values: DocumentFormValues) => void;
+  /** PDF にすると紙に出し切れない項目。 */
+  problems: DocumentFormProblem[];
   /** ツールバーの右端に置くもの(作成 / 更新ボタン)。全画面でも押せるようにここに置く。 */
   actions?: ReactNode;
   /** ツールバーの下に出す知らせ(保存時の検証・エラー)。最大化・全画面でも見えるようにここに置く。 */
@@ -53,6 +65,18 @@ export function DocumentFormFill({
   useEscapeClose(() => setView("normal"), view !== "normal");
 
   const page = pageOf(pages, currentPage) ?? pages[0];
+  const troubled = useMemo(() => problemFields(layout, problems, values), [layout, problems, values]);
+  const lastJumpedId = useRef<string | null>(null);
+
+  /** 押すたびに、直す必要のある次の項目へ移る(最後まで行ったら先頭に戻る)。 */
+  function jumpToProblem() {
+    const index = troubled.findIndex((field) => field.id === lastJumpedId.current);
+    const next = troubled[(index + 1) % troubled.length];
+    lastJumpedId.current = next.id;
+    // 別のページの入力欄は、そのページを描いてからでないと無い。
+    flushSync(() => setCurrentPage(next.page));
+    document.getElementById(inputId(next.id))?.focus();
+  }
 
   // 幅に合わせる。自動化環境では ResizeObserver が発火しないので、初回は同期で測る。
   useLayoutEffect(() => {
@@ -136,6 +160,16 @@ export function DocumentFormFill({
         >
           {fullscreen ? "全画面終了" : "全画面"}
         </button>
+        {troubled.length > 0 && (
+          <button
+            type="button"
+            className="rp-card__compact-button document-form-fill__problems"
+            title="要修正の項目へ移動"
+            onClick={jumpToProblem}
+          >
+            要修正 {troubled.length}
+          </button>
+        )}
         <div className="document-form-fill__actions">{actions}</div>
       </div>
       {notice}
@@ -147,6 +181,8 @@ export function DocumentFormFill({
               field={field}
               value={values[field.id] ?? ""}
               fontSize={field.font_size * scale}
+              problem={troubled.includes(field) ? problems.find((item) => item.link_id === field.id) : undefined}
+              problemFontSize={PROBLEM_FONT_SIZE / zoom}
               onChange={(value) => setValue(field.id, value)}
               onTransfer={() => setTransferTarget(field)}
             />
@@ -169,18 +205,24 @@ function FieldInput({
   field,
   value,
   fontSize,
+  problem,
+  problemFontSize,
   onChange,
   onTransfer,
 }: {
   field: DocumentFormField;
   value: string;
   fontSize: number;
+  problem?: DocumentFormProblem;
+  problemFontSize: number;
   onChange: (value: string) => void;
   onTransfer: () => void;
 }) {
   // 箱(外側)が位置と大きさを持ち、入力欄は箱いっぱいに広げる(CSS の inset: 0)。
   const style = { fontSize, textAlign: field.align } as const;
-  const className = `document-form-input document-form-input--${field.type}`;
+  const className = `document-form-input document-form-input--${field.type}${problem ? " document-form-input--problem" : ""}`;
+  const id = inputId(field.id);
+  const invalid = problem ? { "aria-invalid": true, "aria-describedby": `${id}-problem` } : undefined;
   const transferable = (field.type === "text" || field.type === "textarea") && (field.transfer_kinds?.length ?? 0) > 0;
 
   return (
@@ -190,6 +232,8 @@ function FieldInput({
     >
       {field.type === "textarea" ? (
         <textarea
+          id={id}
+          {...invalid}
           className={className}
           style={style}
           value={value}
@@ -205,6 +249,8 @@ function FieldInput({
         )
       ) : field.type === "select" ? (
         <select
+          id={id}
+          {...invalid}
           className={className}
           style={style}
           value={value}
@@ -231,6 +277,8 @@ function FieldInput({
         />
       ) : (
         <input
+          id={id}
+          {...invalid}
           type={field.type === "date" ? "date" : "text"}
           className={className}
           style={style}
@@ -239,6 +287,11 @@ function FieldInput({
           aria-label={field.label}
           onChange={(e) => onChange(e.target.value)}
         />
+      )}
+      {problem && (
+        <span id={`${id}-problem`} className="document-form-input__problem" style={{ fontSize: problemFontSize }}>
+          {problemText(problem)}
+        </span>
       )}
       {transferable && (
         <button

@@ -127,4 +127,60 @@ RSpec.describe "Reports::DocumentFormPdfs", type: :request do
       expect(response.parsed_body["error"]).to eq("not_form_template")
     end
   end
+  describe "POST /reports/document_forms/:template_id/check" do
+    def check(template, values)
+      post "/reports/document_forms/#{template.id}/check",
+           params: { fields: values.map { |id, text| { link_id: id, text: text } } }, as: :json
+    end
+
+    it "reports the fields whose text would not fit or cannot be printed" do
+      template = create_form!(fields)
+
+      check(template, "f_name" => "𠮷田 👍", "f_note" => "検査結果\n" * 400, "f_check" => "✓")
+
+      expect(response).to have_http_status(:ok)
+      name, note = response.parsed_body["problems"]
+      expect(name).to eq("link_id" => "f_name", "overflow" => nil, "missing" => [ "𠮷", "👍" ])
+      expect(note).to include("link_id" => "f_note", "missing" => [])
+      expect(note["overflow"]).to be_between(1, 2_000)
+      expect(response.parsed_body["problems"].size).to eq(2)
+    end
+
+    it "agrees with the PDF at the boundary" do
+      template = create_form!(fields)
+      fits = (1..2_000).bsearch do |n|
+        check(template, "f_name" => "あ" * n)
+        response.parsed_body["problems"].any?
+      end - 1
+
+      [ [ fits, :ok ], [ fits + 1, :unprocessable_content ] ].each do |length, status|
+        post "/reports/document_forms/#{template.id}/pdf",
+             params: { fields: [ { link_id: "f_name", text: "あ" * length } ] }, as: :json
+        expect(response).to have_http_status(status)
+      end
+      expect(fits).to be > 10
+    end
+
+    it "counts text beyond the measured length as overflow" do
+      template = create_form!(fields)
+
+      check(template, "f_note" => "あ" * 20_000)
+
+      expect(response.parsed_body["problems"].first["overflow"]).to be_between(15_000, 20_000)
+    end
+
+    it "returns no problem for empty values, unknown fields and values that fit" do
+      template = create_form!(fields)
+
+      check(template, "f_name" => "テスト 太郎", "f_note" => "", "unknown" => "𠮷")
+      expect(response.parsed_body).to eq("problems" => [])
+    end
+
+    it "rejects an office template" do
+      office = DocumentTemplate.create!(name: "診断書", file_name: "a.docx", data: "PK\x03\x04docx".b)
+
+      check(office, {})
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+  end
 end
