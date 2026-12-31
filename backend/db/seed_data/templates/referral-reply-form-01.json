@@ -11,6 +11,7 @@
     },
     "layout": {
       "schema_version": 1,
+      "referral": "reply",
       "fields": [
         {
           "id": "f_written_date",
@@ -40,7 +41,8 @@
           "align": "left",
           "required": true,
           "initial_expression": "",
-          "transfer_kinds": []
+          "transfer_kinds": [],
+          "partner_field": "name"
         },
         {
           "id": "f_dest_dept",
@@ -55,7 +57,8 @@
           "align": "left",
           "required": false,
           "initial_expression": "",
-          "transfer_kinds": []
+          "transfer_kinds": [],
+          "partner_field": "department"
         },
         {
           "id": "f_dest_doctor",
@@ -70,7 +73,8 @@
           "align": "left",
           "required": false,
           "initial_expression": "",
-          "transfer_kinds": []
+          "transfer_kinds": [],
+          "partner_field": "practitioner"
         },
         {
           "id": "f_from_address",

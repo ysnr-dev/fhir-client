@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { DocumentReferralMode } from "../../fhir/documentFormLayout";
+import { referralFormValuesOf, type DocumentPartner, type ReferralPlan } from "../../fhir/documentPartner";
 import { parsePatientFile, type PatientFile } from "../../fhir/patientFileHelpers";
 import {
   buildReferralBundle,
@@ -7,22 +9,30 @@ import {
   buildReferralStatusBundle,
   buildReferralUpdateBundle,
   buildReferralVisitBundle,
+  emptyReferralForm,
   REFERRAL_DIRECTION_SYSTEM,
   REFERRAL_ORDER_TYPE_TOKEN,
+  referralFormOf,
+  referralPutBundle,
   referralRowOf,
+  validateReferralForm,
+  withoutDocumentReply,
+  withReferralReply,
+  withReferralVisit,
+  withoutReferralDocument,
   type ReferralDirection,
   type ReferralFormValues,
   type ReferralReplyInput,
   type ReferralRow,
 } from "../../fhir/referralHelpers";
 import { referenceId, resourcesOfType } from "../../fhir/shared";
-import { postBundle, searchResource } from "../fhirClient";
+import { postBundle, readResource, searchResource } from "../fhirClient";
 import { searchAllPages, WORKLIST_PAGE } from "./core";
 import { useOrderEnterer } from "./provenance";
 
 // 地域連携の紹介台帳(docs/referral-design.md)。
 
-const REFERRAL_KEY = ["ServiceRequest", "search", "referral"];
+export const REFERRAL_KEY = ["ServiceRequest", "search", "referral"];
 
 /** 一覧は並べて見せるだけなので、上限で欠けたら知らせる。 */
 const REFERRAL_LIST_MAX_PAGES = 2;
@@ -115,20 +125,24 @@ export function useReferralStatsRows(from: string, to: string, departmentId: str
   });
 }
 
+function patientReferralParams(patientId: string): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set("patient", `Patient/${patientId}`);
+  params.set("category", REFERRAL_ORDER_TYPE_TOKEN);
+  params.set("_sort", "-authoredon");
+  return params;
+}
+
 /** 患者の紹介(紹介受・紹介とも、紹介日の新しい順)。 */
 export function usePatientReferrals(patientId: string | undefined) {
   return useQuery({
     queryKey: [...REFERRAL_KEY, "patient", patientId],
     queryFn: async () => {
-      const params = new URLSearchParams();
-      params.set("patient", `Patient/${patientId}`);
-      params.set("category", REFERRAL_ORDER_TYPE_TOKEN);
-      params.set("_sort", "-authoredon");
-      const result = await searchAllPages<fhir4.ServiceRequest>("ServiceRequest", params, {
-        page: WORKLIST_PAGE,
-        maxPages: 1,
-        strict: true,
-      });
+      const result = await searchAllPages<fhir4.ServiceRequest>(
+        "ServiceRequest",
+        patientReferralParams(patientId as string),
+        { page: WORKLIST_PAGE, maxPages: 1, strict: true },
+      );
       return { rows: result.matches.map((sr) => referralRowOf(sr)), truncated: result.truncated };
     },
     enabled: Boolean(patientId),
@@ -190,4 +204,89 @@ export function useChangeReferralStatus() {
   return useReferralMutation(({ row, status }: { row: ReferralRow; status: "active" | "revoked" | "completed" }) =>
     buildReferralStatusBundle(row.serviceRequest, status),
   );
+}
+
+// ---- 様式文書との結び付き(docs/document-template-design.md §7.7) ----
+
+export interface DocumentReferralArgs {
+  mode: DocumentReferralMode;
+  plan: ReferralPlan;
+  partner: DocumentPartner;
+  patientId: string;
+  /** 文書の診療日。 */
+  date: string;
+  /** 紹介した自院の医師。返書では記録した人。 */
+  author: { practitionerId: string; display: string } | null;
+  /** 作成済みの文書を直しているとき、その文書の id と元の診療日。 */
+  opened?: { documentId: string; date: string };
+  /** 返書を別の紹介受に移すとき、いま記録のある紹介受の id。 */
+  linkedId?: string;
+}
+
+/** 保存の直前に読み直す(画面を開いてから台帳が動いていても、いまの内容に重ねる)。 */
+async function readReferral(id: string): Promise<fhir4.ServiceRequest> {
+  return (await readResource<fhir4.ServiceRequest>("ServiceRequest", id)).data;
+}
+
+/** 文書と同じ transaction で書く、紹介台帳の entry。document.id は作る文書なら urn:uuid。 */
+export async function documentReferralEntries(
+  args: DocumentReferralArgs,
+  document: { id: string; title: string },
+): Promise<fhir4.BundleEntry[]> {
+  const { mode, plan, partner, patientId, date, author, opened, linkedId } = args;
+  if (!plan.register) return [];
+
+  if (mode === "outbound") {
+    const existing = plan.referralId ? await readReferral(plan.referralId) : undefined;
+    const row = existing && referralRowOf(existing);
+    if (row?.documentId && row.documentId !== opened?.documentId) {
+      throw new Error("選んだ紹介には別の文書が結び付いています。画面を開き直してください。");
+    }
+    const values = referralFormValuesOf({
+      plan,
+      partner,
+      base: row ? referralFormOf(row) : emptyReferralForm("outbound"),
+      created: !row,
+      date,
+      openedDate: opened?.date,
+      author,
+      document,
+    });
+    const failure = validateReferralForm(values);
+    if (failure) throw new Error(failure.message);
+    const bundle = existing
+      ? buildReferralUpdateBundle(values, patientId, existing)
+      : buildReferralBundle(values, patientId);
+    return bundle.entry ?? [];
+  }
+
+  if (!plan.referralId) return [];
+  const [target, linked] = await Promise.all([
+    readReferral(plan.referralId),
+    linkedId ? readReferral(linkedId) : undefined,
+  ]);
+  const visited = plan.visitDate ? withReferralVisit(target, plan.visitDate) : target;
+  const replied = withReferralReply(
+    visited,
+    { date, kind: plan.kind, note: "", documentId: document.id, documentName: document.title },
+    author,
+  );
+  return [
+    ...(referralPutBundle(replied).entry ?? []),
+    ...(linked && opened ? (referralPutBundle(withoutDocumentReply(linked, opened.documentId)).entry ?? []) : []),
+  ];
+}
+
+/** 文書を消すときに、紹介台帳からその文書との結び付きだけを外す entry(紹介と返書の記録は残す)。 */
+export async function referralUnlinkEntries(patientId: string, documentId: string): Promise<fhir4.BundleEntry[]> {
+  const { matches } = await searchAllPages<fhir4.ServiceRequest>("ServiceRequest", patientReferralParams(patientId), {
+    page: WORKLIST_PAGE,
+    maxPages: 1,
+    complete: true,
+    strict: true,
+  });
+  return matches.flatMap((sr) => {
+    const unlinked = withoutReferralDocument(sr, documentId);
+    return unlinked ? (referralPutBundle(unlinked).entry ?? []) : [];
+  });
 }

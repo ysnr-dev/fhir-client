@@ -16,6 +16,7 @@ import { postDocumentFormPdf } from "../reportsClient";
 import { invalidateDocumentFeeLink } from "./files";
 import { fetchDocumentReviewTasks } from "./documentReview";
 import { useWithOrderProvenance } from "./provenance";
+import { documentReferralEntries, REFERRAL_KEY, type DocumentReferralArgs } from "./referral";
 import {
   fieldSetChanged,
   normalizeLayout,
@@ -41,6 +42,7 @@ import {
   type DocumentReview,
   type DocumentReviewAction,
 } from "../../fhir/documentReviewHelpers";
+import { documentPartnerExtension, type DocumentPartner, type ReferralPlan } from "../../fhir/documentPartner";
 import type { OrderEnterer } from "../../fhir/provenanceHelpers";
 import { sortByReportOrder } from "../../fhir/documentFormTransfer";
 import { buildKarteTimeline, type KarteTimelineItem } from "../../fhir/karteTimeline";
@@ -318,6 +320,10 @@ export interface SaveDocumentFormDocumentArgs {
   review?: DocumentReview;
   /** 確認依頼・差戻し・確認(作成)なら、その操作と行った人。通知を同じ transaction で動かす。 */
   reviewAction?: { action: DocumentReviewAction; actor: OrderEnterer };
+  /** 「宛先」で選んだ連携先。台帳に載せる内容(plan)は作成前だけ回答に残す。 */
+  partner?: { partner: DocumentPartner; plan: ReferralPlan | null };
+  /** 作成・更新と同じ transaction で書く紹介台帳。 */
+  referral?: DocumentReferralArgs;
   /** 再編集なら、読んだ時点の文書と回答(版を固定したもの)。 */
   existing?: {
     doc: fhir4.DocumentReference;
@@ -363,7 +369,10 @@ export function useSaveDocumentFormDocument() {
     mutationFn: async (args: SaveDocumentFormDocumentArgs): Promise<Blob | null> => {
       const previous = previousResponse(args);
       const review = args.review ?? documentReviewOf(args.existing?.response);
-      const reviewExtension = review ? [documentReviewExtension(review)] : [];
+      const keptExtension = [
+        ...(review ? [documentReviewExtension(review)] : []),
+        ...(args.partner ? [documentPartnerExtension(args.partner.partner, args.draft ? args.partner.plan : null)] : []),
+      ];
       const responseArgs = {
         questionnaire: args.questionnaire,
         patient: args.patient,
@@ -377,7 +386,7 @@ export function useSaveDocumentFormDocument() {
       if (args.draft) {
         const response = buildQuestionnaireResponse({
           ...responseArgs,
-          extension: [responseDocumentDraftExtension({ title: args.title, date: args.date }), ...reviewExtension],
+          extension: [responseDocumentDraftExtension({ title: args.title, date: args.date }), ...keptExtension],
           draft: true,
           sourcePractitionerId: args.practitionerId,
         });
@@ -414,7 +423,7 @@ export function useSaveDocumentFormDocument() {
         : `urn:uuid:${crypto.randomUUID()}`;
       const response = buildQuestionnaireResponse({
         ...responseArgs,
-        extension: [responseDocumentExtension(documentUrl), ...reviewExtension],
+        extension: [responseDocumentExtension(documentUrl), ...keptExtension],
       });
 
       const documentType: PatientFileDocumentType = { code: args.template.code, name: args.template.name };
@@ -449,18 +458,22 @@ export function useSaveDocumentFormDocument() {
       if (args.draftResponse) {
         bundle.entry?.push(...(await reviewEntries(args, `QuestionnaireResponse/${args.draftResponse.response.id}`)));
       }
-      if (args.extraEntries && !args.existing) {
-        const extra = await args.extraEntries(documentUrl);
-        await postBundle(withProvenance({ ...bundle, entry: [...(bundle.entry ?? []), ...extra] }));
-      } else {
-        await postBundle(bundle);
-      }
+      const referralEntries = args.referral
+        ? await documentReferralEntries(args.referral, { id: args.existing?.doc.id ?? documentUrl, title: fileName })
+        : [];
+      const written =
+        args.extraEntries && !args.existing
+          ? withProvenance({ ...bundle, entry: [...(bundle.entry ?? []), ...(await args.extraEntries(documentUrl))] })
+          : bundle;
+      // 紹介は部門オーダーではないので、オーダーの来歴を組み立てたあとに足す。
+      await postBundle({ ...written, entry: [...(written.entry ?? []), ...referralEntries] });
       return blob;
     },
     retry: false,
     onSuccess: (_blob, args) => {
       queryClient.invalidateQueries({ queryKey: ["DocumentReference", "search"] });
       queryClient.invalidateQueries({ queryKey: ["QuestionnaireResponse"] });
+      if (args.referral) queryClient.invalidateQueries({ queryKey: REFERRAL_KEY });
       if (args.reviewAction) queryClient.invalidateQueries({ queryKey: NOTIFICATION_TASK_KEY });
       if (args.existing) {
         queryClient.invalidateQueries({ queryKey: ["DocumentReference", args.existing.doc.id] });

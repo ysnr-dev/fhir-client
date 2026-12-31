@@ -155,6 +155,11 @@ export interface ReferralReplyInput {
   documentName: string;
 }
 
+/** 文書の参照。同じ transaction で作る文書は id の代わりに urn:uuid で渡す。 */
+function documentReferenceOf(documentId: string): string {
+  return documentId.startsWith("urn:") ? documentId : `DocumentReference/${documentId}`;
+}
+
 function replyExtension(input: ReferralReplyInput, recorder: { practitionerId: string; display: string } | null): fhir4.Extension {
   const parts: fhir4.Extension[] = [
     { url: "date", valueDate: input.date },
@@ -171,7 +176,7 @@ function replyExtension(input: ReferralReplyInput, recorder: { practitionerId: s
     parts.push({
       url: "document",
       valueReference: {
-        reference: `DocumentReference/${input.documentId}`,
+        reference: documentReferenceOf(input.documentId),
         ...(input.documentName ? { display: input.documentName } : {}),
       },
     });
@@ -263,7 +268,7 @@ function buildReferralServiceRequest(
   if (values.documentId) {
     resource.supportingInfo = [
       {
-        reference: `DocumentReference/${values.documentId}`,
+        reference: documentReferenceOf(values.documentId),
         ...(values.documentName ? { display: values.documentName } : {}),
       },
     ];
@@ -298,17 +303,64 @@ export function buildReferralUpdateBundle(
   );
 }
 
-function putBundle(resource: fhir4.ServiceRequest): fhir4.Bundle {
+export function referralPutBundle(resource: fhir4.ServiceRequest): fhir4.Bundle {
   return transactionBundle([{ resource, request: { method: "PUT", url: `ServiceRequest/${resource.id}` } }]);
+}
+
+/** 受診日を入れた紹介受(空なら外す)。 */
+export function withReferralVisit(sr: fhir4.ServiceRequest, visitDate: string): fhir4.ServiceRequest {
+  const rest = (sr.extension ?? []).filter((e) => e.url !== VISIT_DATE_EXT_URL);
+  return { ...sr, extension: visitDate ? [...rest, { url: VISIT_DATE_EXT_URL, valueDate: visitDate }] : rest };
 }
 
 /** 受診日を記録する(空なら外す)。 */
 export function buildReferralVisitBundle(sr: fhir4.ServiceRequest, visitDate: string): fhir4.Bundle {
-  const rest = (sr.extension ?? []).filter((e) => e.url !== VISIT_DATE_EXT_URL);
-  return putBundle({
-    ...sr,
-    extension: visitDate ? [...rest, { url: VISIT_DATE_EXT_URL, valueDate: visitDate }] : rest,
+  return referralPutBundle(withReferralVisit(sr, visitDate));
+}
+
+/** その文書との結び付きだけを外した紹介。結び付いていなければ null。 */
+export function withoutReferralDocument(sr: fhir4.ServiceRequest, documentId: string): fhir4.ServiceRequest | null {
+  const linked = (reference: string | undefined) =>
+    referenceId(reference) === documentId && Boolean(reference?.startsWith("DocumentReference/"));
+  let found = false;
+  const supportingInfo = (sr.supportingInfo ?? []).filter((item) => !linked(item.reference));
+  if (supportingInfo.length !== (sr.supportingInfo ?? []).length) found = true;
+  const extension = (sr.extension ?? []).map((e) => {
+    if (e.url !== REPLY_EXT_URL) return e;
+    const parts = (e.extension ?? []).filter((part) => !linked(part.valueReference?.reference));
+    if (parts.length === (e.extension ?? []).length) return e;
+    found = true;
+    return { ...e, extension: parts };
   });
+  if (!found) return null;
+  const next: fhir4.ServiceRequest = { ...sr, extension, supportingInfo };
+  if (!supportingInfo.length) delete next.supportingInfo;
+  return next;
+}
+
+/** その文書で記録した返書を外した紹介受。最終の返書を外したら進行中に戻す。 */
+export function withoutDocumentReply(sr: fhir4.ServiceRequest, documentId: string): fhir4.ServiceRequest {
+  const direction = referralDirectionOf(sr);
+  const removed = (sr.extension ?? []).filter((e) => e.url === REPLY_EXT_URL && parseReply(e).documentId === documentId);
+  const reopened = sr.status === "completed" && removed.some((e) => isFinalReply(direction, parseReply(e).kind));
+  return {
+    ...sr,
+    status: reopened ? "active" : sr.status,
+    extension: (sr.extension ?? []).filter((e) => !removed.includes(e)),
+  };
+}
+
+/** 返書を 1 件足した紹介。最終の区分なら完了にする。 */
+export function withReferralReply(
+  sr: fhir4.ServiceRequest,
+  input: ReferralReplyInput,
+  recorder: { practitionerId: string; display: string } | null,
+): fhir4.ServiceRequest {
+  return {
+    ...sr,
+    status: isFinalReply(referralDirectionOf(sr), input.kind) ? "completed" : sr.status,
+    extension: [...(sr.extension ?? []), replyExtension(input, recorder)],
+  };
 }
 
 /** 返書を 1 件足す。最終の区分なら完了にする。 */
@@ -317,12 +369,7 @@ export function buildReferralReplyBundle(
   input: ReferralReplyInput,
   recorder: { practitionerId: string; display: string } | null,
 ): fhir4.Bundle {
-  const direction = referralDirectionOf(sr);
-  return putBundle({
-    ...sr,
-    status: isFinalReply(direction, input.kind) ? "completed" : sr.status,
-    extension: [...(sr.extension ?? []), replyExtension(input, recorder)],
-  });
+  return referralPutBundle(withReferralReply(sr, input, recorder));
 }
 
 /** 最後の返書を取り消す。完了は進行中に戻す。 */
@@ -330,12 +377,12 @@ export function buildReferralReplyUndoBundle(sr: fhir4.ServiceRequest): fhir4.Bu
   const extension = [...(sr.extension ?? [])];
   const last = extension.map((e) => e.url).lastIndexOf(REPLY_EXT_URL);
   if (last >= 0) extension.splice(last, 1);
-  return putBundle({ ...sr, status: sr.status === "completed" ? "active" : sr.status, extension });
+  return referralPutBundle({ ...sr, status: sr.status === "completed" ? "active" : sr.status, extension });
 }
 
 /** 取消と、その取り消し。 */
 export function buildReferralStatusBundle(sr: fhir4.ServiceRequest, status: "active" | "revoked" | "completed"): fhir4.Bundle {
-  return putBundle({ ...sr, status });
+  return referralPutBundle({ ...sr, status });
 }
 
 // ---- 読み戻し ----

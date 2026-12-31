@@ -316,6 +316,22 @@ RSpec.describe "Admin::DocumentTemplates", type: :request do
       expect(response).to have_http_status(:unprocessable_content)
     end
 
+    it "accepts partner fields and a referral mode, and rejects unknown ones" do
+      post "/admin/document_templates",
+           params: form_params(layout: { schema_version: 1, referral: "outbound",
+                                         fields: [ field(partner_field: "name") ] }), as: :json
+      expect(response).to have_http_status(:created)
+      expect(response.parsed_body["layout"]["referral"]).to eq("outbound")
+      expect(response.parsed_body["layout"]["fields"].first["partner_field"]).to eq("name")
+
+      post "/admin/document_templates",
+           params: form_params(name: "別様式", code: "33333333-2222-3333-4444-555555555555",
+                               layout: { schema_version: 1, referral: "inbound",
+                                         fields: [ field(partner_field: "kana") ] }), as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body["errors"].join).to include("referral", "partner_field")
+    end
+
     it "requires a questionnaire canonical for form templates" do
       post "/admin/document_templates", params: form_params(questionnaire_url: nil), as: :json
 

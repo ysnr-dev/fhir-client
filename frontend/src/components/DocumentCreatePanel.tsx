@@ -12,6 +12,7 @@ import {
   usePatient,
   usePatientAdmission,
   usePatientFileDocument,
+  usePatientReferrals,
   usePopulateSources,
   usePractitioner,
   usePractitionerRoles,
@@ -47,6 +48,17 @@ import {
   withoutCopiedValues,
 } from "../fhir/documentFormQuestionnaire";
 import {
+  documentPartnerOf,
+  documentReferralStep,
+  hasPartnerFields,
+  livePartner,
+  partnerFieldText,
+  referralPlanOf,
+  type DocumentPartner,
+  type DocumentReferralStep,
+  type ReferralPlan,
+} from "../fhir/documentPartner";
+import {
   DOCUMENT_EDIT_LOCKED_MESSAGE,
   DOCUMENT_REVIEW_STATE_LABELS,
   documentFormActions,
@@ -68,6 +80,7 @@ import {
   OFFICE_CONTENT_TYPES,
   officeTemplateKindOf,
 } from "../fhir/officeTemplate";
+import { departmentOf } from "../fhir/orderHeader";
 import { referenceId } from "../fhir/shared";
 import { formatFileSize, parsePatientFile, PATIENT_FILE_MAX_BYTES } from "../fhir/patientFileHelpers";
 import { isPatientMismatch } from "../fhir/patientHelpers";
@@ -91,6 +104,8 @@ import { DocumentFeeConfirmModal } from "./DocumentFeeConfirmModal";
 import { documentTemplateCategories } from "./documentTemplateCategories";
 import { DocumentFormFill } from "./documentForm/DocumentFormFill";
 import { DocumentFormPreviewModal } from "./documentForm/DocumentFormPreviewModal";
+import { DocumentPartnerModal } from "./documentForm/DocumentPartnerModal";
+import { DocumentReferralModal } from "./documentForm/DocumentReferralModal";
 import { ErrorBanner } from "./ErrorBanner";
 import { ReturnReasonModal } from "./ReturnReasonModal";
 import { FormDraftChoice } from "./FormDraftChoice";
@@ -106,6 +121,8 @@ import { FormDraftStatus } from "./FormDraftStatus";
 // 文書と同じ transaction で算定する(docs/medical-management-order-design.md §6)。
 // 事務職は、ヘッダーで選んだ指示医師の文書として代行入力する。様式は「作成」の代わりに「確認依頼」で指示医師に
 // 回し、指示医師が「作成」するまで PDF と文書を作らない(docs/document-template-design.md §7.6)。
+// 宛先の項目を持つ様式は「宛先」で連携先を選んで入れ、紹介・返書の様式なら文書と同じ transaction で
+// 紹介台帳にも載せる(同 §7.7)。
 
 const NO_AUTHOR_MESSAGE = "カルテ画面のヘッダーで指示医師を選んでください。";
 
@@ -490,6 +507,12 @@ const FORM_DRAFT_KIND = "document-form";
 /** 保存のしかた。下書き保存・確認依頼(事務職)・差戻し(指示医師)は回答だけを残し、作成で文書にする。 */
 type SaveMode = "draft" | "request" | "return" | "create";
 
+/** 確認の画面で決めた、紹介台帳に載せる内容。 */
+interface ReferralChoice {
+  step: DocumentReferralStep;
+  plan: ReferralPlan;
+}
+
 /**
  * 入力途中の控えがあれば復元か破棄を選んでから、様式の入力を始める。控えは新規なら様式ごと、
  * 下書きと再編集なら文書ごとに 1 つ持つ。
@@ -537,7 +560,11 @@ function DocumentFormEntry(props: DocumentFormEntryProps) {
       layout={layout}
       autosave={autosave}
       opened={opened ?? (autosave.restored ? autosave.restored.value.base : null)}
-      restored={autosave.restored && restorable ? { ...restorable, authorId: autosave.restored.value.authorId } : null}
+      restored={
+        autosave.restored && restorable
+          ? { ...restorable, authorId: autosave.restored.value.authorId, partner: autosave.restored.value.partner }
+          : null
+      }
     />
   );
 }
@@ -579,7 +606,7 @@ function DocumentFormEditor({
   /** 書きかけかどうかを比べる元の内容。初期値をこれから入れる新規では null。 */
   opened: DocumentFormContent | null;
   /** 控えから戻す内容。 */
-  restored: (RestoredDocumentForm & { authorId?: string }) | null;
+  restored: (RestoredDocumentForm & { authorId?: string; partner?: DocumentPartner }) | null;
 }) {
   const canonical =
     template.questionnaire_url && template.questionnaire_version
@@ -606,13 +633,24 @@ function DocumentFormEditor({
   const updateUsage = useUpdateDocumentTemplateUsage(practitionerId);
   // 算定の候補は新規のときだけ出す(再編集では算定も督促も動かさない)。
   const fee = useDocumentFeeLink(patientId, existing || proxy.proxy ? undefined : template.code);
-  const [confirming, setConfirming] = useState(false);
+  // 算定の確認を出しているか。紹介台帳の確認を先に済ませていれば、その内容も持つ。
+  const [confirming, setConfirming] = useState<{ referral?: ReferralChoice } | null>(null);
   const saved = existing?.response ?? draft?.response;
   const [opened, setOpened] = useState(initial);
   const [values, setValues] = useState<DocumentFormValues | null>(restored?.values ?? initial?.values ?? null);
   const [message, setMessage] = useState(() => (restored ? restoredNotice(restored) : null));
 
   const [returning, setReturning] = useState(false);
+
+  const openedPartner = useMemo(() => documentPartnerOf(saved), [saved]);
+  const [pickedPartner, setPickedPartner] = useState<DocumentPartner | null>(restored?.partner ?? openedPartner);
+  const partner = useMemo(() => livePartner(pickedPartner, layout, values ?? {}), [pickedPartner, layout, values]);
+  const [pickingPartner, setPickingPartner] = useState(false);
+  const [referralStep, setReferralStep] = useState<DocumentReferralStep | null>(null);
+  const referrals = usePatientReferrals(layout.referral ? patientId : undefined);
+  // 前の確認で決めた台帳の内容。宛先を選び直したら使わない。
+  const storedPlan =
+    draft && partner && partner.organizationId === openedPartner?.organizationId ? referralPlanOf(draft.response) : null;
 
   // 医師氏名などに入れた指示医師。ヘッダーで替えたら、入れた値のままの項目を替えた医師のものにする。
   const [valuesAuthorId, setValuesAuthorId] = useState<string | undefined>(
@@ -646,8 +684,16 @@ function DocumentFormEditor({
   const unsaved = useMemo<DocumentFormDraft | null>(() => {
     if (!values || !opened) return null;
     const edited = !sameDocumentFormValues(layout, values, opened.values) || (Boolean(saved) && date !== opened.date);
-    return edited ? { values, date, base: opened, ...(proxy.proxy ? { authorId: valuesAuthorId ?? "" } : {}) } : null;
-  }, [layout, values, date, opened, saved, proxy.proxy, valuesAuthorId]);
+    return edited || JSON.stringify(partner) !== JSON.stringify(openedPartner)
+      ? {
+          values,
+          date,
+          base: opened,
+          ...(proxy.proxy ? { authorId: valuesAuthorId ?? "" } : {}),
+          ...(partner ? { partner } : {}),
+        }
+      : null;
+  }, [layout, values, date, opened, saved, proxy.proxy, valuesAuthorId, partner, openedPartner]);
   const { change: changeAutosave } = autosave;
   useEffect(() => changeAutosave(unsaved), [changeAutosave, unsaved]);
   useUnsavedGuard(unsaved, autosave.available ? { keep: autosave.flush, discard: autosave.clear } : {});
@@ -671,6 +717,9 @@ function DocumentFormEditor({
       const next = previousValuesToCopy(latest, layout, values);
       setCopied(next);
       setValues({ ...values, ...next });
+      // 前回の宛先も写したなら、その連携先を引き継ぐ(取消で医療機関名が空に戻れば外れる)。
+      const previous = documentPartnerOf(latest);
+      if (!partner && previous) setPickedPartner({ ...previous, inboundId: "" });
     }
   }
 
@@ -741,10 +790,48 @@ function DocumentFormEditor({
     ) {
       return;
     }
-    if (actions.request) {
-      if (confirmProxyAuthor()) void handleSave("request");
-    } else if (fee.candidates.length > 0) setConfirming(true);
-    else void handleSave("create");
+    if (actions.request && !confirmProxyAuthor()) return;
+    const step = documentReferralStep({
+      mode: layout.referral,
+      partner,
+      rows: referrals.data?.rows ?? [],
+      form: { ...referralFormOf(values, date), ...referralDepartment() },
+      stored: storedPlan,
+      opened:
+        existing && opened
+          ? {
+              documentId: existing.doc.id ?? "",
+              partner: openedPartner,
+              form: referralFormOf(opened.values, opened.date),
+            }
+          : undefined,
+    });
+    if (step) setReferralStep(step);
+    else submitConfirmed();
+  }
+
+  /** 様式に入っている、紹介台帳に写す内容。 */
+  function referralFormOf(source: DocumentFormValues, day: string) {
+    return {
+      date: day,
+      practitionerName: partnerFieldText(layout, source, "practitioner"),
+      purpose: partnerFieldText(layout, source, "purpose"),
+    };
+  }
+
+  /** 紹介元の自院の診療科。文書の診療科があればそれ、無ければヘッダーで選んでいる科。 */
+  function referralDepartment() {
+    const kept = departmentOf(saved ?? {});
+    return kept.departmentId
+      ? kept
+      : { departmentId: department.departmentId, departmentName: department.departmentName };
+  }
+
+  /** 紹介台帳の確認のあと、算定の候補があれば確認を挟んで保存する。 */
+  function submitConfirmed(referral?: ReferralChoice) {
+    if (actions.request) void handleSave("request", { referral });
+    else if (fee.candidates.length > 0) setConfirming({ referral });
+    else void handleSave("create", { referral });
   }
 
   /** 保存後の確認の状態。代行入力でない文書は undefined。 */
@@ -766,7 +853,11 @@ function DocumentFormEditor({
 
   async function handleSave(
     mode: SaveMode,
-    { feeItems = [], reason = "" }: { feeItems?: ManagementFeeItem[]; reason?: string } = {},
+    {
+      feeItems = [],
+      reason = "",
+      referral,
+    }: { feeItems?: ManagementFeeItem[]; reason?: string; referral?: ReferralChoice } = {},
   ) {
     if (!values || !questionnaire) return;
     setMessage(null);
@@ -799,6 +890,22 @@ function DocumentFormEditor({
                 actor,
               }
             : undefined,
+        partner: partner ? { partner, plan: referral?.plan ?? storedPlan } : undefined,
+        referral:
+          referral && !asDraft
+            ? {
+                mode: referral.step.mode,
+                plan: referral.plan,
+                partner: referral.step.partner,
+                patientId,
+                date,
+                author: actor,
+                opened: existing
+                  ? { documentId: existing.doc.id ?? "", date: parsePatientFile(existing.doc).date }
+                  : undefined,
+                linkedId: referral.step.linked?.id,
+              }
+            : undefined,
         extraEntries:
           existing || asDraft ? undefined : fee.extraEntries({ items: feeItems, date, title: documentTitle }),
         meta: {
@@ -829,7 +936,11 @@ function DocumentFormEditor({
   }
 
   const busy = save.isPending || !proxy.ready;
-  const ready = values !== null && Boolean(questionnaire) && (Boolean(existing) || proxy.proxy || fee.ready);
+  const ready =
+    values !== null &&
+    Boolean(questionnaire) &&
+    (Boolean(existing) || proxy.proxy || fee.ready) &&
+    (!layout.referral || !partner || referrals.isSuccess);
   const draftReady = values !== null && Boolean(questionnaire);
   const notice = (
     <>
@@ -855,7 +966,7 @@ function DocumentFormEditor({
           )}
         </dl>
       )}
-      <ErrorBanner error={proxy.error ?? reviewTasks.error} />
+      <ErrorBanner error={proxy.error ?? reviewTasks.error ?? referrals.error} />
       {!existing && <ErrorBanner error={fee.error} />}
       {message ? (
         <div className="error-banner" role="alert">
@@ -912,6 +1023,17 @@ function DocumentFormEditor({
           actions={
             <>
               <FormDraftStatus draft={autosave} edited={unsaved !== null} />
+              {hasPartnerFields(layout) && (
+                <button
+                  type="button"
+                  className="rp-card__compact-button qr-copy-previous document-create__partner"
+                  title={partner?.organizationName}
+                  onClick={() => setPickingPartner(true)}
+                >
+                  宛先
+                  {partner && <span className="qr-copy-previous__date">{partner.organizationName}</span>}
+                </button>
+              )}
               {latest && (
                 <button type="button" className="rp-card__compact-button qr-copy-previous" onClick={toggleCopy}>
                   {copied ? (
@@ -961,10 +1083,35 @@ function DocumentFormEditor({
           candidates={fee.candidates}
           awaitedCodes={fee.awaitedCodes}
           onConfirm={(feeItems) => {
-            setConfirming(false);
-            void handleSave("create", { feeItems });
+            setConfirming(null);
+            void handleSave("create", { feeItems, referral: confirming.referral });
           }}
-          onClose={() => setConfirming(false)}
+          onClose={() => setConfirming(null)}
+        />
+      )}
+      {pickingPartner && values && (
+        <DocumentPartnerModal
+          patientId={patientId}
+          layout={layout}
+          values={values}
+          partner={partner}
+          onApply={(next, fieldValues) => {
+            setPickingPartner(false);
+            setPickedPartner(next);
+            setValues({ ...values, ...fieldValues });
+          }}
+          onClose={() => setPickingPartner(false)}
+        />
+      )}
+      {referralStep && (
+        <DocumentReferralModal
+          step={referralStep}
+          submitLabel={existing ? "更新" : actions.request ? "確認依頼" : "作成"}
+          onConfirm={(plan) => {
+            setReferralStep(null);
+            submitConfirmed({ step: referralStep, plan });
+          }}
+          onClose={() => setReferralStep(null)}
         />
       )}
       {returning && (

@@ -12,6 +12,7 @@
 #
 # layout(form)の形。座標・大きさはページ画像の px(整数)、font_size は pt。
 #   { "schema_version": 1,
+#     "referral": "outbound",                       # 作成時に紹介台帳へ載せる文書(outbound 紹介 / reply 返書)。省略可
 #     "fields": [
 #       { "id": "f_...", "type": "text", "label": "患者氏名", "page": 1,
 #         "x": 120, "y": 240, "w": 300, "h": 36, "font_size": 10.5, "align": "left", "required": false,
@@ -19,6 +20,7 @@
 #         "options": ["男", "女"],                  # select のみ
 #         "initial_expression": "%patientName",     # 初期値式。checkbox は真か値があればチェック、image は画像の data URL を返す式
 #         "transfer_kinds": ["prescription"],       # text / textarea
+#         "partner_field": "name",                  # text / textarea。「宛先」で選んだ連携先の何を入れるか
 #         "date_format": "slash" } ] }              # date のみ
 class DocumentTemplate < ApplicationRecord
   NAME_MAX_LENGTH = 100
@@ -38,15 +40,19 @@ class DocumentTemplate < ApplicationRecord
   PAGES_TOTAL_MAX_BYTESIZE = 5.megabytes
 
   SCHEMA_VERSION = 1
-  LAYOUT_KEYS = %w[schema_version fields].freeze
+  LAYOUT_KEYS = %w[schema_version fields referral].freeze
+  REFERRALS = %w[outbound reply].freeze
   FIELD_TYPES = %w[text textarea select checkbox date image].freeze
   ALIGNS = %w[left center right].freeze
   DATE_FORMATS = %w[slash iso wareki].freeze
   TRANSFER_KINDS = %w[prescription injection order condition lab].freeze
+  PARTNER_FIELDS = %w[
+    name institutionNumber addressFull address postalCode phone fax department practitioner purpose
+  ].freeze
   FIELD_BASE_KEYS = %w[id type label page x y w h font_size align required mask].freeze
   FIELD_EXTRA_KEYS = {
-    "text" => %w[initial_expression transfer_kinds],
-    "textarea" => %w[initial_expression transfer_kinds],
+    "text" => %w[initial_expression transfer_kinds partner_field],
+    "textarea" => %w[initial_expression transfer_kinds partner_field],
     "select" => %w[options initial_expression],
     "checkbox" => %w[initial_expression],
     "date" => %w[initial_expression date_format],
@@ -178,6 +184,10 @@ class DocumentTemplate < ApplicationRecord
       errors.add(:layout, "の schema_version は #{SCHEMA_VERSION} のみ使えます")
     end
 
+    if layout.key?("referral") && !REFERRALS.include?(layout["referral"])
+      errors.add(:layout, "の referral は #{REFERRALS.join(' / ')} のいずれかで指定してください")
+    end
+
     fields = layout["fields"]
     return errors.add(:layout, "の fields は配列で指定してください") unless fields.is_a?(Array)
     return errors.add(:layout, "の fields は #{MAX_FIELDS} 件までです") if fields.size > MAX_FIELDS
@@ -263,6 +273,9 @@ class DocumentTemplate < ApplicationRecord
       unless kinds.is_a?(Array) && kinds.all? { |k| TRANSFER_KINDS.include?(k) } && kinds.uniq.size == kinds.size
         errors.add(:layout, "#{label} の transfer_kinds は #{TRANSFER_KINDS.join(' / ')} から重複なく指定してください")
       end
+    end
+    if field.key?("partner_field") && !PARTNER_FIELDS.include?(field["partner_field"])
+      errors.add(:layout, "#{label} の partner_field は #{PARTNER_FIELDS.join(' / ')} のいずれかで指定してください")
     end
     if field.key?("date_format") && !DATE_FORMATS.include?(field["date_format"])
       errors.add(:layout, "#{label} の date_format は #{DATE_FORMATS.join(' / ')} のいずれかで指定してください")

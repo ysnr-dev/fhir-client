@@ -6,6 +6,7 @@ import {
   DATE_FORMATS,
   FIELD_TYPE_LABELS,
   FIELD_TYPES,
+  PARTNER_FIELD_OPTIONS,
   TRANSFER_KIND_LABELS,
   TRANSFER_KINDS,
   changeFieldType,
@@ -175,6 +176,25 @@ export function DocumentFormFieldProperties({
               </label>
             ))}
           </div>
+        )}
+
+        {(field.type === "text" || field.type === "textarea") && (
+          <label>
+            宛先
+            <select
+              value={field.partner_field ?? ""}
+              onChange={(e) =>
+                patch({ partner_field: PARTNER_FIELD_OPTIONS.find((option) => option.code === e.target.value)?.code })
+              }
+            >
+              <option value="">(なし)</option>
+              {PARTNER_FIELD_OPTIONS.map((option) => (
+                <option key={option.code} value={option.code}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </div>
 

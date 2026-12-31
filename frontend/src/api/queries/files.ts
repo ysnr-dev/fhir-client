@@ -20,8 +20,10 @@ import {
 import { deleteImagingStudy, fetchStoredStudies, fetchStudyInstances } from "../imagingClient";
 import { IMAGING_STUDY_SUMMARY_ELEMENTS } from "../../fhir/imagingHelpers";
 import { responseWithDocumentDeleteBundle } from "../../fhir/documentFormQuestionnaire";
+import { transactionBundle } from "../../fhir/shared";
 import { hasRelation, NOTIFICATION_TASK_KEY } from "./core";
 import { invalidateProvenance, useWithOrderProvenance } from "./provenance";
+import { REFERRAL_KEY, referralUnlinkEntries } from "./referral";
 
 // --- カルテに取り込んだファイル(docs/patient-file-design.md) ------------------
 
@@ -195,14 +197,24 @@ export function useDeletePatientFile() {
   const queryClient = useQueryClient();
   return useMutation({
     // 様式文書は回答(QuestionnaireResponse)と一組なので、回答も一緒に消す。
-    mutationFn: async (file: { id: string; relatedResponseId?: string | null }) => {
+    // 紹介台帳に結び付けた文書なら、台帳からは結び付きだけを外す。
+    mutationFn: async (file: { id: string; patientId: string; relatedResponseId?: string | null }) => {
+      const referralEntries = await referralUnlinkEntries(file.patientId, file.id);
       if (file.relatedResponseId) {
-        await postBundle(responseWithDocumentDeleteBundle(file.relatedResponseId, file.id));
-        return;
+        await postBundle(responseWithDocumentDeleteBundle(file.relatedResponseId, file.id, referralEntries));
+      } else if (referralEntries.length) {
+        await postBundle(
+          transactionBundle([
+            { request: { method: "DELETE", url: `DocumentReference/${file.id}` } },
+            ...referralEntries,
+          ]),
+        );
+      } else {
+        await deleteResource("DocumentReference", file.id);
       }
-      await deleteResource("DocumentReference", file.id);
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: REFERRAL_KEY });
       queryClient.invalidateQueries({ queryKey: PATIENT_FILE_KEY });
       queryClient.invalidateQueries({ queryKey: ["QuestionnaireResponse", "search"] });
     },

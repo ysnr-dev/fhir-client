@@ -1,5 +1,6 @@
 import { readFileAsDataUrl, imageBinaryEntry, normalizeImageFile, resourceWithImagesBundle } from "./schemaImage";
 import { toFhirDateTime } from "../lib/dates";
+import { referenceId } from "./shared";
 
 // カルテに取り込んだファイル(docs/patient-file-design.md)。
 //
@@ -47,6 +48,7 @@ export interface PatientFileDraft {
 /** 一覧・詳細で使う、保存済みファイルの読み取り結果。 */
 export interface PatientFile {
   id: string;
+  patientId: string;
   title: string;
   contentType: string;
   /** 元のバイト数。上流に size が無ければ null。 */
@@ -387,6 +389,7 @@ export function parsePatientFile(doc: fhir4.DocumentReference): PatientFile {
 
   return {
     id: doc.id ?? "",
+    patientId: referenceId(doc.subject?.reference) ?? "",
     title: attachment.title || "無題",
     contentType,
     size: typeof attachment.size === "number" ? attachment.size : null,

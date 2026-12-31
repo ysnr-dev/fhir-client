@@ -1,4 +1,5 @@
 import type { DocumentFormLayout, DocumentFormValues } from "./documentFormLayout";
+import { isDocumentPartner, type DocumentPartner } from "./documentPartner";
 
 // 様式文書の入力途中の控え(docs/features/karte.md「入力途中の内容の保護」)。
 
@@ -13,6 +14,8 @@ export interface DocumentFormDraft extends DocumentFormContent {
   base: DocumentFormContent;
   /** 代行入力なら、医師氏名などに入れた指示医師の id。 */
   authorId?: string;
+  /** 「宛先」で選んだ連携先。 */
+  partner?: DocumentPartner;
 }
 
 function isContent(value: unknown): value is DocumentFormContent {
@@ -31,13 +34,14 @@ export function parseDocumentFormDraft(payload: string): DocumentFormDraft | nul
   try {
     const draft: unknown = JSON.parse(payload);
     if (!isContent(draft)) return null;
-    const { base, authorId } = draft as Partial<DocumentFormDraft>;
+    const { base, authorId, partner } = draft as Partial<DocumentFormDraft>;
     if (!isContent(base)) return null;
     return {
       values: draft.values,
       date: draft.date,
       base,
       ...(typeof authorId === "string" ? { authorId } : {}),
+      ...(isDocumentPartner(partner) ? { partner } : {}),
     };
   } catch {
     return null;

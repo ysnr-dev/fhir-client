@@ -5,6 +5,7 @@
 // 画面は pt を px に換算して描き(pxPerPt)、PDF は backend が px を pt に換算して描く。
 // 値の表示用の整形(選択肢・チェックの印・日付)はここに置き、画面と PDF で同じ文字列を使う。
 import { toWareki } from "../lib/dates";
+import { ORGANIZATION_FIELD_OPTIONS, type OrganizationFieldCode } from "./organizationField";
 
 export const DOCUMENT_FORM_SCHEMA_VERSION = 1;
 
@@ -40,6 +41,22 @@ export const TRANSFER_KIND_LABELS: Record<TransferKind, string> = {
   condition: "病名",
   lab: "検査結果",
 };
+
+/** 「宛先」で選んだ連携先の何を入れる項目か。紹介目的は値を入れず、紹介台帳に載せるときに読む。 */
+export type PartnerFieldCode = OrganizationFieldCode | "department" | "practitioner" | "purpose";
+export const PARTNER_FIELD_OPTIONS: { code: PartnerFieldCode; label: string }[] = [
+  ...ORGANIZATION_FIELD_OPTIONS.map((option) =>
+    option.code === "name" ? { ...option, label: "医療機関名" } : option,
+  ),
+  { code: "department", label: "診療科" },
+  { code: "practitioner", label: "医師名" },
+  { code: "purpose", label: "紹介目的" },
+];
+
+/** 作成時に紹介台帳へ載せる文書の種類。outbound = 紹介を登録、reply = 紹介受に返書を記録。 */
+export const REFERRAL_MODES = ["outbound", "reply"] as const;
+export type DocumentReferralMode = (typeof REFERRAL_MODES)[number];
+export const REFERRAL_MODE_LABELS: Record<DocumentReferralMode, string> = { outbound: "紹介", reply: "返書" };
 
 /** backend(DocumentTemplate)と同じ上限。 */
 export const DOCUMENT_FORM_LIMITS = {
@@ -81,12 +98,16 @@ export interface DocumentFormField {
   initial_expression?: string;
   /** text / textarea。転記ボタンで出す出どころ。空なら転記ボタン無し。 */
   transfer_kinds?: TransferKind[];
+  /** text / textarea。「宛先」で選んだ連携先の何を入れるか。 */
+  partner_field?: PartnerFieldCode;
   /** date のみ。 */
   date_format?: DocumentFormDateFormat;
 }
 
 export interface DocumentFormLayout {
   schema_version: typeof DOCUMENT_FORM_SCHEMA_VERSION;
+  /** 作成時に紹介台帳へ載せる文書なら、その種類。 */
+  referral?: DocumentReferralMode;
   fields: DocumentFormField[];
 }
 
@@ -165,13 +186,19 @@ export function normalizeLayout(raw: unknown): DocumentFormLayout {
       field.transfer_kinds = Array.isArray(item.transfer_kinds)
         ? item.transfer_kinds.filter((k): k is TransferKind => includes(TRANSFER_KINDS, k))
         : [];
+      const partnerField = PARTNER_FIELD_OPTIONS.find((option) => option.code === item.partner_field);
+      if (partnerField) field.partner_field = partnerField.code;
     }
     if (field.type === "date") {
       field.date_format = includes(DATE_FORMATS, item.date_format) ? item.date_format : "slash";
     }
     fields.push(field);
   }
-  return { schema_version: DOCUMENT_FORM_SCHEMA_VERSION, fields };
+  return {
+    schema_version: DOCUMENT_FORM_SCHEMA_VERSION,
+    ...(includes(REFERRAL_MODES, raw.referral) ? { referral: raw.referral } : {}),
+    fields,
+  };
 }
 
 export function newField(type: DocumentFormFieldType, page: number, x: number, y: number): DocumentFormField {
@@ -210,7 +237,10 @@ function withTypeExtras(field: DocumentFormField, type: DocumentFormFieldType): 
   if (field.mask) base.mask = true;
   if (type === "select") base.options = field.options?.length ? field.options : ["選択肢1"];
   base.initial_expression = field.initial_expression ?? "";
-  if (type === "text" || type === "textarea") base.transfer_kinds = field.transfer_kinds ?? [];
+  if (type === "text" || type === "textarea") {
+    base.transfer_kinds = field.transfer_kinds ?? [];
+    if (field.partner_field) base.partner_field = field.partner_field;
+  }
   if (type === "date") base.date_format = field.date_format ?? "slash";
   return base;
 }
@@ -447,6 +477,9 @@ export function validateLayout(layout: DocumentFormLayout, pages: DocumentFormPa
   if (layout.fields.length > DOCUMENT_FORM_LIMITS.maxFields) {
     return `項目は ${DOCUMENT_FORM_LIMITS.maxFields} 件までです。`;
   }
+  if (layout.referral && !layout.fields.some((field) => field.partner_field === "name")) {
+    return "紹介台帳に載せる様式では、宛先の「医療機関名」を入れる項目を指定してください。";
+  }
   for (const field of layout.fields) {
     const name = field.label || field.id;
     if (!field.label.trim()) return "ラベルが空の項目があります。";
@@ -469,7 +502,7 @@ export function validateLayout(layout: DocumentFormLayout, pages: DocumentFormPa
 /** 保存用に整える(選択肢の空行を除く、ラベルの前後の空白を落とす)。 */
 export function prepareLayoutForSave(layout: DocumentFormLayout): DocumentFormLayout {
   return {
-    schema_version: DOCUMENT_FORM_SCHEMA_VERSION,
+    ...layout,
     fields: layout.fields.map((field) => {
       const next: DocumentFormField = { ...field, label: field.label.trim() };
       if (next.options) next.options = next.options.map((o) => o.trim()).filter(Boolean);

@@ -9,6 +9,8 @@ import { useSaveDocumentFormTemplate } from "../../api/queries";
 import {
   FIELD_TYPE_LABELS,
   FIELD_TYPES,
+  REFERRAL_MODE_LABELS,
+  REFERRAL_MODES,
   RESIZE_EDGES,
   addField,
   clientToPage,
@@ -330,6 +332,25 @@ export default function DocumentFormDesigner({
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          紹介台帳
+          <select
+            value={layout.referral ?? ""}
+            onChange={(e) =>
+              set(
+                { ...layoutRef.current, referral: REFERRAL_MODES.find((mode) => mode === e.target.value) },
+                { record: true },
+              )
+            }
+          >
+            <option value="">(なし)</option>
+            {REFERRAL_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {REFERRAL_MODE_LABELS[mode]}
               </option>
             ))}
           </select>

@@ -53,6 +53,7 @@ import {
   updateResource,
 } from "../fhirClient";
 import { documentReviewCancelEntries } from "./documentReview";
+import { REFERRAL_KEY, referralUnlinkEntries } from "./referral";
 import { useBloodTypeResultItems } from "../masterQueries/lab";
 import { hasNextPage, hasRelation, NOTIFICATION_TASK_KEY, resourcesOfType, saveWithImages, searchAllPages } from "./core";
 
@@ -1069,7 +1070,10 @@ export function useDeleteQuestionnaireResponse() {
       // (片方だけ残ると、カードかファイルのどちらかが中身の無い文書になる)。
       const documentId = documentIdOfResponse(response);
       if (documentId) {
-        await postBundle(responseWithDocumentDeleteBundle(id, documentId));
+        const patientId = referenceId(response.subject?.reference) ?? "";
+        await postBundle(
+          responseWithDocumentDeleteBundle(id, documentId, await referralUnlinkEntries(patientId, documentId)),
+        );
         return;
       }
       // 確認待ち・差戻しの文書を消したら、残った通知も取り下げる。
@@ -1088,6 +1092,7 @@ export function useDeleteQuestionnaireResponse() {
       queryClient.invalidateQueries({ queryKey: ["Observation", "search"] });
       if (response.basedOn?.length) queryClient.invalidateQueries({ queryKey: ["ServiceRequest"] });
       if (documentReviewOf(response)) queryClient.invalidateQueries({ queryKey: NOTIFICATION_TASK_KEY });
+      if (documentIdOfResponse(response)) queryClient.invalidateQueries({ queryKey: REFERRAL_KEY });
       queryClient.invalidateQueries({ queryKey: ["DocumentReference", "search"] });
     },
   });

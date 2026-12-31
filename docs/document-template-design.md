@@ -197,12 +197,14 @@ PNG が 1.5MB を超えるページ(写真)は JPEG に落とす。
 
 ```jsonc
 { "schema_version": 1,
+  "referral": "outbound",                                // 紹介台帳に載せる様式(任意。outbound 紹介 / reply 返書)
   "fields": [{ "id": "f_xxxx", "type": "text", "label": "患者氏名", "page": 1,
                "x": 276, "y": 148, "w": 320, "h": 36, "font_size": 10.5, "align": "left", "required": false,
                "mask": true,                             // 枠内を白で塗って雛形の印字を隠す(任意)
                "options": ["男", "女"],                  // select のみ
                "initial_expression": "%patientName",     // 初期値式(変数一覧の式)。checkbox は条件式、image は画像の data URL を返す式
                "transfer_kinds": ["prescription"],       // text / textarea。転記ボタンの出どころ
+               "partner_field": "name",                  // text / textarea。「宛先」で入れる内容(任意。§7.7)
                "date_format": "wareki" }] }              // date のみ(slash / iso / wareki)
 ```
 
@@ -329,7 +331,36 @@ QuestionnaireResponse(POST、`fullUrl` は urn:uuid)+ Binary(PDF)+ DocumentRefer
   指示医師にし、来歴を文書(`DocumentReference`)に付ける。
 - 確認の要否は様式ごとに分けていない。研修医が作る文書は対象にしていない。
 
-### 7.7 対応しないもの
+### 7.7 宛先と紹介台帳
+
+項目の `partner_field`(`name` 医療機関名 / `institutionNumber` / `addressFull` / `address` / `postalCode` / `phone` / `fax` /
+`department` / `practitioner` / `purpose` 紹介目的)で、宛先のどの内容をどの欄に入れるかを決める。レイアウトの `referral` は
+その様式を紹介台帳(`referral-design.md`)に載せるかで、`outbound`(紹介)と `reply`(返書)がある。`referral` を持つ様式には
+`name` の項目が要る。どちらも入力欄の形を変えないので Questionnaire の版は上げない。同梱の様式で割り当て済みなのは
+診療情報提供書(`referral-form-01`)と紹介状の返書(`referral-reply-form-01`)。
+
+- **宛先**: `purpose` 以外の割り当てがある様式に「宛先」を出す(`DocumentPartnerModal`)。連携先医療機関と医師をマスタから選び、
+  診療科は手で書く。登録の無い内容は空にする(前の宛先の電話番号などを残さないため)。返書では患者の紹介受を選ぶと紹介元と医師が入る。
+  マスタに無い宛先は、これまでどおり欄に直接書く。
+- **どの医療機関かは回答の拡張** `questionnaire-response-document-partner` に持つ(`fhir/documentPartner.ts`)。欄には文字しか残らないため。
+  医療機関名の欄に選んだ連携先の名称が含まれなくなったら、連携先を選んでいないものとして扱う(「御中」の書き足しはよい。`livePartner`)。
+- **確認**: 「作成」「確認依頼」「更新」の前に「紹介台帳」を挟む(`DocumentReferralModal`、要否は `documentReferralStep`)。既定は登録で、
+  その場で外せる。連携先を選んでいなければ挟まず、台帳にも載せない。算定の確認はこのあとに出る。
+  - 紹介: 区分・紹介先医師・紹介元診療科・受診予定日・紹介目的。区分の初期値は、同じ医療機関からの紹介受があれば逆紹介。
+    文書の付いていない同じ宛先の紹介があれば「登録先」で選べる。初めから選んでおくのは、紹介日が診療日の前後 14 日以内で
+    完了していないものだけ(離れた日の紹介は別の紹介のことが多い)。
+  - 返書: 紹介受・区分・受診日。区分の初期値は、1 通目が受診報告、2 通目からは最終報告。最終報告なら紹介受は完了になる。
+- **保存**は文書と同じ transaction(`documentReferralEntries`)。紹介は `supportingInfo`、返書は `referral-reply` の `document` から
+  文書を指す。書く直前に対象の紹介を読み直して重ね、版違いは 412 になる。
+- **内容編集**は、文書の結び付いた紹介をそのまま更新し、新しい紹介は作らない。宛先・医師名・紹介目的・診療日を直したときだけ
+  確認を挟み、直した欄だけを台帳に写す(台帳の側で直した内容を様式の古い値で戻さないため)。返書の紹介受を替えると、前の紹介受から
+  返書を外して(完了していれば進行中に戻す)、選んだ紹介受に記録する。
+- **作成前の内容**(下書き・確認依頼)は、台帳に載せる内容も宛先と同じ拡張に残す。代行入力では指示医師の「作成」で台帳に載る。
+  作成したあとは台帳が正なので、拡張には宛先だけを残す。
+- **文書を消しても紹介は残す**。文書への結び付きだけを同じ transaction で外す(`referralUnlinkEntries`)。
+- Word / Excel は対象にしない(欄の位置が無く、手元で書き換えるため)。
+
+### 7.8 対応しないもの
 
 ベクタのままの PDF 背景、繰り返し行、条件分岐、電子署名、手でアップロードする画像(画像項目は式から入るものだけ)。
 フォントの一致(ブラウザの表示と PDF で折返しが多少違う)。

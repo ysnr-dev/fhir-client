@@ -82,13 +82,18 @@ export function isDocumentFormResponse(response: fhir4.QuestionnaireResponse): b
 }
 
 /** 様式文書の回答と文書(DocumentReference)を一緒に消す transaction。Binary は旧版が参照するので残す。 */
-export function responseWithDocumentDeleteBundle(responseId: string, documentId: string): fhir4.Bundle {
+export function responseWithDocumentDeleteBundle(
+  responseId: string,
+  documentId: string,
+  extraEntries: fhir4.BundleEntry[] = [],
+): fhir4.Bundle {
   return {
     resourceType: "Bundle",
     type: "transaction",
     entry: [
       { request: { method: "DELETE", url: `QuestionnaireResponse/${responseId}` } },
       { request: { method: "DELETE", url: `DocumentReference/${documentId}` } },
+      ...extraEntries,
     ],
   };
 }
