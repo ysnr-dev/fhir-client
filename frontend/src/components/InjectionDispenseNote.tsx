@@ -2,7 +2,7 @@
 export function InjectionDispenseNote({ comment }: { comment: string | undefined }) {
   if (!comment) return null;
   return (
-    <div className="karte-rp__detail">
+    <div className="karte-rp__detail karte-rp__detail--note">
       <span className="karte-rp__detail-label">払出コメント:</span>
       <span className="injection-dispense-note">{comment}</span>
     </div>

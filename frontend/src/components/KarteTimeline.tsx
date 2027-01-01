@@ -1,5 +1,5 @@
 import { collapsePromised, promisedAmountText } from "../fhir/promisedPrescriptionHelpers";
-import { Fragment, memo, useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, memo, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { insulinScaleSummary } from "../fhir/insulinScaleHelpers";
 import { LoadingSpinner } from "./LoadingSpinner";
 import {
@@ -99,6 +99,7 @@ import { InjectionDeleteModal } from "./InjectionDeleteModal";
 import { KarteDeleteModal } from "./KarteDeleteModal";
 import { clearDeleteReason, stageDeleteReason } from "../lib/deleteReasonStage";
 import { KarteCardJsonModal } from "./KarteCardModals";
+import { KarteCollapsibleBody } from "./KarteCollapsibleBody";
 import { orderKindDefOf, useOrderKindDeletes } from "./orderKindRegistry";
 import { PlainTextModal } from "./PlainTextModal";
 import { RichTextView } from "./RichTextView";
@@ -163,6 +164,10 @@ interface KarteTimelineProps {
 
 // 診療日パネルからのスクロール先を引くための目印。キーは診療日 or karteItemKey。
 export const KARTE_TARGET_ATTR = "data-karte-target";
+
+// 折りたたむ高さの上限(px)。診療記録は、評価・計画まで読める高さを取る。
+const NOTE_BODY_MAX_HEIGHT = 400;
+const CARD_BODY_MAX_HEIGHT = 220;
 
 export function KarteTimeline({
   groups,
@@ -1042,9 +1047,12 @@ const KarteCard = memo(function KarteCard({
 
       {/* 様式文書は PDF が本体なので、カードには見出しだけを出す(内容は PDF・詳細表示で見る)。 */}
       {!isFormDocument && (
-        <CollapsibleBody>
+        <KarteCollapsibleBody
+          cardKey={karteItemKey(item)}
+          maxHeight={item.kind === "note" ? NOTE_BODY_MAX_HEIGHT : CARD_BODY_MAX_HEIGHT}
+        >
           <KarteCardBody item={item} />
-        </CollapsibleBody>
+        </KarteCollapsibleBody>
       )}
 
       {plainTextOpen && item.kind === "qr" && item.questionnaire && (
@@ -1273,14 +1281,16 @@ export function KarteCardBody({ item }: { item: KarteTimelineItem }) {
               <span className="karte-card__section-title">
                 {section.title || sectionTitle(section.code?.coding?.[0]?.code)}
               </span>
-              <RichTextView
-                html={
-                  responseId
-                    ? stripSchemaImageNotes(section.text?.div)
-                    : (section.text?.div ?? "")
-                }
-              />
-              {responseId && <ResponseSchemaImages responseId={responseId} />}
+              <div className="karte-card__section-body">
+                <RichTextView
+                  html={
+                    responseId
+                      ? stripSchemaImageNotes(section.text?.div)
+                      : (section.text?.div ?? "")
+                  }
+                />
+                {responseId && <ResponseSchemaImages responseId={responseId} />}
+              </div>
             </div>
           );
         })}
@@ -1556,42 +1566,5 @@ function PathwayBadge({ pathway }: { pathway: { code: string; name: string } | n
     >
       パス
     </span>
-  );
-}
-
-// 1 情報の高さが伸びすぎないよう折りたたむ。溢れているときだけ展開ボタンを出す。
-function CollapsibleBody({ children }: { children: ReactNode }) {
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [overflowing, setOverflowing] = useState(false);
-
-  useEffect(() => {
-    const body = bodyRef.current;
-    // 展開中は clientHeight == scrollHeight になるので判定しない
-    // (折りたたみボタンが消えてしまう)。
-    if (!body || expanded) return;
-    const check = () => setOverflowing(body.scrollHeight > body.clientHeight + 1);
-    check();
-    // 画像の読み込みや折り返しで高さが後から変わる。
-    const observer = new ResizeObserver(check);
-    observer.observe(body);
-    return () => observer.disconnect();
-  }, [expanded]);
-
-  return (
-    <>
-      <div className={`karte-card__body${expanded ? " karte-card__body--expanded" : ""}`} ref={bodyRef}>
-        {children}
-      </div>
-      {overflowing && (
-        <button
-          type="button"
-          className="karte-card__toggle"
-          onClick={() => setExpanded((v) => !v)}
-        >
-          {expanded ? "折りたたむ" : "続き表示"}
-        </button>
-      )}
-    </>
   );
 }

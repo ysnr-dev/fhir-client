@@ -9236,11 +9236,40 @@ body.karte-wide {
   background: var(--surface-panel);
 }
 
-/* 左右ペインの高さ。ページ自体はスクロールさせず(中身は各ペイン内でスクロール)、
-   ちょうどビューポートに収める。差分の内訳はアプリヘッダー + 患者情報行
-   (= ペイン上端 150px)+ .app__main の下 padding 24px。 */
+/* 左右ペインの高さの目安。縦積み(狭い画面)の高さと、ペインの中で高さを決める部品に使う。
+   内訳はアプリヘッダー + 患者情報行(1 行のときのペイン上端 157px)+ .app__main の下 padding 24px。 */
 .karte-page {
-  --karte-pane-height: calc(100vh - 174px);
+  --karte-pane-height: calc(100vh - 181px);
+}
+
+/* 左右に並べる幅では、ページ自体はスクロールさせず(中身は各ペイン内でスクロール)、患者情報行の
+   残りをペインで使い切る。患者情報が 2 行に折り返しても、その分だけペインが低くなる。 */
+@media (min-width: 1201px) {
+  body.karte-wide .app {
+    height: 100svh;
+  }
+
+  body.karte-wide .app__main,
+  .karte-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .karte-page,
+  .karte-layout {
+    flex: 1;
+  }
+
+  .karte-layout {
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .karte-layout > .karte-left,
+  .karte-layout > .karte-right {
+    height: 100%;
+  }
 }
 
 /* カルテの左ペインだけを出した別タブ(サブモニター常駐)。アプリのヘッダーが無く、
@@ -9856,6 +9885,13 @@ body.karte-wide {
   flex: none;
 }
 
+/* 表示する記録の選択(全て・自科・個人)とは別の設定なので、線で区切る。 */
+.row-menu__items .karte-sidepane__expand {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 4px 4px;
+}
+
 .karte-sidepane__scope + .karte-daylist__visibility {
   margin-left: 0;
 }
@@ -10335,8 +10371,8 @@ body.karte-wide {
 .karte-group {
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 8px 12px 12px;
-  margin-bottom: 12px;
+  padding: 4px 10px 6px;
+  margin-bottom: 8px;
   background: var(--surface-panel);
   /* 強調は即座に付け、解除だけ余韻を持たせて消す(下の --highlight 参照)。 */
   transition:
@@ -10353,8 +10389,9 @@ body.karte-wide {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 8px;
+  margin: 0 0 4px;
   padding: 4px 0;
+  line-height: 1.5;
   background: var(--surface-panel);
 }
 
@@ -10440,8 +10477,8 @@ body.karte-wide {
 .karte-card {
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 8px 10px;
-  margin-bottom: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
   background: var(--surface-card);
   box-shadow: var(--surface-card-shadow);
   transition:
@@ -10503,7 +10540,18 @@ body.karte-wide {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 3px;
+}
+
+/* カードの面では、小さな文字の色を面の上で読める濃さに読み替える。
+   カードから開くモーダルは .karte-card の中に描かれるので、.karte-card 自体には指定しない。 */
+.karte-card__header-main,
+.karte-card__body {
+  --lab-high: var(--lab-high-on-card);
+  --lab-high-text: var(--surface-panel);
+  --lab-low: var(--lab-low-on-card);
+  --danger: var(--danger-on-card);
+  line-height: 1.5;
 }
 
 /* 幅が狭いときに折り返すのは見出し(バッジ・表題・メタ)側だけ。DO とケバブは
@@ -10522,7 +10570,7 @@ body.karte-wide {
   padding: 1px 8px;
   border-radius: 999px;
   border: 1px solid var(--accent-border);
-  color: var(--accent);
+  color: var(--accent-on-card);
   background: var(--accent-bg);
 }
 
@@ -10607,27 +10655,54 @@ body.karte-wide {
   white-space: nowrap;
 }
 
+/* 折りたたむ高さは KarteCollapsibleBody が行の切れ目に合わせて指定する。 */
 .karte-card__body {
-  max-height: 220px;
   overflow: hidden;
   font-size: 13px;
-}
-
-.karte-card__body--expanded {
-  max-height: none;
+  color: var(--text-body);
 }
 
 .karte-card__toggle {
   height: auto;
-  margin-top: 4px;
-  padding: 2px 8px;
+  margin-top: 2px;
+  padding: 1px 8px;
   font-size: 12px;
+  line-height: 1.5;
   border: none;
   background: transparent;
 }
 
 .karte-card__section + .karte-card__section {
   margin-top: 10px;
+}
+
+/* カードでは見出し(S/O/A/P など)を本文の左に置く。本文の幅が取れないとき(本日のカルテなど)は
+   折り返して見出しの下に回る。 */
+.karte-card__body .karte-card__section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 8px;
+}
+
+.karte-card__body .karte-card__section + .karte-card__section {
+  margin-top: 5px;
+}
+
+.karte-card__body .karte-card__section-title {
+  flex: 0 0 96px;
+  box-sizing: border-box;
+  margin: 2px 0;
+}
+
+.karte-card__body .karte-card__section > :not(.karte-card__section-title) {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+/* 記録は改行ごとに段落になるので、段落の間は行間とほぼ同じにする。 */
+.karte-card__body .rich-text :is(p, h1, h2, h3, h4, h5, h6) {
+  margin-bottom: 1px;
 }
 
 /* パス評価のカード。先頭にどのパスのどの病日の評価かを添え、記載は改行を保って出す。 */
@@ -10768,6 +10843,55 @@ body.karte-wide {
 /* 処方カードの RP 表示 */
 .karte-rp + .karte-rp {
   margin-top: 6px;
+}
+
+/* 処方・注射のカードは、RP 番号を左に出し、薬剤と用法を横に流す。薬剤が複数ある RP は、用法が
+   1 剤目だけのものに読めないよう、用法を薬剤の下の行に置く。 */
+:is(.karte-card--prescription, .karte-card--injection) .karte-card__body .karte-rp {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 16px;
+  padding-left: 42px;
+}
+
+:is(.karte-card--prescription, .karte-card--injection) .karte-card__body .karte-rp + .karte-rp {
+  margin-top: 3px;
+}
+
+:is(.karte-card--prescription, .karte-card--injection) .karte-card__body .karte-rp__head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 13px;
+}
+
+:is(.karte-card--prescription, .karte-card--injection)
+  .karte-card__body
+  :is(.karte-rp__medicines, .karte-rp__detail) {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+:is(.karte-card--prescription, .karte-card--injection)
+  .karte-card__body
+  :is(.karte-rp__medicines:has(> li + li), .karte-rp__detail--note) {
+  flex-basis: 100%;
+}
+
+/* 検体検査のカードは、項目を横に流す。 */
+.karte-card--lab-order .karte-card__body .karte-rp__medicines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+/* 構成項目の多いパネルは、項目名に続けて文章のように折り返す。 */
+.karte-card--lab-order .karte-card__body .karte-rp__medicines li {
+  display: block;
+  min-width: 0;
 }
 
 .karte-rp__head {

@@ -4,6 +4,7 @@ import { RowMenu } from "./RowMenu";
 import type { KarteCardFilter, KarteDayEntry, KarteScopeFilter } from "../fhir/karteTimeline";
 import type { KarteImportantDay } from "../api/masterClient";
 import type { KarteSidePaneMode } from "../karteLayout";
+import { useAllCardsExpanded } from "../karteCardExpansion";
 
 // カルテ左端のペイン。「診療日」(日付から探す)と「カテゴリ」(情報の種別で絞り込む)を
 // 切り替えて使う。折りたたみはペイン全体に効く(中身がどちらでも意味が変わらないため)。
@@ -63,6 +64,7 @@ export function KarteSidePane({
   visible,
   onToggleVisible,
 }: KarteSidePaneProps) {
+  const [allCardsExpanded, setAllCardsExpanded] = useAllCardsExpanded();
   const visibilityButton = <VisibilityButton visible={visible} onToggle={onToggleVisible} />;
 
   // 非表示のときも切替ボタンだけは残さないと表示に戻せないので、細い帯にして残す。
@@ -89,7 +91,7 @@ export function KarteSidePane({
         </div>
         <div className={`karte-sidepane__scope${scope === "all" ? "" : " karte-sidepane__scope--active"}`}>
           {/* ペインは overflow: hidden なので、メニューはペインの外へはみ出させる。 */}
-          <RowMenu label="表示する記録" escapesClipping>
+          <RowMenu label="タイムラインの表示設定" escapesClipping>
             {SCOPES.map((item) => (
               <button
                 key={item.key}
@@ -103,6 +105,16 @@ export function KarteSidePane({
                 {item.label}
               </button>
             ))}
+            <button
+              type="button"
+              className="row-menu__item karte-sidepane__expand"
+              role="menuitemcheckbox"
+              aria-checked={allCardsExpanded}
+              onClick={() => setAllCardsExpanded(!allCardsExpanded)}
+            >
+              {allCardsExpanded ? "✓ " : "　"}
+              全文表示
+            </button>
           </RowMenu>
         </div>
         {visibilityButton}

@@ -27,6 +27,7 @@ const PROBLEM_LIST_STORAGE_KEY = "fhir-client.karte.problemListVisible";
 const RESOLVED_PROBLEMS_STORAGE_KEY = "fhir-client.karte.resolvedProblemsVisible";
 const PROBLEM_MODE_STORAGE_KEY = "fhir-client.karte.problemMode";
 const SIDE_PANE_MODE_STORAGE_KEY = "fhir-client.karte.sidePaneMode";
+const CARDS_EXPANDED_STORAGE_KEY = "fhir-client.karte.cardsExpanded";
 const SCOPE_FILTER_STORAGE_KEY = "fhir-client.karte.scopeFilter";
 const CATEGORY_SECTIONS_CLOSED_STORAGE_KEY = "fhir-client.karte.categorySectionsClosed";
 const CLINICAL_DASHBOARD_STORAGE_KEY = "fhir-client.karte.clinicalDashboardId";
@@ -230,6 +231,23 @@ export function readScopeFilter(): KarteScopeFilter {
 export function storeScopeFilter(scope: KarteScopeFilter) {
   try {
     localStorage.setItem(SCOPE_FILTER_STORAGE_KEY, scope);
+  } catch {
+    // 保存できなくてもその場の表示は切り替える。
+  }
+}
+
+// タイムラインの長いカードを折りたたまずに出すか(左端のペインのケバブ)。既定は折りたたむ。
+export function readCardsExpanded(): boolean {
+  try {
+    return localStorage.getItem(CARDS_EXPANDED_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function storeCardsExpanded(expanded: boolean) {
+  try {
+    localStorage.setItem(CARDS_EXPANDED_STORAGE_KEY, expanded ? "1" : "0");
   } catch {
     // 保存できなくてもその場の表示は切り替える。
   }
