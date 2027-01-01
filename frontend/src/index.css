@@ -20,6 +20,9 @@
   --surface-sunken: #d9dae1;
   --surface-panel: #e4e5ea;
   --surface-card: #eeeff3;
+  /* カードの見出しの帯と、その下の線。 */
+  --surface-card-head: #e0e1e8;
+  --surface-card-head-line: #cfd1da;
   --surface-card-shadow: rgba(0, 0, 0, 0.05) 0 1px 2px;
   /* 一覧の 1 行おきの濃淡。面の濃淡(sunken/panel/card)を流用すると階層が
      変わったように見えるので、地の上に薄く重ねるだけの差にする。 */
@@ -125,6 +128,8 @@
   --surface-sunken: #0f1014;
   --surface-panel: #1c1d25;
   --surface-card: #272834;
+  --surface-card-head: #2f3140;
+  --surface-card-head-line: #43465a;
   /* 暗い面では影がほとんど見えず輪郭がぼやけるだけなので、濃淡だけで浮かせる。 */
   --surface-card-shadow: none;
   /* 暗いテーマでも縞は「沈む」向きに付ける(明るくすると card より手前に見える)。 */

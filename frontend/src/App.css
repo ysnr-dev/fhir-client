@@ -10512,6 +10512,11 @@ body.karte-wide {
   box-shadow: none;
 }
 
+.karte-card--cancelled .karte-card__header {
+  border-bottom-color: var(--border);
+  background: transparent;
+}
+
 .karte-card--cancelled .karte-card__title {
   text-decoration: line-through;
 }
@@ -10536,11 +10541,24 @@ body.karte-wide {
   box-shadow: 0 0 0 2px var(--accent-border);
 }
 
+/* 見出しは本文より一段明るい帯にして、カードの始まりと本文との境目を分ける
+   (カードの余白を打ち消して、枠の端から端まで敷く)。 */
 .karte-card__header {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-bottom: 3px;
+  margin: -6px -10px 5px;
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--surface-card-head-line);
+  border-radius: 5px 5px 0 0;
+  background: var(--surface-card-head);
+}
+
+/* 本文を持たないカードは帯だけにする。 */
+.karte-card__header:not(:has(~ .karte-card__body)) {
+  margin-bottom: -6px;
+  border-bottom: none;
+  border-radius: 5px;
 }
 
 /* カードの面では、小さな文字の色を面の上で読める濃さに読み替える。
@@ -10565,22 +10583,27 @@ body.karte-wide {
   gap: 8px;
 }
 
+/* 種別バッジ。種別はアイコンの形で見分けるので、アイコンの面だけをアクセント色で塗る。 */
 .karte-card__badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 1px 8px;
-  border-radius: 999px;
+  gap: 6px;
+  overflow: hidden;
+  padding-right: 8px;
   border: 1px solid var(--accent-border);
+  border-radius: 5px;
   color: var(--accent-on-card);
-  background: var(--accent-bg);
+  background: var(--surface-card);
+  font-size: 12px;
 }
 
 .karte-card__badge svg {
+  box-sizing: content-box;
   flex: none;
-  width: 13px;
-  height: 13px;
+  padding: 2px 4px;
+  color: var(--surface-card);
+  background: var(--accent-on-card);
+  stroke-width: 1.5;
 }
 
 .karte-card__title {
