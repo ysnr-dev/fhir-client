@@ -2,7 +2,7 @@ import type { ComponentType, ReactNode } from "react";
 import type { KarteItemKind } from "../../fhir/karteTimeline";
 import { PillIcon } from "./PillIcon";
 
-// カルテの種別ごとのアイコン(マトリックスビューのセル)。図柄はライブラリを使わず、他の画面と同じ
+// カルテの種別ごとのアイコン(マトリックスビューのセルと、カードの種別バッジ)。図柄はライブラリを使わず、他の画面と同じ
 // 手書きのインライン SVG(16px / viewBox 0 0 16 16 / stroke=currentColor)で持つ。
 // 対応表は Record<KarteItemKind, …> なので、種別を足したときの足し忘れは型エラーになる。
 // 図柄は種別で選ぶだけなので、外へ出すのは KarteKindIcon だけにする。

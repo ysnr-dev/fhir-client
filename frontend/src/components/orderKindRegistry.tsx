@@ -89,8 +89,10 @@ type Part = string | false | null | undefined;
 const joinParts = (...parts: Part[]) => parts.filter(Boolean).join(" | ");
 
 export interface OrderKindDef<K extends OrderKind> {
-  /** カードの見出し(入外区分、至急のときだけ至急区分 など)。 */
-  title(item: OrderItem<K>): string;
+  /** 入外区分。カードではメタ行に出す。入外区分が決まっている種別は持たない。 */
+  setting?(item: OrderItem<K>): string;
+  /** カードの見出し(至急のときだけ至急区分、依頼先、期間など)。本文だけで内容が分かる種別は持たない。 */
+  title?(item: OrderItem<K>): string;
   /** メタ行で依頼科・依頼医師の前に添える項目(指定した時刻・手術室など)。 */
   metaLead?(item: OrderItem<K>): Part[];
   /** 部門の進捗(依頼済・受付済・実施済・中止)の表示。カードに進捗を出さない種別は持たない。 */
@@ -101,14 +103,15 @@ export interface OrderKindDef<K extends OrderKind> {
   Body: ComponentType<{ item: OrderItem<K> }>;
 }
 
-/** 入外区分と、至急のときだけ至急区分(通常はわざわざ出さない)。 */
-function settingAndUrgency(summary: { settingDisplay: string; urgent: boolean; priorityDisplay: string }) {
-  return joinParts(summary.settingDisplay, summary.urgent && summary.priorityDisplay);
+/** 至急のときだけ至急区分(通常はわざわざ出さない)。 */
+function urgencyLabel(summary: { urgent: boolean; priorityDisplay: string }) {
+  return summary.urgent ? summary.priorityDisplay : "";
 }
 
 export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
   "lab-order": {
-    title: (item) => settingAndUrgency(summarizeLabOrder(item.serviceRequest)),
+    setting: (item) => summarizeLabOrder(item.serviceRequest).settingDisplay,
+    title: (item) => urgencyLabel(summarizeLabOrder(item.serviceRequest)),
     status: (item) => ({ code: item.status, label: labTaskStatusDisplay(item.status) }),
     doable: true,
     Body: ({ item }) => (
@@ -116,7 +119,8 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
     ),
   },
   "micro-order": {
-    title: (item) => settingAndUrgency(summarizeMicroOrder(item.serviceRequest)),
+    setting: (item) => summarizeMicroOrder(item.serviceRequest).settingDisplay,
+    title: (item) => urgencyLabel(summarizeMicroOrder(item.serviceRequest)),
     status: (item) => ({ code: item.status, label: microTaskStatusDisplay(item.status) }),
     doable: true,
     Body: ({ item }) => (
@@ -126,13 +130,10 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
   "patho-order": {
     // 病理は検査区分(組織診・細胞診・術中迅速)が「何を依頼したか」そのものなので見出しに並べる。
     // 本文は検体の一覧なので、区分が見出しに無いと何の検査か分からない。
+    setting: (item) => summarizePathoOrder(item.serviceRequest).settingDisplay,
     title: (item) => {
       const summary = summarizePathoOrder(item.serviceRequest);
-      return joinParts(
-        summary.settingDisplay,
-        summary.examCategoryDisplay,
-        summary.urgent && summary.priorityDisplay,
-      );
+      return joinParts(summary.examCategoryDisplay, urgencyLabel(summary));
     },
     status: (item) => ({ code: item.status, label: pathoTaskStatusDisplay(item.status) }),
     doable: true,
@@ -141,7 +142,8 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
     ),
   },
   "rad-order": {
-    title: (item) => settingAndUrgency(summarizeRadOrder(item.serviceRequest)),
+    setting: (item) => summarizeRadOrder(item.serviceRequest).settingDisplay,
+    title: (item) => urgencyLabel(summarizeRadOrder(item.serviceRequest)),
     // 撮影時刻を指定できるので、依頼科・依頼医師の前に添える。記入時刻を出す診療記録と
     // 紛れないよう「撮影」と付ける(未指定のオーダーでは出さない)。
     metaLead: (item) => {
@@ -159,7 +161,8 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
     ),
   },
   "physio-order": {
-    title: (item) => settingAndUrgency(summarizePhysioOrder(item.serviceRequest)),
+    setting: (item) => summarizePhysioOrder(item.serviceRequest).settingDisplay,
+    title: (item) => urgencyLabel(summarizePhysioOrder(item.serviceRequest)),
     metaLead: (item) => {
       const time = physioOrderTime(item.serviceRequest);
       return [time && `検査 ${time}`];
@@ -175,7 +178,8 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
     ),
   },
   "endoscopy-order": {
-    title: (item) => settingAndUrgency(summarizeEndoscopyOrder(item.serviceRequest)),
+    setting: (item) => summarizeEndoscopyOrder(item.serviceRequest).settingDisplay,
+    title: (item) => urgencyLabel(summarizeEndoscopyOrder(item.serviceRequest)),
     metaLead: (item) => {
       const time = endoscopyOrderTime(item.serviceRequest);
       return [time && `検査 ${time}`];
@@ -191,8 +195,7 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
     ),
   },
   "treatment-order": {
-    // 処置は至急区分を持たないので入外区分だけ。
-    title: (item) => summarizeTreatmentOrder(item.serviceRequest).settingDisplay,
+    setting: (item) => summarizeTreatmentOrder(item.serviceRequest).settingDisplay,
     metaLead: (item) => {
       const time = treatmentOrderTime(item.serviceRequest);
       return [time && `実施 ${time}`];
@@ -208,10 +211,11 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
     ),
   },
   "surgery-order": {
-    // 入外区分と、緊急・準緊急のときだけ予定区分(予定はわざわざ出さない)。
+    // 緊急・準緊急のときだけ予定区分(予定はわざわざ出さない)。
+    setting: (item) => summarizeSurgeryOrder(item.serviceRequest).settingDisplay,
     title: (item) => {
       const summary = summarizeSurgeryOrder(item.serviceRequest);
-      return joinParts(summary.settingDisplay, summary.priority !== "routine" && summary.priorityDisplay);
+      return summary.priority !== "routine" ? summary.priorityDisplay : "";
     },
     // 入室予定時刻と手術室を添える(日付はカードの載る日で分かる。未定なら明示)。
     metaLead: (item) => {
@@ -233,7 +237,7 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
     ),
   },
   "meal-order": {
-    // 食事は入外区分が常に入院なので見出しに出さず、いつからいつまでかを出す。
+    // 食事は入外区分が常に入院なので持たず、いつからいつまでかを出す。
     title: (item) => {
       const summary = summarizeMealOrder(item.serviceRequest);
       return joinParts(
@@ -247,10 +251,10 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
   "transfusion-order": {
     // 検査区分(交差適合試験・T&S)が輸血部門の作業を決める軸なので見出しに並べる。
     // 同意書が未取得のオーダーは例外なので、そのことも見出しに出す。
+    setting: (item) => summarizeTransfusionOrder(item.serviceRequest).settingDisplay,
     title: (item) => {
       const summary = summarizeTransfusionOrder(item.serviceRequest);
       return joinParts(
-        summary.settingDisplay,
         summary.testTypeDisplay,
         summary.urgent && summary.priorityDisplay,
         !summary.consentConfirmed && "同意書未取得",
@@ -274,11 +278,9 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
   },
   "rehab-order": {
     // 期間継続型なので「いつからいつまで」が見出しに要る(食事と同じ。ただし入外区分は
-    // 入院・外来どちらもありうるので出す)。
-    title: (item) => {
-      const summary = summarizeRehabOrder(item.serviceRequest);
-      return joinParts(summary.settingDisplay, summary.periodLabel);
-    },
+    // 入院・外来どちらもありうるので持つ)。
+    setting: (item) => summarizeRehabOrder(item.serviceRequest).settingDisplay,
+    title: (item) => summarizeRehabOrder(item.serviceRequest).periodLabel,
     status: (item) => ({ code: item.status, label: rehabTaskStatusDisplay(item.status) }),
     doable: true,
     Body: ({ item }) => (
@@ -287,19 +289,18 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
   },
   "dialysis-order": {
     // リハビリと同じ期間継続型なので「いつからいつまで」が見出しに要る。
-    title: (item) => {
-      const summary = summarizeDialysisOrder(item.serviceRequest);
-      return joinParts(summary.settingDisplay, summary.periodLabel);
-    },
+    setting: (item) => summarizeDialysisOrder(item.serviceRequest).settingDisplay,
+    title: (item) => summarizeDialysisOrder(item.serviceRequest).periodLabel,
     status: (item) => ({ code: item.status, label: dialysisTaskStatusDisplay(item.status) }),
     doable: true,
     Body: ({ item }) => <DialysisOrderCardBody serviceRequest={item.serviceRequest} performs={item.performs} />,
   },
   "radiotherapy-order": {
     // 「第何コースで何が目的か」が見出し。
+    setting: (item) => summarizeRadiotherapyOrder(item.serviceRequest).settingDisplay,
     title: (item) => {
       const summary = summarizeRadiotherapyOrder(item.serviceRequest);
-      return joinParts(summary.settingDisplay, `第${summary.courseNumber}コース`, summary.intentDisplay);
+      return joinParts(`第${summary.courseNumber}コース`, summary.intentDisplay);
     },
     status: (item) => ({ code: item.status, label: radiotherapyTaskStatusDisplay(item.status) }),
     doable: true,
@@ -312,11 +313,9 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
     ),
   },
   "nutrition-guidance-order": {
-    // リハビリと同じ期間継続型なので、入外区分と期間を見出しに出す。
-    title: (item) => {
-      const summary = summarizeNutritionGuidanceOrder(item.serviceRequest);
-      return joinParts(summary.settingDisplay, summary.periodLabel);
-    },
+    // リハビリと同じ期間継続型なので、期間を見出しに出す。
+    setting: (item) => summarizeNutritionGuidanceOrder(item.serviceRequest).settingDisplay,
+    title: (item) => summarizeNutritionGuidanceOrder(item.serviceRequest).periodLabel,
     status: (item) => ({ code: item.status, label: nutritionGuidanceTaskStatusDisplay(item.status) }),
     doable: true,
     Body: ({ item }) => (
@@ -324,11 +323,9 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
     ),
   },
   "medication-guidance-order": {
-    // 栄養指導と同じ期間継続型なので、入外区分と期間を見出しに出す。
-    title: (item) => {
-      const summary = summarizeMedicationGuidanceOrder(item.serviceRequest);
-      return joinParts(summary.settingDisplay, summary.periodLabel);
-    },
+    // 栄養指導と同じ期間継続型なので、期間を見出しに出す。
+    setting: (item) => summarizeMedicationGuidanceOrder(item.serviceRequest).settingDisplay,
+    title: (item) => summarizeMedicationGuidanceOrder(item.serviceRequest).periodLabel,
     status: (item) => ({ code: item.status, label: medicationGuidanceTaskStatusDisplay(item.status) }),
     doable: true,
     Body: ({ item }) => (
@@ -337,7 +334,7 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
   },
   "medical-management-order": {
     // 登録と同時に実施済なので進捗は出さない。
-    title: (item) => summarizeMedicalManagementOrder(item.serviceRequest).settingDisplay,
+    setting: (item) => summarizeMedicalManagementOrder(item.serviceRequest).settingDisplay,
     doable: true,
     Body: ({ item }) => (
       <MedicalManagementOrderCardBody serviceRequest={item.serviceRequest} items={item.items} />
@@ -345,9 +342,10 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
   },
   "consult-order": {
     // 「どこへ出したか」が見出しそのもの。至急のときだけ緊急度も並べる。
+    setting: (item) => summarizeConsultOrder(item.serviceRequest).settingDisplay,
     title: (item) => {
       const summary = summarizeConsultOrder(item.serviceRequest);
-      return joinParts(summary.settingDisplay, summary.targetLabel, summary.urgent && "至急");
+      return joinParts(summary.targetLabel, summary.urgent && "至急");
     },
     // 希望日が必須でカードもその日に載るので、日付は添えない。
     metaLead: (item) => {
@@ -360,9 +358,10 @@ export const ORDER_KIND_DEFS: { [K in OrderKind]: OrderKindDef<K> } = {
   },
   "team-request": {
     // 「どのチームへ出したか」が見出し。至急のときだけ緊急度も並べる。
+    setting: (item) => summarizeTeamRequest(item.serviceRequest).settingDisplay,
     title: (item) => {
       const summary = summarizeTeamRequest(item.serviceRequest);
-      return joinParts(summary.settingDisplay, summary.teamName, summary.urgent && "至急");
+      return joinParts(summary.teamName, summary.urgent && "至急");
     },
     metaLead: (item) => {
       const summary = summarizeTeamRequest(item.serviceRequest);

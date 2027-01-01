@@ -84,7 +84,8 @@ import { ErrorBanner } from "./ErrorBanner";
 import { AnesthesiaChartModal } from "./AnesthesiaChartModal";
 import { ClinicalNoteHistoryModal } from "./ClinicalNoteHistoryModal";
 import { useProxyEntry } from "../hooks/useProxyEntry";
-import { cardMeta, cardStatus, cardTitle, isKarteDraft, karteDraftLabel } from "./karteCardLabels";
+import { cardHeadline, cardMeta, cardSetting, cardStatus, cardTitle, isKarteDraft, karteDraftLabel } from "./karteCardLabels";
+import { KarteKindIcon } from "./icons/karteKindIcons";
 import { KarteCardHistoryModal } from "./KarteCardHistoryModal";
 import { cycleDayLabel, regimenOrderOf } from "../fhir/regimenOrderHelpers";
 import { InjectionCancelModal } from "./InjectionCancelModal";
@@ -517,6 +518,8 @@ const KarteCard = memo(function KarteCard({
   // (件数が減ると読み込み位置が動くので、隠さず減光にとどめる)。
   const dimmed = Boolean(selectedProblemIds?.size) && !referencesProblem(item, selectedProblemIds);
   const draft = isKarteDraft(item);
+  const headline = cardHeadline(item);
+  const meta = [cardSetting(item), cardMeta(item)].filter(Boolean).join(" | ");
 
   return (
     <article
@@ -531,11 +534,12 @@ const KarteCard = memo(function KarteCard({
         {/* 見出し(バッジ・表題・メタ)だけが折り返す入れ物。DO とケバブは
             この外に置いて、幅が狭くても行が増えず右上に留まるようにする。 */}
         <div className="karte-card__header-main">
-          <span className={`karte-card__badge karte-card__badge--${item.kind}`}>
+          <span className="karte-card__badge">
+            <KarteKindIcon kind={item.kind} />
             {karteItemKindLabel(item)}
           </span>
           {draft && <span className="karte-card__draft-badge">{karteDraftLabel(item)}</span>}
-          <span className="karte-card__title">{cardTitle(item)}</span>
+          {headline && <span className="karte-card__title">{headline}</span>}
           <ProblemBadge problem={itemProblem(item)} problemsById={problemsById} />
           <PathwayBadge pathway={itemPathway(item)} />
           {/* 研修医・学生の記録は指導医のカウンターサインが済んだかをカードでも示す。 */}
@@ -591,10 +595,10 @@ const KarteCard = memo(function KarteCard({
                 <span className={`karte-card__status karte-card__status--${status.code}`}>
                   {status.label}
                 </span>
-                {cardMeta(item) && <span aria-hidden="true">|</span>}
+                {meta && <span aria-hidden="true">|</span>}
               </>
             )}
-            {cardMeta(item) && <span>{cardMeta(item)}</span>}
+            {meta && <span>{meta}</span>}
           </span>
         </div>
         <span className="karte-card__actions">

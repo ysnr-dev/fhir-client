@@ -10566,12 +10566,21 @@ body.karte-wide {
 }
 
 .karte-card__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
   padding: 1px 8px;
   border-radius: 999px;
   border: 1px solid var(--accent-border);
   color: var(--accent-on-card);
   background: var(--accent-bg);
+}
+
+.karte-card__badge svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
 }
 
 .karte-card__title {

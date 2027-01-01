@@ -17,8 +17,8 @@ import { vitalEntryDepartment } from "../fhir/vitalHelpers";
 import { clockTime } from "../lib/dates";
 import { orderKindDefOf } from "./orderKindRegistry";
 
-// カルテのカードの見出し(表題・進捗・時刻と記録者などのメタ)。タイムラインのカード、
-// 変更履歴の版、カルテ印刷で同じ文言を出す。
+// カルテのカードの見出し(表題・進捗・時刻と記録者などのメタ)。タイムラインのカードは
+// 区分(cardSetting)と見出し(cardHeadline)を分けて、変更履歴の版とカルテ印刷はつないだ表題(cardTitle)で出す。
 
 /** 注射・部門オーダーの進捗(依頼済・受付済・実施済・中止など)。進捗を持たない種別は、中止のとき以外 undefined。 */
 export function cardStatus(item: KarteTimelineItem): { code: string; label: string } | undefined {
@@ -53,7 +53,25 @@ export function karteDraftLabel(item: KarteTimelineItem): string {
   return DOCUMENT_REVIEW_STATE_LABELS[review?.state ?? "draft"];
 }
 
+/** 入外区分と、処方・注射の区分(院内・院外など)。カードではメタ行に出す。 */
+export function cardSetting(item: KarteTimelineItem): string {
+  if (item.kind === "prescription" || item.kind === "injection") {
+    const summary =
+      item.kind === "prescription"
+        ? summarizeServiceRequest(item.serviceRequest)
+        : summarizeInjectionServiceRequest(item.serviceRequest);
+    return [summary.settingDisplay, summary.categoryDisplay].filter(Boolean).join(" | ");
+  }
+  return isOrderItem(item) ? (orderKindDefOf(item).setting?.(item) ?? "") : "";
+}
+
+/** カードを 1 行で言い表す表題(区分と見出し)。カルテ印刷・変更履歴・リンク・文書への転記で使う。 */
 export function cardTitle(item: KarteTimelineItem): string {
+  return [cardSetting(item), cardHeadline(item)].filter(Boolean).join(" | ");
+}
+
+/** タイムラインのカードで太字にする見出し。区分だけのカードは空(区分はメタ行に出す)。 */
+export function cardHeadline(item: KarteTimelineItem): string {
   if (item.kind === "note") return item.note.title ?? "";
   // パス評価はどのアウトカムの評価かが見出し(パス名・病日は本文の先頭に出す)。
   if (item.kind === "pathway-evaluation") return item.evaluation.unitName;
@@ -62,18 +80,9 @@ export function cardTitle(item: KarteTimelineItem): string {
   if (item.kind === "line-drain") return lineDrainLabel(item.record);
   if (item.kind === "implant") return implantLabel(item.record);
   if (item.kind === "immunization") return immunizationLabel(item.record);
-  // バイタルは種別バッジだけで内容が分かるので、タイトルは持たない。
-  if (item.kind === "vital") return "";
-  if (item.kind === "prescription") {
-    const summary = summarizeServiceRequest(item.serviceRequest);
-    return [summary.settingDisplay, summary.categoryDisplay].filter(Boolean).join(" | ");
-  }
-  // 注射も処方と同じく区分をタイトルにする(用法種別は本文の用法行に出る)。
-  if (item.kind === "injection") {
-    const summary = summarizeInjectionServiceRequest(item.serviceRequest);
-    return [summary.settingDisplay, summary.categoryDisplay].filter(Boolean).join(" | ");
-  }
-  if (isOrderItem(item)) return orderKindDefOf(item).title(item);
+  // バイタル・処方・注射は種別バッジと本文だけで内容が分かるので、見出しは持たない。
+  if (item.kind === "vital" || item.kind === "prescription" || item.kind === "injection") return "";
+  if (isOrderItem(item)) return orderKindDefOf(item).title?.(item) ?? "";
   return item.label;
 }
 
